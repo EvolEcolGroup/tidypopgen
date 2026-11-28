@@ -132,14 +132,15 @@ all the sites at a position with a REF mismatch are dropped (including
 those that \code{alt_mismatch = "split"} would keep apart, e.g. A/C and A/G
 when a third file has G/T), whatever the order of the files. Loci with a
 missing REF allele ('.' or '0', which \emph{VCF} does not allow) are the
-exception: they are merged with a site whose alleles agree (filling in
-its missing REF, if any) without comparing their REF with the other sites
-at the position, so the sites kept, and whether a mismatch is found, can
-then depend on the order of the files. With \code{ref_mismatch = "swap"}, loci
-whose alleles are swapped (A/C and C/A) are merged, swapping the
-genotypes of the later file (as \link[=rbind.gen_tbl]{rbind()} does), and other
-mismatches are handled as with \code{alt_mismatch}. Swapping is needed e.g. for \emph{VCF} files exported
-by PLINK 1.9, which by default set the REF allele to the major allele.
+exception: such a locus leaves the REF of its site missing, and a later
+locus whose alleles agree is merged with that site, filling in its REF
+without comparing it with the other sites at the position, so the sites
+kept, and whether a mismatch is found, can then depend on the order of
+the files. With \code{ref_mismatch = "swap"}, loci whose alleles are swapped
+(A/C and C/A) are merged, swapping the genotypes of the later file (as
+\link[=rbind.gen_tbl]{rbind()} does), and other mismatches are handled as with
+\code{alt_mismatch}. Swapping is needed e.g. for \emph{VCF} files exported by
+PLINK 1.9, which by default set the REF allele to the major allele.
 }
 
 Strands are not flipped (all \emph{VCF} files are on the forward strand). Loci

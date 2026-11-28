@@ -35,14 +35,15 @@
 #'   those that `alt_mismatch = "split"` would keep apart, e.g. A/C and A/G
 #'   when a third file has G/T), whatever the order of the files. Loci with a
 #'   missing REF allele ('.' or '0', which *VCF* does not allow) are the
-#'   exception: they are merged with a site whose alleles agree (filling in
-#'   its missing REF, if any) without comparing their REF with the other sites
-#'   at the position, so the sites kept, and whether a mismatch is found, can
-#'   then depend on the order of the files. With `ref_mismatch = "swap"`, loci
-#'   whose alleles are swapped (A/C and C/A) are merged, swapping the
-#'   genotypes of the later file (as [rbind()][rbind.gen_tbl] does), and other
-#'   mismatches are handled as with `alt_mismatch`. Swapping is needed e.g. for *VCF* files exported
-#'   by PLINK 1.9, which by default set the REF allele to the major allele.
+#'   exception: such a locus leaves the REF of its site missing, and a later
+#'   locus whose alleles agree is merged with that site, filling in its REF
+#'   without comparing it with the other sites at the position, so the sites
+#'   kept, and whether a mismatch is found, can then depend on the order of
+#'   the files. With `ref_mismatch = "swap"`, loci whose alleles are swapped
+#'   (A/C and C/A) are merged, swapping the genotypes of the later file (as
+#'   [rbind()][rbind.gen_tbl] does), and other mismatches are handled as with
+#'   `alt_mismatch`. Swapping is needed e.g. for *VCF* files exported by
+#'   PLINK 1.9, which by default set the REF allele to the major allele.
 #'
 #' Strands are not flipped (all *VCF* files are on the forward strand). Loci
 #' at the same position within a file are never merged with each other (as in

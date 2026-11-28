@@ -287,10 +287,11 @@ private:
    *   (e.g. A/C, G/T and A/G with split_alt: A/G was kept as its own site
    *   in the order A/C, A/G, G/T, as G/T was only compared with A/C). Loci
    *   with a missing REF allele ("." or "0", which VCF does not allow) are
-   *   the exception: match_locus() merges them with a site whose alleles
-   *   agree, filling in a missing REF of the site, without comparing it
-   *   with the other sites at the position, so the sites kept (and whether
-   *   a mismatch is found) can then depend on the order of the files (e.g.
+   *   the exception: such a locus leaves the REF of its site missing, and
+   *   match_locus() merges a later locus whose alleles agree with that
+   *   site, filling in its REF without comparing it with the other sites
+   *   at the position, so the sites kept (and whether a mismatch is found)
+   *   can then depend on the order of the files (e.g.
    *   A/G, ./C and T/C keep both A/G and T/C, with split_alt, in the order
    *   A/G, ./C, T/C, but not in the order A/G, T/C, ./C).
    *   Otherwise (or with ref_rule 2, whose REF mismatches are handled as
