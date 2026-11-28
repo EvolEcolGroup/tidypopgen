@@ -71,6 +71,8 @@
   rather than a class (the same generated code)
 * `gen_tibble()` from a matrix of dosages checks them in one pass rather
   than two
+* `predict.gt_pca()` decodes the genotypes without testing, for each
+  genotype, whether the least squares projection is used
 
 ## Internal changes
 

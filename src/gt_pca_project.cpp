@@ -18,28 +18,85 @@
 
 /******************************************************************************/
 
-// Projection of individuals on the loadings V of a gt_pca, for
-// predict.gt_pca().
-//
-// For each individual, it computes over the loci of colInd:
-// - XV: the product of the centred and scaled genotypes (missing genotypes
-//   set to 0) by the loadings V (n x K);
-// - the sum of squares of the scaled genotypes (for OADP);
-// - the number of missing genotypes (for the "plink" projection, which
-//   divides XV by the fraction of loci genotyped);
-// - if lsq_pcs (1-based columns of V) is not empty, the sum of v_l v_l' over
-//   the loci l missing in that individual, with v_l row l of V[, lsq_pcs]
-//   (n x K2^2, as vectorised K2 x K2 matrices): what has to be removed from
-//   crossprod(V[, lsq_pcs]) to obtain the crossproduct over the loci
-//   genotyped in that individual, for the least squares projection.
-//
-// Rather than visiting each genotype in turn, the loci are processed in
-// blocks: the standardised genotypes Z (n x nb) and the indicators of missing
-// genotypes M (n x nb) of a block are decoded, and XV += Z V_block and
-// Miss += M W_block are matrix products, with W_block (nb x K2(K2+1)/2) the
-// products of the loadings of each locus. The products use the BLAS
-// (use_blas) or Eigen, as for gt_pca(). V has one row per locus of colInd,
-// with center and scale (from the gt_pca object).
+/**
+ * @brief Decode the genotypes of one locus for pca_project_cpp().
+ *
+ * @details For each individual i: z[i], the centred and scaled genotype (0
+ *   if missing); the square of z[i] added to row_sums_sq[i]; 1 added to
+ *   n_missing[i] if the genotype is missing; and, only with WITH_MI (for the
+ *   least squares projection), mi[i], the indicator of a missing genotype.
+ *   WITH_MI is a template parameter, so that the test is not repeated for
+ *   each genotype.
+ *
+ * @param p_col the raw bytes of the locus (its column of the FBM)
+ * @param rows the 0-based rows of the n individuals
+ * @param n the number of individuals
+ * @param code,missing_byte the decoded value of each raw byte, and whether
+ *   it is missing
+ * @param c,inv_s the centre of the locus and the inverse of its scale (0
+ *   for loci without a scale)
+ * @param z,row_sums_sq,n_missing,mi see above (mi is not used without
+ *   WITH_MI)
+ */
+template <bool WITH_MI>
+inline void pca_decode_locus(const unsigned char* p_col,
+                             const std::size_t* rows, std::size_t n,
+                             const double* code, const bool* missing_byte,
+                             double c, double inv_s, double* z,
+                             double* row_sums_sq, double* n_missing,
+                             double* mi) {
+  for (std::size_t i = 0; i < n; i++) {
+    const unsigned char byte = p_col[rows[i]];
+    const bool is_missing = missing_byte[byte];
+    const double v = is_missing ? 0.0 : (code[byte] - c) * inv_s;
+    z[i] = v;
+    row_sums_sq[i] += v * v;
+    n_missing[i] += is_missing;
+    if (WITH_MI) mi[i] = is_missing;
+  }
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Projection of individuals on the loadings V of a gt_pca, for
+ *   predict.gt_pca().
+ *
+ * @details For each individual, over the loci of colInd:
+ *   - XV: the product of the centred and scaled genotypes (missing
+ *     genotypes set to 0) by the loadings V (n x K);
+ *   - the sum of squares of the scaled genotypes (for OADP);
+ *   - the number of missing genotypes (for the "plink" projection, which
+ *     divides XV by the fraction of loci genotyped);
+ *   - if lsq_pcs (1-based columns of V) is not empty, the sum of v_l v_l'
+ *     over the loci l missing in that individual, with v_l row l of
+ *     V[, lsq_pcs] (n x K2^2, as vectorised K2 x K2 matrices): what has to
+ *     be removed from crossprod(V[, lsq_pcs]) to obtain the crossproduct over
+ *     the loci genotyped in that individual, for the least squares
+ *     projection.
+ *
+ *   Rather than visiting each genotype in turn, the loci are processed in
+ *   blocks: the standardised genotypes Z (n x nb) and the indicators of
+ *   missing genotypes M (n x nb) of a block are decoded (see
+ *   pca_decode_locus()), and XV += Z V_block and Miss += M W_block are
+ *   matrix products, with W_block (nb x K2(K2+1)/2) the products of the
+ *   loadings of each locus. The products use the BLAS (use_blas) or Eigen,
+ *   as for gt_pca(). See Zhang, Dey and Lee (2020), Fast and robust
+ *   ancestry prediction using principal component analysis, Bioinformatics
+ *   36:3439-3446, for OADP.
+ *
+ * @param BM the FBM.code256 of the genotypes (decoded through its code256)
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param center,scale the centre and scale of each locus (from the gt_pca)
+ * @param V the loadings, one row per locus of colInd
+ * @param lsq_pcs the (1-based) columns of V for the least squares
+ *   projection (empty for none)
+ * @param block_size the number of loci decoded at a time
+ * @param use_blas whether to use the BLAS (otherwise Eigen)
+ * @param ncores the number of OpenMP threads (Eigen only)
+ * @return a list with XV, row_sums_sq, n_missing and miss (see above)
+ */
 // [[Rcpp::export]]
 List pca_project_cpp(Environment BM,
                      const IntegerVector& rowInd,
@@ -110,15 +167,15 @@ List pca_project_cpp(Environment BM,
       const double c = center[l];
       const double inv_s = scaled ? 1.0 / scale[l] : 0.0;
       double* z = &Z[s * n];
-      double* mi = (K2 > 0) ? &Mi[s * n] : nullptr;
-      for (std::size_t i = 0; i < n; i++) {
-        const unsigned char byte = p_col[rows[i]];
-        const bool is_missing = missing_byte[byte];
-        const double v = is_missing ? 0.0 : (code[byte] - c) * inv_s;
-        z[i] = v;
-        row_sums_sq[i] += v * v;
-        n_missing[i] += is_missing;
-        if (mi) mi[i] = is_missing;
+      // (the indicators of missing genotypes only for least squares)
+      if (K2 > 0) {
+        pca_decode_locus<true>(p_col, rows.data(), n, code, missing_byte, c,
+                               inv_s, z, row_sums_sq.data(),
+                               n_missing.data(), &Mi[s * n]);
+      } else {
+        pca_decode_locus<false>(p_col, rows.data(), n, code, missing_byte,
+                                c, inv_s, z, row_sums_sq.data(),
+                                n_missing.data(), nullptr);
       }
       // the loadings of this locus, and the products of those for lsq
       for (std::size_t k = 0; k < K; k++) Vb[s + k * nb] = p_V[l + k * m];
