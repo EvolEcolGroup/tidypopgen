@@ -29,6 +29,8 @@
   and refused by `gt_set_imputed()` (see `?phased_encoding`)
 * `loci_alt_freq()` and `loci_maf()` no longer warn that they need a unit
   test on polyploid and mixed-ploidy data (they now have one)
+* `block_size` of `pairwise_king()`, `pairwise_ibs()`, `pairwise_dist()`,
+  `pairwise_grm()`, `pairwise_allele_sharing()` and `snp_*()` is not used
 
 ## Bug fixes
 
@@ -69,39 +71,21 @@
 * the accessor of the C++ kernels checks for missing row and column indices
   before converting them (which overflowed), and then their bounds
 * doxygen documentation for the per-locus and per-individual C++ kernels
-* the bit-packed pairwise kernels (KING, IBS, allele sharing, GRM) check for
-  user interrupts between chunks of loci
-* `snp_king()` and `pairwise_king()` compare all the loci in a single pass
-  in C++, which also computes the kinship coefficients (no temporary FBMs);
-  `block.size` and `block_size` are no longer used
-* `snp_ibs()` and `pairwise_ibs()` compare all the loci in a single pass;
-  `block.size` and `block_size` are no longer used
-* `snp_allele_sharing()`, `pairwise_allele_sharing()`, `indiv_inbreeding()`
-  and `pairwise_dist()` compare all the loci in a single pass (no temporary
-  FBMs); `block.size` and `block_size` are no longer used
-* `loci_ld_clump()` and `loci_ld_prune()` compile their loops over pairs of
-  loci for CPUs with POPCNT, so that r^2 needs no function call per pair
-* one helper fills the matrices of KING, IBS and allele sharing from the
-  counts of the pairs (no change of output)
-* one header (`fbm_geno_codes.h`) checks the indices of rows and columns of
-  FBMs and decodes their bytes into genotypes for the kernels that read
-  FBMs directly (no change of output)
-* one header (`popcount.h`) holds the popcount and the run-time choice of
-  the POPCNT instruction for the pairwise and LD kernels
-* the per-word dispatch of the weighted IBS counts is a function template
-  rather than a class (the same generated code)
-* `gen_tibble()` from a matrix of dosages checks them in one pass rather
-  than two
-* `predict.gt_pca()` decodes the genotypes without testing, for each
-  genotype, whether the least squares projection is used
+* the bit-packed pairwise kernels check for user interrupts between chunks
+  of loci; without loci they stop with "There are no loci"
+* `pairwise_king()`, `pairwise_ibs()`, `pairwise_allele_sharing()`,
+  `pairwise_dist()` and `indiv_inbreeding()` compare all the loci in one pass
+* `loci_ld_clump()` and `loci_ld_prune()` inline r^2 in their loops
+* shared helpers for the pairwise and LD kernels: the scatter of pair
+  counts, FBM indices and genotype codes, and popcount
+* the loops of the pairwise kernels are aligned to 64 bytes (GCC)
+* `gen_tibble()` from a matrix checks the dosages in one pass, not two
+* `predict.gt_pca()` tests for least squares once per locus
 * the unused internal `write_to_FBM()`, `CutBySize()` and `seq2()` are
   removed
-* the C++ code of `loci_ld_clump()` checks the order and ranks of the loci
-  it is given
-* the C++ copy of FBMs (used by `rbind()` and `gt_update_backingfile()`)
-  refuses missing values in its flags of loci to swap
-* experiment (benchmark before keeping): the LD kernels pack the genotypes
-  without a branch on each genotype
+* checks of the arguments of the C++ code of `loci_ld_clump()`, `rbind()`
+  and `gt_update_backingfile()`
+* experiment (benchmark before keeping): LD packs genotypes without branches
 
 # tidypopgen 1.1.0
 
