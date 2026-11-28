@@ -55,6 +55,9 @@
   `block.size` and `block_size` are no longer used
 * `snp_ibs()` and `pairwise_ibs()` compare all the loci in a single pass;
   `block.size` and `block_size` are no longer used
+* `snp_allele_sharing()`, `pairwise_allele_sharing()`, `indiv_inbreeding()`
+  and `pairwise_dist()` compare all the loci in a single pass (no temporary
+  FBMs); `block.size` and `block_size` are no longer used
 
 ## Internal changes
 

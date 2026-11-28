@@ -42,9 +42,9 @@ heterozygote, 1 for opposite homozygotes; or "nucleotide", the same but
 4d/3)}{-3/4 log(1 - 4d/3)}, for d a divergence per nucleotide (\code{NA} for
 d of at least 0.75, with a warning).}
 
-\item{block_size}{maximum number of loci read at once. Genotypes are
-compared in a compact bit-packed form, so this has little effect on
-memory use.}
+\item{block_size}{not used any more (kept for compatibility): all the
+loci are compared in a single pass, packed as bits in chunks of 4096
+loci.}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}

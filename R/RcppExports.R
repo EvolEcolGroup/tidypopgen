@@ -161,8 +161,8 @@ sfs_preview_cpp <- function(n, k, count, n_max) {
     .Call(`_tidypopgen_sfs_preview_cpp`, n, k, count, n_max)
 }
 
-increment_as_counts <- function(k, k2, BM, rowInd, colInd, ncores) {
-    invisible(.Call(`_tidypopgen_increment_as_counts`, k, k2, BM, rowInd, colInd, ncores))
+as_counts_cpp <- function(BM, rowInd, colInd, ncores) {
+    .Call(`_tidypopgen_as_counts_cpp`, BM, rowInd, colInd, ncores)
 }
 
 as_counts_within_groups <- function(BM, rowInd, colInd, groupEnd, ncores) {

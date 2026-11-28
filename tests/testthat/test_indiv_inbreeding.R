@@ -184,6 +184,4 @@ test_that("indiv_inbreeding on a grouped gen_tibble works within groups", {
   )
   expect_equal(inb_list, expected)
   expect_length(inb_list[[3]], 0)
-  # several blocks of loci give the same results
-  expect_equal(.indiv_inbreeding_by_group(grouped_gt, block_size = 7), expected)
 })

@@ -21,9 +21,9 @@
 #'   labelled with the names of the vector).
 #' @param as_matrix boolean, determining whether the results should be a square
 #'   symmetrical matrix (TRUE), or a tidied tibble (FALSE, the default)
-#' @param block_size maximum number of loci read at once. Genotypes are
-#'   compared in a compact bit-packed form, so this has little effect on
-#'   memory use.
+#' @param block_size not used any more (kept for compatibility): all the
+#'   loci are compared in a single pass, packed as bits in chunks of 4096
+#'   loci.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [bigstatsr::nb_cores()]
 #' @param ... other arguments passed to specific methods, currently unused.

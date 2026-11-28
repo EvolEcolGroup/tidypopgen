@@ -97,9 +97,9 @@
 #'   (the p-distance); or "jc", Jukes and Cantor's \eqn{-3/4 \log(1 -
 #'   4d/3)}{-3/4 log(1 - 4d/3)}, for d a divergence per nucleotide (`NA` for
 #'   d of at least 0.75, with a warning).
-#' @param block_size maximum number of loci read at once. Genotypes are
-#'   compared in a compact bit-packed form, so this has little effect on
-#'   memory use.
+#' @param block_size not used any more (kept for compatibility): all the
+#'   loci are compared in a single pass, packed as bits in chunks of 4096
+#'   loci.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [bigstatsr::nb_cores()]
 #' @param ... other arguments passed to specific methods, currently unused.
