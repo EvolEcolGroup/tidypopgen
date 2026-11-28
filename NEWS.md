@@ -108,6 +108,7 @@
   of the FORMAT field
 * the C++ readers share small helpers (integers as text, the writer of new
   files, the prefixes of chromosome names)
+* the readers of the sidecar files move through them with a shared cursor
 
 # tidypopgen 1.1.0
 
