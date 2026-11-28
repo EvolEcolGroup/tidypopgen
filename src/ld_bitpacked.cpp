@@ -196,8 +196,24 @@ LD_ALWAYS_INLINE LdR2 ld_r2_body(const uint64_t* a, const uint64_t* b,
   return res;
 }
 
-static LdR2 ld_r2_generic(const LdPlanes& lp, std::size_t ka, std::size_t kb,
-                          int64_t n) {
+/**
+ * @brief r^2 of loci ka and kb of the packed loci, with the number of
+ *   individuals genotyped at both.
+ *
+ * @details When neither locus has missing genotypes (n_valid == n), only the
+ *   sum of the products needs popcounts (see ld_r2_body()). This is inlined
+ *   into the loops of clumping and pruning, which are compiled twice (with
+ *   and without the POPCNT instruction, see ld_clump_decide_popcnt() and
+ *   ld_prune_popcnt()), so that each pair costs no function call.
+ *
+ * @param lp the packed loci (see ld_pack())
+ * @param ka,kb the (0-based) indices of the two loci in lp
+ * @param n the number of individuals
+ * @return the r^2 (NaN if undefined) and the number of individuals
+ *   genotyped at both loci
+ */
+LD_ALWAYS_INLINE LdR2 ld_r2(const LdPlanes& lp, std::size_t ka,
+                            std::size_t kb, int64_t n) {
   const bool complete = lp.n_valid[ka] == n && lp.n_valid[kb] == n;
   return ld_r2_body(lp.locus(ka), lp.locus(kb), lp.nw, complete,
                     lp.n_valid[ka], lp.sum[ka], lp.ssq[ka], lp.sum[kb],
@@ -205,32 +221,23 @@ static LdR2 ld_r2_generic(const LdPlanes& lp, std::size_t ka, std::size_t kb,
 }
 
 #ifdef LD_X86_POPCNT
-// the same code, compiled to use the POPCNT instruction
-__attribute__((target("popcnt")))
-static LdR2 ld_r2_popcnt(const LdPlanes& lp, std::size_t ka, std::size_t kb,
-                         int64_t n) {
-  const bool complete = lp.n_valid[ka] == n && lp.n_valid[kb] == n;
-  return ld_r2_body(lp.locus(ka), lp.locus(kb), lp.nw, complete,
-                    lp.n_valid[ka], lp.sum[ka], lp.ssq[ka], lp.sum[kb],
-                    lp.ssq[kb]);
+/**
+ * @brief Whether this x86 CPU has the POPCNT instruction (on other
+ *   architectures, the builtin popcount is already fast).
+ */
+static bool ld_use_popcnt() {
+  return __builtin_cpu_supports("popcnt");
 }
 #endif
 
-typedef LdR2 (*LdR2Fun)(const LdPlanes&, std::size_t, std::size_t, int64_t);
-
-// the r^2 function for this CPU
-static LdR2Fun ld_r2_fun() {
-#ifdef LD_X86_POPCNT
-  if (__builtin_cpu_supports("popcnt")) return ld_r2_popcnt;
-#endif
-  return ld_r2_generic;
-}
-
-// Whether a pair of loci counts as linked: r^2 above thr; or, when fewer than
-// min_shared individuals are genotyped at both loci (so that r^2 is not
-// estimated), as chosen by remove_insufficient. An undefined r^2 (no
-// variance over the individuals genotyped at both loci) is never above thr,
-// as in PLINK and bigsnpr.
+/**
+ * @brief Whether a pair of loci counts as linked.
+ *
+ * @details r^2 above thr; or, when fewer than min_shared individuals are
+ *   genotyped at both loci (so that r^2 is not estimated), as chosen by
+ *   remove_insufficient. An undefined r^2 (no variance over the individuals
+ *   genotyped at both loci) is never above thr, as in PLINK and bigsnpr.
+ */
 LD_ALWAYS_INLINE bool ld_linked(const LdR2& r, double thr, int64_t min_shared,
                                 bool remove_insufficient) {
   if (r.n_shared < min_shared) return remove_insufficient;
@@ -239,9 +246,17 @@ LD_ALWAYS_INLINE bool ld_linked(const LdR2& r, double thr, int64_t min_shared,
 
 /******************************************************************************/
 
-// r^2 of the pairs of loci (1-based indices into colInd) given as the
-// columns of `pairs` (2 x n_pairs), with the number of individuals genotyped
-// at both (for tests and checks against PLINK's --r2)
+/**
+ * @brief r^2 of given pairs of loci (for tests, and checks against PLINK's
+ *   --r2).
+ *
+ * @param BM the FBM.code256 of the genotypes (decoded through its code256)
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param pairs a 2 x n_pairs matrix of 1-based indices into colInd
+ * @return a list with the r^2 of each pair and the number of individuals
+ *   genotyped at both loci
+ */
 // [[Rcpp::export]]
 List ld_r2_pairs_cpp(Environment BM,
                      const IntegerVector& rowInd,
@@ -250,7 +265,6 @@ List ld_r2_pairs_cpp(Environment BM,
   LdPlanes lp = ld_pack(BM, rowInd, colInd, 1);
   const int64_t n = rowInd.size();
   const int m = colInd.size();
-  LdR2Fun r2_fun = ld_r2_fun();
   const int n_pairs = pairs.ncol();
   NumericVector r2(n_pairs);
   IntegerVector n_shared(n_pairs);
@@ -259,7 +273,8 @@ List ld_r2_pairs_cpp(Environment BM,
     if (a < 1 || a > m || b < 1 || b > m) {
       Rcpp::stop("pairs out of bounds.");
     }
-    LdR2 r = r2_fun(lp, a - 1, b - 1, n);
+    // (the generic code: the counts, hence r^2, are the same with POPCNT)
+    LdR2 r = ld_r2(lp, a - 1, b - 1, n);
     r2[p] = r.r2;
     n_shared[p] = static_cast<int>(r.n_shared);
   }
@@ -268,15 +283,114 @@ List ld_r2_pairs_cpp(Environment BM,
 
 /******************************************************************************/
 
-// Clumping of the loci of one chromosome, as bigsnpr's clumping_chr()
-// (src/clumping.cpp, GPL-3, Florian Privé), with r^2 over the individuals
-// genotyped at both loci. The loci are visited in order of importance
-// (ordInd, 1-based); a locus is kept unless it is linked (see ld_linked())
-// to a more important locus that is kept, within `size` of its position
-// (pos; loci of colInd in increasing position). Loci are processed in
-// parallel: a thread waits for the decision on a more important locus before
-// using it, so that the result is that of the sequential algorithm.
-// Returns 1 for the loci kept, 0 for the others.
+/**
+ * @brief The decision of clumping on one locus: whether it is kept.
+ *
+ * @details Locus j0 is compared with the loci of ind_to_check (the more
+ *   important loci within its window that were not removed when they were
+ *   listed, see ld_clump_cpp()); it is removed as soon as one of them is
+ *   kept and linked to it (see ld_linked()). Loci that are not decided yet
+ *   (another thread is working on them) are waited for, and loci found to
+ *   be removed are skipped, so that the result is that of the sequential
+ *   algorithm (as bigsnpr's clumping_chr()). Visited entries of ind_to_check
+ *   are set to -1.
+ *
+ * @param j0 the (0-based) locus to decide
+ * @param ind_to_check the loci to compare it with
+ * @param lp,n the packed loci and the number of individuals (see ld_r2())
+ * @param thr,min_shared,remove_insufficient see ld_linked()
+ * @param p_keep the decisions (-1: not decided yet, 0: removed, 1: kept),
+ *   read atomically
+ * @return true if j0 is kept
+ */
+LD_ALWAYS_INLINE bool ld_clump_decide_body(int j0,
+                                           std::vector<int>& ind_to_check,
+                                           const LdPlanes& lp, int64_t n,
+                                           double thr, int min_shared,
+                                           bool remove_insufficient,
+                                           int* p_keep) {
+  const int nb_check = ind_to_check.size();
+  bool keep_j0 = true;
+  bool all_checked = false;
+  while (!all_checked) {
+    all_checked = true;
+    for (int k2 = 0; k2 < nb_check; k2++) {
+      const int jk = ind_to_check[k2];
+      if (jk == -1) continue;
+      int kj;
+      #pragma omp atomic read
+      kj = p_keep[jk];
+      if (kj == -1) {
+        // waiting for the thread deciding on locus jk
+        all_checked = false;
+      } else if (kj == 0) {
+        // removed: no need to check it after all
+        ind_to_check[k2] = -1;
+      } else {
+        LdR2 r = ld_r2(lp, jk, j0, n);
+        if (ld_linked(r, thr, min_shared, remove_insufficient)) {
+          keep_j0 = false;
+          all_checked = true;
+          break;
+        }
+        ind_to_check[k2] = -1;
+      }
+    }
+  }
+  return keep_j0;
+}
+
+// the decision on one locus, without and with POPCNT (the same code, see
+// ld_clump_decide_body()), chosen once per call of ld_clump_cpp()
+typedef bool (*LdClumpDecide)(int, std::vector<int>&, const LdPlanes&,
+                              int64_t, double, int, bool, int*);
+
+static bool ld_clump_decide_generic(int j0, std::vector<int>& ind_to_check,
+                                    const LdPlanes& lp, int64_t n, double thr,
+                                    int min_shared, bool remove_insufficient,
+                                    int* p_keep) {
+  return ld_clump_decide_body(j0, ind_to_check, lp, n, thr, min_shared,
+                              remove_insufficient, p_keep);
+}
+
+#ifdef LD_X86_POPCNT
+__attribute__((target("popcnt")))
+static bool ld_clump_decide_popcnt(int j0, std::vector<int>& ind_to_check,
+                                   const LdPlanes& lp, int64_t n, double thr,
+                                   int min_shared, bool remove_insufficient,
+                                   int* p_keep) {
+  return ld_clump_decide_body(j0, ind_to_check, lp, n, thr, min_shared,
+                              remove_insufficient, p_keep);
+}
+#endif
+
+/**
+ * @brief Clumping of the loci of one chromosome, as bigsnpr's clumping_chr()
+ *   (src/clumping.cpp, GPL-3, Florian Prive), with r^2 over the individuals
+ *   genotyped at both loci.
+ *
+ * @details The loci are visited in order of importance (ordInd, 1-based); a
+ *   locus is kept unless it is linked (see ld_linked()) to a more important
+ *   locus that is kept, within `size` of its position (pos; loci of colInd in
+ *   increasing position). Loci are processed in parallel: a thread waits for
+ *   the decision on a more important locus before using it, so that the
+ *   result is that of the sequential algorithm (see ld_clump_decide_body()).
+ *   Privé F, Aschard H, Ziyatdinov A, Blum MGB (2018) Efficient analysis of
+ *   large-scale genome-wide data with two R packages: bigstatsr and bigsnpr.
+ *   Bioinformatics 34:2781-2787.
+ *
+ * @param BM the FBM.code256 of the genotypes (decoded through its code256)
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci, in increasing position
+ * @param ordInd the (1-based) indices into colInd, by decreasing importance
+ * @param rankInd the rank of importance of each locus (1 is the most
+ *   important)
+ * @param pos the positions of the loci
+ * @param size the half width of the window, in the unit of pos
+ * @param thr,min_shared,remove_insufficient see ld_linked()
+ * @param ncores the number of OpenMP threads
+ * @return 1 for the loci kept, 0 for the others
+ */
 // [[Rcpp::export]]
 IntegerVector ld_clump_cpp(Environment BM,
                            const IntegerVector& rowInd,
@@ -295,7 +409,11 @@ IntegerVector ld_clump_cpp(Environment BM,
   }
   LdPlanes lp = ld_pack(BM, rowInd, colInd, ncores);
   const int64_t n = rowInd.size();
-  LdR2Fun r2_fun = ld_r2_fun();
+  // the decision on a locus, compiled for this CPU
+  LdClumpDecide decide = ld_clump_decide_generic;
+#ifdef LD_X86_POPCNT
+  if (ld_use_popcnt()) decide = ld_clump_decide_popcnt;
+#endif
   // -1: not decided yet, 0: removed, 1: kept
   std::vector<int> keep(m, -1);
   int* p_keep = keep.data();
@@ -339,34 +457,9 @@ IntegerVector ld_clump_cpp(Environment BM,
           }
         }
       }
-      const int nb_check = ind_to_check.size();
-      bool keep_j0 = true;
-      bool all_checked = false;
-      while (!all_checked) {
-        all_checked = true;
-        for (int k2 = 0; k2 < nb_check; k2++) {
-          const int jk = ind_to_check[k2];
-          if (jk == -1) continue;
-          int kj;
-          #pragma omp atomic read
-          kj = p_keep[jk];
-          if (kj == -1) {
-            // waiting for the thread deciding on locus jk
-            all_checked = false;
-          } else if (kj == 0) {
-            // removed: no need to check it after all
-            ind_to_check[k2] = -1;
-          } else {
-            LdR2 r = r2_fun(lp, jk, j0, n);
-            if (ld_linked(r, thr, min_shared, remove_insufficient)) {
-              keep_j0 = false;
-              all_checked = true;
-              break;
-            }
-            ind_to_check[k2] = -1;
-          }
-        }
-      }
+      // compare j0 with them
+      const bool keep_j0 = decide(j0, ind_to_check, lp, n, thr, min_shared,
+                                  remove_insufficient, p_keep);
       #pragma omp atomic write
       p_keep[j0] = keep_j0;
     }
@@ -376,53 +469,30 @@ IntegerVector ld_clump_cpp(Environment BM,
 
 /******************************************************************************/
 
-// Pruning of the loci of one chromosome, as PLINK 1.9's --indep-pairwise
-// (ld_prune() in plink_ld.c, GPL-3, Christopher Chang, pairwise mode), with
-// r^2 over the individuals genotyped at both loci. The loci of colInd are in
-// increasing position (pos, in bp), all of them used (PLINK's
-// marker_exclude is empty). The window holds `window_size` loci, or, with
-// window_kb, the loci within window_size kb of its first locus; it moves by
-// `step` loci. Within a window, each locus that is not pruned is compared,
-// in order, with the following ones (skipping pairs already compared) until
-// the first that is linked (see ld_linked(); PLINK's threshold is
-// thr * (1 + 2^-44)); the one with the lower MAF (maf, from the genotyped
-// individuals) is then pruned, the later one on a tie, and the comparisons
-// move on to the next locus; the window is scanned again until no locus is
-// pruned. Loci with no variance over their genotyped individuals are pruned
-// when they enter a window, as in PLINK (a chromosome with a single locus
-// keeps it). The bookkeeping of the window (live loci, the first locus that
-// each still has to be compared with) follows PLINK's code.
-// Returns 1 for the loci kept, 0 for the others.
-// [[Rcpp::export]]
-IntegerVector ld_prune_cpp(Environment BM,
-                           const IntegerVector& rowInd,
-                           const IntegerVector& colInd,
-                           const NumericVector& pos,
-                           int window_size,
-                           bool window_kb,
-                           int step,
-                           double thr,
-                           const NumericVector& maf,
-                           int min_shared,
-                           bool remove_insufficient,
-                           int ncores) {
-  const std::size_t m = colInd.size();
-  if (static_cast<std::size_t>(pos.size()) != m ||
-      static_cast<std::size_t>(maf.size()) != m) {
-    Rcpp::stop("pos and maf should have one value per locus.");
-  }
-  if (window_size < 1 || step < 1) {
-    Rcpp::stop("window_size and step should be positive.");
-  }
-  if (m == 0) return IntegerVector(0);
-  LdPlanes lp = ld_pack(BM, rowInd, colInd, ncores);
-  const int64_t n = rowInd.size();
-  LdR2Fun r2_fun = ld_r2_fun();
+/**
+ * @brief The window loop of PLINK 1.9's --indep-pairwise (pairwise mode),
+ *   once the loci are packed: see ld_prune_cpp().
+ *
+ * @details Sequential; inlined into ld_prune_generic() and ld_prune_popcnt(),
+ *   so that r^2 (ld_r2()) is inlined in its loops.
+ *
+ * @param lp,n the packed loci and the number of individuals
+ * @param pos,window_size,window_kb,step,thr,maf,min_shared,
+ *   remove_insufficient see ld_prune_cpp()
+ * @param pruned set to 1 for the loci pruned (m values, all 0 on entry)
+ */
+LD_ALWAYS_INLINE void ld_prune_body(const LdPlanes& lp, int64_t n,
+                                    const NumericVector& pos,
+                                    int window_size, bool window_kb,
+                                    int step, double thr,
+                                    const NumericVector& maf,
+                                    int min_shared, bool remove_insufficient,
+                                    std::vector<char>& pruned) {
+  const std::size_t m = pruned.size();
   // PLINK's SMALL_EPSILON
   const double eps = 0.00000000000005684341886080801486968994140625;
   const double prune_thr = thr * (1 + eps);
   const double kb = 1000.0 * window_size;
-  std::vector<char> pruned(m, 0);
   // a locus with no variance over its genotyped individuals is pruned when it
   // is loaded (PLINK's ld_process_load())
   auto load = [&](std::size_t l) {
@@ -472,7 +542,7 @@ IntegerVector ld_prune_cpp(Environment BM,
           }
           for (; v < cur; v++) {
             if (pruned[live[v]]) continue;
-            LdR2 r = r2_fun(lp, live[u], live[v], n);
+            LdR2 r = ld_r2(lp, live[u], live[v], n);
             if (ld_linked(r, prune_thr, min_shared, remove_insufficient)) {
               at_least_one_prune = true;
               // prune the locus with the lower MAF (the later one on a tie)
@@ -534,6 +604,105 @@ IntegerVector ld_prune_cpp(Environment BM,
     if (cur > prev_end) start_arr[cur - 1] = window_end;
     Rcpp::checkUserInterrupt();
   }
+}
+
+// the window loop, without and with POPCNT (the same code, see
+// ld_prune_body()), chosen once per call of ld_prune_cpp()
+static void ld_prune_generic(const LdPlanes& lp, int64_t n,
+                             const NumericVector& pos, int window_size,
+                             bool window_kb, int step, double thr,
+                             const NumericVector& maf, int min_shared,
+                             bool remove_insufficient,
+                             std::vector<char>& pruned) {
+  ld_prune_body(lp, n, pos, window_size, window_kb, step, thr, maf,
+                min_shared, remove_insufficient, pruned);
+}
+
+#ifdef LD_X86_POPCNT
+__attribute__((target("popcnt")))
+static void ld_prune_popcnt(const LdPlanes& lp, int64_t n,
+                            const NumericVector& pos, int window_size,
+                            bool window_kb, int step, double thr,
+                            const NumericVector& maf, int min_shared,
+                            bool remove_insufficient,
+                            std::vector<char>& pruned) {
+  ld_prune_body(lp, n, pos, window_size, window_kb, step, thr, maf,
+                min_shared, remove_insufficient, pruned);
+}
+#endif
+
+/**
+ * @brief Pruning of the loci of one chromosome, as PLINK 1.9's
+ *   --indep-pairwise (ld_prune() in plink_ld.c, GPL-3, Christopher Chang,
+ *   pairwise mode), with r^2 over the individuals genotyped at both loci.
+ *
+ * @details The loci of colInd are in increasing position (pos, in bp), all
+ *   of them used (PLINK's marker_exclude is empty). The window holds
+ *   `window_size` loci, or, with window_kb, the loci within window_size kb
+ *   of its first locus; it moves by `step` loci. Within a window, each locus
+ *   that is not pruned is compared, in order, with the following ones
+ *   (skipping pairs already compared) until the first that is linked (see
+ *   ld_linked(); PLINK's threshold is thr * (1 + 2^-44)); the one with the
+ *   lower MAF (maf, from the genotyped individuals) is then pruned, the
+ *   later one on a tie, and the comparisons move on to the next locus; the
+ *   window is scanned again until no locus is pruned. Loci with no variance
+ *   over their genotyped individuals are pruned when they enter a window, as
+ *   in PLINK (a chromosome with a single locus keeps it). The bookkeeping of
+ *   the window (live loci, the first locus that each still has to be
+ *   compared with) follows PLINK's code (Chang et al. 2015,
+ *   https://doi.org/10.1186/s13742-015-0047-8).
+ *
+ * @param BM the FBM.code256 of the genotypes (decoded through its code256)
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci, in increasing position
+ * @param pos the positions of the loci (bp)
+ * @param window_size the size of the window, in loci (or kb, see window_kb)
+ * @param window_kb whether window_size is in kb
+ * @param step the number of loci by which the window moves
+ * @param thr the threshold of r^2
+ * @param maf the minor allele frequency of each locus
+ * @param min_shared,remove_insufficient see ld_linked()
+ * @param ncores the number of OpenMP threads (to pack the loci)
+ * @return 1 for the loci kept, 0 for the others
+ */
+// [[Rcpp::export]]
+IntegerVector ld_prune_cpp(Environment BM,
+                           const IntegerVector& rowInd,
+                           const IntegerVector& colInd,
+                           const NumericVector& pos,
+                           int window_size,
+                           bool window_kb,
+                           int step,
+                           double thr,
+                           const NumericVector& maf,
+                           int min_shared,
+                           bool remove_insufficient,
+                           int ncores) {
+  const std::size_t m = colInd.size();
+  if (static_cast<std::size_t>(pos.size()) != m ||
+      static_cast<std::size_t>(maf.size()) != m) {
+    Rcpp::stop("pos and maf should have one value per locus.");
+  }
+  if (window_size < 1 || step < 1) {
+    Rcpp::stop("window_size and step should be positive.");
+  }
+  if (m == 0) return IntegerVector(0);
+  LdPlanes lp = ld_pack(BM, rowInd, colInd, ncores);
+  const int64_t n = rowInd.size();
+  std::vector<char> pruned(m, 0);
+  // the window loop, compiled for this CPU
+#ifdef LD_X86_POPCNT
+  if (ld_use_popcnt()) {
+    ld_prune_popcnt(lp, n, pos, window_size, window_kb, step, thr, maf,
+                    min_shared, remove_insufficient, pruned);
+  } else {
+    ld_prune_generic(lp, n, pos, window_size, window_kb, step, thr, maf,
+                     min_shared, remove_insufficient, pruned);
+  }
+#else
+  ld_prune_generic(lp, n, pos, window_size, window_kb, step, thr, maf,
+                   min_shared, remove_insufficient, pruned);
+#endif
   IntegerVector keep(m);
   for (std::size_t l = 0; l < m; l++) keep[l] = !pruned[l];
   return keep;
