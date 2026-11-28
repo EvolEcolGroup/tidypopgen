@@ -21,28 +21,18 @@
 
 #include <bigstatsr/BMAcc.h>
 #include "fbm_geno_codes.h"
+#include "popcount.h"
 #include <cmath>
 #include <cstdint>
 #include <vector>
 
 /******************************************************************************/
 
-// Hardware popcount: the default x86-64 target used to compile R packages does
-// not include the POPCNT instruction, so the r^2 kernel is compiled twice, and
-// the version with POPCNT is used on CPUs that have it (as in
-// pairwise_bitpacked.h).
-#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__))
-#define LD_X86_POPCNT 1
-#endif
-
-#if defined(__GNUC__)
-#define LD_ALWAYS_INLINE inline __attribute__((always_inline))
-#else
-#define LD_ALWAYS_INLINE inline
-#endif
-
-LD_ALWAYS_INLINE int64_t ld_pop(uint64_t x) {
-  return static_cast<int64_t>(__builtin_popcountll(x));
+// Hardware popcount: the loops that compute r^2 are compiled twice, and the
+// version with POPCNT is used on x86 CPUs that have it (see popcount.h,
+// shared with pairwise_bitpacked.h); counts are 64-bit here
+PW_ALWAYS_INLINE int64_t ld_pop(uint64_t x) {
+  return static_cast<int64_t>(pw_popcount(x));
 }
 
 /******************************************************************************/
@@ -136,7 +126,7 @@ struct LdR2 {
 // The counts over the individuals genotyped at both loci (a and b point at
 // their planes); when neither locus has missing genotypes, only the sum of
 // the products needs popcounts
-LD_ALWAYS_INLINE LdR2 ld_r2_body(const uint64_t* a, const uint64_t* b,
+PW_ALWAYS_INLINE LdR2 ld_r2_body(const uint64_t* a, const uint64_t* b,
                                  std::size_t nw, bool complete,
                                  int64_t n_a, int64_t s_a, int64_t q_a,
                                  int64_t s_b, int64_t q_b) {
@@ -201,23 +191,13 @@ LD_ALWAYS_INLINE LdR2 ld_r2_body(const uint64_t* a, const uint64_t* b,
  * @return the r^2 (NaN if undefined) and the number of individuals
  *   genotyped at both loci
  */
-LD_ALWAYS_INLINE LdR2 ld_r2(const LdPlanes& lp, std::size_t ka,
+PW_ALWAYS_INLINE LdR2 ld_r2(const LdPlanes& lp, std::size_t ka,
                             std::size_t kb, int64_t n) {
   const bool complete = lp.n_valid[ka] == n && lp.n_valid[kb] == n;
   return ld_r2_body(lp.locus(ka), lp.locus(kb), lp.nw, complete,
                     lp.n_valid[ka], lp.sum[ka], lp.ssq[ka], lp.sum[kb],
                     lp.ssq[kb]);
 }
-
-#ifdef LD_X86_POPCNT
-/**
- * @brief Whether this x86 CPU has the POPCNT instruction (on other
- *   architectures, the builtin popcount is already fast).
- */
-static bool ld_use_popcnt() {
-  return __builtin_cpu_supports("popcnt");
-}
-#endif
 
 /**
  * @brief Whether a pair of loci counts as linked.
@@ -227,7 +207,7 @@ static bool ld_use_popcnt() {
  *   remove_insufficient. An undefined r^2 (no variance over the individuals
  *   genotyped at both loci) is never above thr, as in PLINK and bigsnpr.
  */
-LD_ALWAYS_INLINE bool ld_linked(const LdR2& r, double thr, int64_t min_shared,
+PW_ALWAYS_INLINE bool ld_linked(const LdR2& r, double thr, int64_t min_shared,
                                 bool remove_insufficient) {
   if (r.n_shared < min_shared) return remove_insufficient;
   return r.r2 > thr;
@@ -292,7 +272,7 @@ List ld_r2_pairs_cpp(Environment BM,
  *   read atomically
  * @return true if j0 is kept
  */
-LD_ALWAYS_INLINE bool ld_clump_decide_body(int j0,
+PW_ALWAYS_INLINE bool ld_clump_decide_body(int j0,
                                            std::vector<int>& ind_to_check,
                                            const LdPlanes& lp, int64_t n,
                                            double thr, int min_shared,
@@ -342,7 +322,7 @@ static bool ld_clump_decide_generic(int j0, std::vector<int>& ind_to_check,
                               remove_insufficient, p_keep);
 }
 
-#ifdef LD_X86_POPCNT
+#ifdef PW_X86_POPCNT
 __attribute__((target("popcnt")))
 static bool ld_clump_decide_popcnt(int j0, std::vector<int>& ind_to_check,
                                    const LdPlanes& lp, int64_t n, double thr,
@@ -400,8 +380,8 @@ IntegerVector ld_clump_cpp(Environment BM,
   const int64_t n = rowInd.size();
   // the decision on a locus, compiled for this CPU
   LdClumpDecide decide = ld_clump_decide_generic;
-#ifdef LD_X86_POPCNT
-  if (ld_use_popcnt()) decide = ld_clump_decide_popcnt;
+#ifdef PW_X86_POPCNT
+  if (pw_cpu_has_popcnt()) decide = ld_clump_decide_popcnt;
 #endif
   // -1: not decided yet, 0: removed, 1: kept
   std::vector<int> keep(m, -1);
@@ -470,7 +450,7 @@ IntegerVector ld_clump_cpp(Environment BM,
  *   remove_insufficient see ld_prune_cpp()
  * @param pruned set to 1 for the loci pruned (m values, all 0 on entry)
  */
-LD_ALWAYS_INLINE void ld_prune_body(const LdPlanes& lp, int64_t n,
+PW_ALWAYS_INLINE void ld_prune_body(const LdPlanes& lp, int64_t n,
                                     const NumericVector& pos,
                                     int window_size, bool window_kb,
                                     int step, double thr,
@@ -607,7 +587,7 @@ static void ld_prune_generic(const LdPlanes& lp, int64_t n,
                 min_shared, remove_insufficient, pruned);
 }
 
-#ifdef LD_X86_POPCNT
+#ifdef PW_X86_POPCNT
 __attribute__((target("popcnt")))
 static void ld_prune_popcnt(const LdPlanes& lp, int64_t n,
                             const NumericVector& pos, int window_size,
@@ -680,8 +660,8 @@ IntegerVector ld_prune_cpp(Environment BM,
   const int64_t n = rowInd.size();
   std::vector<char> pruned(m, 0);
   // the window loop, compiled for this CPU
-#ifdef LD_X86_POPCNT
-  if (ld_use_popcnt()) {
+#ifdef PW_X86_POPCNT
+  if (pw_cpu_has_popcnt()) {
     ld_prune_popcnt(lp, n, pos, window_size, window_kb, step, thr, maf,
                     min_shared, remove_insufficient, pruned);
   } else {

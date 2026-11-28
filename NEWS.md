@@ -65,6 +65,8 @@
 * one header (`fbm_geno_codes.h`) checks the indices of rows and columns of
   FBMs and decodes their bytes into genotypes for the kernels that read
   FBMs directly (no change of output)
+* one header (`popcount.h`) holds the popcount and the run-time choice of
+  the POPCNT instruction for the pairwise and LD kernels
 
 ## Internal changes
 

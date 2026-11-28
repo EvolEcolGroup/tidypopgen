@@ -44,15 +44,11 @@
 
 /******************************************************************************/
 
-// Hardware popcount: the default x86-64 target used to compile R packages does
-// not include the POPCNT instruction (so __builtin_popcountll would call a
-// slow software routine); on x86 we therefore compile a second version of the
-// inner loop for CPUs with POPCNT (virtually all of them), and choose between
-// the two at run time. On other architectures (e.g. arm64) the builtin
-// already maps to a fast instruction.
-#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__))
-#define PW_X86_POPCNT 1
-#endif
+// Hardware popcount (PW_X86_POPCNT, PW_ALWAYS_INLINE, pw_popcount() and
+// pw_cpu_has_popcnt()): on x86, the inner loop is compiled a second time for
+// CPUs with POPCNT (virtually all of them), chosen at run time (see
+// popcount.h, shared with ld_bitpacked.cpp)
+#include "popcount.h"
 
 // AVX2 (x86-64 only): KING counts for 4 words at a time, with a vectorised
 // popcount (a lookup of each half byte with vpshufb, Mula, Kurz and Lemire
@@ -63,16 +59,6 @@
 #define PW_X86_AVX2 1
 #include <immintrin.h>
 #endif
-
-#if defined(__GNUC__)
-#define PW_ALWAYS_INLINE inline __attribute__((always_inline))
-#else
-#define PW_ALWAYS_INLINE inline
-#endif
-
-PW_ALWAYS_INLINE uint32_t pw_popcount(uint64_t x) {
-  return static_cast<uint32_t>(__builtin_popcountll(x));
-}
 
 /******************************************************************************/
 
@@ -589,7 +575,7 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   // use the hardware popcount when available
   bool use_popcnt = false;
 #ifdef PW_X86_POPCNT
-  use_popcnt = __builtin_cpu_supports("popcnt");
+  use_popcnt = pw_cpu_has_popcnt();
 #else
   // not used without x86 (avoids an unused-variable warning with -Wall)
   (void) use_popcnt;
