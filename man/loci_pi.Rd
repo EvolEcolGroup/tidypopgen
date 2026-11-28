@@ -90,6 +90,15 @@ a number of allele copies equal to its ploidy.
 This corresponds to the unbiased gene diversity estimator of
 Nei and Roychoudhury (1974) and is applicable to diploid, polyploid
 mixed-ploidy, and pseudohaploid \code{gen_tibble} objects alike.
+
+Pi is computed from the allele counts however small the sample, so it is
+defined whenever there are at least two valid allele copies at a locus
+(\eqn{n \ge 2}), and \code{NA} otherwise (e.g. at a locus where the only
+valid genotype is that of a single haploid or pseudohaploid individual,
+or where all genotypes are missing). A single diploid individual thus has
+a pi of 1 at loci where it is heterozygous and 0 where it is homozygous,
+whether it is alone in an ungrouped \code{\link{gen_tibble}} or forms a group of
+its own in a grouped one.
 }
 \examples{
 \dontshow{if (all(rlang::is_installed(c("RhpcBLASctl", "data.table")))) withAutoprint(\{ # examplesIf}

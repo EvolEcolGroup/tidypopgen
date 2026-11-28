@@ -33,6 +33,10 @@
   `pairwise_grm()` and `pairwise_allele_sharing()`, and `block.size` of
   `snp_king()`, `snp_ibs()` and `snp_allele_sharing()`, are deprecated (they
   are not used)
+* `loci_pi()` of a single individual (alone or as the only individual of a
+  grouped `gen_tibble`) is computed from its allele counts (e.g. 1 at the
+  heterozygous loci of a diploid), as for a group of one individual in
+  larger grouped data, rather than `NA` at every locus
 
 ## Bug fixes
 
