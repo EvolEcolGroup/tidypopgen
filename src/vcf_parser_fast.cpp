@@ -1381,6 +1381,98 @@ List vcf_to_bk(std::string filename, std::string bk_file,
 }
 
 /******************************************************************************
+ * The targets of the genotypes of a file in the FBM of several merged files
+ *
+ * The rows and columns of the merged FBM where vcf_merge_genotypes() and
+ * bk_merge_genotypes() write the genotypes of a file, with the alleles to
+ * swap and the ploidy of its individuals, checked by check_merge_targets()
+ * and copied into C++ vectors (so that the parallel loops do not touch R
+ * objects).
+ */
+struct MergeTargets {
+  unsigned char* bm; // the raw bytes of the merged FBM (column-major)
+  size_t n_rows; // number of rows of the merged FBM
+  size_t n_cols; // number of columns of the merged FBM
+  size_t n_individuals; // number of individuals of the file
+  long n_snps; // number of biallelic snps of the file
+  bool any_swap; // whether `swap` was given (not empty)
+  bool reorder; // whether the rows are given by `row` (not row_offset)
+  std::vector<size_t> row_vec; // the row of each individual (with reorder)
+  std::vector<int> col_vec; // the column of each snp (-1 if not kept)
+  std::vector<char> swap_vec; // whether the alleles of each snp are swapped
+  std::vector<int> ploidy_vec; // the ploidy of each individual
+};
+
+/**
+ * @brief Check where the genotypes of a file go in the FBM of several merged
+ *   files
+ * @details The checks shared by vcf_merge_genotypes() and
+ *   bk_merge_genotypes(): the rows of the file (row_offset onwards, or
+ *   `row`) and the columns of its snps must be within the FBM, and `swap`
+ *   must be empty or have one value per snp.
+ * @param BM the merged FBM.code256
+ * @param row_offset the (0-based) row of the first individual of the file
+ *   (ignored if `row` is not empty)
+ * @param row the (0-based) row of each individual, or an empty vector
+ * @param col the (0-based) column of each biallelic snp (-1 or NA if not
+ *   kept)
+ * @param swap whether the alleles of each snp are swapped, or an empty vector
+ * @param ploidy the ploidy of each individual of the file
+ * @return the checked targets (see MergeTargets)
+ */
+inline MergeTargets check_merge_targets(Environment BM, int row_offset,
+                                        const IntegerVector& row,
+                                        const IntegerVector& col,
+                                        const LogicalVector& swap,
+                                        const IntegerVector& ploidy) {
+  MergeTargets t;
+  XPtr<FBM_RW> xp_bm = BM["address_rw"];
+  t.bm = static_cast<unsigned char*>(xp_bm->matrix());
+  t.n_rows = xp_bm->nrow();
+  t.n_cols = xp_bm->ncol();
+  t.n_individuals = ploidy.size();
+  t.n_snps = col.size();
+  t.any_swap = swap.size() > 0;
+  t.reorder = row.size() > 0;
+  // check that the rows and columns of this file are within the FBM
+  if (t.reorder) {
+    if ((size_t) row.size() != t.n_individuals) {
+      stop("'row' should have one value per individual");
+    }
+    t.row_vec.resize(t.n_individuals);
+    for (size_t i = 0; i < t.n_individuals; i++) {
+      if ((row[i] == NA_INTEGER) || (row[i] < 0) ||
+          ((size_t) row[i] >= t.n_rows)) {
+        stop("'row' is out of the bounds of the merged FBM");
+      }
+      t.row_vec[i] = row[i];
+    }
+  } else if ((row_offset < 0) ||
+             ((size_t) row_offset + t.n_individuals > t.n_rows)) {
+    stop("the merged FBM does not have enough rows for this file");
+  }
+  for (long k = 0; k < t.n_snps; k++) {
+    if ((col[k] != NA_INTEGER) && (col[k] >= 0) &&
+        ((size_t) col[k] >= t.n_cols)) {
+      stop("'col' is out of the bounds of the merged FBM");
+    }
+  }
+  if (t.any_swap && (swap.size() != t.n_snps)) {
+    stop("'swap' should have one value per biallelic snp");
+  }
+  // (copies, so that the parallel loops do not touch R objects)
+  t.col_vec.assign(col.begin(), col.end());
+  t.swap_vec.assign(t.n_snps, 0);
+  if (t.any_swap) {
+    for (long k = 0; k < t.n_snps; k++) {
+      t.swap_vec[k] = (swap[k] == TRUE);
+    }
+  }
+  t.ploidy_vec.assign(ploidy.begin(), ploidy.end());
+  return t;
+}
+
+/******************************************************************************
  * Write the genotypes of a VCF into the FBM of several merged VCFs
  *
  * This is the second pass of gt_merge_vcfs() and gt_concat_vcfs(): their
@@ -1449,42 +1541,20 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
     }
     samples = Rcpp::as<std::vector<std::string> >(sample_names);
   }
-  XPtr<FBM_RW> xp_bm = BM["address_rw"];
-  unsigned char* bm = static_cast<unsigned char*>(xp_bm->matrix());
-  size_t n_rows = xp_bm->nrow(); // number of rows of the merged FBM
-  size_t n_cols = xp_bm->ncol(); // number of columns of the merged FBM
-  size_t n_individuals = ploidy.size();
-  long n_snps = col.size();
-  bool any_swap = swap.size() > 0;
-  bool reorder = row.size() > 0;
-
-  // check that the rows and columns of this file are within the FBM
-  std::vector<size_t> row_vec;
-  if (reorder) {
-    if ((size_t) row.size() != n_individuals) {
-      stop("'row' should have one value per individual");
-    }
-    row_vec.resize(n_individuals);
-    for (size_t i = 0; i < n_individuals; i++) {
-      if ((row[i] == NA_INTEGER) || (row[i] < 0) ||
-          ((size_t) row[i] >= n_rows)) {
-        stop("'row' is out of the bounds of the merged FBM");
-      }
-      row_vec[i] = row[i];
-    }
-  } else if ((row_offset < 0) ||
-             ((size_t) row_offset + n_individuals > n_rows)) {
-    stop("the merged FBM does not have enough rows for this file");
-  }
-  for (long k = 0; k < n_snps; k++) {
-    if ((col[k] != NA_INTEGER) && (col[k] >= 0) &&
-        ((size_t) col[k] >= n_cols)) {
-      stop("'col' is out of the bounds of the merged FBM");
-    }
-  }
-  if (any_swap && (swap.size() != n_snps)) {
-    stop("'swap' should have one value per biallelic snp");
-  }
+  // check where the genotypes go in the merged FBM (see
+  // check_merge_targets()), and move the checked targets into local
+  // variables, which the parallel loop below uses as before
+  MergeTargets targets = check_merge_targets(BM, row_offset, row, col, swap,
+                                             ploidy);
+  unsigned char* bm = targets.bm;
+  size_t n_rows = targets.n_rows; // number of rows of the merged FBM
+  size_t n_individuals = targets.n_individuals;
+  long n_snps = targets.n_snps;
+  bool reorder = targets.reorder;
+  std::vector<size_t> row_vec = std::move(targets.row_vec);
+  std::vector<int> col_vec = std::move(targets.col_vec);
+  std::vector<char> swap_vec = std::move(targets.swap_vec);
+  std::vector<int> ploidy_vec = std::move(targets.ploidy_vec);
   if ((missing_value < 1) || (missing_value > 255)) {
     stop("'missing_value' should be between 1 and 255");
   }
@@ -1492,17 +1562,8 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
   // (as checked by vcf_to_bk())
   size_t max_ploidy = 0;
   for (size_t i = 0; i < n_individuals; i++) {
-    max_ploidy = std::max(max_ploidy, (size_t) ploidy[i]);
+    max_ploidy = std::max(max_ploidy, (size_t) ploidy_vec[i]);
   }
-  // (copies, so that the parallel loop does not touch R objects)
-  std::vector<int> col_vec(col.begin(), col.end());
-  std::vector<char> swap_vec(n_snps, 0);
-  if (any_swap) {
-    for (long k = 0; k < n_snps; k++) {
-      swap_vec[k] = (swap[k] == TRUE);
-    }
-  }
-  std::vector<int> ploidy_vec(ploidy.begin(), ploidy.end());
   const unsigned char missing = (unsigned char) missing_value;
 
   VcfLineReader reader(filename, n_threads);
@@ -1639,44 +1700,23 @@ void bk_merge_genotypes(std::string cache_file, Environment BM, int row_offset,
                         const LogicalVector& swap,
                         const IntegerVector& ploidy, int cache_missing,
                         int missing_value, int n_threads = 1) {
-  XPtr<FBM_RW> xp_bm = BM["address_rw"];
-  unsigned char* bm = static_cast<unsigned char*>(xp_bm->matrix());
-  size_t n_rows = xp_bm->nrow(); // number of rows of the merged FBM
-  size_t n_cols = xp_bm->ncol(); // number of columns of the merged FBM
-  size_t n_individuals = ploidy.size();
-  long n_snps = col.size();
-  bool any_swap = swap.size() > 0;
-  bool reorder = row.size() > 0;
   if (n_threads < 1) {
     stop("'n_threads' should be a positive integer");
   }
-  // check that the rows and columns of this file are within the FBM
-  std::vector<size_t> row_vec;
-  if (reorder) {
-    if ((size_t) row.size() != n_individuals) {
-      stop("'row' should have one value per individual");
-    }
-    row_vec.resize(n_individuals);
-    for (size_t i = 0; i < n_individuals; i++) {
-      if ((row[i] == NA_INTEGER) || (row[i] < 0) ||
-          ((size_t) row[i] >= n_rows)) {
-        stop("'row' is out of the bounds of the merged FBM");
-      }
-      row_vec[i] = row[i];
-    }
-  } else if ((row_offset < 0) ||
-             ((size_t) row_offset + n_individuals > n_rows)) {
-    stop("the merged FBM does not have enough rows for this file");
-  }
-  for (long k = 0; k < n_snps; k++) {
-    if ((col[k] != NA_INTEGER) && (col[k] >= 0) &&
-        ((size_t) col[k] >= n_cols)) {
-      stop("'col' is out of the bounds of the merged FBM");
-    }
-  }
-  if (any_swap && (swap.size() != n_snps)) {
-    stop("'swap' should have one value per biallelic snp");
-  }
+  // check where the genotypes go in the merged FBM (see
+  // check_merge_targets()), and move the checked targets into local
+  // variables, which the parallel loop below uses as before
+  MergeTargets targets = check_merge_targets(BM, row_offset, row, col, swap,
+                                             ploidy);
+  unsigned char* bm = targets.bm;
+  size_t n_rows = targets.n_rows; // number of rows of the merged FBM
+  size_t n_individuals = targets.n_individuals;
+  long n_snps = targets.n_snps;
+  bool reorder = targets.reorder;
+  std::vector<size_t> row_vec = std::move(targets.row_vec);
+  std::vector<int> col_vec = std::move(targets.col_vec);
+  std::vector<char> swap_vec = std::move(targets.swap_vec);
+  std::vector<int> ploidy_vec = std::move(targets.ploidy_vec);
   if ((missing_value < 1) || (missing_value > 255) || (cache_missing < 1) ||
       (cache_missing > 255)) {
     stop("'missing_value' and 'cache_missing' should be between 1 and 255");
@@ -1684,15 +1724,6 @@ void bk_merge_genotypes(std::string cache_file, Environment BM, int row_offset,
   if (n_individuals == 0) {
     return;
   }
-  // (copies, so that the parallel loop does not touch R objects)
-  std::vector<int> col_vec(col.begin(), col.end());
-  std::vector<char> swap_vec(n_snps, 0);
-  if (any_swap) {
-    for (long k = 0; k < n_snps; k++) {
-      swap_vec[k] = (swap[k] == TRUE);
-    }
-  }
-  std::vector<int> ploidy_vec(ploidy.begin(), ploidy.end());
   const unsigned char missing = (unsigned char) missing_value;
   const unsigned char c_missing = (unsigned char) cache_missing;
   // genotypes are copied as they are when the missing values are the same

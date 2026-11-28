@@ -100,6 +100,8 @@
 * the C++ text writers (of `gt_as_plink()`, `gt_as_vcf()`,
   `gt_as_geno_lea()`) check their indices and lookup tables
 * the readers of .bed and .geno files share their C++ code
+* the two C++ functions that write the genotypes of `gt_merge_vcfs()` and
+  `gt_concat_vcfs()` share their checks
 
 # tidypopgen 1.1.0
 
