@@ -30,7 +30,8 @@
 * `loci_alt_freq()` and `loci_maf()` no longer warn that they need a unit
   test on polyploid and mixed-ploidy data (they now have one)
 * `block_size` of `pairwise_king()`, `pairwise_ibs()`, `pairwise_dist()`,
-  `pairwise_grm()`, `pairwise_allele_sharing()` and `snp_*()` is not used
+  `pairwise_grm()` and `pairwise_allele_sharing()`, and `block.size` of the
+  `snp_*()` functions, are not used
 
 ## Bug fixes
 
