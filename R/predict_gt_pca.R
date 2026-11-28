@@ -319,8 +319,9 @@ predict.gt_pca <- function(
 
 # The indices, in the loci of data, of the loci of the gt_pca object, after
 # checking that data has all of them, with the same alleles (for predict()
-# and for the loadings of gt_dapc()). `what` and `pca_name` name data and the
-# PCA in the errors.
+# and for the loadings of gt_dapc()). A missing allele (e.g. the alternate
+# allele of a monomorphic locus) matches only a missing allele. `what` and
+# `pca_name` name data and the PCA in the errors.
 pca_match_loci <- function(object, data, what = "new_data",
                            pca_name = "object") {
   # (a single match() hashes the loci names once)
@@ -328,10 +329,16 @@ pca_match_loci <- function(object, data, what = "new_data",
   if (anyNA(loci_subset)) {
     stop("loci used in ", pca_name, " are not present in ", what)
   }
+  # the same allele in both, or missing in both (never NA)
+  same_allele <- function(a, b) {
+    (is.na(a) & is.na(b)) | (!is.na(a) & !is.na(b) & a == b)
+  }
+  data_ref <- show_loci(data)$allele_ref[loci_subset]
+  data_alt <- show_loci(data)$allele_alt[loci_subset]
   if (
     !all(
-      all(show_loci(data)$allele_ref[loci_subset] == object$loci$allele_ref),
-      all(show_loci(data)$allele_alt[loci_subset] == object$loci$allele_alt)
+      same_allele(data_ref, object$loci$allele_ref),
+      same_allele(data_alt, object$loci$allele_alt)
     )
   ) {
     stop(paste(

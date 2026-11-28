@@ -94,6 +94,10 @@
   internal products: fix `n_cores = 1`, which used several cores and gave
   results slightly different (about 1e-7) from those of more cores; results
   are now the same whatever `n_cores`
+* `predict()` of a `gt_pca` and `gt_dapc(data = )`: fix the error "missing
+  value where TRUE/FALSE needed" with loci without an allele (e.g. the
+  alternate allele of a monomorphic locus); a missing allele matches only a
+  missing allele
 
 ## Internal changes
 

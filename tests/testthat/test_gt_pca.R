@@ -54,6 +54,21 @@ test_that("fit_gt_pca_and_predict", {
   ))
 })
 
+test_that("predict() matches loci with missing alleles", {
+  # locus rs3 of the example has no alternate allele
+  example_gt <- load_example_gt("gen_tbl")
+  expect_true(is.na(show_loci(example_gt)$allele_alt[3]))
+  pca <- gt_pca(example_gt, k = 2, n_cores = 1)
+  expect_equal(dim(predict(pca, new_data = example_gt)), c(7, 2))
+  # a missing allele matches only a missing allele
+  edited_gt <- example_gt
+  show_loci(edited_gt)$allele_alt[3] <- "G"
+  expect_error(
+    predict(pca, new_data = edited_gt),
+    "ref and alt alleles differ"
+  )
+})
+
 test_that("adjusting roll_size fixes gt_pca_autoSVD problem ", {
   # the genotypes are random: without a seed, the first gt_pca_autoSVD()
   # call occasionally failed with the roll_size error
