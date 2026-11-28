@@ -72,12 +72,25 @@ SEXP grouped_missingness_cpp(Environment BM,
     // integer counts (the number of individuals is below 2^31)
     IntegerMatrix na_counts(m, ngroups);
     int* out = na_counts.begin();
-    lut_sums<1>(acc, grouped, lut, ngroups, ncores, block_size,
-                [&](size_t j, const uint64_t* tot) {
-                  for (int g = 0; g < ngroups; g++) {
-                    out[j + g * m] = static_cast<int>(tot[g]);
-                  }
-                });
+    if (ngroups == 1) {
+      // A single group (ungrouped data, the use of int_counts): one count
+      // per locus, without the loop over the groups. In the general loop
+      // below, out (int *) may alias ngroups (an int captured by reference),
+      // so the compiler reloads the bound after every store: it ran 20 more
+      // instructions per locus, which made loci_missingness() 9% slower than
+      // dev's dedicated ungrouped kernel (benchmark of November 2026).
+      lut_sums<1>(acc, grouped, lut, 1, ncores, block_size,
+                  [&](size_t j, const uint64_t* tot) {
+                    out[j] = static_cast<int>(tot[0]);
+                  });
+    } else {
+      lut_sums<1>(acc, grouped, lut, ngroups, ncores, block_size,
+                  [&](size_t j, const uint64_t* tot) {
+                    for (int g = 0; g < ngroups; g++) {
+                      out[j + g * m] = static_cast<int>(tot[g]);
+                    }
+                  });
+    }
     return na_counts;
   }
 
