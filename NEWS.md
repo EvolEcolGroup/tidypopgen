@@ -27,6 +27,8 @@
   `show_haplotypes()` and `gt_as_vcf()`, kept with their `"ancestry_labels"`
   by `gt_update_backingfile()` and by `rbind()` (when both datasets match),
   and refused by `gt_set_imputed()` (see `?phased_encoding`)
+* `loci_alt_freq()` and `loci_maf()` no longer warn that they need a unit
+  test on polyploid and mixed-ploidy data (they now have one)
 
 ## Bug fixes
 

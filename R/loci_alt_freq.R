@@ -139,12 +139,6 @@ loci_alt_freq.vctrs_bigSNP <- function(
   ...
 ) {
   rlang::check_dots_empty()
-  if (!is_diploid_only(.x) && !is_pseudohaploid(.x)) {
-    warning(paste(
-      "this function still needs a proper unit test!!!",
-      "It assumes alleles are the unit of observation"
-    ))
-  }
   # rows (individuals) that we want to use
   rows_to_keep <- vctrs::vec_data(.x)
   # no individuals (e.g. an empty group in group_map()): no valid alleles

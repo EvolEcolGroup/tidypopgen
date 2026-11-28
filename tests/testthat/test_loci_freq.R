@@ -350,12 +350,12 @@ test_that("loci_alt_freq on polyploids", {
   )
   # frequencies
   freq <- colSums(test_genotypes, na.rm = TRUE) / (c(3, 3, 2, 3, 3) * 4)
-  expect_equal(suppressWarnings(loci_alt_freq(test_gt)), freq)
+  expect_equal(loci_alt_freq(test_gt), freq)
   # a single individual that is not the first in the FBM (NA, not NaN, for
   # its missing genotype)
   one_indiv <- test_gt %>% filter(id == "c")
   expect_identical(
-    suppressWarnings(loci_alt_freq(one_indiv)),
+    loci_alt_freq(one_indiv),
     c(0.5, 0.5, NA, 1, 0.25)
   )
   # a locus where all genotypes are missing is NA (not NaN)
@@ -375,32 +375,75 @@ test_that("loci_alt_freq on polyploids", {
     backingfile = tempfile()
   )
   expect_identical(
-    suppressWarnings(loci_alt_freq(missing_gt)),
+    loci_alt_freq(missing_gt),
     c(0.375, NA, 0.75)
   )
   # counts
   expect_equal(
-    suppressWarnings(loci_alt_freq(test_gt, as_counts = TRUE)),
+    loci_alt_freq(test_gt, as_counts = TRUE),
     cbind(
       n_alt = colSums(test_genotypes, na.rm = TRUE),
       n_valid = c(3, 3, 2, 3, 3) * 4
     )
   )
   expect_equal(
-    suppressWarnings(loci_alt_freq(one_indiv, as_counts = TRUE)),
+    loci_alt_freq(one_indiv, as_counts = TRUE),
     cbind(n_alt = c(2, 2, 0, 4, 1), n_valid = c(4, 4, 0, 4, 4))
   )
   # a single locus
   one_locus <- test_gt %>% select_loci(3)
-  expect_equal(suppressWarnings(loci_alt_freq(one_locus)), 0.5)
+  expect_equal(loci_alt_freq(one_locus), 0.5)
   expect_equal(
-    suppressWarnings(loci_alt_freq(one_locus, as_counts = TRUE)),
+    loci_alt_freq(one_locus, as_counts = TRUE),
     cbind(n_alt = 4, n_valid = 8)
   )
   # and with multiple blocks of loci
   expect_equal(
-    suppressWarnings(loci_alt_freq(test_gt, block_size = 1)),
+    loci_alt_freq(test_gt, block_size = 1),
     freq
+  )
+})
+
+test_that("loci_alt_freq on mixed ploidy (with haploids), without warnings", {
+  # a diploid, two tetraploids and a haploid
+  test_genotypes <- rbind(
+    c(1, 2, NA, 0),
+    c(3, 4, 2, 1),
+    c(1, 0, 1, NA),
+    c(0, 2, 4, 4)
+  )
+  test_gt <- gen_tibble(
+    x = test_genotypes,
+    loci = data.frame(
+      name = paste0("rs", 1:4),
+      chromosome = 1L,
+      position = as.integer(1:4 * 10),
+      genetic_dist = as.double(rep(0, 4)),
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    indiv_meta = data.frame(id = letters[1:4], population = "pop1"),
+    ploidy = c(2, 4, 1, 4),
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  # counted by hand: each individual contributes its dosage and as many
+  # valid alleles as its ploidy (the haploid 1, not halved)
+  n_alt <- c(1 + 3 + 1 + 0, 2 + 4 + 0 + 2, 2 + 1 + 4, 0 + 1 + 4)
+  n_valid <- c(2 + 4 + 1 + 4, 2 + 4 + 1 + 4, 4 + 1 + 4, 2 + 4 + 4)
+  expect_no_warning(freq <- loci_alt_freq(test_gt))
+  expect_equal(freq, c(5 / 11, 8 / 11, 7 / 9, 1 / 2))
+  expect_equal(n_alt / n_valid, freq)
+  expect_equal(
+    loci_alt_freq(test_gt, as_counts = TRUE),
+    cbind(n_alt = n_alt, n_valid = n_valid)
+  )
+  expect_equal(loci_maf(test_gt), c(5 / 11, 3 / 11, 2 / 9, 1 / 2))
+  # group_map() gives the frequencies of each group
+  test_gt$population <- c("pop1", "pop1", "pop2", "pop2")
+  expect_equal(
+    group_map(group_by(test_gt, population), ~ loci_alt_freq(.x)),
+    list(c(4 / 6, 6 / 6, 2 / 4, 1 / 6), c(1 / 5, 2 / 5, 5 / 5, 4 / 4))
   )
 })
 
