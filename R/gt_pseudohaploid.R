@@ -36,7 +36,10 @@ gt_pseudohaploid <- function(x, test_n_loci = 10000) {
   stopifnot_dip_pseudo(x)
 
   # if this is already set to pseudohaploid, reset it to diploid to reprocess it
+  # (its individuals too, so that the label describes them while they are
+  # tested again, see .gt_refresh_ploidy())
   if (attr(x$genotypes, "ploidy") == -2) {
+    attr(x$genotypes, "fbm_ploidy")[.gt_fbm_rows(x)] <- 2
     attr(x$genotypes, "ploidy") <- 2
   }
 

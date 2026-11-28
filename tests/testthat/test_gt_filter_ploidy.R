@@ -152,11 +152,36 @@ test_that("subsets of a mixed-ploidy gen_tibble can be combined again", {
     show_ploidy(vctrs::vec_c(test_gt$genotypes[1], test_gt$genotypes[2])),
     2
   )
-  # diploids can not be put in a column of tetraploids (its label would be
-  # wrong)
+  # the tetraploids followed by the diploids, by functions that cast the
+  # second to the type of the first
+  appended_gt <- dplyr::rows_append(test_gt[3:4, ], test_gt[1:2, ])
+  expect_equal(show_ploidy(appended_gt), 0)
+  expect_equal(indiv_ploidy(appended_gt), c(4, 4, 2, 2))
+  test_df <- as.data.frame(test_gt)
+  expect_equal(show_ploidy(rbind(test_df[3:4, ], test_df[1:2, ])$genotypes), 0)
+  unsplit_df <- unsplit(split(test_df, test_df$population), test_df$population)
+  expect_equal(show_ploidy(unsplit_df$genotypes), 0)
+})
+
+test_that("assigning individuals refreshes the ploidy label", {
+  test_gt <- mixed_ploidy_gt()
+  # the diploids replace the tetraploids: all diploid
+  dip_gt <- test_gt
+  dip_gt$genotypes[3:4] <- test_gt$genotypes[1:2]
+  expect_equal(show_ploidy(dip_gt), 2)
+  expect_no_error(indiv_inbreeding(dip_gt))
+  # a diploid among tetraploids: mixed
   tetra_gt <- test_gt[3:4, ]
-  expect_error(
-    tetra_gt$genotypes[1] <- test_gt$genotypes[1],
-    "Can't convert"
+  tetra_gt$genotypes[1] <- test_gt$genotypes[1]
+  expect_equal(show_ploidy(tetra_gt), 0)
+  expect_equal(indiv_ploidy(tetra_gt), c(2, 4))
+  tetra_gt <- test_gt[3:4, ]
+  tetra_gt$genotypes[[1]] <- test_gt$genotypes[[1]]
+  expect_equal(show_ploidy(tetra_gt), 0)
+  # also with vctrs::vec_assign(), which keeps the label of the column
+  # assigned to
+  assigned <- vctrs::vec_assign(
+    test_gt$genotypes[3:4], 1, test_gt$genotypes[1]
   )
+  expect_equal(show_ploidy(assigned), 0)
 })

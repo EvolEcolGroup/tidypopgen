@@ -349,6 +349,14 @@ test_that("any subset without pseudohaploids is diploid", {
   expect_error(indiv_het_obs(pseudo_gt), "does not support pseudohaploid")
   # and so is their combination
   expect_equal(show_ploidy(dplyr::bind_rows(dip_gt, pseudo_gt[2, ])), -2)
+  expect_equal(show_ploidy(dplyr::rows_append(dip_gt, pseudo_gt[2, ])), -2)
+  # assigning diploids over the pseudohaploids (b, d, f) leaves diploid data
+  over_gt <- test_gt_pseudo
+  over_gt$genotypes[c(2, 4, 6)] <- over_gt$genotypes[c(1, 3, 5)]
+  expect_equal(show_ploidy(over_gt), 2)
+  # and a pseudohaploid among diploids gives pseudohaploid data
+  dip_gt$genotypes[1] <- test_gt_pseudo$genotypes[2]
+  expect_equal(show_ploidy(dip_gt), -2)
 })
 
 test_that("gt_pseudohaploid keeps ploidy of individuals not in the tibble", {

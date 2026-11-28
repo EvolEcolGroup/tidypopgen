@@ -15,7 +15,10 @@
 #' all share one (e.g. 2 for the diploids of a dataset with diploids and
 #' tetraploids, so that functions that need diploid data accept them), and
 #' pseudo-haploid data (-2) become diploid (2) once no pseudo-haploid
-#' individual remains.
+#' individual remains. It is also updated when individuals are combined (e.g.
+#' with `dplyr::bind_rows()`) or assigned (e.g.
+#' `x$genotypes[1:2] <- y$genotypes`), so that it describes all the
+#' individuals.
 #' @param .x a vector of class `vctrs_bigSNP` (usually the `genotype` column of
 #' a [`gen_tibble`] object),
 #' or a [`gen_tibble`].

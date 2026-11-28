@@ -39,7 +39,10 @@ a mixed ploidy (0) becomes the ploidy of the remaining individuals if they
 all share one (e.g. 2 for the diploids of a dataset with diploids and
 tetraploids, so that functions that need diploid data accept them), and
 pseudo-haploid data (-2) become diploid (2) once no pseudo-haploid
-individual remains.
+individual remains. It is also updated when individuals are combined (e.g.
+with \code{dplyr::bind_rows()}) or assigned (e.g.
+\code{x$genotypes[1:2] <- y$genotypes}), so that it describes all the
+individuals.
 }
 \examples{
 example_gt <- load_example_gt("gen_tbl")

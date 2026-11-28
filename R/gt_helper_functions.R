@@ -105,26 +105,32 @@ is_pseudohaploid <- function(x) {
 # every way of dropping individuals refreshes the label: `[`, filter(),
 # slice(), group_split(), the subsets of grouped computations,
 # vctrs::vec_slice() of the column, and the package functions that use them.
-# Only two cases can safely be inferred purely from which individuals
-# remain:
+# It is also called after individuals are combined or assigned (vctrs
+# rebuilds the combination with the label of all the individuals, see
+# .gt_common_ploidy(), and the `[<-` and `[[<-` methods for vctrs_bigSNP set
+# such a label before calling it). The label is refined from the ploidy of
+# the individuals held (their "fbm_ploidy"):
 # - pseudohaploid (-2): reset to diploid (2) if no pseudohaploid
 #   individuals remain (pseudohaploid is a data-quality flag, not a
 #   ploidy value, so it is only ever reset to 2, never to whatever
 #   fbm_ploidy the remaining individuals happen to have)
 # - mixed ploidy (0): reset to that single ploidy if the remaining
 #   individuals now all happen to share the same one
-# any other ploidy value is a definite single ploidy (diploid or
-# polyploid) that dropping individuals cannot make stale, so it is left
-# untouched (when individuals are combined or assigned, the vctrs methods
-# vec_ptype2() and vec_cast() for vctrs_bigSNP make sure that no individual
-# of another ploidy ends up under such a label, see .gt_common_ploidy()).
+# - a single ploidy (diploid or polyploid) is kept while it describes all
+#   the individuals held, as it always does after a subset; if individuals
+#   of another ploidy were assigned to the column with vctrs::vec_assign()
+#   (e.g. by dplyr::rows_update(), or by `x[i, ] <- y` on a gen_tibble),
+#   which rebuilds the column with the label of the column assigned to, the
+#   label is computed as for mixed ploidy (0). Individuals of ploidy 1 added
+#   to diploids could be haploids or pseudohaploids, which "fbm_ploidy" does
+#   not tell apart, so they give 0 rather than -2.
 # With no individuals left (e.g. the prototypes of vctrs, which have no
 # rows), the label is left untouched. The cost is one lookup per individual
-# held (no pass over the genotypes), and nothing for single-ploidy data.
+# held (no pass over the genotypes).
 .gt_refresh_ploidy <- function(x) {
   ploidy <- attr(x, "ploidy")
-  # a definite single ploidy is never refreshed (nor a missing label)
-  if (length(ploidy) != 1 || !ploidy %in% c(0, -2)) {
+  # a missing label is left as it is
+  if (length(ploidy) != 1) {
     return(x)
   }
   # the ploidy of each individual held: fbm_ploidy covers all the rows of
@@ -140,9 +146,15 @@ is_pseudohaploid <- function(x) {
     if (min(remaining_ploidy) == 2) {
       attr(x, "ploidy") <- 2
     }
-  } else if (length(unique(remaining_ploidy)) == 1) {
-    # mixed: the single ploidy shared by all the remaining individuals
-    attr(x, "ploidy") <- remaining_ploidy[1]
+  } else if (ploidy == 0 || any(remaining_ploidy != ploidy)) {
+    # mixed, or a single ploidy that no longer describes all the
+    # individuals: the single ploidy shared by all the remaining individuals,
+    # or mixed
+    unique_ploidy <- unique(remaining_ploidy)
+    new_ploidy <- if (length(unique_ploidy) == 1) unique_ploidy else 0
+    if (new_ploidy != ploidy) {
+      attr(x, "ploidy") <- new_ploidy
+    }
   }
   x
 }
