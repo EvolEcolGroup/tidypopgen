@@ -132,7 +132,23 @@ pairwise_dist <- function(x, ...) {
 
 #' @export
 #' @rdname pairwise_dist
-pairwise_dist.tbl_df <- function(x, as_matrix = FALSE, ...) {
+pairwise_dist.tbl_df <- function(
+  x,
+  as_matrix = FALSE,
+  ...,
+  block_size = lifecycle::deprecated()
+) {
+  # block_size is deprecated (all the loci are compared in a single pass). It
+  # is caught here rather than passed on to the method for the genotypes
+  # column, so that lifecycle sees the call of the user as direct; it comes
+  # after the dots, so that arguments given by position still go to that
+  # method, as before
+  if (lifecycle::is_present(block_size)) {
+    lifecycle::deprecate_soft(
+      "1.2.0", "pairwise_dist(block_size)",
+      details = "All the loci are compared in a single pass."
+    )
+  }
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
