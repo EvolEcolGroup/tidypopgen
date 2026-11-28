@@ -78,9 +78,9 @@
 #'   `flat-missing`), it can exceed `2 * n_loci`, see Details.
 #'   - "raw_counts": the counts of identical alleles and of non-missing
 #'   alleles, from which the two other quantities are computed.
-#' @param block_size maximum number of loci read at once. Genotypes are
-#'   compared in a compact bit-packed form, so this has little effect on
-#'   memory use.
+#' @param block_size not used any more (kept for compatibility): all the
+#'   loci are compared in a single pass, packed as bits in chunks of 4096
+#'   loci.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [bigstatsr::nb_cores()]
 #' @param missing_correction the correction for missing genotypes, for
@@ -108,9 +108,6 @@
 #'
 #' # Alternatively, return a matrix
 #' pairwise_ibs(example_gt, type = "proportion", as_matrix = TRUE)
-#'
-#' # Adjust block_size
-#' pairwise_ibs(example_gt, block_size = 2)
 #'
 #' # Change type
 #' pairwise_ibs(example_gt, type = "adjusted_counts")

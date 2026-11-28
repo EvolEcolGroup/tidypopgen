@@ -5,12 +5,24 @@
 
 /******************************************************************************/
 
-// Increment the IBS counts for a block of loci.
-// k: FBM (n x n) of the counts of alleles identical by state, i.e. the sum
-//    over loci valid in both individuals of 2 - |g_i - g_j|
-// k2: FBM (n x n) of the number of valid alleles compared, i.e. 2 times the
-//    number of loci valid in both individuals
-// Genotypes are compared with the bit-packed kernel in pairwise_bitpacked.h
+/**
+ * @brief Add the IBS counts of the loci colInd to two n x n FBMs.
+ *
+ * @details For each pair of individuals, the number of alleles identical by
+ *   state, sum over the loci valid in both of 2 - |g_i - g_j|, and the
+ *   number of alleles compared, twice the number of loci valid in both (as
+ *   PLINK 1.9's --distance ibs). Genotypes are compared with the bit-packed
+ *   kernel of pairwise_bitpacked.h, over all the loci in a single call (the
+ *   counts are exact integers). The FBMs are made (with zeros) by snp_ibs().
+ *
+ * @param k the FBM (n x n, double) of the counts of alleles identical by
+ *   state
+ * @param k2 the FBM (n x n, double) of the number of alleles compared
+ * @param BM the FBM.code256 of the genotypes (decoded through its code256)
+ * @param rowInd the (1-based) rows of the n individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param ncores the number of OpenMP threads
+ */
 
 // [[Rcpp::export]]
 void increment_ibs_counts(Environment k,
@@ -47,14 +59,25 @@ void increment_ibs_counts(Environment k,
 
 /******************************************************************************/
 
-// As increment_ibs_counts(), for PLINK 1.9's weighted correction for missing
-// genotypes (see snp_ibs()): also increments
-// k3: FBM (n x n) of the sum of the weights of the loci missing in both
-//    individuals (the diagonal holds the sum of the weights of the loci
-//    missing in each individual)
-// wts: the integer weights of the loci in colInd (stored as doubles, as they
-//    can be larger than the largest R integer); their sum over all the loci
-//    must be less than 2^32, so that the counts can not overflow
+/**
+ * @brief As increment_ibs_counts(), with the sums of the weights of the loci
+ *   missing in both individuals, for PLINK 1.9's weighted correction for
+ *   missing genotypes.
+ *
+ * @details See snp_ibs() and plink_missing_weights() (R), and
+ *   calc_distance() in plink_calc.c of PLINK 1.9 (Chang et al. 2015,
+ *   https://doi.org/10.1186/s13742-015-0047-8).
+ *
+ * @param k,k2 as for increment_ibs_counts()
+ * @param k3 the FBM (n x n, double) of the sum of the weights of the loci
+ *   missing in both individuals (the diagonal holds the sum of the weights of
+ *   the loci missing in each individual)
+ * @param BM,rowInd,colInd,ncores as for increment_ibs_counts()
+ * @param wts the integer weights of the loci in colInd (stored as doubles, as
+ *   they can be larger than the largest R integer); their sum must be less
+ *   than 2^32, so that the 32-bit counts of each pair can not overflow (the
+ *   weights of plink_missing_weights() sum to less than 2^32 over all loci)
+ */
 
 // [[Rcpp::export]]
 void increment_ibs_counts_weighted(Environment k,

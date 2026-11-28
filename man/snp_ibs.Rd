@@ -46,9 +46,9 @@ exceed \code{2 * n_loci}, and "proportion" can be negative (see
 alleles, from which the two other quantities are computed.
 }}
 
-\item{block.size}{maximum number of columns read at once. Genotypes are
-compared in a compact bit-packed form, so this has little effect on
-memory use.}
+\item{block.size}{not used any more (kept for compatibility): all the
+loci are compared in a single pass, packed as bits in chunks of 4096
+loci.}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
@@ -91,9 +91,6 @@ snp_ibs(X)
 
 # Compute for individuals 1 to 5
 snp_ibs(X, ind.row = 1:5, ind.col = 1:5)
-
-# Adjust block.size
-snp_ibs(X, block.size = 2)
 
 # Change type
 snp_ibs(X, type = "proportion")

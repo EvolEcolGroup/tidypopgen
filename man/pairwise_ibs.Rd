@@ -58,9 +58,9 @@ default \code{missing_correction = "flat"}, at most \code{2 * n_loci}. With
 alleles, from which the two other quantities are computed.
 }}
 
-\item{block_size}{maximum number of loci read at once. Genotypes are
-compared in a compact bit-packed form, so this has little effect on
-memory use.}
+\item{block_size}{not used any more (kept for compatibility): all the
+loci are compared in a single pass, packed as bits in chunks of 4096
+loci.}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
@@ -151,9 +151,6 @@ pairwise_ibs(example_gt, type = "proportion")
 
 # Alternatively, return a matrix
 pairwise_ibs(example_gt, type = "proportion", as_matrix = TRUE)
-
-# Adjust block_size
-pairwise_ibs(example_gt, block_size = 2)
 
 # Change type
 pairwise_ibs(example_gt, type = "adjusted_counts")

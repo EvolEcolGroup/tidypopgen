@@ -53,6 +53,8 @@
 * `snp_king()` and `pairwise_king()` compare all the loci in a single pass
   in C++, which also computes the kinship coefficients (no temporary FBMs);
   `block.size` and `block_size` are no longer used
+* `snp_ibs()` and `pairwise_ibs()` compare all the loci in a single pass;
+  `block.size` and `block_size` are no longer used
 
 ## Internal changes
 
