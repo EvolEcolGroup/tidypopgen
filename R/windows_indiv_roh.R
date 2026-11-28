@@ -451,7 +451,9 @@ as_detectRUNS <- function(x) { # nolint: object_name_linter
 #' @details If the [`gen_tibble`] is grouped, then the grouping variable is
 #'   used to fill in the 'group' column (with several grouping variables,
 #'   their values are pasted with ".", e.g. `pop1.F`). Otherwise, the 'group'
-#'   column is filled with the same values as the 'id' column.
+#'   column is filled with the same values as the 'id' column. Only diploid
+#'   data can be used (polyploid and pseudohaploid data give an error), and
+#'   only autosomal loci are analysed, as in [windows_indiv_roh()].
 #'
 #' @return A dataframe with RUNs of Homozygosity or Heterozygosity in the
 #'   analysed dataset, in the format of `detectRUNS`, with columns "group",
@@ -491,6 +493,9 @@ gt_roh_window <- function(
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
+  # genotypes are classified by their dosage (1 is heterozygous, 0 and 2 are
+  # homozygous), as in windows_indiv_roh(), so only diploid data can be used
+  stopifnot_diploid(.x)
   warning(
     "gt_roh_window() is deprecated, and will be removed in a future ",
     "version of tidypopgen. \n",

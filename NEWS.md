@@ -44,6 +44,8 @@
   works on diploid and pseudohaploid data
 * `windows_indiv_roh()`: fix spurious runs in polyploid and pseudohaploid
   data, which now give an error
+* `gt_roh_window()` (deprecated): fix runs in polyploid and pseudohaploid
+  data, which now give an error too
 
 ## Internal changes
 
