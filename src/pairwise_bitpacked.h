@@ -440,6 +440,21 @@ PW_ALWAYS_INLINE void pw_pack_word(const unsigned char* const* col_ptr,
 /******************************************************************************/
 
 /**
+ * @brief The first 64-byte boundary at or after p.
+ *
+ * @details Used to start the planes of the pairwise kernels on a cache line
+ *   (see pw_bitpacked_counts()); the caller allocates 8 extra words, so that
+ *   the aligned buffer stays inside the allocation.
+ * @param p a pointer to an array of 64-bit words (8-byte aligned)
+ * @return p rounded up to a multiple of 64 bytes
+ */
+inline uint64_t* pw_align64(uint64_t* p) {
+  const std::uintptr_t a = reinterpret_cast<std::uintptr_t>(p);
+  const std::uintptr_t mask = 63;
+  return reinterpret_cast<uint64_t*>((a + mask) & ~mask);
+}
+
+/**
  * @brief Counts of a pairwise statistic for all pairs of individuals, over
  *   all the selected loci.
  *
@@ -590,8 +605,16 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   // for the AVX2 layout) words of each of the N_PLANES planes (see
   // pw_word_offset())
   const std::size_t chunk_words_pad = (chunk_words + 3) / 4 * 4;
-  std::vector<uint64_t> planes(n * chunk_words_pad * Stat::N_PLANES);
-  uint64_t* p_planes = planes.data();
+  // The planes start at a 64-byte boundary (a cache line): the planes of an
+  // individual take a multiple of 128 bytes (blocks of 4 words of each
+  // plane), so that the 32-byte loads of the AVX2 kernel then never straddle
+  // two cache lines. A std::vector is only aligned to 16 bytes, and where
+  // its buffer fell decided the speed of KING: 11-32% of its loads were
+  // split, costing up to 12% of its cycles, so that single-threaded KING
+  // on AADR-DG took 83-102 s depending only on the build and the number of
+  // threads (manica01, November 2026). 8 extra words leave room to align.
+  std::vector<uint64_t> planes(n * chunk_words_pad * Stat::N_PLANES + 8);
+  uint64_t* p_planes = pw_align64(planes.data());
   uint32_t* p_counts = counts.data();
 
   // the pairs are visited by tiles of individuals: a unit of work is the
