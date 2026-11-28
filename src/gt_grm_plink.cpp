@@ -12,6 +12,10 @@
 #include <Eigen/Cholesky>
 #include <cmath>
 #include <limits>
+// (omp_set_num_threads(), in grm_loadings_cpp())
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #ifndef FCONE
 #define FCONE
@@ -73,10 +77,12 @@ static std::vector<double> grm_z_lut(Environment BM,
  * @brief Fill a block of standardised genotypes.
  *
  * @details The n x nb block Z (column-major) gets the standardised genotypes
- *   of loci l0 to l0 + nb - 1. This is done on one thread: the fill is a
- *   small part of the work, and an OpenMP team spinning between blocks would
- *   compete with the threads of the BLAS (with 1,000 individuals, half the
- *   CPU time went to spinning).
+ *   of loci l0 to l0 + nb - 1. grm_plink_cpp() calls it on one thread: the
+ *   fill is a small part of the work, and an OpenMP team spinning between
+ *   blocks would compete with the threads of the BLAS (with 1,000
+ *   individuals, half the CPU time went to spinning). grm_loadings_cpp()
+ *   calls it from several threads at once, each filling its own block (it
+ *   only reads the FBM and the lookup tables).
  *
  * @param Z the block (n x nb doubles)
  * @param n,l0,nb the number of individuals, the first locus and the number
@@ -236,10 +242,50 @@ NumericMatrix grm_plink_cpp(Environment BM,
   return G;
 }
 
-// Loadings of a gt_pca(): V = Z^T U / d, with Z the standardised
-// genotypes (missing as 0) of the loci in colInd, U the n x k eigenvectors
-// and d the singular values; for complete data, this is V of the singular
-// value decomposition Z = U D V^T.
+// The number of consecutive loci of each task of grm_loadings_cpp(); the
+// tasks are counted from the first locus, whatever the number of threads and
+// the block size, so that the loadings of each locus are always computed by
+// the same product
+static const std::size_t GRM_LOADINGS_TASK = 256;
+
+/**
+ * @brief Loadings of a gt_pca(): V = Z^T U / d.
+ *
+ * @details Z is the n x m matrix of the standardised genotypes (missing as
+ *   0, see grm_z_lut()) of the loci in colInd, U the n x k eigenvectors of
+ *   the GRM and d the singular values; for complete data, this is V of the
+ *   singular value decomposition Z = U D V^T.
+ *
+ *   The loci are split into tasks of GRM_LOADINGS_TASK consecutive loci,
+ *   counted from the first locus (the last task may be shorter). The tasks
+ *   run in parallel on ncores OpenMP threads, in super-blocks of block_size
+ *   loci (rounded up to whole tasks, and at least one task per thread), with
+ *   a check for user interrupts between super-blocks, outside the parallel
+ *   region. Each thread decodes the loci of its task into its own buffer of
+ *   n x GRM_LOADINGS_TASK doubles (grm_fill_block()), multiplies it by U with
+ *   Eigen, in double precision and on that thread only, and writes the rows
+ *   of its loci in V.
+ *
+ *   The partition of the loci into tasks depends only on m, and each task's
+ *   product is the same whatever thread runs it, so the loadings are
+ *   identical whatever ncores and block_size, and whichever engine computed
+ *   the GRM (this kernel does not use the BLAS). Besides V, each thread
+ *   uses n x GRM_LOADINGS_TASK doubles for its genotypes and
+ *   GRM_LOADINGS_TASK x k for its products (about 2 MB for 1,000
+ *   individuals).
+ *
+ * @param BM the FBM.code256 of the genotypes (decoded through its code256,
+ *   see grm_z_lut())
+ * @param rowInd,colInd the (1-based) rows and columns of the individuals and
+ *   loci
+ * @param center,scale the centre and scale of each locus
+ * @param U the n x k eigenvectors
+ * @param d the k singular values
+ * @param block_size the number of loci of a super-block (between checks for
+ *   user interrupts)
+ * @param ncores the number of OpenMP threads (one if below 1)
+ * @return the m x k loadings
+ */
 // [[Rcpp::export]]
 NumericMatrix grm_loadings_cpp(Environment BM,
                                const IntegerVector& rowInd,
@@ -249,54 +295,76 @@ NumericMatrix grm_loadings_cpp(Environment BM,
                                const NumericMatrix& U,
                                const NumericVector& d,
                                int block_size,
-                               int ncores,
-                               bool use_blas) {
+                               int ncores) {
   XPtr<FBM> xpBM = BM["address"];
   const unsigned char* p_mat =
     static_cast<const unsigned char*>(xpBM->matrix());
-  std::size_t nrow_fbm = xpBM->nrow();
-  std::size_t n = rowInd.size();
-  std::size_t m = colInd.size();
-  std::size_t k = U.ncol();
+  const std::size_t nrow_fbm = xpBM->nrow();
+  const std::size_t n = rowInd.size();
+  const std::size_t m = colInd.size();
+  const std::size_t k = U.ncol();
   if (static_cast<std::size_t>(U.nrow()) != n ||
       static_cast<std::size_t>(d.size()) != k) {
     Rcpp::stop("U should be n x k and d of length k.");
   }
   if (block_size < 1) Rcpp::stop("block_size should be positive.");
+  // (at least one thread: the other steps of gt_pca() accept n_cores = 0)
+  const int n_threads = std::max(ncores, 1);
   std::vector<std::size_t> rows, cols;
   grm_offsets(xpBM, rowInd, colInd, rows, cols);
   uint8_t geno_of_byte[256];
   std::vector<double> zlut = grm_z_lut(BM, center, scale, m, geno_of_byte);
 
   NumericMatrix V(m, k);
+  // (raw pointers, read and written by the threads without the R API)
   double* p_V = V.begin();
   const double* p_U = U.begin();
-  std::size_t bs = std::min<std::size_t>(block_size, std::max<std::size_t>(m, 1));
-  std::vector<double> Z(n * bs);
-  std::vector<double> block(bs * k);
-  int n_int = static_cast<int>(n);
-  int k_int = static_cast<int>(k);
-  double one = 1.0, zero = 0.0;
-  for (std::size_t l0 = 0; l0 < m; l0 += bs) {
-    std::size_t nb = std::min(bs, m - l0);
-    grm_fill_block(Z.data(), n, l0, nb, p_mat, nrow_fbm, rows, cols, zlut,
-                   geno_of_byte);
-    // block (nb x k) = Z^T (nb x n) U (n x k), with the BLAS or Eigen
-    int nb_int = static_cast<int>(nb);
-    if (use_blas) {
-      F77_CALL(dgemm)("T", "N", &nb_int, &k_int, &n_int, &one, Z.data(),
-                      &n_int, p_U, &n_int, &zero, block.data(), &nb_int
-                      FCONE FCONE);
-    } else {
-      Eigen::Map<const Eigen::MatrixXd> z(Z.data(), n_int, nb_int);
-      Eigen::Map<const Eigen::MatrixXd> u(p_U, n_int, k_int);
-      Eigen::Map<Eigen::MatrixXd> out(block.data(), nb_int, k_int);
-      out.noalias() = z.transpose() * u;
-    }
-    // copy into V (m x k, column-major), dividing by d
-    for (std::size_t c = 0; c < k; c++) {
-      for (std::size_t s = 0; s < nb; s++) {
-        p_V[(l0 + s) + c * m] = block[s + c * nb] / d[c];
+  const double* p_d = d.begin();
+  const Eigen::Index n_e = static_cast<Eigen::Index>(n);
+  const Eigen::Index k_e = static_cast<Eigen::Index>(k);
+  // the tasks, and the number of tasks of a super-block: block_size loci,
+  // rounded up to whole tasks, and at least one task per thread
+  const std::size_t task = GRM_LOADINGS_TASK;
+  const std::size_t n_tasks = (m + task - 1) / task;
+  const std::size_t super_tasks = std::max<std::size_t>(
+    (static_cast<std::size_t>(block_size) + task - 1) / task,
+    static_cast<std::size_t>(n_threads));
+  for (std::size_t t0 = 0; t0 < n_tasks; t0 += super_tasks) {
+    const Eigen::Index nt =
+      static_cast<Eigen::Index>(std::min(super_tasks, n_tasks - t0));
+    #pragma omp parallel num_threads(n_threads)
+    {
+#ifdef _OPENMP
+      // Eigen runs a product on several threads of its own when it is not
+      // called from an active parallel region (here, with ncores = 1): one
+      // thread for the products of this thread (the setting ends with the
+      // parallel region), so that ncores is respected and the products, and
+      // their summation order, are the same whatever ncores
+      omp_set_num_threads(1);
+#endif
+      // this thread's buffers: the standardised genotypes of a task (n x
+      // task, column-major) and their products with U (task x k)
+      std::vector<double> Z(n * task);
+      std::vector<double> block(task * k);
+      Eigen::Map<const Eigen::MatrixXd> u(p_U, n_e, k_e);
+      #pragma omp for schedule(dynamic, 1)
+      for (Eigen::Index t = 0; t < nt; t++) {
+        // the first locus and the number of loci of this task
+        const std::size_t l0 = (t0 + static_cast<std::size_t>(t)) * task;
+        const std::size_t nb = std::min(task, m - l0);
+        grm_fill_block(Z.data(), n, l0, nb, p_mat, nrow_fbm, rows, cols, zlut,
+                       geno_of_byte);
+        // block (nb x k) = Z^T (nb x n) U (n x k), in double precision
+        const Eigen::Index nb_e = static_cast<Eigen::Index>(nb);
+        Eigen::Map<const Eigen::MatrixXd> z(Z.data(), n_e, nb_e);
+        Eigen::Map<Eigen::MatrixXd> out(block.data(), nb_e, k_e);
+        out.noalias() = z.transpose() * u;
+        // the rows of these loci in V (m x k, column-major), divided by d
+        for (std::size_t c = 0; c < k; c++) {
+          for (std::size_t s = 0; s < nb; s++) {
+            p_V[(l0 + s) + c * m] = block[s + c * nb] / p_d[c];
+          }
+        }
       }
     }
     Rcpp::checkUserInterrupt();

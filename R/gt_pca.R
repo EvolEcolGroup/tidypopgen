@@ -109,9 +109,11 @@
 #' @param fun_scaling `NULL` (the default) for the binomial scaling, or a
 #'   scaling function (see Scaling).
 #' @param n_cores the number of cores. With `"partial"`, they read the
-#'   genotypes, count the loci genotyped in both individuals and run the
-#'   internal matrix products; the BLAS uses its own threads (see the
-#'   `RhpcBLASctl` package to set them). With `"random"`, they run the
+#'   genotypes, count the loci genotyped in both individuals, run the
+#'   internal matrix products and compute the loadings of the loci (with
+#'   either engine; the loadings are the same whatever the number of cores);
+#'   the BLAS uses its own threads (see the `RhpcBLASctl` package to set
+#'   them). With `"random"`, they run the
 #'   matrix products of [bigstatsr::big_prodVec()] and
 #'   [bigstatsr::big_cprodVec()] (in one process); with other `fun_prod` or
 #'   `fun_cprod`, the parallel SVD of [bigstatsr::big_randomSVD()] runs on
@@ -287,11 +289,13 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
   d <- sqrt(eig$values * m)
   u <- eig$vectors
   row.names(u) <- x$id
-  # loadings: Z^T u / d, with missing genotypes as 0
+  # loadings: Z^T u / d, with missing genotypes as 0 (on n_cores threads, in
+  # double precision without the BLAS, so that they are the same whatever
+  # the number of cores and the engine; see grm_loadings_cpp())
   v <- grm_loadings_cpp(
     BM = .gt_get_fbm(x), rowInd = .gt_fbm_rows(x), colInd = col_ind,
     center = scaling$center, scale = scaling$scale, U = u, d = d,
-    block_size = block_size, ncores = n_cores, use_blas = use_blas
+    block_size = block_size, ncores = n_cores
   )
   v <- matrix_int_names(v)
   row_names(v) <- loci_names(x)

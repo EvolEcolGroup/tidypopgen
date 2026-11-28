@@ -584,6 +584,27 @@ test_that("n_cores can be set for pca functions", {
   expect_true(getOption("bigstatsr.check.args"))
 })
 
+test_that("the loadings of gt_pca are the same whatever the number of cores", {
+  set.seed(8)
+  sim_gt <- gt_simulate_bn(
+    n_indiv = c(15, 15), n_loci = 600, fst = 0.1, missing = 0.1
+  )
+  # (the loadings are computed in tasks of 256 loci: 3 tasks, the last of 88
+  # loci, in 2 super-blocks with block_size = 300; the GRM with the BLAS, so
+  # that u and d do not depend on n_cores either)
+  pca_1 <- gt_pca(sim_gt, k = 3, n_cores = 1, block_size = 300, engine = "blas")
+  pca_2 <- gt_pca(sim_gt, k = 3, n_cores = 2, block_size = 300, engine = "blas")
+  expect_identical(pca_2$u, pca_1$u)
+  expect_identical(pca_2$v, pca_1$v)
+  # Z^T u / d, with missing genotypes (and monomorphic loci) as 0
+  geno <- show_genotypes(sim_gt)
+  z <- sweep(sweep(geno, 2, pca_1$center), 2, pca_1$scale, "/")
+  z[!is.finite(z)] <- 0
+  expect_equal(unclass(pca_1$v), sweep(crossprod(z, pca_1$u), 2, pca_1$d, "/"),
+    tolerance = 1e-12, ignore_attr = TRUE
+  )
+})
+
 test_that("n_cores can be set gt_pca_autoSVD", {
   skip_if(
     Sys.getenv("_R_CHECK_LIMIT_CORES_", "") != "",

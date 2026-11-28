@@ -56,7 +56,14 @@ estimator gave errors independent of an individual's missingness (see
    have negative eigenvalues with missing data); full `eigen()` if
    `k > n / 4`.
 5. Loadings `v = Z^T u / d` in a second pass, so that the object works with
-   `predict()`, `augment_loci()` and the loadings plots.
+   `predict()`, `augment_loci()` and the loadings plots
+   (`grm_loadings_cpp()`): OpenMP on `n_cores` threads over tasks of 256
+   loci (counted from the first locus), each decoded into the thread's own
+   buffer and multiplied by `u` with Eigen in double precision, whatever the
+   engine, so that the loadings are the same whatever `n_cores`,
+   `block_size` and the engine. Until 28 Nov 2026 the blocks were decoded on
+   one thread and multiplied with the engine of the GRM, and `n_cores` was
+   ignored.
 
 A custom `fun_scaling` (as in `gt_pca_partialSVD()`) gives the centre and
 scale instead of step 1; it is called on the FBM, so a function that reads

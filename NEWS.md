@@ -145,6 +145,9 @@
 * the projection kernel of `predict.gt_pca()` counts values other than 0, 1
   and 2 as missing genotypes, as the GRM of `gt_pca()` and the pairwise
   kernels do
+* `gt_pca()` computes the loadings of the loci on `n_cores` threads, with the
+  same products (in double precision, without the BLAS) whatever the number
+  of cores and the engine
 
 # tidypopgen 1.1.0
 

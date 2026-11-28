@@ -29,8 +29,8 @@ grm_plink_cpp <- function(BM, rowInd, colInd, center, scale, block_size, ncores,
     .Call(`_tidypopgen_grm_plink_cpp`, BM, rowInd, colInd, center, scale, block_size, ncores, use_blas)
 }
 
-grm_loadings_cpp <- function(BM, rowInd, colInd, center, scale, U, d, block_size, ncores, use_blas) {
-    .Call(`_tidypopgen_grm_loadings_cpp`, BM, rowInd, colInd, center, scale, U, d, block_size, ncores, use_blas)
+grm_loadings_cpp <- function(BM, rowInd, colInd, center, scale, U, d, block_size, ncores) {
+    .Call(`_tidypopgen_grm_loadings_cpp`, BM, rowInd, colInd, center, scale, U, d, block_size, ncores)
 }
 
 grm_loci_lsq_cpp <- function(BM, rowInd, colInd, center, scale, S, ncores) {
