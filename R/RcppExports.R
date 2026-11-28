@@ -22,7 +22,7 @@ grouped_missingness_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ncore
 }
 
 gt_copy_fbm <- function(BM_from, BM_to, rowInd, colInd, col_offset, row_offset, swap, swap_lut, copy_lut) {
-    invisible(.Call(`_tidypopgen_gt_copy_fbm`, BM_from, BM_to, rowInd, colInd, col_offset, row_offset, swap, swap_lut, copy_lut))
+    .Call(`_tidypopgen_gt_copy_fbm`, BM_from, BM_to, rowInd, colInd, col_offset, row_offset, swap, swap_lut, copy_lut)
 }
 
 grm_plink_cpp <- function(BM, rowInd, colInd, center, scale, block_size, ncores, use_blas) {

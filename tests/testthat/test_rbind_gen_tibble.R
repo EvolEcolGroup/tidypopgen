@@ -346,6 +346,62 @@ test_that("rbind keeps ploidy of subset and reordered individuals", {
   expect_equal(show_ploidy(merged_dip), 2)
 })
 
+test_that("rbind translates genotypes between different code256", {
+  test_loci <- data.frame(
+    name = paste0("rs", 1:4),
+    chromosome = c(1, 1, 2, 2),
+    position = c(3, 5, 23, 456),
+    genetic_dist = as.double(rep(0, 4)),
+    allele_ref = c("A", "T", "C", "G"),
+    allele_alt = c("T", "C", "G", "A")
+  )
+  # diploids (a, b) and tetraploids (c, d): missing genotypes are byte 5,
+  # and byte 3 is a dosage of 3
+  mixed_gt <- gen_tibble(
+    x = rbind(c(1, 2, NA, 1), c(0, NA, 1, 0), c(4, 4, 0, 2), c(0, 1, 4, 4)),
+    loci = test_loci,
+    indiv_meta = data.frame(id = c("a", "b", "c", "d"), population = "A"),
+    ploidy = c(2, 2, 4, 4),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  # diploid data: missing genotypes are byte 3
+  dip_genotypes <- rbind(c(NA, 1, 2, 0), c(2, NA, 0, 1))
+  dip_gt <- gen_tibble(
+    x = dip_genotypes,
+    loci = test_loci,
+    indiv_meta = data.frame(id = c("x", "y"), population = "B"),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  # the missing genotypes of each dataset stay missing (they became dosages
+  # of 3 when the diploid data were the target)
+  merged_gt <- rbind(mixed_gt[1:2, ], dip_gt,
+    quiet = TRUE, backingfile = tempfile()
+  )
+  expect_equal(
+    show_genotypes(merged_gt),
+    rbind(c(1, 2, NA, 1), c(0, NA, 1, 0), dip_genotypes),
+    ignore_attr = TRUE
+  )
+  merged_gt <- rbind(dip_gt, mixed_gt[1:2, ],
+    quiet = TRUE, backingfile = tempfile()
+  )
+  expect_equal(
+    show_genotypes(merged_gt),
+    rbind(dip_genotypes, c(1, 2, NA, 1), c(0, NA, 1, 0)),
+    ignore_attr = TRUE
+  )
+  # a dosage that the code256 of the merged data can not store is an error
+  # (the tetraploids are made to look diploid)
+  bad_gt <- mixed_gt
+  attr(bad_gt$genotypes, "fbm_ploidy") <- c(2, 2, 2, 2)
+  expect_error(
+    rbind(dip_gt, bad_gt[3:4, ], quiet = TRUE, backingfile = tempfile()),
+    "the target gen_tibble include a value \\(4"
+  )
+})
+
 test_that("as_is is deprecated and ignored by rbind", {
   expect_warning(
     merged_as_is <- rbind(
