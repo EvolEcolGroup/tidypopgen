@@ -1,0 +1,7 @@
+"dataset","fn","threads","med_A","min_A","max_A","med_B","min_B","max_B","ratio_B_A","same_output","errors"
+"files","read_bed_hgdp",1,1.443,1.421,1.534,1.421,1.42,1.422,0.985,TRUE,""
+"files","read_bed_hgdp",4,1.266,1.264,1.267,1.268,1.264,1.271,1.002,TRUE,""
+"files","read_geno_ho",1,1.048,1.045,1.159,1.046,1.044,1.048,0.998,TRUE,""
+"files","read_geno_ho",4,0.724,0.723,0.741,0.721,0.72,0.724,0.996,TRUE,""
+"files","read_vcf_phased",1,2.628,2.628,2.634,2.64,2.634,2.647,1.005,TRUE,""
+"files","read_vcf_phased",4,2.293,2.283,2.36,2.303,2.296,2.326,1.004,TRUE,""

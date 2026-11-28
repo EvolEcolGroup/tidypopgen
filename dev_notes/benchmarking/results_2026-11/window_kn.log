@@ -1,0 +1,22 @@
+2026-11-28 10:31:12 load=3.13 2.33 2.60 start kn_hgdp_locus
+2026-11-28 10:34:32 end kn_hgdp_locus
+2026-11-28 10:34:32 load=0.70 1.47 2.20 start kn_hgdp_grouped
+2026-11-28 10:49:19 end kn_hgdp_grouped
+2026-11-28 10:49:19 load=1.79 1.41 1.63 start kn_aadr_dg_locus
+2026-11-28 10:55:07 end kn_aadr_dg_locus
+2026-11-28 10:55:07 load=2.04 1.46 1.54 start kn_aadr_dg_grouped
+2026-11-28 11:11:20 end kn_aadr_dg_grouped
+2026-11-28 11:11:20 load=1.97 1.51 1.41 start kn_sgdp_locus
+2026-11-28 11:19:00 end kn_sgdp_locus
+2026-11-28 11:19:00 load=0.75 0.97 1.17 start kn_sgdp_grouped
+2026-11-28 11:46:46 end kn_sgdp_grouped
+2026-11-28 11:46:46 load=1.55 1.27 1.14 start kn_rad_locus
+2026-11-28 12:11:35 end kn_rad_locus
+2026-11-28 12:11:35 load=0.99 1.00 1.00 start kn_rad_grouped
+2026-11-28 12:54:30 manual: skip kn_aadr_locus_t1 and kn_aadr_locus_mt (stale build; per-locus re-run on the fixed build in window 4)
+2026-11-28 13:16:09 end kn_rad_grouped
+2026-11-28 13:16:09 load=1.19 1.07 1.02 start item7_hgdp
+2026-11-28 13:22:12 end item7_hgdp
+2026-11-28 13:22:12 load=1.38 1.25 1.10 start item7_aadrdg
+2026-11-28 13:28:52 end item7_aadrdg
+2026-11-28 13:28:52 window finished

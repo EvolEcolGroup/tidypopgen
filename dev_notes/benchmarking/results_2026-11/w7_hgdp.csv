@@ -1,0 +1,5 @@
+"dataset","fn","threads","med_A","min_A","max_A","med_B","min_B","max_B","ratio_B_A","same_output","errors"
+"hgdp","pairwise_ibs",1,3.62,3.618,3.632,3.436,3.432,3.448,0.949,TRUE,""
+"hgdp","pairwise_ibs",4,0.964,0.961,0.964,0.914,0.913,0.915,0.948,TRUE,""
+"hgdp","pairwise_king",1,3.775,3.772,3.784,3.493,3.493,3.495,0.925,TRUE,""
+"hgdp","pairwise_king",4,1.192,1.19,1.259,0.883,0.881,0.883,0.741,TRUE,""
