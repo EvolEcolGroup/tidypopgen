@@ -61,14 +61,6 @@ gt_write_text_by_indiv <- function(BM, rowInd, colInd, byte_cat, lut, n_cat, loc
     invisible(.Call(`_tidypopgen_gt_write_text_by_indiv`, BM, rowInd, colInd, byte_cat, lut, n_cat, locus_lut, prefix, sep, file, block_bytes))
 }
 
-SNPHWE2_R <- function(obs_hets, obs_hom1, obs_hom2, midp) {
-    .Call(`_tidypopgen_SNPHWE2_R`, obs_hets, obs_hom1, obs_hom2, midp)
-}
-
-hwe_on_matrix <- function(geno_counts, midp) {
-    .Call(`_tidypopgen_hwe_on_matrix`, geno_counts, midp)
-}
-
 gt_grouped_hwe <- function(BM, rowInd, colInd, groupIds, ngroups, midp, ncores = 1L, block_size = 100000L) {
     .Call(`_tidypopgen_gt_grouped_hwe`, BM, rowInd, colInd, groupIds, ngroups, midp, ncores, block_size)
 }

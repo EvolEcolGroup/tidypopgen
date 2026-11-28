@@ -59,6 +59,7 @@
   data (`missingness_cpp()` is gone)
 * the population statistics and pairwise Fst kernels share their loop over
   blocks of loci and the lookup tables of the allele counts
+* the unused C++ functions `hwe_on_matrix()` and `SNPHWE2_R()` are removed
 
 # tidypopgen 1.1.0
 
