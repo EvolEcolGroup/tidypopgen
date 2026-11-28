@@ -78,6 +78,8 @@
   it is given
 * the C++ copy of FBMs (used by `rbind()` and `gt_update_backingfile()`)
   refuses missing values in its flags of loci to swap
+* experiment (benchmark before keeping): the LD kernels pack the genotypes
+  without a branch on each genotype
 
 ## Internal changes
 

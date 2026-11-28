@@ -22,6 +22,7 @@
 #include <bigstatsr/BMAcc.h>
 #include "fbm_geno_codes.h"
 #include "popcount.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -80,9 +81,17 @@ static LdPlanes ld_pack(Environment BM, const IntegerVector& rowInd,
   // checked 0-based rows and columns
   const std::vector<std::size_t> rows = fbm_offsets(rowInd, nrow_fbm);
   const std::vector<std::size_t> cols = fbm_offsets(colInd, xpBM->ncol());
-  // the genotype (0, 1, 2, or missing) of each raw byte of the FBM
+  // the genotype (0, 1, 2, or missing) of each raw byte of the FBM, and its
+  // bits in the three planes: bit 0 genotyped, bit 1 genotype >= 1, bit 2
+  // genotype == 2 (none for missing genotypes)
   uint8_t geno_of_byte[256];
   fbm_geno_classes(BM, geno_of_byte);
+  uint8_t planes_of_byte[256];
+  for (int b = 0; b < 256; b++) {
+    const uint8_t g = geno_of_byte[b];
+    planes_of_byte[b] = (g == FBM_GENO_MISSING) ? 0 :
+      static_cast<uint8_t>(1 | ((g >= 1) << 1) | ((g == 2) << 2));
+  }
 
   LdPlanes lp;
   lp.nw = (n + 63) / 64;
@@ -98,22 +107,33 @@ static LdPlanes ld_pack(Environment BM, const IntegerVector& rowInd,
     uint64_t* valid = &lp.planes[l * 3 * nw];
     uint64_t* ge1 = valid + nw;
     uint64_t* eq2 = valid + 2 * nw;
-    int64_t n_valid = 0, sum = 0, ssq = 0;
-    for (std::size_t i = 0; i < n; i++) {
-      const uint8_t g = geno_of_byte[p_col[rows[i]]];
-      if (g == FBM_GENO_MISSING) continue;
-      const uint64_t bit = uint64_t(1) << (i & 63);
-      const std::size_t w = i >> 6;
-      valid[w] |= bit;
-      if (g >= 1) ge1[w] |= bit;
-      if (g == 2) eq2[w] |= bit;
-      n_valid++;
-      sum += g;
-      ssq += g * g;
+    // (experiment: without a branch on each genotype, which is
+    // unpredictable; the words of the three planes are built in registers
+    // from the table of plane bits, and written once)
+    int64_t n_valid = 0, n_ge1 = 0, n_eq2 = 0;
+    for (std::size_t w = 0; w < nw; w++) {
+      const std::size_t i0 = w * 64;
+      const std::size_t i1 = std::min(n, i0 + 64);
+      uint64_t v = 0, a = 0, e = 0;
+      for (std::size_t i = i0; i < i1; i++) {
+        const uint64_t pb = planes_of_byte[p_col[rows[i]]];
+        const unsigned shift = static_cast<unsigned>(i - i0);
+        v |= (pb & 1) << shift;
+        a |= ((pb >> 1) & 1) << shift;
+        e |= (pb >> 2) << shift;
+        n_valid += pb & 1;
+        n_ge1 += (pb >> 1) & 1;
+        n_eq2 += pb >> 2;
+      }
+      valid[w] = v;
+      ge1[w] = a;
+      eq2[w] = e;
     }
+    // over the genotyped individuals: g = (g >= 1) + (g == 2), and
+    // g^2 = (g >= 1) + 3 (g == 2)
     lp.n_valid[l] = n_valid;
-    lp.sum[l] = sum;
-    lp.ssq[l] = ssq;
+    lp.sum[l] = n_ge1 + n_eq2;
+    lp.ssq[l] = n_ge1 + 3 * n_eq2;
   }
   return lp;
 }
