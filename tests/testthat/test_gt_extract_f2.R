@@ -182,3 +182,19 @@ test_that("gt_extract_f2 refuses haploid and polyploid data", {
     )
   }
 })
+
+test_that("gt_to_aftable works with a single group", {
+  one_gt <- test_gt %>%
+    dplyr::ungroup() %>%
+    dplyr::mutate(population = "pop_all") %>%
+    group_by(population)
+  one_aftable <- gt_to_aftable(one_gt)
+  # one column of frequencies and counts, named after the group
+  expect_equal(dim(one_aftable$afs), c(6, 1))
+  expect_equal(colnames(one_aftable$afs), "pop_all")
+  expect_equal(colnames(one_aftable$counts), "pop_all")
+  expect_equal(
+    unname(one_aftable$afs[, 1]),
+    loci_alt_freq(dplyr::ungroup(one_gt))
+  )
+})

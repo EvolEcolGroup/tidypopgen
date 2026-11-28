@@ -254,9 +254,12 @@ gt_to_aftable <- function(
     as_counts = FALSE
   )
 
+  # the frequencies are in the first half of the columns, the counts of
+  # valid alleles in the second half (drop = FALSE keeps them as matrices
+  # when there is a single group)
   aftable <- list(
-    afs = aftable[, 1:((ncol(aftable) / 2))],
-    counts = aftable[, ((ncol(aftable) / 2) + 1):(ncol(aftable))]
+    afs = aftable[, 1:((ncol(aftable) / 2)), drop = FALSE],
+    counts = aftable[, ((ncol(aftable) / 2) + 1):(ncol(aftable)), drop = FALSE]
   )
 
   dimnames(aftable$afs) <- list(loci_names(.x), groups$labels)

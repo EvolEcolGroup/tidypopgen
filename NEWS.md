@@ -46,6 +46,8 @@
   data, which now give an error
 * `gt_roh_window()` (deprecated): fix runs in polyploid and pseudohaploid
   data, which now give an error too
+* `gt_to_aftable()` and `gt_extract_f2()`: fix the error "'dimnames' applied
+  to non-array" with a single group
 
 ## Internal changes
 
