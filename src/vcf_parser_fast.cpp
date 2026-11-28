@@ -880,7 +880,7 @@ List vcf_to_bk(std::string filename, std::string bk_file,
   // are we storing phased genotypes? (as bytes of phased_lut)
   unsigned char phased_bytes[4] = {0, 0, 0, 0};
   const bool phased = read_phased_lut(phased_lut, phased_bytes);
-  VcfLineReader reader(filename, n_threads);
+  LineReader reader(filename, n_threads);
   // the locus sidecar, written in order as the metadata of the loci are read
   std::unique_ptr<SidecarWriter> loci_writer;
   if (!loci_file.empty()) {
@@ -1590,7 +1590,7 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
   }
   const unsigned char missing = (unsigned char) missing_value;
 
-  VcfLineReader reader(filename, n_threads);
+  LineReader reader(filename, n_threads);
   std::vector<char*> line_start;
   std::vector<size_t> line_len;
   // the lines of a chunk that are biallelic snps kept in the merge, and the

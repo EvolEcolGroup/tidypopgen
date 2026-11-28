@@ -109,6 +109,7 @@
 * the C++ readers share small helpers (integers as text, the writer of new
   files, the prefixes of chromosome names)
 * the readers of the sidecar files move through them with a shared cursor
+* the C++ reader of the lines of VCF and .ped files is called `LineReader`
 
 # tidypopgen 1.1.0
 

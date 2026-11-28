@@ -42,7 +42,7 @@ using namespace Rcpp;
  * multi-allelic (snpStats, and the previous reader, missed it in the second
  * position if the first allele matched, and coded "A C" as "A A").
  *
- * The lines are read a chunk at a time (see VcfLineReader in line_reader.h).
+ * The lines are read a chunk at a time (see LineReader in line_reader.h).
  * The lines of a chunk are split in parallel (with n_threads threads), each
  * allele being turned into a small integer id; the genotypes of the chunk
  * are then coded in parallel over loci (the coding of a locus depends on the
@@ -83,7 +83,7 @@ inline bool is_field_sep(char c) {
 // [[Rcpp::export]]
 double count_ped_individuals(std::string filename, int n_threads = 1) {
   // (gzipped files are recognised from their first bytes, as by gzfile())
-  VcfLineReader reader(filename, n_threads, 1 << 23, true);
+  LineReader reader(filename, n_threads, 1 << 23, true);
   std::vector<char*> line_start;
   std::vector<size_t> line_len;
   double n = 0;
@@ -272,7 +272,7 @@ List ped_to_fbm(std::string filename, Environment BM,
   // lines to split (a line holds about 4 bytes per locus)
   size_t chunk_bytes = std::max((size_t) (1 << 24),
                                 (size_t) n_threads * 2 * (4 * n_loci + 64));
-  VcfLineReader reader(filename, n_threads, chunk_bytes, true);
+  LineReader reader(filename, n_threads, chunk_bytes, true);
   AlleleIds allele_ids(na_strings);
 
   // the state of each locus: the ids of its first and second allele (0 if
