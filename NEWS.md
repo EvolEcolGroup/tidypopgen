@@ -46,6 +46,10 @@
   data, which now give an error
 * `gt_roh_window()` (deprecated): fix runs in polyploid and pseudohaploid
   data, which now give an error too
+## Internal changes
+
+* the bit-packed pairwise kernels (KING, IBS, allele sharing, GRM) check for
+  user interrupts between chunks of loci
 
 ## Internal changes
 

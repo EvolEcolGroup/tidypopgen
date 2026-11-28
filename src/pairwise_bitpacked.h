@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
 
 /******************************************************************************/
 
@@ -406,18 +407,36 @@ PW_ALWAYS_INLINE void pw_pack_word(const unsigned char* const* col_ptr,
 
 /******************************************************************************/
 
-// Accumulate the counts of statistic Stat for all pairs of the selected
-// individuals (rowInd) over the selected loci (colInd).
-// Returns the counts for the packed lower triangle (pairs (j, i) with j >= i,
-// column-major), N_COUNTS consecutive values per pair; tri_start[i] is the
-// index of pair (i, i).
-// If row_end is not empty, only the pairs within groups of consecutive
-// individuals are counted: row_end[i] is the (0-based, exclusive) end of the
-// group of individual i in rowInd, and individual i is only paired with
-// individuals j with i <= j < row_end[i] (so the packed triangles of the
-// groups follow one another).
-// locus_wts (only for PwIbsWeighted) holds one integer weight per selected
-// locus (colInd).
+/**
+ * @brief Counts of a pairwise statistic for all pairs of individuals, over
+ *   all the selected loci.
+ *
+ * @details The loci are processed in chunks (up to 4096 loci): the genotypes
+ *   of a chunk are packed into bit planes (in parallel over words and blocks
+ *   of individuals), then the counts of all pairs are updated with popcounts
+ *   (in parallel over tiles of pairs). User interrupts are checked between
+ *   chunks, so callers can pass all their loci in a single call (rather than
+ *   a block at a time). Per pair counts are 32-bit: they can reach twice the
+ *   number of loci (the sum of |g_i - g_j| of PwIbs), so at most 2^31 - 1
+ *   loci can be used in one call; the weighted counts of PwIbsWeighted are
+ *   bounded by the sum of the weights, which the caller keeps below 2^32.
+ *
+ * @param BM the FBM.code256 (an R environment), decoded through its code256
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param tri_start filled with the index of pair (i, i) in the result, for
+ *   each individual i
+ * @param ncores the number of OpenMP threads
+ * @param row_end if not empty, only the pairs within groups of consecutive
+ *   individuals are counted: row_end[i] is the (0-based, exclusive) end of
+ *   the group of individual i in rowInd, and individual i is only paired with
+ *   individuals j with i <= j < row_end[i] (so the packed triangles of the
+ *   groups follow one another)
+ * @param locus_wts (only for PwIbsWeighted) one integer weight per locus of
+ *   colInd
+ * @return the counts for the packed lower triangle (pairs (j, i) with
+ *   j >= i, column-major), N_COUNTS consecutive values per pair
+ */
 template <class Stat>
 std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
                                           const IntegerVector& rowInd,
@@ -440,6 +459,14 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
 
   std::size_t n = rowInd.size(); // number of individuals
   std::size_t m = colInd.size(); // number of loci
+  // the 32-bit counts of each pair can reach 2 m (see above)
+  if (m > std::numeric_limits<uint32_t>::max() / 2) {
+    Rcpp::stop("Too many loci for one call (at most 2^31 - 1).");
+  }
+  // (the callers that read blocks of loci in R stopped without loci)
+  if (m == 0) {
+    Rcpp::stop("There are no loci (colInd is empty).");
+  }
 
   // 0-based offsets of rows and columns, checking the indices
   std::vector<std::size_t> rows(n), cols(m);
@@ -587,15 +614,22 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   // the layout of the planes (see pw_word_offset())
   const std::size_t blk = use_avx2 ? 4 : 1;
 
-  #pragma omp parallel num_threads(ncores)
-  {
-    for (std::size_t l0 = 0; l0 < m; l0 += chunk_loci) {
-      std::size_t n_loci = std::min(chunk_loci, m - l0);
-      std::size_t n_words = (n_loci + 63) / 64;
-      // words per plane (a multiple of blk) and per individual
-      std::size_t ps = (n_words + blk - 1) / blk * blk;
-      std::size_t stride = ps * Stat::N_PLANES;
+  // the chunks of loci, one after the other, each with its own team of
+  // threads (rather than one team for all chunks), so that user interrupts
+  // can be checked on the main thread between chunks; starting a team (the
+  // threads are kept by the OpenMP runtime) costs microseconds, against
+  // milliseconds for the work of a chunk
+  for (std::size_t l0 = 0; l0 < m; l0 += chunk_loci) {
+    const std::size_t n_loci = std::min(chunk_loci, m - l0);
+    const std::size_t n_words = (n_loci + 63) / 64;
+    // words per plane (a multiple of blk) and per individual
+    const std::size_t ps = (n_words + blk - 1) / blk * blk;
+    const std::size_t stride = ps * Stat::N_PLANES;
+    // the weights of the loci of the chunk (PwIbsWeighted only)
+    const uint32_t* wts_chunk = p_wts ? p_wts + l0 : nullptr;
 
+    #pragma omp parallel num_threads(ncores)
+    {
       // pack the genotypes of this chunk into bit planes, by words of 64
       // loci and blocks of 64 individuals (in the order of the FBM); each
       // word and block is a unit of work, and the blocks of a word follow
@@ -659,7 +693,6 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
 
       // visit all pairs (j >= i), tile by tile; tiles on the diagonal have
       // half the pairs, so use a dynamic schedule
-      const uint32_t* wts_chunk = p_wts ? p_wts + l0 : nullptr;
       #pragma omp for schedule(dynamic, 1)
       for (std::size_t u = 0; u < n_units; u++) {
         std::size_t i0 = unit_ti[u] * tile;
@@ -691,8 +724,9 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
 #endif
         }
       }
-      // (implicit barrier: the planes can be overwritten by the next chunk)
     }
+    // (end of the team: the planes can be overwritten by the next chunk)
+    Rcpp::checkUserInterrupt();
   }
 
   return counts;
