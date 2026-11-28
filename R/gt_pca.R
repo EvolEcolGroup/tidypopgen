@@ -542,26 +542,33 @@ grm_use_blas <- function(engine) {
 
 # Whether the path of a BLAS library names an optimised BLAS: OpenBLAS, Intel
 # MKL, Apple Accelerate (vecLib), BLIS, ATLAS, Arm Performance Libraries
-# (ArmPL), AMD's AOCL, or FlexiBLAS (which loads one of these), matched
-# without regard to case at the start of a word of the path, or after "lib"
-# (e.g. openblas-pthread/libblas.so.3, libmkl_rt.so, libRblas.vecLib.dylib,
-# but not the "blis" of a folder named "publish"). R's reference BLAS (e.g.
-# libRblas.so, or Debian's blas/libblas.so.3) and empty or unknown paths are
-# not.
+# (ArmPL), AMD's AOCL, or FlexiBLAS (which loads one of these). The names are
+# looked for, without regard to case, in the file name and the name of its
+# folder only (e.g. openblas-pthread/libblas.so.3, atlas/libblas.so.3,
+# blis-openmp/libblas.so.3, libmkl_rt.so, libRblas.vecLib.dylib), at the
+# start of a word or after "lib", so that folders higher up the path (e.g.
+# /home/mklein/ or /cvmfs/atlas.cern.ch/) do not count. R's reference BLAS
+# (e.g. libRblas.so, or Debian's blas/libblas.so.3) and empty or unknown
+# paths are not optimised.
 # @param path the path of the library (e.g. extSoftVersion()[["BLAS"]])
 # @returns TRUE or FALSE
 # @keywords internal
 # @noRd
 blas_is_optimised <- function(path) {
+  # (an empty or missing path is not optimised)
+  if (length(path) != 1 || is.na(path) || path == "") {
+    return(FALSE)
+  }
   optimised <- c(
     "openblas", "mkl", "accelerate", "veclib", "blis", "atlas", "armpl",
     "aocl", "flexiblas"
   )
-  # a name at the start of the path or after a character other than a
-  # letter, optionally prefixed by "lib"
+  # a name at the start of a word (after a character other than a letter),
+  # optionally prefixed by "lib"
   pattern <- paste0("(^|[^a-z])(lib)?(", paste(optimised, collapse = "|"), ")")
-  # (an empty or missing path is not optimised)
-  length(path) == 1 && !is.na(path) && grepl(pattern, tolower(path))
+  # the folder of the library and its file name
+  name <- paste(basename(dirname(path)), basename(path), sep = "/")
+  grepl(pattern, tolower(name))
 }
 
 # Default number of loci per block of the PLINK relationship matrix: about

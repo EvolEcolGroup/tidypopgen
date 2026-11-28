@@ -850,12 +850,21 @@ test_that("engine 'auto' chooses from the BLAS library, without timing", {
     "/Library/Frameworks/R.framework/Resources/lib/libRblas.vecLib.dylib"
   ))
   expect_true(blas_is_optimised("/usr/lib/x86_64-linux-gnu/libblis.so.4"))
-  # R's reference BLAS, Debian's reference BLAS, a folder whose name contains
-  # one of the names, and an empty path
+  expect_true(blas_is_optimised("/usr/lib/x86_64-linux-gnu/atlas/libblas.so.3"))
+  expect_true(blas_is_optimised(
+    "/usr/lib/x86_64-linux-gnu/blis-openmp/libblas.so.3"
+  ))
+  # R's reference BLAS, Debian's reference BLAS, an empty path, and R's
+  # reference BLAS under folders whose names contain one of the names
   expect_false(blas_is_optimised("/usr/lib/R/lib/libRblas.so"))
   expect_false(blas_is_optimised("/usr/lib/x86_64-linux-gnu/blas/libblas.so.3"))
-  expect_false(blas_is_optimised("/home/me/publish/R/lib/libRblas.so"))
   expect_false(blas_is_optimised(""))
+  for (home in c(
+    "/home/me/publish", "/home/mklein", "/home/blisset",
+    "/cvmfs/atlas.cern.ch/sw", "/scratch/aoclab"
+  )) {
+    expect_false(blas_is_optimised(file.path(home, "R/lib/libRblas.so")))
+  }
   # "auto" uses the BLAS when R's is optimised; "blas" and "internal" are
   # kept as they are
   expect_identical(
