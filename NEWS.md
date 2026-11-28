@@ -55,6 +55,8 @@
   not, replacing four kernels
 * one C++ kernel, `grouped_alt_freq_cpp()`, computes allele frequencies for
   any ploidy, grouped or not, replacing three kernels
+* `grouped_missingness_cpp()` also counts missing genotypes for ungrouped
+  data (`missingness_cpp()` is gone)
 
 # tidypopgen 1.1.0
 

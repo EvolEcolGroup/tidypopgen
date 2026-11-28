@@ -286,8 +286,9 @@ any_missing_genotypes <- function(x, loci = NULL, max_genotypes = Inf,
     cols <- cols[unique(round(seq(1, length(cols), length.out = n_sample)))]
   }
   # count the missing genotypes at each locus
-  n_na <- missingness_cpp(
-    BM = .gt_get_fbm(x), rowInd = rows, colInd = cols, ncores = n_cores
+  n_na <- .loci_n_missing(
+    .gt_get_fbm(x),
+    rows = rows, cols = cols, n_cores = n_cores
   )
   any(n_na > 0)
 }

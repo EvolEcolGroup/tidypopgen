@@ -125,11 +125,11 @@ loci_missingness.vctrs_bigSNP <- function(
     # count the missing genotypes at each locus (the cpp code reads the FBM
     # directly, in blocks of block_size loci, using openMP for
     # parallelisation)
-    n_na <- missingness_cpp(
-      BM = geno_fbm,
-      rowInd = rows_to_keep,
-      colInd = attr(.x, "loci")$big_index,
-      ncores = n_cores,
+    n_na <- .loci_n_missing(
+      geno_fbm,
+      rows = rows_to_keep,
+      cols = attr(.x, "loci")$big_index,
+      n_cores = n_cores,
       block_size = block_size
     )
     if (!as_counts) {
@@ -189,6 +189,27 @@ loci_missingness.grouped_gen_tbl <- function(
   )
 
   return(na_mat)
+}
+
+# The number of missing genotypes at each locus (cols, the columns of the
+# FBM), over the individuals in rows (the rows of the FBM), as an integer
+# vector. The cpp code counts them for groups, here a single one, reading the
+# FBM directly in blocks of block_size loci, using openMP for
+# parallelisation; its counts are doubles, so they are converted to integers
+.loci_n_missing <- function(geno_fbm, rows, cols, n_cores,
+                            block_size = 100000) {
+  n_na <- grouped_missingness_cpp(
+    BM = geno_fbm,
+    rowInd = rows,
+    colInd = cols,
+    groupIds = integer(length(rows)),
+    ngroups = 1L,
+    ncores = n_cores,
+    as_counts = TRUE,
+    block_size = block_size
+  )
+  # an integer vector rather than a one-column matrix of doubles
+  as.integer(n_na)
 }
 
 # a grouped data frame that has lost the class of its tibble (e.g. a grouped

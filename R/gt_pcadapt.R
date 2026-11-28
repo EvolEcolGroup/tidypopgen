@@ -131,9 +131,9 @@ gt_pcadapt <- function(x, pca, k, n_cores = 1, max_missing = 0.5) {
   # degrees of freedom); the others get NA.
   # (With complete or imputed genotypes, all the loci are tested.)
   n_ind <- length(x_ind_row)
-  n_missing <- missingness_cpp(
-    BM = .gt_get_fbm(x), rowInd = x_ind_row, colInd = x_ind_col,
-    ncores = n_cores
+  n_missing <- .loci_n_missing(
+    .gt_get_fbm(x),
+    rows = x_ind_row, cols = x_ind_col, n_cores = n_cores
   )
   tested <- n_missing / n_ind <= max_missing & n_ind - n_missing >= 3
   if (!any(tested)) {

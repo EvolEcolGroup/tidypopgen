@@ -15,11 +15,28 @@ static std::vector<uint64_t> missing_lut(const FBMByteAcc& acc) {
 
 /******************************************************************************/
 
-// Count the missing genotypes at each locus for each group or, if as_counts =
-// FALSE, compute the proportion of missing genotypes (dividing by the number
-// of individuals in the group; NaN for empty groups). Loci are processed in
-// blocks of block_size, checking for user interrupts between blocks.
-
+/**
+ * @brief Missing genotypes at each locus, for each group.
+ *
+ * @details Counts the missing genotypes (those whose decoded value is not
+ *   > -1) at each locus for each group, with a single lookup table, or, if
+ *   as_counts = FALSE, computes the proportion of missing genotypes
+ *   (dividing by the number of individuals in the group; NaN for empty
+ *   groups). Ungrouped data are a single group (all groupIds 0, ngroups 1):
+ *   loci_missingness(), gt_pcadapt() and any_missing_genotypes() use it so,
+ *   through .loci_n_missing(), which returns the counts as integers. Loci
+ *   are processed in blocks of block_size, checking for user interrupts
+ *   between blocks.
+ * @param BM the FBM.code256 of the genotypes
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param groupIds the (0-based) group of each individual
+ * @param ngroups the number of groups
+ * @param ncores the number of OpenMP threads
+ * @param as_counts should counts (rather than proportions) be returned?
+ * @param block_size the number of loci in each block
+ * @return a loci x groups matrix of counts (as doubles) or proportions
+ */
 // [[Rcpp::export]]
 NumericMatrix grouped_missingness_cpp(Environment BM,
                                    const IntegerVector& rowInd,
@@ -56,37 +73,6 @@ NumericMatrix grouped_missingness_cpp(Environment BM,
                 }
               });
   return na_counts;
-}
-
-/******************************************************************************/
-
-// Count the missing genotypes at each locus (all individuals together)
-
-// [[Rcpp::export]]
-IntegerVector missingness_cpp(Environment BM,
-                              const IntegerVector& rowInd,
-                              const IntegerVector& colInd,
-                              int ncores,
-                              int block_size = 100000) {
-
-  FBMByteAcc acc(BM, rowInd, colInd);
-
-  size_t n = acc.nrow(); // number of individuals
-  size_t m = acc.ncol(); // number of loci
-
-  std::vector<uint64_t> lut = missing_lut(acc);
-  // all individuals belong to one group and use the same lookup table
-  GroupedRows grouped(acc.rows(), std::vector<size_t>(n, 0),
-                      std::vector<size_t>(n, 0), max_run_length<1>(lut));
-
-  IntegerVector n_na(m);
-  int* out = n_na.begin();
-
-  lut_sums<1>(acc, grouped, lut, 1, ncores, block_size,
-              [&](size_t j, const uint64_t* tot) {
-                out[j] = static_cast<int>(tot[0]);
-              });
-  return n_na;
 }
 
 /******************************************************************************/

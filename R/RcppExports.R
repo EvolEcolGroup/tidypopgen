@@ -21,10 +21,6 @@ grouped_missingness_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ncore
     .Call(`_tidypopgen_grouped_missingness_cpp`, BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts, block_size)
 }
 
-missingness_cpp <- function(BM, rowInd, colInd, ncores, block_size = 100000L) {
-    .Call(`_tidypopgen_missingness_cpp`, BM, rowInd, colInd, ncores, block_size)
-}
-
 gt_copy_fbm <- function(BM_from, BM_to, rowInd, colInd, col_offset, row_offset, swap, swap_lut, copy_lut) {
     invisible(.Call(`_tidypopgen_gt_copy_fbm`, BM_from, BM_to, rowInd, colInd, col_offset, row_offset, swap, swap_lut, copy_lut))
 }
