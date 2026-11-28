@@ -179,9 +179,10 @@ the first variant. Genotypes that give no information on ploidy are
 skipped: missing genotypes ('.'), and haploid genotypes on chromosomes
 recognised as sex chromosomes or mtDNA (e.g. the X of a male; see
 \code{\link[=gt_chromosome_types]{gt_chromosome_types()}}). Individuals with such a genotype on the first
-variant get their ploidy from their first informative genotype: the \code{cpp}
-parser looks for it in the next 1,000 variants only (so that the search
-does not slow down parsing), the \code{vcfR} parser in the whole file.
+variant get their ploidy from their first informative genotype: both
+parsers look for it in the next 10,000 variants only, enough to skip,
+e.g., the mtDNA at the start of a whole-genome \emph{VCF}, without slowing
+down parsing by searching the whole file.
 Individuals with no such genotype get the largest ploidy of the other
 individuals (or 2, if no ploidy is known, with a warning if their genotypes
 were haploid on sex chromosomes or mtDNA, e.g. in a \emph{VCF} of mtDNA only).

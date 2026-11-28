@@ -771,6 +771,43 @@ if (rlang::is_installed("vcfR")) {
       expect_identical(as.numeric(indiv_ploidy(y_gt)), c(2, 2, 2))
     }
   })
+
+  test_that("both parsers look for the ploidy in the next 10,000 variants", {
+    # reads four files of 10,000 variants (~3 s): skipped on CRAN to keep its
+    # check short
+    skip_on_cran()
+    # a VCF of biallelic snps in which a is diploid from the first variant,
+    # and b is missing in the first n_missing variants, then haploid
+    ploidy_vcf <- function(n_missing) {
+      n_loci <- n_missing + 2
+      write_merge_vcf(c("a", "b"),
+        data.frame(
+          chrom = "1", pos = seq_len(n_loci), id = paste0("s", seq_len(n_loci)),
+          ref = "A", alt = "T"
+        ),
+        cbind(
+          rep(c("0/1", "1/1", "0/0"), length.out = n_loci),
+          c(rep(".", n_missing), "0", "1")
+        )
+      )
+    }
+    # b is haploid at the variant 10,001 (the first and the next 10,000), so
+    # its ploidy is found; at the variant 10,002 it is not, and b gets the
+    # ploidy of a
+    within_vcf <- ploidy_vcf(10000)
+    beyond_vcf <- ploidy_vcf(10001)
+    for (parser in c("cpp", "vcfR")) {
+      within_gt <- gen_tibble(within_vcf,
+        backingfile = tempfile(), quiet = TRUE, parser = parser
+      )
+      expect_identical(as.numeric(indiv_ploidy(within_gt)), c(2, 1))
+      beyond_gt <- gen_tibble(beyond_vcf,
+        backingfile = tempfile(), quiet = TRUE, parser = parser
+      )
+      expect_identical(as.numeric(indiv_ploidy(beyond_gt)), c(2, 2))
+    }
+    unlink(c(within_vcf, beyond_vcf))
+  })
 }
 
 

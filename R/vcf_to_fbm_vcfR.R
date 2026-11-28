@@ -91,11 +91,15 @@ vcf_to_fbm_vcfR <- function(
     temp_gt[1, ],
     vcfR::getCHROM(temp_vcf)
   ))
+  # we look for it in the next ploidy_search_variants variants only (as the
+  # cpp parser), reading them a chunk at a time, but never beyond the window
+  # (so that only its rows are used, and reading stops once it is past)
   n_read <- 1
-  while (any(unknown_ploidy) && (n_read < no_variants)) {
+  last_search_variant <- min(no_variants, 1 + ploidy_search_variants)
+  while (any(unknown_ploidy) && (n_read < last_search_variant)) {
     next_vcf <- vcfR::read.vcfR(
       vcf_path,
-      nrows = min(chunk_size, no_variants - n_read),
+      nrows = min(chunk_size, last_search_variant - n_read),
       skip = n_read,
       verbose = !quiet,
       convertNA = FALSE,
@@ -272,6 +276,14 @@ vcf_to_fbm_vcfR <- function(
   )
   return(new_gen_tbl)
 }
+
+# the number of variants after the first in which the ploidy of an
+# individual is looked for, if its genotype at the first variant gives no
+# information on it (missing, or haploid on a sex chromosome or mtDNA):
+# 10,000, so that e.g. the mtDNA at the start of a whole-genome VCF is
+# skipped. The cpp parser uses the same window (ploidy_search_variants in
+# src/vcf_parser_fast.cpp): change both together.
+ploidy_search_variants <- 10000
 
 # whether genotypes tell the ploidy of their individual: not if they are
 # missing ("."), nor if they are haploid on a sex chromosome or mtDNA

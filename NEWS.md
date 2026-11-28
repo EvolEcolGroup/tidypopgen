@@ -37,6 +37,9 @@
   grouped `gen_tibble`) is computed from its allele counts (e.g. 1 at the
   heterozygous loci of a diploid), as for a group of one individual in
   larger grouped data, rather than `NA` at every locus
+* the *VCF* readers look for the ploidy of individuals without an informative
+  genotype at the first variant in the next 10,000 variants, with either
+  parser of `gen_tibble()` (`cpp` looked in 1,000, `vcfR` in the whole file)
 
 ## Bug fixes
 

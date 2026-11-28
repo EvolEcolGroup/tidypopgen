@@ -32,6 +32,21 @@ inline const char* skip_fields(const char* p, size_t n_fields) {
   return p;
 }
 
+/**
+ * @brief The number of variants after the first in which the ploidy of an
+ *   individual is looked for
+ * @details The ploidy of each individual comes from its genotype at the
+ *   first variant; individuals whose genotype there gives no information on
+ *   ploidy (missing, or haploid on a sex chromosome or mtDNA) get it from
+ *   their first informative genotype in the next ploidy_search_variants
+ *   variants (or else the largest ploidy of the other individuals, or 2).
+ *   10,000 variants, so that e.g. the mtDNA at the start of a whole-genome
+ *   VCF is skipped, while the search (during which the lines are read one
+ *   at a time) stays short. The vcfR parser uses the same window
+ *   (ploidy_search_variants in R/vcf_to_fbm_vcfR.R): change both together.
+ */
+const int ploidy_search_variants = 10000;
+
 // Function to get the ploidy of a genotype (the number of alleles before the
 // first ':' or tab), without splitting the line. A missing genotype "." gives
 // no information on ploidy, so it returns 0
@@ -826,11 +841,12 @@ public:
  *
  *   The ploidy of each individual is the number of alleles of its genotype in
  *   the first variant; for individuals whose genotype is missing (".") there,
- *   we use their first genotype that is not "." in the next 1000 variants (or
- *   else the largest ploidy of the other individuals, or 2). Haploid genotypes
- *   on sex chromosomes and mtDNA (e.g. the X of a male) count as missing here;
- *   individuals that only have those, in a file where no individual has a
- *   known ploidy (e.g. a VCF of mtDNA), are flagged in `ploidy_hemizygous`.
+ *   we use their first genotype that is not "." in the next 10,000 variants
+ *   (ploidy_search_variants; or else the largest ploidy of the other
+ *   individuals, or 2). Haploid genotypes on sex chromosomes and mtDNA (e.g.
+ *   the X of a male) count as missing here; individuals that only have
+ *   those, in a file where no individual has a known ploidy (e.g. a VCF of
+ *   mtDNA), are flagged in `ploidy_hemizygous`.
  *   Until those ploidies are known, the genotypes are kept in memory, with
  *   provisional values: 255 for missing genotypes (provisional_missing), and
  *   254 for haploid ALT alleles (haploid_alt_provisional), whose dosage is the
@@ -954,10 +970,10 @@ List vcf_to_bk(std::string filename, std::string bk_file,
 
   // individuals whose genotypes have all been missing (".") so far, and the
   // number of variants in which we still look for their ploidy (we only look
-  // in the first few variants, so that the search does not slow down
-  // parsing)
+  // in the first variants, see ploidy_search_variants, so that the search
+  // does not slow down parsing)
   std::vector<size_t> unknown_ploidy;
-  int ploidy_lines_left = 1000;
+  int ploidy_lines_left = ploidy_search_variants;
   // whether the ploidies are known (and so the value for missing genotypes)
   bool ploidy_known = false;
   const unsigned char provisional_missing = 255;
