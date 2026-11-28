@@ -74,6 +74,13 @@
   kept at a position with a REF mismatch in some orders of the files (e.g.
   A/G after A/C, then G/T); no site is kept at such a position, whatever the
   order of the files, except with loci whose REF allele is missing
+* `gt_merge_vcfs()`: the REF of each record is compared with all the records
+  at its position, also of the same file, so the default `ref_mismatch =
+  "error"` now stops on mismatches that were merged silently (e.g. A/C and
+  G/T in one file, A/C in another)
+* `gt_merge_vcfs(ref_mismatch = "drop")`: a position with a REF mismatch and
+  several records in a file (e.g. files with A/C, with A/G and A/T, and with
+  G/C) now keeps no site (A/G or A/T was kept, depending on their order)
 
 ## Internal changes
 
