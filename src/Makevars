@@ -1,5 +1,11 @@
 
 PKG_LIBS = $(SHLIB_OPENMP_CXXFLAGS) $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS) -lz
+# Eigen's matrix products run on the thread that calls them, inside the
+# package's own OpenMP regions: otherwise Eigen runs large products on
+# threads of its own when called outside an active parallel region (e.g.
+# with n_cores = 1), with a thread count shared by every package in the
+# process (Eigen::setNbThreads()), and results depend on the cores
+PKG_CPPFLAGS = -DEIGEN_DONT_PARALLELIZE
 PKG_CXXFLAGS = $(SHLIB_OPENMP_CXXFLAGS)
 #CXX_STD = CXX11
 

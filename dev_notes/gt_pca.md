@@ -46,9 +46,11 @@ estimator gave errors independent of an individual's missingness (see
    - `"internal"`: Eigen's matrix products (RcppEigen, LinkingTo), in
      single precision for sub-blocks of 1,024 loci, added to the double
      accumulator; OpenMP over panels of 256 columns, each product on its
-     own thread (`omp_set_num_threads(1)` inside the region: until 28 Nov
-     2026, with `n_cores = 1`, Eigen ran each product on threads of its own,
-     and the GRM differed by about 1e-7 from that of more cores).
+     own thread (Eigen's own threads are off: `-DEIGEN_DONT_PARALLELIZE` in
+     `src/Makevars`; until 28 Nov 2026, with `n_cores = 1`, Eigen ran each
+     product on threads of its own, and the GRM differed from that of more
+     cores; its thread count is shared by every package in the process, so
+     a call to `Eigen::setNbThreads()` elsewhere could change it).
    `"auto"` uses `"blas"` when R's BLAS is a known optimised library
    (`blas_is_optimised()` on `extSoftVersion()[["BLAS"]]`, symbolic links
    resolved), and `"internal"` otherwise (until 28 Nov 2026 it timed both on

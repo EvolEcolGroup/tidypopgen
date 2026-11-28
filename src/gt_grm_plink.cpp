@@ -5,6 +5,13 @@
 #define USE_FC_LEN_T
 #include "pairwise_bitpacked.h"
 #include <R_ext/BLAS.h>
+// Eigen's products must run on the thread that calls them, inside the
+// package's own OpenMP regions, so that results do not depend on the number
+// of cores: src/Makevars defines EIGEN_DONT_PARALLELIZE (see
+// grm_rank_update() in gt_grm_plink.cpp)
+#ifndef EIGEN_DONT_PARALLELIZE
+#error "EIGEN_DONT_PARALLELIZE should be defined (see src/Makevars)"
+#endif
 // Eigen (from RcppEigen) provides portable, vectorised matrix products that
 // do not depend on the BLAS that R uses
 #include <Eigen/Core>
@@ -12,10 +19,6 @@
 #include <Eigen/Cholesky>
 #include <cmath>
 #include <limits>
-// (omp_set_num_threads(), in grm_rank_update() and grm_loadings_cpp())
-#ifdef _OPENMP
-#include <omp.h>
-#endif
 
 #ifndef FCONE
 #define FCONE
@@ -126,15 +129,14 @@ static std::size_t grm_fill_block(double* Z, std::size_t n, std::size_t l0,
 // below the 6 significant digits that PLINK writes. With the vector
 // instructions of every x86-64 CPU (SSE2), this runs at about the speed of
 // OpenBLAS in double precision, many times faster than the reference BLAS.
-// Each panel's product runs on the thread of its panel: Eigen runs a large
-// product on threads of its own (omp_get_max_threads()) unless it is called
-// from an active parallel region, i.e. one of more than one thread, so with
-// ncores = 1 it used more cores than n_cores and summed the single-precision
-// products in another order (the GRM differed from that of ncores >= 2 by
-// about 1e-7). omp_set_num_threads(1) at the start of the region sets the
-// number of threads of the regions nested in it, Eigen's, to 1; the setting
-// belongs to the region's own tasks and ends with the region. The products,
-// and so the GRM, are then the same whatever ncores.
+// Each panel's product runs on the thread of its panel: without
+// EIGEN_DONT_PARALLELIZE (defined in src/Makevars), Eigen runs a large
+// product on threads of its own unless it is called from an active parallel
+// region, i.e. one of more than one thread, so with ncores = 1 it used more
+// cores than n_cores and summed the single-precision products in another
+// order (the GRM differed from that of ncores >= 2); and its number of
+// threads is shared by every package in the process (Eigen::setNbThreads()).
+// The products, and so the GRM, are the same whatever ncores.
 static const std::size_t GRM_FLOAT_LOCI = 1024;
 
 static void grm_rank_update(double* G, const double* Z, std::size_t n,
@@ -160,20 +162,13 @@ static void grm_rank_update(double* G, const double* Z, std::size_t n,
     // this sub-block of loci in single precision
     Eigen::MatrixXf zf = Eigen::Map<const Eigen::MatrixXd>(
       Z + s0 * n, n_e, ns).cast<float>();
-    #pragma omp parallel num_threads(ncores)
-    {
-#ifdef _OPENMP
-      // Eigen's products on this thread only (see above)
-      omp_set_num_threads(1);
-#endif
-      #pragma omp for schedule(dynamic, 1)
-      for (Eigen::Index p = 0; p < n_panels; p++) {
-        Eigen::Index j0 = p * panel;
-        Eigen::Index w = std::min(panel, n_e - j0);
-        Eigen::MatrixXf prod =
-          zf.middleRows(j0, n_e - j0) * zf.middleRows(j0, w).transpose();
-        g.block(j0, j0, n_e - j0, w) += prod.cast<double>();
-      }
+    #pragma omp parallel for num_threads(ncores) schedule(dynamic, 1)
+    for (Eigen::Index p = 0; p < n_panels; p++) {
+      Eigen::Index j0 = p * panel;
+      Eigen::Index w = std::min(panel, n_e - j0);
+      Eigen::MatrixXf prod =
+        zf.middleRows(j0, n_e - j0) * zf.middleRows(j0, w).transpose();
+      g.block(j0, j0, n_e - j0, w) += prod.cast<double>();
     }
   }
 }
@@ -350,15 +345,6 @@ NumericMatrix grm_loadings_cpp(Environment BM,
       static_cast<Eigen::Index>(std::min(super_tasks, n_tasks - t0));
     #pragma omp parallel num_threads(n_threads)
     {
-#ifdef _OPENMP
-      // Eigen runs a product on several threads of its own when it is not
-      // called from an active parallel region (here, with ncores = 1): one
-      // thread for the products of this thread (the setting ends with the
-      // parallel region), so that ncores is respected and the products, and
-      // their summation order, are the same whatever ncores (as in
-      // grm_rank_update())
-      omp_set_num_threads(1);
-#endif
       // this thread's buffers: the standardised genotypes of a task (n x
       // task, column-major) and their products with U (task x k)
       std::vector<double> Z(n * task);

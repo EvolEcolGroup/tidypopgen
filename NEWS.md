@@ -152,6 +152,9 @@
 * `gt_pca()` computes the loadings of the loci on `n_cores` threads, with the
   same products (in double precision, without the BLAS) whatever the number
   of cores and the engine
+* the package is compiled with `EIGEN_DONT_PARALLELIZE`: Eigen's products run
+  only on the package's own threads, so results do not change when another
+  package sets Eigen's number of threads
 
 # tidypopgen 1.1.0
 

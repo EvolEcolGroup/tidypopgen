@@ -6,15 +6,18 @@
 #include <bigstatsr/BMAcc.h>
 #include "fbm_geno_codes.h"
 #include <R_ext/BLAS.h>
+// Eigen's products must run on the thread that calls them, inside the
+// package's own OpenMP regions, so that results do not depend on the number
+// of cores: src/Makevars defines EIGEN_DONT_PARALLELIZE (see
+// grm_rank_update() in gt_grm_plink.cpp)
+#ifndef EIGEN_DONT_PARALLELIZE
+#error "EIGEN_DONT_PARALLELIZE should be defined (see src/Makevars)"
+#endif
 // Eigen (from RcppEigen) provides matrix products that do not depend on the
 // BLAS that R uses (see gt_grm_plink.cpp)
 #include <Eigen/Core>
 #include <cmath>
 #include <vector>
-// (omp_set_num_threads(), in pca_project_cpp())
-#ifdef _OPENMP
-#include <omp.h>
-#endif
 
 #ifndef FCONE
 #define FCONE
@@ -219,25 +222,15 @@ List pca_project_cpp(Environment BM,
       // in parallel over blocks of individuals (rows)
       const Eigen::Index chunk = 256;
       const Eigen::Index n_chunks = (n_e + chunk - 1) / chunk;
-      #pragma omp parallel num_threads(ncores)
-      {
-#ifdef _OPENMP
-        // each product on the thread of its block of individuals: Eigen runs
-        // a large product on threads of its own unless it is called from an
-        // active parallel region (one of more than one thread), so with
-        // ncores = 1 it would use more cores than n_cores, and could sum in
-        // another order; the setting ends with the region (see
-        // grm_rank_update() in gt_grm_plink.cpp)
-        omp_set_num_threads(1);
-#endif
-        #pragma omp for schedule(dynamic, 1)
-        for (Eigen::Index c = 0; c < n_chunks; c++) {
-          Eigen::Index i0 = c * chunk;
-          Eigen::Index ni = std::min(chunk, n_e - i0);
-          xv.middleRows(i0, ni).noalias() += z.middleRows(i0, ni) * vb;
-          if (K2 > 0) {
-            mu.middleRows(i0, ni).noalias() += mi.middleRows(i0, ni) * wb;
-          }
+      // (each product on the thread of its block of individuals: Eigen does
+      // not use threads of its own, see the top of this file)
+      #pragma omp parallel for num_threads(ncores) schedule(dynamic, 1)
+      for (Eigen::Index c = 0; c < n_chunks; c++) {
+        Eigen::Index i0 = c * chunk;
+        Eigen::Index ni = std::min(chunk, n_e - i0);
+        xv.middleRows(i0, ni).noalias() += z.middleRows(i0, ni) * vb;
+        if (K2 > 0) {
+          mu.middleRows(i0, ni).noalias() += mi.middleRows(i0, ni) * wb;
         }
       }
     }
