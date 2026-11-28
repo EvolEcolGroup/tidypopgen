@@ -73,6 +73,7 @@
   than two
 * `predict.gt_pca()` decodes the genotypes without testing, for each
   genotype, whether the least squares projection is used
+* the unused internal `write_to_FBM()` is removed
 
 ## Internal changes
 
