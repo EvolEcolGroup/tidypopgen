@@ -107,11 +107,12 @@ inline bool has_gz_magic(const std::string &filename) {
 class VcfLineReader {
 public:
   // chunk_bytes is the size of a chunk (larger chunks hold more lines to
-  // parse in parallel); with sniff_gz = true, a file is read as gzipped if
-  // it starts with the gzip magic bytes, whatever its extension (as R's
-  // gzfile() does), otherwise only if its name ends in .gz
+  // parse in parallel); with sniff_gz = true (the default, used by all the
+  // readers), a file is read as gzipped if it starts with the gzip magic
+  // bytes, whatever its extension (as R's gzfile() does), otherwise only if
+  // its name ends in .gz
   VcfLineReader(const std::string &filename, int n_threads,
-                size_t chunk_bytes = 1 << 23, bool sniff_gz = false)
+                size_t chunk_bytes = 1 << 23, bool sniff_gz = true)
     : fp(NULL), gz(NULL), is_bgzf(false), n_threads(n_threads),
       chunk_bytes(chunk_bytes), buffer(chunk_bytes), carry_start(0),
       n_carry(0), at_eof(false) {

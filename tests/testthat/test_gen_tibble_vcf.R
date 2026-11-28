@@ -1271,6 +1271,17 @@ test_that("the cpp parser reads bgzipped VCFs in parallel", {
   expect_identical(bgzf_gt$id, gzip_gt$id)
   expect_identical(show_loci(bgzf_gt), show_loci(gzip_gt))
   expect_identical(show_genotypes(bgzf_gt), show_genotypes(gzip_gt))
+  # both are recognised as compressed from their first bytes, also when
+  # their name ends in .vcf
+  for (gz_path in c(bgzf_path, gzip_path)) {
+    vcf_named_path <- tempfile(fileext = ".vcf")
+    file.copy(gz_path, vcf_named_path)
+    vcf_named_gt <- gen_tibble(vcf_named_path,
+      parser = "cpp", n_cores = 2, backingfile = tempfile(), quiet = TRUE
+    )
+    expect_identical(show_loci(bgzf_gt), show_loci(vcf_named_gt))
+    expect_identical(show_genotypes(bgzf_gt), show_genotypes(vcf_named_gt))
+  }
   # a corrupted block gives an error (its CRC32 does not match)
   bgzf_bytes <- readBin(bgzf_path, what = "raw", n = file.size(bgzf_path))
   middle <- length(bgzf_bytes) %/% 2

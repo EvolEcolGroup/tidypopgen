@@ -55,6 +55,9 @@
   of mtDNA only)
 * `gen_tibble()`, `gt_merge_vcfs()`, `gt_concat_vcfs()`: fix the error on
   unreadable genotypes, which now describes the first bad line of the *VCF*
+* `gen_tibble()`, `gt_merge_vcfs()`, `gt_concat_vcfs()`: fix compressed *VCF*
+  files whose name does not end in .gz, which are now recognised by their
+  content
 
 ## Internal changes
 
