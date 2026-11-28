@@ -226,6 +226,8 @@ PW_ALWAYS_INLINE void pw_row_body(std::size_t i, std::size_t j0,
   for (std::size_t j = j0; j < j1; j++) {
     const uint64_t* pj = planes + j * stride;
     uint32_t c[Stat::N_COUNTS] = {0};
+    // two words per iteration (see PW_ALIGN_LOOPS below for why)
+#pragma GCC unroll 2
     for (std::size_t w = 0; w < n_words; w++) {
       pw_add<Stat>(pi + w * Stat::N_PLANES, pj + w * Stat::N_PLANES, c, wts,
                    w);
@@ -246,11 +248,27 @@ PW_ALWAYS_INLINE void pw_row_body(std::size_t i, std::size_t j0,
 // and 19% faster on an i7-10510U, with the same instructions; on the
 // i7-10510U, half of the micro-operations of the slow placement came from
 // the legacy decoders rather than the decoded micro-operation cache).
-// Aligning the loops makes their placement deterministic, and the same as
-// that of the loops of allele sharing and of the GRM counts in dev. The
-// optimize attribute only adds this option (the instructions are the same,
-// with padding before the loops); clang and other compilers do not support
-// it and keep their default alignment.
+// Aligning the loops makes their placement deterministic. The optimize
+// attribute only adds this option (the instructions are the same, with
+// padding before the loops); clang and other compilers do not support it
+// and keep their default alignment.
+//
+// Aligned at the start of a line, the 66-byte loop of PwIbs still ran 7-12%
+// slower than dev on the i9-13900 at one thread: its closing compare and
+// branch (bytes 61-65) straddled the 64-byte line, so the two were not
+// fused into one micro-operation (Intel cores fuse them only within a
+// line), and the pair also crossed a 32-byte boundary, which the microcode
+// fix of the JCC erratum penalises on Skylake-family cores such as the
+// i7-10510U. Dev's loop happened to start 48 bytes into a line on the
+// i9-13900 (fast there) and 32 bytes in on the i7-10510U (slow there). The
+// word loop of pw_row_body() is therefore unrolled twice (#pragma GCC
+// unroll 2, ignored by other compilers): with GCC 13 at -O2, the loops of
+// PwIbs (121 bytes), allele sharing, KING and the valid counts then end well
+// inside a 32-byte window, and the loop control runs once per two words
+// (9% fewer instructions for PwIbs). PwIbsWeighted is not unrolled (its
+// inner while loop prevents it). dev_notes/benchmarking/loop_layout.py
+// lists the loops of a build and flags those whose closing branch is badly
+// placed: check it after changing these kernels.
 #if defined(__GNUC__) && !defined(__clang__)
 #define PW_ALIGN_LOOPS __attribute__((optimize("align-loops=64")))
 #else
