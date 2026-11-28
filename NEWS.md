@@ -104,6 +104,8 @@
   `gt_concat_vcfs()` share their checks
 * the VCF parser fills the names of loci with missing IDs, in memory and in
   the locus sidecar, with a single function
+* the unphased and phased genotype parsers of the VCF reader share the check
+  of the FORMAT field
 
 # tidypopgen 1.1.0
 

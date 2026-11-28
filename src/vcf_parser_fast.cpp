@@ -290,6 +290,37 @@ enum GenotypeStatus {
 // many alleles)
 const unsigned char haploid_alt_provisional = 254;
 
+/**
+ * @brief Find the genotype of the first individual of a variant line
+ * @details The prologue shared by count_alt_alleles() and
+ *   phased_genotype_bytes(): it skips the 8 fields before FORMAT, checks that
+ *   FORMAT starts with GT (the genotype must be the first value of each
+ *   sample, as the VCF specification requires), and moves to the start of
+ *   the 10th field, the genotype of the first individual (NULL if the line
+ *   has no 10th field, which the callers report as too few genotypes). It
+ *   runs once per line (it is inlined in the parsers).
+ * @param line the line (a C string)
+ * @param line_end the end of the line (line + its length)
+ * @param p set to the start of the 10th field
+ * @return GENOTYPES_OK, or TOO_FEW_GENOTYPES if the line has no FORMAT, or
+ *   NO_GT_FORMAT if its FORMAT does not start with GT
+ */
+inline int first_genotype(const char* line, const char* line_end,
+                          const char* &p) {
+  // the FORMAT field (the 9th) must start with GT
+  p = skip_fields(line, 8);
+  if ((p == NULL) || (p >= line_end)) {
+    return TOO_FEW_GENOTYPES;
+  }
+  if ((p[0] != 'G') || (p[1] != 'T') ||
+      ((p[2] != ':') && (p[2] != '\t') && (p[2] != '\0'))) {
+    return NO_GT_FORMAT;
+  }
+  // the start of the 10th field
+  p = skip_fields(p, 1);
+  return GENOTYPES_OK;
+}
+
 /******************************************************************************
  * count the number of alternate alleles of each genotype of a line
  *
@@ -331,17 +362,12 @@ inline int count_alt_alleles(const char* line, size_t len,
     return GENOTYPES_OK;
   }
   const char* line_end = line + len;
-  // the FORMAT field (the 9th) must start with GT
-  const char* p = skip_fields(line, 8);
-  if ((p == NULL) || (p >= line_end)) {
-    return TOO_FEW_GENOTYPES;
+  // the start of the genotypes (checking the FORMAT)
+  const char* p;
+  int format_status = first_genotype(line, line_end, p);
+  if (format_status != GENOTYPES_OK) {
+    return format_status;
   }
-  if ((p[0] != 'G') || (p[1] != 'T') ||
-      ((p[2] != ':') && (p[2] != '\t') && (p[2] != '\0'))) {
-    return NO_GT_FORMAT;
-  }
-  // the start of the 10th field
-  p = skip_fields(p, 1);
   bool invalid = false;
   for (size_t i = 0; i < n; i++) {
     if ((p == NULL) || (p > line_end)) {
@@ -433,17 +459,12 @@ inline int phased_genotype_bytes(const char* line, size_t len,
     return GENOTYPES_OK;
   }
   const char* line_end = line + len;
-  // the FORMAT field (the 9th) must start with GT
-  const char* p = skip_fields(line, 8);
-  if ((p == NULL) || (p >= line_end)) {
-    return TOO_FEW_GENOTYPES;
+  // the start of the genotypes (checking the FORMAT)
+  const char* p;
+  int format_status = first_genotype(line, line_end, p);
+  if (format_status != GENOTYPES_OK) {
+    return format_status;
   }
-  if ((p[0] != 'G') || (p[1] != 'T') ||
-      ((p[2] != ':') && (p[2] != '\t') && (p[2] != '\0'))) {
-    return NO_GT_FORMAT;
-  }
-  // the start of the 10th field
-  p = skip_fields(p, 1);
   for (size_t i = 0; i < n; i++) {
     bad_indiv = i;
     if ((p == NULL) || (p > line_end)) {
