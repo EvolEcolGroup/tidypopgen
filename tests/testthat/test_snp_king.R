@@ -159,6 +159,47 @@ test_that("snp_king is correct across bit-packing boundaries", {
   expect_equal(test_king, king_r(geno_mat[rows, cols]), tolerance = 1e-12)
 })
 
+test_that("the pairwise kernels are correct across chunks of 4096 loci", {
+  # few individuals and more than 4096 loci (a chunk of the bit-packed
+  # kernels for small samples), with missing genotypes, so that a single call
+  # goes through two chunks
+  set.seed(4096)
+  n_ind <- 6
+  n_loci <- 4200
+  geno_mat <- matrix(
+    sample(c(0:2, NA), n_ind * n_loci,
+      replace = TRUE,
+      prob = c(0.4, 0.3, 0.25, 0.05)
+    ),
+    nrow = n_ind
+  )
+  # (byte 3 is missing)
+  test_fbm <- bigstatsr::FBM.code256(n_ind, n_loci,
+    code = c(0, 1, 2, rep(NA, 253)),
+    init = ifelse(is.na(geno_mat), 3, geno_mat), backingfile = tempfile()
+  )
+  expect_equal(snp_king(test_fbm, n_cores = 2), king_r(geno_mat),
+    tolerance = 1e-12
+  )
+  # IBS: |g_i - g_j| is the number of the thresholds g >= 1 and g == 2 at
+  # which the two genotypes differ, over the loci valid in both
+  valid <- (!is.na(geno_mat)) + 0
+  ge1 <- (geno_mat >= 1 & valid == 1) + 0
+  eq2 <- (geno_mat == 2 & valid == 1) + 0
+  n_both <- valid %*% t(valid)
+  differ <- function(a) a %*% t(valid) + valid %*% t(a) - 2 * a %*% t(a)
+  test_ibs <- snp_ibs(test_fbm, type = "raw_counts", n_cores = 2)
+  expect_equal(test_ibs$ibs[], 2 * n_both - differ(ge1) - differ(eq2))
+  expect_equal(test_ibs$valid_n[], 2 * n_both)
+  # allele sharing: the sum of the products of the centred dosages
+  centred <- geno_mat - 1
+  centred[is.na(centred)] <- 0
+  expect_equal(
+    snp_allele_sharing(test_fbm, n_cores = 2),
+    0.5 * (1 + (centred %*% t(centred)) / n_both)
+  )
+})
+
 test_that("snp_king gives the same results with and without AVX2", {
   # more than 256 loci (a block of 4 words of the AVX2 kernel) and a partial
   # block; TIDYPOPGEN_NO_AVX2 forces the scalar kernel (on CPUs without AVX2
