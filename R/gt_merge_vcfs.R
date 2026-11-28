@@ -42,7 +42,11 @@
 #' `bcftools merge`); if a file has several loci at the same position (e.g. a
 #' multiallelic site split into biallelic records, as by `bcftools norm -m-`),
 #' each is merged with the site of the other files that has its alleles, if
-#' any, before the others are handled as above.
+#' any, before the others are handled as above. This needs those loci to be
+#' next to each other in the file, as in a *VCF* sorted by position (e.g. by
+#' `bcftools sort`): loci at the same position that are apart in the file are
+#' handled one at a time, in the order of the file, so that which of them are
+#' merged or dropped can depend on that order.
 #'
 #' The merged `gen_tibble` has the samples of the first file, followed by those
 #' of the second file, and so on. By default (`variants = "intersection"`),

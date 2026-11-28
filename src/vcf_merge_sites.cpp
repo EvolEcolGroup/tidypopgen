@@ -119,7 +119,11 @@ public:
       int this_pos = pos_ptr[k];
       int head = find(this_chr, this_pos);
       // the loci of the file at this position (consecutive loci, e.g. a
-      // multiallelic site split into biallelic records)
+      // multiallelic site split into biallelic records). Only consecutive
+      // loci are grouped: loci at the same position elsewhere in the file
+      // (e.g. in a VCF that is not sorted by position) are added one at a
+      // time, in the order of the file, so they do not get the two-step
+      // matching below (see gt_merge_vcfs())
       R_xlen_t group_end = k + 1;
       while ((group_end < n_loci) && (chr_ptr[group_end] == this_chr) &&
              (pos_ptr[group_end] == this_pos)) {
@@ -467,8 +471,9 @@ MergedSites* get_merged_sites(SEXP sites) {
  * position in a file stay apart, as in bcftools); the loci of a file at the
  * same position (e.g. a multiallelic site split into biallelic records) are
  * all merged with the sites whose alleles agree with theirs before any of
- * them conflicts with a site. A locus with no site at its position becomes a
- * new site.
+ * them conflicts with a site (only if they are consecutive in the file, as
+ * in a VCF sorted by position). A locus with no site at its position becomes
+ * a new site.
  *
  * Only the sites, and the site of each locus (with whether its alleles are
  * swapped), are kept: the loci of each file can be dropped once they have
