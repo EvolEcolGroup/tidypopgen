@@ -151,11 +151,16 @@ private:
   }
 };
 
-// Function to split a string by multiple delimiters and return a vector of
-// tokens. Consecutive delimiters are a single separator, and delimiters at
-// the start or end of the string are ignored (so there are no empty tokens),
-// unlike skip_fields(), for which each tab starts a new field; it is used
-// for the header line of the samples
+/**
+ * @brief Split a string by multiple delimiters into a vector of tokens
+ * @details Consecutive delimiters are a single separator, and delimiters at
+ *   the start or end of the string are ignored (so there are no empty
+ *   tokens), unlike skip_fields(), for which each tab starts a new field. It
+ *   is used for the header line with the sample names.
+ * @param s the string
+ * @param delimiters the characters that separate tokens
+ * @return the tokens
+ */
 inline std::vector<std::string> split_line(const std::string &s,
                                            const std::string &delimiters) {
   std::vector<std::string> tokens;
@@ -759,26 +764,35 @@ inline void add_locus_name(StringBuffer &names,
   names.starts.push_back(names.chars.size());
 }
 
-// The metadata of a biallelic snp, found by the serial phase or by a thread
-// (see vcf_to_bk(), which adds it with add_snp()): its chromosome and ID
-// (pointers into its line), position, alleles, and line
+/**
+ * @brief The metadata of a biallelic snp of a VCF
+ * @details Found by the serial phase or by a thread of vcf_to_bk(), which
+ *   adds it to the loci with add_snp(): its chromosome and ID are pointers
+ *   into its line (valid while the chunk of lines is), with its position,
+ *   its alleles and its line in the chunk.
+ */
 struct SnpMeta {
-  const char* field_start[3];
-  size_t field_len[3];
-  int32_t position;
-  char ref;
-  char alt;
-  size_t line;
+  const char* field_start[3]; // the start of CHROM, POS and ID in the line
+  size_t field_len[3]; // their lengths
+  int32_t position; // the position (POS)
+  char ref; // the REF allele
+  char alt; // the ALT allele
+  size_t line; // the line of the snp in the chunk
 };
 
-// The biallelic snps of a range of lines of a chunk, parsed by a thread, and
-// the first error (the line of an error, and its type: 1 for a line with
-// fewer than 5 fields, 2 for a position that is not a valid integer)
+/**
+ * @brief The biallelic snps of a range of lines of a chunk, parsed by a
+ *   thread of vcf_to_bk()
+ * @details With their lines of the locus sidecar (if one is written), and
+ *   the first error of the range: its line, and its type (1 for a line with
+ *   fewer than 5 fields, 2 for a position that is not a valid integer; 0 for
+ *   none).
+ */
 struct ParsedLines {
-  std::vector<SnpMeta> snps;
-  StringSink sidecar;
-  int error;
-  size_t error_line;
+  std::vector<SnpMeta> snps; // the biallelic snps, in order
+  StringSink sidecar; // their lines of the locus sidecar
+  int error; // the type of the first error (0 for none)
+  size_t error_line; // its line in the chunk
 };
 
 /**

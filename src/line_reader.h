@@ -119,7 +119,7 @@ public:
    *   .gz
    */
   LineReader(const std::string &filename, int n_threads,
-                size_t chunk_bytes = 1 << 23, bool sniff_gz = true)
+             size_t chunk_bytes = 1 << 23, bool sniff_gz = true)
     : fp(NULL), gz(NULL), is_bgzf(false), n_threads(n_threads),
       chunk_bytes(chunk_bytes), buffer(chunk_bytes), carry_start(0),
       n_carry(0), at_eof(false) {

@@ -411,8 +411,13 @@ private:
   }
 };
 
-// a character vector from alleles (NA for missing alleles, coded 0; see
-// chars_to_strings() in shared_helpers.h)
+/**
+ * @brief Convert the alleles of the merged sites into an R character vector
+ * @details Missing alleles, coded 0, give NA (see chars_to_strings() in
+ *   shared_helpers.h).
+ * @param x the alleles (single characters, 0 if missing)
+ * @return a character vector of single characters (or NA)
+ */
 inline CharacterVector alleles_to_r(const std::vector<char> &x) {
   return chars_to_strings(x, true);
 }
