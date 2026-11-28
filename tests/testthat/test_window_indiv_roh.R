@@ -11,13 +11,16 @@ small_roh <- function(x, ...) {
   do.call(windows_indiv_roh, c(list(x), args))
 }
 
-# a small gen_tibble: a and b have runs on chr1, c on chr2
-small_gt <- function() {
-  test_genotypes <- rbind(
+# a small gen_tibble: a and b have runs on chr1, c on chr2 (other genotypes
+# and ploidies can be given, for three individuals and 12 loci)
+small_gt <- function(
+  test_genotypes = rbind(
     c(0, 0, 0, 0, 1, 0, 0, 0, NA, 0, 2, 2),
     c(0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0),
     c(2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1)
-  )
+  ),
+  ploidy = 2
+) {
   test_loci <- data.frame(
     name = paste0("rs", 1:12),
     chromosome = rep(c("chr1", "chr2"), each = 6),
@@ -33,6 +36,7 @@ small_gt <- function() {
       id = c("a", "b", "c"), population = c("pop1", "pop1", "pop2"),
       sex = c("F", "M", "F")
     ),
+    ploidy = ploidy,
     quiet = TRUE,
     backingfile = tempfile()
   )
@@ -123,6 +127,35 @@ test_that("windows_indiv_roh checks its arguments and the loci", {
   loci$position[4] <- NA
   show_loci(test_gt) <- loci
   expect_error(small_roh(test_gt), "1 loci have a missing position")
+})
+
+test_that("windows_indiv_roh refuses polyploid and pseudohaploid data", {
+  # tetraploids: dosages 2 and 3 are heterozygous, but would count as
+  # homozygous
+  tetra_gt <- small_gt(
+    rbind(
+      c(0, 0, 0, 0, 3, 0, 0, 0, NA, 0, 4, 4),
+      c(0, 2, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0),
+      c(4, 4, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2)
+    ),
+    ploidy = 4
+  )
+  expect_error(small_roh(tetra_gt), "only works on diploid data")
+  # a pseudohaploid individual (c, only 0 or 2) would be in a run everywhere
+  pseudo_gt <- small_gt(
+    rbind(
+      c(0, 0, 0, 0, 1, 0, 0, 0, NA, 0, 2, 2),
+      c(0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0),
+      c(2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0)
+    )
+  ) %>% gt_pseudohaploid(test_n_loci = 12)
+  expect_equal(indiv_ploidy(pseudo_gt), c(2, 2, 1))
+  expect_error(small_roh(pseudo_gt), "only works on diploid data")
+  # without the pseudohaploid individual, the data are diploid
+  expect_identical(
+    small_roh(pseudo_gt %>% filter(id != "c")),
+    small_roh(small_gt() %>% filter(id != "c"))
+  )
 })
 
 test_that("windows_indiv_roh is a generic with a method for gen_tibbles", {

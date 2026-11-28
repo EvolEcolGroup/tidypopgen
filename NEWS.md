@@ -42,6 +42,8 @@
 * `gt_extract_f2()`: fix wrong allele frequencies on haploid (halved) and
   polyploid (negative) data, which now give an error, as the function only
   works on diploid and pseudohaploid data
+* `windows_indiv_roh()`: fix spurious runs in polyploid and pseudohaploid
+  data, which now give an error
 
 ## Internal changes
 

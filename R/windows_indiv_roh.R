@@ -62,9 +62,12 @@
 #'   missing genotypes; missing genotypes in a run are not limited.
 #'
 #'   Genotypes are classified by their dosage (1 is heterozygous, 0 and 2 are
-#'   homozygous). Unlike PLINK, all chromosomes are analysed: PLINK skips
-#'   haploid chromosomes (e.g. Y and MT), and male X chromosomes. Remove them
-#'   first (e.g. with [select_loci()]) to get the same runs. PLINK has no
+#'   homozygous), so only diploid data can be used: polyploid and
+#'   pseudohaploid data give an error. Only autosomal loci (and
+#'   pseudo-autosomal regions) are analysed: loci on X, Y and MT are left out
+#'   (with a message), as PLINK skips haploid chromosomes (e.g. Y and MT) and
+#'   male X chromosomes (see [gt_chromosome_types()]; declare a chromosome as
+#'   an autosome with [gt_set_chromosome_types()] to keep it). PLINK has no
 #'   runs of heterozygosity; [gt_roh_window()] (based on `detectRUNS`) can
 #'   still find them. The loci must be sorted by chromosome and position (see
 #'   [gt_order_loci()]).
@@ -173,6 +176,11 @@ windows_indiv_roh.gen_tbl <- function(
   }
   rlang::check_dots_empty()
   stopifnot_has_genotypes(.x)
+  # genotypes are classified by their dosage (1 is heterozygous, 0 and 2 are
+  # homozygous), which is only meaningful for diploids: the heterozygotes of
+  # polyploids (e.g. dosage 3 in a tetraploid) would count as homozygous, and
+  # pseudohaploid individuals (always 0 or 2) would be in runs everywhere
+  stopifnot_diploid(.x)
   is_count <- function(x, min = 0) {
     is.numeric(x) && length(x) == 1 && !is.na(x) && x >= min
   }
