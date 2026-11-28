@@ -43,9 +43,8 @@ History is in `progress.md`; designs are in the topic documents listed in
   in (one newer commit, `e6ab15a9`; expect conflicts at most in
   DESCRIPTION and the living notes, which are rewritten from both
   versions), bump `Version` to 1.1.0.9002 as the last commit, then delete
-  `cr_cpp_kernels`, `cr_cpp_pairwise` and `cr_cpp_readers` (local, with
-  their worktrees under `/home/andrea/claude_scratch/tidypopgen_cr/`, if
-  still there).
+  `cr_cpp_kernels`, `cr_cpp_pairwise` and `cr_cpp_readers` (local
+  branches; their worktrees were removed at the wrap-up).
 - **Done when:** Andrea has ticked or reverted the boxes, and the PR is
   merged.
 
@@ -131,10 +130,12 @@ History is in `progress.md`; designs are in the topic documents listed in
 ### 7. **P3** [cleanup] Branches and scratch files
 
 - After `codereview_cpp` is merged: the area branches (task 1). The
-  review's scratch was deleted at the wrap-up (28 Nov), except the
-  worktree `wt_cr` of `codereview_cpp` under
-  `/home/andrea/claude_scratch/tidypopgen_cr/` (see the report of the
-  session).
+  review's scratch (worktrees, -O2 libraries, the AADR-DG copy; about
+  13 GB on the laptop and manica01) was deleted at the wrap-up (28 Nov);
+  `dev_notes/benchmarking/make_aadr_dg.R` rebuilds the AADR-DG copy.
+  `codereview_cpp` is checked out nowhere: use
+  `git worktree add <dir> codereview_cpp` in
+  `/media/andrea/annex/git/tidypopgen`.
 
 - Done on 22 Nov: the merged branches, the worktrees and the scratch of
   the CRAN checks on the laptop; on manica01, the worktree `wt_grouping`
