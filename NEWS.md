@@ -80,7 +80,8 @@
   G/T in one file, A/C in another), naming those within a file as such
 * `gt_merge_vcfs(ref_mismatch = "drop")`: a position with a REF mismatch and
   several records in a file (e.g. files with A/C, with A/G and A/T, and with
-  G/C) now keeps no site (A/G or A/T was kept, depending on their order)
+  G/C) now keeps no site (with `alt_mismatch = "drop"`, A/G or A/T was kept,
+  depending on their order; with `"split"`, one or two sites)
 
 ## Internal changes
 
