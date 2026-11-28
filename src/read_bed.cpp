@@ -115,6 +115,14 @@ void read_bed_to_fbm(std::string filename, Environment BM,
          "plink --bfile <prefix> --make-bed --out <new prefix>)");
   }
 
+  // with no individuals (or no loci) there is nothing to decode (and the
+  // size of the chunks below, in loci, would divide by 0 bytes per locus);
+  // bigstatsr can not map the empty backing file of such an FBM, so this is
+  // only a guard
+  if ((n == 0) || (m == 0)) {
+    return;
+  }
+
   // the 4 bytes of the FBM for each value of a byte of the .bed (column b of
   // tab holds the codes of the 4 individuals of byte b)
   uint32_t lut[256];

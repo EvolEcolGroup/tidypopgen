@@ -94,6 +94,8 @@
 * checks of the arguments of the C++ code of `loci_ld_clump()`, `rbind()`
   and `gt_update_backingfile()`
 * experiment (benchmark before keeping): LD packs genotypes without branches
+* the C++ text writers (of `gt_as_plink()`, `gt_as_vcf()`,
+  `gt_as_geno_lea()`) check their indices and lookup tables
 
 # tidypopgen 1.1.0
 

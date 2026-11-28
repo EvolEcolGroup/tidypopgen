@@ -27,33 +27,63 @@ inline std::vector<std::string> as_string_vector(const CharacterVector& x) {
 
 /******************************************************************************/
 
-// Write the genotypes of a FBM.code256 to a text file, one line per locus
-//
-// The genotypes are taken from the raw bytes of the FBM, and each byte is
-// written as the corresponding element of `lut` (a vector of 256 strings,
-// built in R by decoding code256, so that the same function can write any
-// text format). Each line starts with the matching element of `prefix` (if
-// `prefix` is not empty), and the genotypes are separated by `sep`. Lines are
-// appended to `file` (which is opened in text mode, as done by
-// utils::write.table()).
-//
-// Individuals can also use different sets of strings (e.g. to write the
-// haploid genotypes of males on the X chromosome): `lut` then holds 256
-// strings for each set, and `indiv_lut` gives the (0-based) set of each
-// individual.
-//
-// @param BM the FBM.code256
-// @param rowInd the (1-based) rows of the FBM (individuals) to write
-// @param colInd the (1-based) columns of the FBM (loci) to write
-// @param lut a vector of 256 strings for each set (one for each raw value)
-// @param prefix a vector of strings to start each line (one per locus), or an
-//   empty vector
-// @param sep the separator between genotypes
-// @param file the file to append to
-// @param indiv_lut the set of strings of each individual, or an empty vector
-//   (all individuals use the first set)
-// @param flag an empty vector, or a logical for each string of `lut`
-// @return the number of genotypes written with a string that is flagged
+/**
+ * @brief Convert 1-based R indices into 0-based indices, checking their
+ *   bounds
+ * @details The writers index the raw bytes of the FBM directly, so an index
+ *   that is NA, below 1 or above the size of the FBM would read outside it
+ *   (or the wrong locus): this stops with an error instead.
+ * @param ind the (1-based) rows or columns of the FBM
+ * @param n_max the number of rows or columns of the FBM
+ * @param what the name of the argument, for the error ("rowInd" or
+ *   "colInd")
+ * @return the 0-based indices
+ */
+inline std::vector<size_t> zero_based_indices(const IntegerVector& ind,
+                                              size_t n_max,
+                                              const std::string& what) {
+  std::vector<size_t> res(ind.size());
+  for (R_xlen_t i = 0; i < ind.size(); i++) {
+    if ((ind[i] == NA_INTEGER) || (ind[i] < 1) || ((size_t) ind[i] > n_max)) {
+      stop("'" + what + "' is out of the bounds of the FBM");
+    }
+    res[i] = ind[i] - 1;
+  }
+  return res;
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Write the genotypes of a FBM.code256 to a text file, one line per
+ *   locus
+ * @details The genotypes are taken from the raw bytes of the FBM, and each
+ *   byte is written as the corresponding element of `lut` (a vector of 256
+ *   strings, built in R by decoding code256, so that the same function can
+ *   write any text format). Each line starts with the matching element of
+ *   `prefix` (if `prefix` is not empty), and the genotypes are separated by
+ *   `sep`. Lines are appended to `file` (which is opened in text mode, as
+ *   done by utils::write.table()).
+ *
+ *   Individuals can also use different sets of strings (e.g. to write the
+ *   haploid genotypes of males on the X chromosome): `lut` then holds 256
+ *   strings for each set, and `indiv_lut` gives the (0-based) set of each
+ *   individual. Used by gt_as_vcf() and gt_as_geno_lea().
+ * @param BM the FBM.code256
+ * @param rowInd the (1-based) rows of the FBM (individuals) to write (an
+ *   error if any is outside the FBM)
+ * @param colInd the (1-based) columns of the FBM (loci) to write (an error
+ *   if any is outside the FBM)
+ * @param lut a vector of 256 strings for each set (one for each raw value)
+ * @param prefix a vector of strings to start each line (one per locus), or
+ *   an empty vector
+ * @param sep the separator between genotypes
+ * @param file the file to append to
+ * @param indiv_lut the set of strings of each individual, or an empty vector
+ *   (all individuals use the first set)
+ * @param flag an empty vector, or a logical for each string of `lut`
+ * @return the number of genotypes written with a string that is flagged
+ */
 // [[Rcpp::export]]
 double gt_write_text_by_locus(Environment BM,
                               const IntegerVector& rowInd,
@@ -90,12 +120,14 @@ double gt_write_text_by_locus(Environment BM,
     stop("'flag' should have one element per string of 'lut'");
   }
   std::vector<std::string> lut_str = as_string_vector(lut);
-  // convert the rows to 0-based indices once, and find the offset of the set
-  // of strings of each individual in lut
-  std::vector<size_t> rows(n);
+  // convert the rows and columns to 0-based indices once (checking that
+  // they are within the FBM), and find the offset of the set of strings of
+  // each individual in lut
+  std::vector<size_t> rows = zero_based_indices(rowInd, n_fbm, "rowInd");
+  std::vector<size_t> cols = zero_based_indices(colInd, xpBM->ncol(),
+                                                "colInd");
   std::vector<size_t> lut_offset(n, 0);
   for (size_t i = 0; i < n; i++) {
-    rows[i] = rowInd[i] - 1;
     if (by_indiv) {
       if ((indiv_lut[i] == NA_INTEGER) || (indiv_lut[i] < 0) ||
           ((size_t) indiv_lut[i] >= n_sets)) {
@@ -119,7 +151,7 @@ double gt_write_text_by_locus(Environment BM,
   std::string line;
   for (size_t j = 0; j < m; j++) {
     // pointer to the start of the column of this locus in the FBM
-    const unsigned char* col_ptr = fbm_ptr + n_fbm * (colInd[j] - 1);
+    const unsigned char* col_ptr = fbm_ptr + n_fbm * cols[j];
     line.clear();
     if (has_prefix) {
       line += as_string_na(prefix, j);
@@ -149,35 +181,40 @@ double gt_write_text_by_locus(Environment BM,
 
 /******************************************************************************/
 
-// Write the genotypes of a FBM.code256 to a text file, one line per individual
-//
-// Each raw byte of the FBM is first mapped to a category with `byte_cat`
-// (from 0 to n_cat - 1), and the genotype is written as the string in `lut`
-// for that category. `lut` holds n_cat strings for each set of strings: if
-// `locus_lut` is empty, all loci use the first set of strings; otherwise,
-// `locus_lut` gives the (0-based) set of strings to use for each locus (this
-// allows writing genotypes as alleles, e.g. "A G", with the alleles of each
-// locus, without creating strings for every locus). Each line starts with the
-// matching element of `prefix` (one per individual), and genotypes are
-// separated by `sep`. Lines are appended to `file` (which is opened in text
-// mode, as done by utils::write.table()).
-//
-// As the FBM is stored by column (locus), individuals are processed in blocks
-// whose lines are built in memory (up to about `block_bytes` bytes), so that
-// each block only needs a single pass through the FBM.
-//
-// @param BM the FBM.code256
-// @param rowInd the (1-based) rows of the FBM (individuals) to write
-// @param colInd the (1-based) columns of the FBM (loci) to write
-// @param byte_cat a vector of 256 integers giving the category of each raw
-//   value
-// @param lut a vector of strings, with n_cat strings for each set
-// @param n_cat the number of categories
-// @param locus_lut the set of strings used by each locus, or an empty vector
-// @param prefix a vector of strings to start each line (one per individual)
-// @param sep the separator between genotypes (and after the prefix)
-// @param file the file to append to
-// @param block_bytes the approximate memory (in bytes) used to store lines
+/**
+ * @brief Write the genotypes of a FBM.code256 to a text file, one line per
+ *   individual
+ * @details Each raw byte of the FBM is first mapped to a category with
+ *   `byte_cat` (from 0 to n_cat - 1), and the genotype is written as the
+ *   string in `lut` for that category. `lut` holds n_cat strings for each set
+ *   of strings: if `locus_lut` is empty, all loci use the first set of
+ *   strings; otherwise, `locus_lut` gives the (0-based) set of strings to use
+ *   for each locus (this allows writing genotypes as alleles, e.g. "A G",
+ *   with the alleles of each locus, without creating strings for every
+ *   locus). Each line starts with the matching element of `prefix` (one per
+ *   individual), and genotypes are separated by `sep`. Lines are appended to
+ *   `file` (which is opened in text mode, as done by utils::write.table()).
+ *   Used by gt_as_plink(type = "ped").
+ *
+ *   As the FBM is stored by column (locus), individuals are processed in
+ *   blocks whose lines are built in memory (up to about `block_bytes`
+ *   bytes), so that each block only needs a single pass through the FBM.
+ * @param BM the FBM.code256
+ * @param rowInd the (1-based) rows of the FBM (individuals) to write (an
+ *   error if any is outside the FBM)
+ * @param colInd the (1-based) columns of the FBM (loci) to write (an error
+ *   if any is outside the FBM)
+ * @param byte_cat a vector of 256 integers giving the category of each raw
+ *   value
+ * @param lut a vector of strings, with n_cat strings for each set (its
+ *   length must be a positive multiple of n_cat)
+ * @param n_cat the number of categories (positive)
+ * @param locus_lut the set of strings used by each locus, or an empty vector
+ * @param prefix a vector of strings to start each line (one per individual)
+ * @param sep the separator between genotypes (and after the prefix)
+ * @param file the file to append to
+ * @param block_bytes the approximate memory (in bytes) used to store lines
+ */
 // [[Rcpp::export]]
 void gt_write_text_by_indiv(Environment BM,
                             const IntegerVector& rowInd,
@@ -207,9 +244,21 @@ void gt_write_text_by_indiv(Environment BM,
   if ((size_t) prefix.size() != n) {
     stop("'prefix' should have one element per individual");
   }
+  // (lut holds n_cat strings for each set: a lut that is not a whole number
+  // of sets would be read beyond its end)
+  if (n_cat < 1) {
+    stop("'n_cat' should be a positive integer");
+  }
+  if ((lut.size() == 0) || (lut.size() % n_cat != 0)) {
+    stop("'lut' should have n_cat elements for each set of strings");
+  }
   std::vector<std::string> lut_str = as_string_vector(lut);
   std::vector<std::string> prefix_str = as_string_vector(prefix);
   size_t n_sets = lut_str.size() / n_cat;
+  // the 0-based rows and columns (checking that they are within the FBM)
+  std::vector<size_t> rows = zero_based_indices(rowInd, n_fbm, "rowInd");
+  std::vector<size_t> cols = zero_based_indices(colInd, xpBM->ncol(),
+                                                "colInd");
   // check that all categories and sets of strings are valid
   for (int b = 0; b < 256; b++) {
     if ((byte_cat[b] < 0) || (byte_cat[b] >= n_cat)) {
@@ -249,13 +298,13 @@ void gt_write_text_by_indiv(Environment BM,
     // move through the loci, adding the genotypes of the individuals in
     // this block (which are contiguous in the column of the FBM)
     for (size_t j = 0; j < m; j++) {
-      const unsigned char* col_ptr = fbm_ptr + n_fbm * (colInd[j] - 1);
+      const unsigned char* col_ptr = fbm_ptr + n_fbm * cols[j];
       const std::string* this_lut =
         &lut_str[by_locus ? (size_t) n_cat * locus_lut[j] : 0];
       for (size_t i = first; i < last; i++) {
         std::string& line = lines[i - first];
         line += sep;
-        line += this_lut[byte_cat[col_ptr[rowInd[i] - 1]]];
+        line += this_lut[byte_cat[col_ptr[rows[i]]]];
       }
     }
     // write the lines of this block

@@ -72,6 +72,38 @@ test_that("write a bed file", {
   expect_true(all.equal(mat, show_genotypes(test_gt)))
 })
 
+test_that("the text writers check their arguments", {
+  fbm <- .gt_get_fbm(test_gt)
+  out_file <- tempfile()
+  # one line per individual: n_cat must be positive, lut a whole number of
+  # sets of n_cat strings, and the rows and columns within the FBM
+  write_by_indiv <- function(rows = 1:3, cols = 1:6, lut = c("0", "1", "2"),
+                             n_cat = 3L) {
+    gt_write_text_by_indiv(fbm,
+      rowInd = rows, colInd = cols,
+      byte_cat = c(0L, 1L, 2L, rep(2L, 253)), lut = lut, n_cat = n_cat,
+      locus_lut = integer(0), prefix = rep("x", length(rows)), sep = " ",
+      file = out_file
+    )
+  }
+  write_by_indiv()
+  expect_identical(readLines(out_file)[2], "x 2 1 0 0 0 0")
+  expect_error(write_by_indiv(n_cat = 0L), "'n_cat' should be a positive")
+  expect_error(write_by_indiv(lut = c("0", "1")), "n_cat elements for each")
+  expect_error(write_by_indiv(rows = c(1L, 4L)), "'rowInd' is out of the")
+  expect_error(write_by_indiv(rows = c(1L, NA)), "'rowInd' is out of the")
+  expect_error(write_by_indiv(cols = c(1L, 7L)), "'colInd' is out of the")
+  # one line per locus: the rows and columns within the FBM
+  write_by_locus <- function(rows = 1:3, cols = 1:6) {
+    gt_write_text_by_locus(fbm,
+      rowInd = rows, colInd = cols, lut = as.character(0:255),
+      prefix = character(0), sep = "", file = out_file
+    )
+  }
+  expect_error(write_by_locus(rows = 0:2), "'rowInd' is out of the")
+  expect_error(write_by_locus(cols = c(1L, 7L)), "'colInd' is out of the")
+})
+
 test_that("test for overwriting files", {
   temp <- tempfile()
 
