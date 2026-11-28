@@ -23,6 +23,33 @@
 #include <algorithm>
 #include <utility>
 
+/**
+ * @brief Append an integer to a string, in decimal (as as.character() writes
+ *   an integer)
+ * @details Used for the keys, names and positions written by the readers
+ *   (sidecar lines and names of loci with missing IDs), without the
+ *   temporary string of std::to_string().
+ * @param s the string to append to
+ * @param x the integer
+ */
+inline void append_int(std::string &s, int64_t x) {
+  char digits[24];
+  int n = 0;
+  // (the magnitude, also for the smallest int64_t)
+  uint64_t u = (x < 0) ? (uint64_t) (-(x + 1)) + 1 : (uint64_t) x;
+  do {
+    digits[n++] = '0' + (char) (u % 10);
+    u /= 10;
+  } while (u > 0);
+  if (x < 0) {
+    s.push_back('-');
+  }
+  // (the digits are in reverse order)
+  while (n > 0) {
+    s.push_back(digits[--n]);
+  }
+}
+
 // A buffered writer of a new sidecar file, which removes the file if it is
 // destroyed before finish() (e.g. when an error stops the parsing), as the
 // BkWriter of the backing file does. The file is opened in binary mode, so

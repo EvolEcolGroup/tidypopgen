@@ -632,30 +632,56 @@ inline bool read_phased_lut(const IntegerVector &phased_lut,
 
 // A writer that appends bytes to a new file, and removes the file if it is
 // destroyed before finish() (e.g. when an error stops the parsing)
-// Write the line of a biallelic snp to the locus sidecar (see
-// loci_sidecar.h): its key (its integer name, the index of the snp among the
-// biallelic snps of the file), its name, its chromosome and its position. The
-// name is its ID, or, for a missing ID ".", the chromosome and position (with
-// "NA" for a missing chromosome ".", as vcfR does), as vcf_to_bk() fills the
-// names it reads, so that the names are those that names_as_int = FALSE
-// gives
+/**
+ * @brief Append the name of a biallelic snp to a sink
+ * @details The name is the ID of the snp, or, for a missing ID ".", its
+ *   chromosome and position joined by "_" (e.g. "1_752566"), with "NA" for a
+ *   missing chromosome "." (as vcfR fills missing IDs). This is the only
+ *   place where the rule is written: the names kept in memory
+ *   (add_locus_name(), names_as_int = FALSE) and those of the locus sidecar
+ *   (write_locus_line(), names_as_int = TRUE) must agree, so that the
+ *   sidecar gives back the names that names_as_int = FALSE gives.
+ * @param sink a sink with add(const char*, size_t) and add_int(int64_t)
+ * @param field_start,field_len the start and length of the first fields of
+ *   the line of the snp (CHROM, POS and ID; see find_locus_meta())
+ * @param position the position of the snp
+ */
+template <class Sink>
+inline void append_locus_name(Sink &sink, const char* const* field_start,
+                              const size_t* field_len, int32_t position) {
+  if ((field_len[2] == 1) && (field_start[2][0] == '.')) {
+    // a missing ID: the chromosome (or "NA") and the position
+    if ((field_len[0] == 1) && (field_start[0][0] == '.')) {
+      sink.add("NA", 2);
+    } else {
+      sink.add(field_start[0], field_len[0]);
+    }
+    sink.add("_", 1);
+    sink.add_int(position);
+  } else {
+    sink.add(field_start[2], field_len[2]);
+  }
+}
+
+/**
+ * @brief Write the line of a biallelic snp to the locus sidecar
+ * @details The line (see loci_sidecar.h) holds its key (its integer name,
+ *   the index of the snp among the biallelic snps of the file), its name (as
+ *   given by append_locus_name()), its chromosome and its position.
+ * @param writer a SidecarWriter, or a StringSink (the lines of the snps
+ *   parsed by a thread)
+ * @param key the key of the snp
+ * @param field_start,field_len the start and length of the first fields of
+ *   the line of the snp (CHROM, POS and ID)
+ * @param position the position of the snp
+ */
 template <class Sink>
 inline void write_locus_line(Sink &writer, size_t key,
                              const char* const* field_start,
                              const size_t* field_len, int32_t position) {
   writer.add_int(key);
   writer.tab();
-  if ((field_len[2] == 1) && (field_start[2][0] == '.')) {
-    if ((field_len[0] == 1) && (field_start[0][0] == '.')) {
-      writer.add("NA", 2);
-    } else {
-      writer.add(field_start[0], field_len[0]);
-    }
-    writer.add("_", 1);
-    writer.add_int(position);
-  } else {
-    writer.add(field_start[2], field_len[2]);
-  }
+  append_locus_name(writer, field_start, field_len, position);
   writer.tab();
   writer.add(field_start[0], field_len[0]);
   writer.tab();
@@ -687,8 +713,34 @@ struct StringSink {
   void end_line() { buffer.push_back('\n'); }
 };
 
-// The metadata of a biallelic snp found by a thread (see vcf_to_bk()): its
-// chromosome and ID (pointers into its line), position, alleles, and line
+/**
+ * @brief Add the name of a biallelic snp to the names read into memory
+ * @details The name (see append_locus_name()) is appended to the characters
+ *   of the StringBuffer, without a temporary string, and then ended as a new
+ *   string of the buffer.
+ * @param names the names of the loci (a StringBuffer)
+ * @param field_start,field_len the start and length of the first fields of
+ *   the line of the snp (CHROM, POS and ID)
+ * @param position the position of the snp
+ */
+inline void add_locus_name(StringBuffer &names,
+                           const char* const* field_start,
+                           const size_t* field_len, int32_t position) {
+  // (a sink for append_locus_name() that appends to the characters of the
+  // buffer)
+  struct NameSink {
+    std::string &chars;
+    void add(const char* x, size_t len) { chars.append(x, len); }
+    void add_int(int64_t x) { append_int(chars, x); }
+  };
+  NameSink sink = {names.chars};
+  append_locus_name(sink, field_start, field_len, position);
+  names.starts.push_back(names.chars.size());
+}
+
+// The metadata of a biallelic snp, found by the serial phase or by a thread
+// (see vcf_to_bk(), which adds it with add_snp()): its chromosome and ID
+// (pointers into its line), position, alleles, and line
 struct SnpMeta {
   const char* field_start[3];
   size_t field_len[3];
@@ -967,6 +1019,27 @@ List vcf_to_bk(std::string filename, std::string bk_file,
   std::vector<size_t> snp_lines;
   // the snps parsed by each thread (see below)
   std::vector<ParsedLines> parts;
+  // add a biallelic snp to the loci metadata (in order), and its line to
+  // the lines whose genotypes are read
+  auto add_snp = [&](const SnpMeta &snp) {
+    // find the index of the chromosome (loci are usually sorted by
+    // chromosome, so we only need a lookup when the chromosome changes)
+    if ((this_chromosome < 0) ||
+        !chromosomes.is(this_chromosome, snp.field_start[0],
+                        snp.field_len[0])) {
+      this_chromosome = chromosomes.find_or_add(snp.field_start[0],
+                                                snp.field_len[0]);
+    }
+    chromosome_index.push_back(this_chromosome + 1);
+    physical_pos.push_back(snp.position);
+    if (read_names) {
+      add_locus_name(marker_id, snp.field_start, snp.field_len,
+                     snp.position);
+    }
+    allele1.push_back(snp.alt);
+    allele2.push_back(snp.ref);
+    snp_lines.push_back(snp.line);
+  };
   while (reader.next_chunk(line_start, line_len)) {
     snp_lines.clear();
     const size_t n_lines = line_start.size();
@@ -1078,35 +1151,22 @@ List vcf_to_bk(std::string filename, std::string bk_file,
       // Check if the marker is biallelic SNP (REF and ALT allele are single
       // character); if yes, get the metadata and genotypes of this locus
       if (is_biallelic_snp(field_len)) {
-        // find the index of the chromosome (loci are usually sorted by
-        // chromosome, so we only need a lookup when the chromosome changes)
-        if ((this_chromosome < 0) ||
-            !chromosomes.is(this_chromosome, field_start[0], field_len[0])) {
-          this_chromosome = chromosomes.find_or_add(field_start[0],
-                                                    field_len[0]);
+        SnpMeta snp;
+        for (int f = 0; f < 3; f++) {
+          snp.field_start[f] = field_start[f];
+          snp.field_len[f] = field_len[f];
         }
-        chromosome_index.push_back(this_chromosome + 1);
-        physical_pos.push_back(parse_position(field_start[1], field_len[1]));
-        if (read_names) {
-          if ((field_len[2] == 1) && (field_start[2][0] == '.')) {
-            // a missing ID: the chromosome and position (as
-            // write_locus_line() writes it to the sidecar)
-            std::string filled = ((field_len[0] == 1) &&
-                                  (field_start[0][0] == '.')) ? "NA" :
-              std::string(field_start[0], field_len[0]);
-            filled += "_" + std::to_string(physical_pos.back());
-            marker_id.push_back(filled);
-          } else {
-            marker_id.push_back(field_start[2], field_len[2]);
-          }
-        }
+        snp.position = parse_position(field_start[1], field_len[1]);
+        snp.ref = field_start[3][0];
+        snp.alt = field_start[4][0];
+        snp.line = l;
+        add_snp(snp);
+        // (its line of the locus sidecar, keyed by its index among the
+        // biallelic snps)
         if (loci_writer) {
-          write_locus_line(*loci_writer, physical_pos.size(), field_start,
-                           field_len, physical_pos.back());
+          write_locus_line(*loci_writer, physical_pos.size(),
+                           snp.field_start, snp.field_len, snp.position);
         }
-        allele1.push_back(field_start[4][0]);
-        allele2.push_back(field_start[3][0]);
-        snp_lines.push_back(l);
       }
     }
     if (l < n_lines) {
@@ -1200,33 +1260,7 @@ List vcf_to_bk(std::string filename, std::string bk_file,
       for (int t = 0; t < n_parts; t++) {
         const ParsedLines &part = parts[t];
         for (size_t k = 0; k < part.snps.size(); k++) {
-          const SnpMeta &snp = part.snps[k];
-          // (loci are usually sorted by chromosome, so we only need a lookup
-          // when the chromosome changes)
-          if ((this_chromosome < 0) ||
-              !chromosomes.is(this_chromosome, snp.field_start[0],
-                              snp.field_len[0])) {
-            this_chromosome = chromosomes.find_or_add(snp.field_start[0],
-                                                      snp.field_len[0]);
-          }
-          chromosome_index.push_back(this_chromosome + 1);
-          physical_pos.push_back(snp.position);
-          if (read_names) {
-            if ((snp.field_len[2] == 1) && (snp.field_start[2][0] == '.')) {
-              // a missing ID: the chromosome and position (as
-              // write_locus_line() writes it to the sidecar)
-              std::string filled = ((snp.field_len[0] == 1) &&
-                                    (snp.field_start[0][0] == '.')) ? "NA" :
-                std::string(snp.field_start[0], snp.field_len[0]);
-              filled += "_" + std::to_string(snp.position);
-              marker_id.push_back(filled);
-            } else {
-              marker_id.push_back(snp.field_start[2], snp.field_len[2]);
-            }
-          }
-          allele1.push_back(snp.alt);
-          allele2.push_back(snp.ref);
-          snp_lines.push_back(snp.line);
+          add_snp(part.snps[k]);
         }
         if (loci_writer) {
           loci_writer->add_lines(part.sidecar.buffer);

@@ -102,6 +102,8 @@
 * the readers of .bed and .geno files share their C++ code
 * the two C++ functions that write the genotypes of `gt_merge_vcfs()` and
   `gt_concat_vcfs()` share their checks
+* the VCF parser fills the names of loci with missing IDs, in memory and in
+  the locus sidecar, with a single function
 
 # tidypopgen 1.1.0
 
