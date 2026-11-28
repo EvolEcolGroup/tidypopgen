@@ -49,6 +49,8 @@
   its individuals (`[`, `slice()`, grouped computations, ...), not only by
   `filter()`: functions that need diploid data (e.g. `gt_pca()`,
   `gt_extract_f2()`) accept the diploids of mixed-ploidy data
+* `loci_alt_freq()` and `loci_maf()` work on grouped polyploid and
+  mixed-ploidy `gen_tibble`s (they gave an error)
 
 ## Bug fixes
 

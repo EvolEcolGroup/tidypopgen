@@ -402,6 +402,44 @@ test_that("loci_alt_freq on polyploids", {
     loci_alt_freq(test_gt, block_size = 1),
     freq
   )
+  # grouped frequencies are those of each group on its own, for every type
+  # (pop2 is only c, so its locus without valid alleles is NA)
+  test_gt$population <- c("pop1", "pop1", "pop2")
+  grouped_gt <- group_by(test_gt, population)
+  freq_map <- group_map(grouped_gt, ~ loci_alt_freq(.x))
+  counts_map <- group_map(grouped_gt, ~ loci_alt_freq(.x, as_counts = TRUE))
+  maf_map <- group_map(grouped_gt, ~ loci_maf(.x))
+  expect_identical(freq_map[[2]], c(0.5, 0.5, NA, 1, 0.25))
+  expect_equal(loci_alt_freq(grouped_gt, type = "list"), freq_map)
+  expect_equal(
+    loci_alt_freq(grouped_gt, as_counts = TRUE, type = "list"),
+    counts_map
+  )
+  expect_equal(loci_maf(grouped_gt, type = "list"), maf_map)
+  expect_equal(
+    unname(unclass(loci_alt_freq(grouped_gt, type = "matrix"))),
+    do.call(cbind, freq_map)
+  )
+  expect_equal(
+    unname(unclass(loci_maf(grouped_gt, type = "matrix"))),
+    do.call(cbind, maf_map)
+  )
+  expect_equal(
+    unname(unclass(
+      loci_alt_freq(grouped_gt, as_counts = TRUE, type = "matrix")$n_valid
+    )),
+    sapply(counts_map, function(x) x[, "n_valid"])
+  )
+  # (tidy has the loci in the outer loop, and the groups in the inner one)
+  expect_equal(
+    loci_alt_freq(grouped_gt)$value,
+    c(t(do.call(cbind, freq_map)))
+  )
+  expect_equal(loci_maf(grouped_gt)$value, c(t(do.call(cbind, maf_map))))
+  expect_equal(
+    loci_alt_freq(grouped_gt, as_counts = TRUE)$n_alt,
+    c(t(sapply(counts_map, function(x) x[, "n_alt"])))
+  )
 })
 
 test_that("loci_alt_freq on mixed ploidy (with haploids), without warnings", {
@@ -444,6 +482,44 @@ test_that("loci_alt_freq on mixed ploidy (with haploids), without warnings", {
   expect_equal(
     group_map(group_by(test_gt, population), ~ loci_alt_freq(.x)),
     list(c(4 / 6, 6 / 6, 2 / 4, 1 / 6), c(1 / 5, 2 / 5, 5 / 5, 4 / 4))
+  )
+  # and so do the grouped functions, for every type, also with groups that
+  # mix ploidies (pop2), or of a single individual with a locus without valid
+  # alleles (the diploid a, pop1)
+  test_gt$population <- c("pop1", "pop2", "pop2", "pop3")
+  grouped_gt <- group_by(test_gt, population)
+  freq_map <- group_map(grouped_gt, ~ loci_alt_freq(.x))
+  counts_map <- group_map(grouped_gt, ~ loci_alt_freq(.x, as_counts = TRUE))
+  maf_map <- group_map(grouped_gt, ~ loci_maf(.x))
+  expect_identical(freq_map[[1]], c(0.5, 1, NA, 0))
+  expect_equal(loci_alt_freq(grouped_gt, type = "list"), freq_map)
+  expect_equal(
+    loci_alt_freq(grouped_gt, as_counts = TRUE, type = "list"),
+    counts_map
+  )
+  expect_equal(loci_maf(grouped_gt, type = "list"), maf_map)
+  expect_equal(
+    unname(unclass(loci_alt_freq(grouped_gt, type = "matrix"))),
+    do.call(cbind, freq_map)
+  )
+  expect_equal(
+    unname(unclass(loci_maf(grouped_gt, type = "matrix"))),
+    do.call(cbind, maf_map)
+  )
+  expect_equal(
+    unname(unclass(
+      loci_alt_freq(grouped_gt, as_counts = TRUE, type = "matrix")$n_valid
+    )),
+    sapply(counts_map, function(x) x[, "n_valid"])
+  )
+  expect_equal(
+    loci_alt_freq(grouped_gt)$value,
+    c(t(do.call(cbind, freq_map)))
+  )
+  expect_equal(loci_maf(grouped_gt)$value, c(t(do.call(cbind, maf_map))))
+  expect_equal(
+    loci_alt_freq(grouped_gt, as_counts = TRUE)$n_alt,
+    c(t(sapply(counts_map, function(x) x[, "n_alt"])))
   )
 })
 

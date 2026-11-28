@@ -128,6 +128,12 @@ Both \code{loci_maf()} and \code{loci_alt_freq()} have efficient methods to supp
 grouped \code{gen_tibble} objects. These can return a tidied tibble, a list, or a
 matrix.
 }
+\details{
+Frequencies are computed for data of any ploidy (diploid, pseudohaploid,
+polyploid or mixed-ploidy, grouped or not): each individual contributes as
+many alleles as its ploidy (see \code{\link[=indiv_ploidy]{indiv_ploidy()}}), and pseudohaploids a
+single allele.
+}
 \examples{
 \dontshow{
 data.table::setDTthreads(2)

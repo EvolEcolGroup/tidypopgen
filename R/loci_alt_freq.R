@@ -9,6 +9,11 @@
 #' grouped `gen_tibble` objects. These can return a tidied tibble, a list, or a
 #' matrix.
 #'
+#' Frequencies are computed for data of any ploidy (diploid, pseudohaploid,
+#' polyploid or mixed-ploidy, grouped or not): each individual contributes as
+#' many alleles as its ploidy (see [indiv_ploidy()]), and pseudohaploids a
+#' single allele.
+#'
 #' @param .x a vector of class `vctrs_bigSNP` (usually the `genotypes` column of
 #'   a [`gen_tibble`] object), or a [`gen_tibble`].
 #' @param .col the column to be used when a tibble (or grouped tibble is passed
@@ -196,45 +201,39 @@ loci_alt_freq.grouped_gen_tbl <- function(
 
   rlang::check_dots_empty()
   type <- match.arg(type)
-  if (is_diploid_only(.x) || is_pseudohaploid(.x)) {
-    # number of groups (used to define dimensions of objects)
-    n_groups <- dplyr::n_groups(.x)
+  # number of groups (used to define dimensions of objects)
+  n_groups <- dplyr::n_groups(.x)
 
-    freq_mat <- grouped_alt_freq(
-      .x,
-      as_counts = as_counts,
-      n_cores = n_cores,
-      block_size = block_size
-    )
+  # any ploidy (diploid, pseudohaploid, polyploid or mixed): each individual
+  # contributes as many alleles as its ploidy (see grouped_alt_freq())
+  freq_mat <- grouped_alt_freq(
+    .x,
+    as_counts = as_counts,
+    n_cores = n_cores,
+    block_size = block_size
+  )
 
-    groups <- .group_info(.x)
-    if (as_counts) {
-      # the alternate allele counts are in the first n_groups columns, and the
-      # valid allele counts in the next n_groups (drop = FALSE keeps them as
-      # matrices with a single group)
-      return(format_grouped_counts(
-        n_alt = freq_mat[, seq_len(n_groups), drop = FALSE],
-        n_valid = freq_mat[, n_groups + seq_len(n_groups), drop = FALSE],
-        groups = groups,
-        loci_names = loci_names(.x),
-        type = type
-      ))
-    }
-
-    freq_mat <- format_grouped_output(
-      out_mat = freq_mat,
-      group_ids = groups$labels,
+  groups <- .group_info(.x)
+  if (as_counts) {
+    # the alternate allele counts are in the first n_groups columns, and the
+    # valid allele counts in the next n_groups (drop = FALSE keeps them as
+    # matrices with a single group)
+    return(format_grouped_counts(
+      n_alt = freq_mat[, seq_len(n_groups), drop = FALSE],
+      n_valid = freq_mat[, n_groups + seq_len(n_groups), drop = FALSE],
+      groups = groups,
       loci_names = loci_names(.x),
-      type = type,
-      group_keys = groups$keys
-    )
-  } else {
-    # the polyploid case
-    stop(
-      "loci_alt_freq for polyploid is not directly implemented yet,",
-      "use group_map(.x, .f = ~ loci_alt_freq(.x)) for polyploid cases"
-    )
+      type = type
+    ))
   }
+
+  freq_mat <- format_grouped_output(
+    out_mat = freq_mat,
+    group_ids = groups$labels,
+    loci_names = loci_names(.x),
+    type = type,
+    group_keys = groups$keys
+  )
   return(freq_mat)
 }
 
@@ -305,35 +304,28 @@ loci_maf.grouped_gen_tbl <- function(
 
   rlang::check_dots_empty()
   type <- match.arg(type)
-  if (is_diploid_only(.x) || is_pseudohaploid(.x)) {
-    # matrix of frequencies (loci x groups), without names
-    freq_mat <- grouped_alt_freq(
-      .x,
-      as_counts = FALSE,
-      n_cores = n_cores,
-      block_size = block_size
-    )
-    # fold the frequencies above 0.5 (which() skips missing values, and only
-    # stores the indices of the values to fold)
-    to_fold <- which(freq_mat > 0.5)
-    freq_mat[to_fold] <- 1 - freq_mat[to_fold]
+  # matrix of frequencies (loci x groups), without names, for any ploidy
+  # (see grouped_alt_freq())
+  freq_mat <- grouped_alt_freq(
+    .x,
+    as_counts = FALSE,
+    n_cores = n_cores,
+    block_size = block_size
+  )
+  # fold the frequencies above 0.5 (which() skips missing values, and only
+  # stores the indices of the values to fold)
+  to_fold <- which(freq_mat > 0.5)
+  freq_mat[to_fold] <- 1 - freq_mat[to_fold]
 
-    groups <- .group_info(.x)
-    freq_mat <- format_grouped_output(
-      out_mat = freq_mat,
-      group_ids = groups$labels,
-      loci_names = loci_names(.x),
-      type = type,
-      group_keys = groups$keys
-    )
-    return(freq_mat)
-  } else {
-    # the polyploid case
-    stop(
-      "loci_maf for polyploid is not directly implemented yet, use",
-      "group_map(.x, .f = ~ loci_maf(.x))"
-    )
-  }
+  groups <- .group_info(.x)
+  freq_mat <- format_grouped_output(
+    out_mat = freq_mat,
+    group_ids = groups$labels,
+    loci_names = loci_names(.x),
+    type = type,
+    group_keys = groups$keys
+  )
+  return(freq_mat)
 }
 
 # The output of loci_alt_freq() when there are no individuals (e.g. an empty
@@ -351,7 +343,10 @@ loci_maf.grouped_gen_tbl <- function(
 # function to estimate frequencies for each group: it returns a plain matrix
 # with one row per locus and one column per group of frequencies or, if
 # as_counts = TRUE, with the alternate allele counts in the first n_groups
-# columns and the valid allele counts in the next n_groups columns
+# columns and the valid allele counts in the next n_groups columns. It works
+# for any ploidy, as loci_alt_freq.vctrs_bigSNP(): each individual contributes
+# as many alleles as its ploidy (indiv_ploidy(), so groups can mix ploidies),
+# and pseudohaploids half their 0/2 dosage
 grouped_alt_freq <- function(.x,
                              as_counts = FALSE,
                              n_cores,
