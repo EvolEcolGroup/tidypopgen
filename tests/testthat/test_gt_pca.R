@@ -596,6 +596,12 @@ test_that("the loadings of gt_pca are the same whatever the number of cores", {
   pca_2 <- gt_pca(sim_gt, k = 3, n_cores = 2, block_size = 300, engine = "blas")
   expect_identical(pca_2$u, pca_1$u)
   expect_identical(pca_2$v, pca_1$v)
+  # fewer tasks than cores (200 loci, one task: one thread)
+  sub_gt <- select_loci(sim_gt, 1:200)
+  expect_identical(
+    gt_pca(sub_gt, k = 3, n_cores = 2, engine = "blas")$v,
+    gt_pca(sub_gt, k = 3, n_cores = 1, engine = "blas")$v
+  )
   # Z^T u / d, with missing genotypes (and monomorphic loci) as 0
   geno <- show_genotypes(sim_gt)
   z <- sweep(sweep(geno, 2, pca_1$center), 2, pca_1$scale, "/")

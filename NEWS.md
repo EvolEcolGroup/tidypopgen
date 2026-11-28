@@ -149,9 +149,9 @@
 * the projection kernel of `predict.gt_pca()` counts values other than 0, 1
   and 2 as missing genotypes, as the GRM of `gt_pca()` and the pairwise
   kernels do
-* `gt_pca()` computes the loadings of the loci on `n_cores` threads, with the
-  same products (in double precision, without the BLAS) whatever the number
-  of cores and the engine
+* `gt_pca()` computes the loadings of the loci on `n_cores` threads (at most
+  one per 256 loci), with the same products (in double precision, without
+  the BLAS) whatever the number of cores and the engine
 * the package is compiled with `EIGEN_DONT_PARALLELIZE`: Eigen's products run
   only on the package's own threads, so results do not change when another
   package sets Eigen's number of threads

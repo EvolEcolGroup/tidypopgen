@@ -19,6 +19,10 @@
 #include <Eigen/Cholesky>
 #include <cmath>
 #include <limits>
+// (omp_get_thread_num(), in grm_loadings_cpp())
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #ifndef FCONE
 #define FCONE
@@ -269,19 +273,21 @@ static const std::size_t GRM_LOADINGS_TASK = 256;
  *
  *   The loci are split into tasks of GRM_LOADINGS_TASK consecutive loci,
  *   counted from the first locus (the last task may be shorter). The tasks
- *   run in parallel on ncores OpenMP threads, in super-blocks of block_size
- *   loci (rounded up to whole tasks, and at least one task per thread), with
- *   a check for user interrupts between super-blocks, outside the parallel
- *   region. Each thread decodes the loci of its task into its own buffer of
- *   n x GRM_LOADINGS_TASK doubles (grm_fill_block()), multiplies it by U with
- *   Eigen, in double precision and on that thread only, and writes the rows
- *   of its loci in V.
+ *   run in parallel on ncores OpenMP threads (at most one per task), in
+ *   super-blocks of block_size loci (rounded up to whole tasks, and at least
+ *   one task per thread), with a check for user interrupts between
+ *   super-blocks, outside the parallel region. Each thread decodes the loci
+ *   of its task into its own buffer of n x GRM_LOADINGS_TASK doubles
+ *   (grm_fill_block()), multiplies it by U with Eigen, in double precision
+ *   and on that thread only, and writes the rows of its loci in V. The
+ *   buffers are allocated before the parallel region, only for the threads
+ *   that have tasks, so that running out of memory is an R error.
  *
  *   The partition of the loci into tasks depends only on m, and each task's
  *   product is the same whatever thread runs it, so the loadings are
  *   identical whatever ncores and block_size, and whichever engine computed
  *   the GRM (this kernel does not use the BLAS). Besides V, each thread
- *   uses n x GRM_LOADINGS_TASK doubles for its genotypes and
+ *   used takes n x GRM_LOADINGS_TASK doubles for its genotypes and
  *   GRM_LOADINGS_TASK x k for its products (about 2 MB for 1,000
  *   individuals).
  *
@@ -333,34 +339,50 @@ NumericMatrix grm_loadings_cpp(Environment BM,
   const double* p_d = d.begin();
   const Eigen::Index n_e = static_cast<Eigen::Index>(n);
   const Eigen::Index k_e = static_cast<Eigen::Index>(k);
-  // the tasks, and the number of tasks of a super-block: block_size loci,
-  // rounded up to whole tasks, and at least one task per thread
+  // the tasks, and the threads used: at most one per task (a thread without
+  // a task would only take memory)
   const std::size_t task = GRM_LOADINGS_TASK;
   const std::size_t n_tasks = (m + task - 1) / task;
+  const std::size_t n_used =
+    std::min(static_cast<std::size_t>(n_threads), n_tasks);
+  // the buffers of each thread used, allocated here, outside the parallel
+  // region, so that running out of memory is an R error: the standardised
+  // genotypes of a task (n x task, column-major) and their products with U
+  // (task x k)
+  std::vector<std::vector<double>> Z_threads(n_used,
+                                             std::vector<double>(n * task));
+  std::vector<std::vector<double>> block_threads(
+    n_used, std::vector<double>(task * k));
+  // the number of tasks of a super-block: block_size loci, rounded up to
+  // whole tasks, and at least one task per thread used
   const std::size_t super_tasks = std::max<std::size_t>(
-    (static_cast<std::size_t>(block_size) + task - 1) / task,
-    static_cast<std::size_t>(n_threads));
+    (static_cast<std::size_t>(block_size) + task - 1) / task, n_used);
   for (std::size_t t0 = 0; t0 < n_tasks; t0 += super_tasks) {
-    const Eigen::Index nt =
-      static_cast<Eigen::Index>(std::min(super_tasks, n_tasks - t0));
-    #pragma omp parallel num_threads(n_threads)
+    const std::size_t nt = std::min(super_tasks, n_tasks - t0);
+    // (at most one thread per task of this super-block)
+    const int team = static_cast<int>(std::min(n_used, nt));
+    #pragma omp parallel num_threads(team)
     {
-      // this thread's buffers: the standardised genotypes of a task (n x
-      // task, column-major) and their products with U (task x k)
-      std::vector<double> Z(n * task);
-      std::vector<double> block(task * k);
+      // this thread's buffers
+#ifdef _OPENMP
+      const int thread = omp_get_thread_num();
+#else
+      const int thread = 0;
+#endif
+      double* Z = Z_threads[thread].data();
+      double* block = block_threads[thread].data();
       Eigen::Map<const Eigen::MatrixXd> u(p_U, n_e, k_e);
       #pragma omp for schedule(dynamic, 1)
-      for (Eigen::Index t = 0; t < nt; t++) {
+      for (Eigen::Index t = 0; t < static_cast<Eigen::Index>(nt); t++) {
         // the first locus and the number of loci of this task
         const std::size_t l0 = (t0 + static_cast<std::size_t>(t)) * task;
         const std::size_t nb = std::min(task, m - l0);
-        grm_fill_block(Z.data(), n, l0, nb, p_mat, nrow_fbm, rows, cols, zlut,
+        grm_fill_block(Z, n, l0, nb, p_mat, nrow_fbm, rows, cols, zlut,
                        geno_of_byte);
         // block (nb x k) = Z^T (nb x n) U (n x k), in double precision
         const Eigen::Index nb_e = static_cast<Eigen::Index>(nb);
-        Eigen::Map<const Eigen::MatrixXd> z(Z.data(), n_e, nb_e);
-        Eigen::Map<Eigen::MatrixXd> out(block.data(), nb_e, k_e);
+        Eigen::Map<const Eigen::MatrixXd> z(Z, n_e, nb_e);
+        Eigen::Map<Eigen::MatrixXd> out(block, nb_e, k_e);
         out.noalias() = z.transpose() * u;
         // the rows of these loci in V (m x k, column-major), divided by d
         for (std::size_t c = 0; c < k; c++) {
