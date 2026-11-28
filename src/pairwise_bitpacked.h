@@ -237,8 +237,29 @@ PW_ALWAYS_INLINE void pw_row_body(std::size_t i, std::size_t j0,
   }
 }
 
+// The loops of the row kernels are aligned to 64 bytes (a cache line) with
+// GCC. Their machine code does not depend on the alignment, but their speed
+// does: the loop over the words of a pair of PwIbs (66 bytes) ran 20% faster
+// or slower depending only on where the linker happened to place it with
+// respect to 32 and 64 byte boundaries, which moved whenever other code of
+// the package changed (one build was 9-18% slower than dev on an i9-13900
+// and 19% faster on an i7-10510U, with the same instructions; on the
+// i7-10510U, half of the micro-operations of the slow placement came from
+// the legacy decoders rather than the decoded micro-operation cache).
+// Aligning the loops makes their placement deterministic, and the same as
+// that of the loops of allele sharing and of the GRM counts in dev. The
+// optimize attribute only adds this option (the instructions are the same,
+// with padding before the loops); clang and other compilers do not support
+// it and keep their default alignment.
+#if defined(__GNUC__) && !defined(__clang__)
+#define PW_ALIGN_LOOPS __attribute__((optimize("align-loops=64")))
+#else
+#define PW_ALIGN_LOOPS
+#endif
+
 // generic version (software popcount on x86 without POPCNT)
 template <class Stat>
+PW_ALIGN_LOOPS
 void pw_row_generic(std::size_t i, std::size_t j0, std::size_t j1,
                     std::size_t n_words, const uint64_t* planes,
                     uint32_t* cnt_i, const uint32_t* wts) {
@@ -248,7 +269,7 @@ void pw_row_generic(std::size_t i, std::size_t j0, std::size_t j1,
 #ifdef PW_X86_POPCNT
 // the same code, compiled to use the POPCNT instruction
 template <class Stat>
-__attribute__((target("popcnt")))
+__attribute__((target("popcnt"))) PW_ALIGN_LOOPS
 void pw_row_popcnt(std::size_t i, std::size_t j0, std::size_t j1,
                    std::size_t n_words, const uint64_t* planes,
                    uint32_t* cnt_i, const uint32_t* wts) {
