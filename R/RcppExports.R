@@ -17,8 +17,8 @@ grouped_het_obs_polyploid <- function(BM, rowInd, colInd, groupIds, ngroups, plo
     .Call(`_tidypopgen_grouped_het_obs_polyploid`, BM, rowInd, colInd, groupIds, ngroups, ploidy, ncores, block_size)
 }
 
-grouped_missingness_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts = TRUE, block_size = 100000L) {
-    .Call(`_tidypopgen_grouped_missingness_cpp`, BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts, block_size)
+grouped_missingness_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts = TRUE, block_size = 100000L, int_counts = FALSE) {
+    .Call(`_tidypopgen_grouped_missingness_cpp`, BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts, block_size, int_counts)
 }
 
 gt_copy_fbm <- function(BM_from, BM_to, rowInd, colInd, col_offset, row_offset, swap, swap_lut, copy_lut) {

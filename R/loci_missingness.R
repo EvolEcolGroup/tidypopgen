@@ -195,7 +195,7 @@ loci_missingness.grouped_gen_tbl <- function(
 # FBM), over the individuals in rows (the rows of the FBM), as an integer
 # vector. The cpp code counts them for groups, here a single one, reading the
 # FBM directly in blocks of block_size loci, using openMP for
-# parallelisation; its counts are doubles, so they are converted to integers
+# parallelisation, and returns them as integers (int_counts = TRUE)
 .loci_n_missing <- function(geno_fbm, rows, cols, n_cores,
                             block_size = 100000) {
   n_na <- grouped_missingness_cpp(
@@ -206,10 +206,12 @@ loci_missingness.grouped_gen_tbl <- function(
     ngroups = 1L,
     ncores = n_cores,
     as_counts = TRUE,
-    block_size = block_size
+    block_size = block_size,
+    int_counts = TRUE
   )
-  # an integer vector rather than a one-column matrix of doubles
-  as.integer(n_na)
+  # a vector rather than a one-column matrix (in place: n_na is not shared)
+  dim(n_na) <- NULL
+  n_na
 }
 
 # a grouped data frame that has lost the class of its tibble (e.g. a grouped

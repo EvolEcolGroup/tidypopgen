@@ -24,7 +24,9 @@ static std::vector<uint64_t> missing_lut(const FBMByteAcc& acc) {
  *   (dividing by the number of individuals in the group; NaN for empty
  *   groups). Ungrouped data are a single group (all groupIds 0, ngroups 1):
  *   loci_missingness(), gt_pcadapt() and any_missing_genotypes() use it so,
- *   through .loci_n_missing(), which returns the counts as integers. Loci
+ *   through .loci_n_missing(), with int_counts = TRUE, so that the counts
+ *   are returned as integers without a copy (as the grouped counts of
+ *   loci_missingness() are doubles, int_counts is FALSE by default). Loci
  *   are processed in blocks of block_size, checking for user interrupts
  *   between blocks.
  * @param BM the FBM.code256 of the genotypes
@@ -35,17 +37,21 @@ static std::vector<uint64_t> missing_lut(const FBMByteAcc& acc) {
  * @param ncores the number of OpenMP threads
  * @param as_counts should counts (rather than proportions) be returned?
  * @param block_size the number of loci in each block
- * @return a loci x groups matrix of counts (as doubles) or proportions
+ * @param int_counts if TRUE (and as_counts = TRUE), the counts are returned
+ *   as an integer matrix rather than as doubles
+ * @return a loci x groups matrix of counts (as doubles, or integers if
+ *   int_counts) or proportions
  */
 // [[Rcpp::export]]
-NumericMatrix grouped_missingness_cpp(Environment BM,
-                                   const IntegerVector& rowInd,
-                                   const IntegerVector& colInd,
-                                   const IntegerVector& groupIds,
-                                   int ngroups,
-                                   int ncores,
-                                   bool as_counts = true,
-                                   int block_size = 100000) {
+SEXP grouped_missingness_cpp(Environment BM,
+                             const IntegerVector& rowInd,
+                             const IntegerVector& colInd,
+                             const IntegerVector& groupIds,
+                             int ngroups,
+                             int ncores,
+                             bool as_counts = true,
+                             int block_size = 100000,
+                             bool int_counts = false) {
 
   FBMByteAcc acc(BM, rowInd, colInd);
 
@@ -61,6 +67,19 @@ NumericMatrix grouped_missingness_cpp(Environment BM,
   // all individuals use the same lookup table
   GroupedRows grouped(acc.rows(), group_ids, std::vector<size_t>(n, 0),
                       max_run_length<1>(lut));
+
+  if (as_counts && int_counts) {
+    // integer counts (the number of individuals is below 2^31)
+    IntegerMatrix na_counts(m, ngroups);
+    int* out = na_counts.begin();
+    lut_sums<1>(acc, grouped, lut, ngroups, ncores, block_size,
+                [&](size_t j, const uint64_t* tot) {
+                  for (int g = 0; g < ngroups; g++) {
+                    out[j + g * m] = static_cast<int>(tot[g]);
+                  }
+                });
+    return na_counts;
+  }
 
   NumericMatrix na_counts(m, ngroups);
   double* out = na_counts.begin();
