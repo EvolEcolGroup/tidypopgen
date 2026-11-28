@@ -37,13 +37,12 @@
  * @param is_pseudohaploid whether the dataset is flagged as pseudohaploid
  * @param ncores the number of OpenMP threads
  * @param block_size the number of loci in each block
- * @param return_n should the number of valid allele copies be returned? (it
- *   is not needed by loci_pi(), and is as large as pi)
- * @return a list with pi, a loci x groups matrix, and, if return_n, n, the
- *   loci x groups matrix of the numbers of valid allele copies
+ * @return a loci x groups matrix of pi. It is returned directly (not in a
+ *   list), so that loci_pi() can drop its dimensions for ungrouped data in
+ *   place, without copying it
  */
 // [[Rcpp::export]]
-ListOf<NumericMatrix> gt_grouped_pi(Environment BM,
+NumericMatrix gt_grouped_pi(Environment BM,
                                     const IntegerVector& rowInd,
                                     const IntegerVector& colInd,
                                     const IntegerVector& groupIds,
@@ -51,8 +50,7 @@ ListOf<NumericMatrix> gt_grouped_pi(Environment BM,
                                     const NumericVector& ploidy,
                                     bool is_pseudohaploid,
                                     int ncores,
-                                    int block_size = 100000,
-                                    bool return_n = false) {
+                                    int block_size = 100000) {
 
   FBMByteAcc acc(BM, rowInd, colInd);
 
@@ -70,24 +68,16 @@ ListOf<NumericMatrix> gt_grouped_pi(Environment BM,
   allele_weights(ploidy, is_pseudohaploid, weight, copies);
 
   NumericMatrix pi(m, ngroups);
-  // only allocate the valid allele counts if they are needed
-  NumericMatrix valid_alleles(return_n ? m : 0, return_n ? ngroups : 0);
   double* p_pi = pi.begin();
-  double* p_valid = valid_alleles.begin();
 
   alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores, block_size,
                    [&](size_t j, size_t g, double alt, double valid) {
                      // NA with fewer than 2 valid allele copies in this
                      // group at this locus
                      p_pi[j + g * m] = pi_from_counts(alt, valid, NA_REAL);
-                     if (return_n) p_valid[j + g * m] = valid;
                    });
 
-  if (!return_n) {
-    return List::create(_["pi"] = pi);
-  }
-  return List::create(_["pi"] = pi,
-                      _["n"] = valid_alleles);
+  return pi;
 }
 
 /******************************************************************************/

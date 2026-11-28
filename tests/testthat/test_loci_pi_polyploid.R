@@ -264,7 +264,7 @@ test_that("the pi kernel gives the diploid formula at ploidy 2", {
     BM = X, rowInd = rows, colInd = ind,
     groupIds = integer(length(rows)), ngroups = 1, ploidy = ploidy_2,
     is_pseudohaploid = FALSE, ncores = 1
-  )$pi
+  )
   expect_equal(one_group[, 1], ref_pi(test_genotypes))
   expect_equal(loci_pi(test_gt), ref_pi(test_genotypes))
 
@@ -273,12 +273,10 @@ test_that("the pi kernel gives the diploid formula at ploidy 2", {
   two_groups <- tidypopgen:::gt_grouped_pi(
     BM = X, rowInd = rows, colInd = ind,
     groupIds = dplyr::group_indices(grouped) - 1,
-    ngroups = 2, ploidy = ploidy_2, is_pseudohaploid = FALSE, ncores = 1,
-    return_n = TRUE
+    ngroups = 2, ploidy = ploidy_2, is_pseudohaploid = FALSE, ncores = 1
   )
-  expect_equal(two_groups$pi[, 1], ref_pi(test_genotypes[1:2, ]))
-  expect_equal(two_groups$pi[, 2], ref_pi(test_genotypes[3:4, ]))
-  expect_equal(two_groups$n[, 2], 2 * colSums(!is.na(test_genotypes[3:4, ])))
+  expect_equal(two_groups[, 1], ref_pi(test_genotypes[1:2, ]))
+  expect_equal(two_groups[, 2], ref_pi(test_genotypes[3:4, ]))
 })
 
 test_that("loci_pi computes pseudohaploid allele counts correctly", {

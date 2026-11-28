@@ -41,8 +41,8 @@ grm_loci_lsq_cpp <- function(BM, rowInd, colInd, center, scale, S, ncores) {
     .Call(`_tidypopgen_grm_loci_lsq_cpp`, BM, rowInd, colInd, center, scale, S, ncores)
 }
 
-gt_grouped_pi <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size = 100000L, return_n = FALSE) {
-    .Call(`_tidypopgen_gt_grouped_pi`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size, return_n)
+gt_grouped_pi <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size = 100000L) {
+    .Call(`_tidypopgen_gt_grouped_pi`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size)
 }
 
 gt_ind_hetero <- function(BM, rowInd, colInd, ploidy, ncores) {

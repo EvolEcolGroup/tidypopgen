@@ -140,8 +140,8 @@ loci_pi.vctrs_bigSNP <- function(
       is_pseudohaploid = is_pseudohaploid(.x),
       ncores = n_cores,
       block_size = block_size
-    )$pi
-    # a vector rather than a one-column matrix
+    )
+    # a vector rather than a one-column matrix (in place: pi is not shared)
     dim(pi) <- NULL
   } else {
     # if we have a single individual
@@ -200,7 +200,7 @@ loci_pi.grouped_gen_tbl <- function(
       is_pseudohaploid = is_pseudohaploid(.x),
       ncores = n_cores,
       block_size = block_size
-    )$pi
+    )
   }
 
   groups <- .group_info(.x)
