@@ -87,13 +87,14 @@
   several records in a file (e.g. files with A/C, with A/G and A/T, and with
   G/C) now keeps no site (with `alt_mismatch = "drop"`, A/G or A/T was kept,
   depending on their order; with `"split"`, one or two sites)
-* `predict()` of a `gt_pca`: fix meaningless scores for polyploid
-  `new_data`, which now give an error, as in `gt_pca()` (only diploid and
-  pseudohaploid data)
+* `predict()` of a `gt_pca`: fix meaningless scores for haploid, polyploid
+  and mixed-ploidy `new_data`, which now give an error, as in `gt_pca()`
+  (only diploid and pseudohaploid data)
 * `gt_pca()`, `pairwise_grm(method = "plink")` and `predict()` with the
   internal products: fix `n_cores = 1`, which used several cores and gave
-  results slightly different (about 1e-7) from those of more cores; results
-  are now the same whatever `n_cores`
+  results slightly different from those of more cores (up to about 4e-6 in
+  the scores and loadings, and 1.4e-6 in the GRM, relative to the largest
+  value of each column); results are now the same whatever `n_cores`
 * `predict()` of a `gt_pca` and `gt_dapc(data = )`: fix the error "missing
   value where TRUE/FALSE needed" with loci without an allele (e.g. the
   alternate allele of a monomorphic locus); a missing allele matches only a

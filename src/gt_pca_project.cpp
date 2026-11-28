@@ -90,9 +90,10 @@ inline void pca_decode_locus(const unsigned char* p_col,
  *   pca_decode_locus()), and XV += Z V_block and Miss += M W_block are
  *   matrix products, with W_block (nb x K2(K2+1)/2) the products of the
  *   loadings of each locus. The products use the BLAS (use_blas) or Eigen,
- *   as for gt_pca(). See Zhang, Dey and Lee (2020), Fast and robust
- *   ancestry prediction using principal component analysis, Bioinformatics
- *   36:3439-3446, for OADP.
+ *   the two engines of gt_pca(); predict() chooses as gt_pca(engine =
+ *   "auto") does (grm_use_blas("auto")). See Zhang, Dey and Lee (2020),
+ *   Fast and robust ancestry prediction using principal component
+ *   analysis, Bioinformatics 36:3439-3446, for OADP.
  *
  * @param BM the FBM.code256 of the genotypes, decoded through its code256:
  *   bytes that decode to anything other than 0, 1 or 2 (NA, or other

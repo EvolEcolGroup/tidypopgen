@@ -83,7 +83,9 @@ pass over the loci of the new individuals, in blocks: it decodes the
 standardised genotypes `Z` (missing as 0) and the indicators of missing
 genotypes `M`, and accumulates `XV += Z V` and `Miss += M W`, with `W` the
 products of the loadings of each locus (`K(K+1)/2` columns), as matrix
-products with the engine of `gt_pca()`. It also returns the row sums of
+products with the BLAS or Eigen, as chosen by `grm_use_blas("auto")`
+(`predict()` has no `engine` argument: the BLAS when R's BLAS is an
+optimised library, Eigen otherwise). It also returns the row sums of
 squares (for OADP) and the number of missing genotypes of each individual.
 The methods (`project_method`):
 
