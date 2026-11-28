@@ -387,10 +387,10 @@ test_that(".pairwise_king_by_group matches pairwise_king on each group", {
   )
   grouped <- families %>% group_by(population, .drop = FALSE)
   expected <- group_map(grouped, ~ pairwise_king(.x, as_matrix = TRUE))
-  # one block of loci, or several
+  # one core, or several
   expect_identical(.pairwise_king_by_group(grouped), expected)
   expect_identical(
-    .pairwise_king_by_group(grouped, block_size = 7, n_cores = 2),
+    .pairwise_king_by_group(grouped, n_cores = 2),
     expected
   )
 })

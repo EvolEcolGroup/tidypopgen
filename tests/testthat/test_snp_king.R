@@ -53,15 +53,24 @@ test_that("snp_king and pairwise_king compute king-robust correctly", {
   # king by hand
   test_king_r <- king_r(show_genotypes(test_gt))
   expect_identical(test_king_r, test_king)
-  # check that we get the same result if we split the operation into two blocks
-  test_king_2blocks <- snp_king(test_fbm, block.size = 3)
-  expect_identical(test_king_2blocks, test_king)
+  # block.size is deprecated: it is not used, so the result is the same
+  lifecycle::expect_deprecated(
+    test_king_block <- snp_king(test_fbm, block.size = 3)
+  )
+  expect_identical(test_king_block, test_king)
 
   # now estimate it with gen_tibble
   test_king_gt <- pairwise_king(test_gt, as_matrix = TRUE)
   # remove the special class to allow comparison with the reference
   class(test_king_gt) <- setdiff(class(test_king_gt), "pairwise_matrix")
   expect_true(all.equal(test_king, test_king_gt, check.attributes = FALSE))
+  # block_size is deprecated in the methods too
+  lifecycle::expect_deprecated(
+    pairwise_king(test_gt, block_size = 3)
+  )
+  lifecycle::expect_deprecated(
+    pairwise_king(test_gt$genotypes, block_size = 3)
+  )
 
   # now test with missing data
   test_na_gt <- gen_tibble(
@@ -75,10 +84,6 @@ test_that("snp_king and pairwise_king compute king-robust correctly", {
   # king by hand
   test_na_king_r <- king_r(show_genotypes(test_na_gt))
   expect_identical(test_na_king_r, test_na_king)
-
-  # check that we get the same result if we split the operation into two blocks
-  test_na_king_2blocks <- snp_king(test_na_fbm, block.size = 300)
-  expect_identical(test_na_king_2blocks, test_na_king)
 })
 
 test_that("snp_king gives the same results as plink", {
@@ -154,7 +159,7 @@ test_that("snp_king is correct across bit-packing boundaries", {
   cols <- c(150:80, 2:60)
   test_king <- snp_king(test_fbm,
     ind.row = rows, ind.col = cols,
-    block.size = 70, n_cores = 2
+    n_cores = 2
   )
   expect_equal(test_king, king_r(geno_mat[rows, cols]), tolerance = 1e-12)
 })
@@ -288,8 +293,10 @@ test_that("pairwise_king is a generic with methods for gen_tibbles", {
     list(renamed_gt$id, renamed_gt$id)
   )
   expect_identical(pairwise_king(renamed_gt)$item1, c("A", "A", "B"))
-  # arguments are matched by the methods, also by position
-  expect_identical(pairwise_king(test_gt, TRUE, 2, 1), king_mat)
+  # arguments are matched by the methods, also by position (the third,
+  # block_size, is deprecated)
+  lifecycle::expect_deprecated(king_pos <- pairwise_king(test_gt, TRUE, 2, 1))
+  expect_identical(king_pos, king_mat)
   expect_error(pairwise_king(test_gt, foo = 1), "must be empty")
   # tibbles that lost their class work
   expect_identical(pairwise_king(as_tibble(test_gt)), king_tidy)
@@ -347,12 +354,17 @@ test_that("pairwise_king on a grouped gen_tibble works within groups", {
   grouped <- big_gt %>% group_by(population, .drop = FALSE)
   expected <- group_map(grouped, ~ pairwise_king(.x, as_matrix = TRUE))
   # a list of matrices, one per group (empty for the empty group), with one
-  # block of loci or several, and several cores
+  # core or several
   expect_identical(pairwise_king(grouped, as_matrix = TRUE), expected)
   expect_identical(
-    pairwise_king(grouped, as_matrix = TRUE, block_size = 70, n_cores = 2),
+    pairwise_king(grouped, as_matrix = TRUE, n_cores = 2),
     expected
   )
+  # block_size is deprecated (not used)
+  lifecycle::expect_deprecated(
+    king_block <- pairwise_king(grouped, as_matrix = TRUE, block_size = 70)
+  )
+  expect_identical(king_block, expected)
   expect_identical(dim(expected[[3]]), c(0L, 0L))
   # the tidy version has the pairs of all groups, after a group column that
   # keeps the type of the grouping variable

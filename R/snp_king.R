@@ -14,9 +14,8 @@
 #' If not specified, all rows are used. Don't use negative indices.
 #' @param ind.col An optional vector of the column indices that are used. If not
 #'  specified, all columns are used. Don't use negative indices.
-#' @param block.size not used any more (kept for compatibility): all the
-#'   loci are compared in a single pass, packed as bits in chunks of 4096
-#'   loci.
+#' @param block.size `r lifecycle::badge("deprecated")` not used: all the
+#'   loci are compared in a single pass, in chunks chosen internally.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [bigstatsr::nb_cores()]
 #' @returns a square symmetrical matrix of relationship coefficients between
@@ -35,10 +34,17 @@ snp_king <- function(
   X, # nolint start
   ind.row = bigstatsr::rows_along(X),
   ind.col = bigstatsr::cols_along(X),
-  block.size = bigstatsr::block_size(nrow(X)) * 4,
+  block.size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores()
 ) {
   # nolint end
+  # block.size is deprecated (all the loci are compared in a single pass)
+  if (lifecycle::is_present(block.size)) {
+    lifecycle::deprecate_soft(
+      "1.2.0", "snp_king(block.size)",
+      details = "All the loci are compared in a single pass."
+    )
+  }
   if (!inherits(X, "FBM.code256")) {
     stop("X should be a FBM.code256 matrix")
   }

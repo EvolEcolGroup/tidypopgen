@@ -121,6 +121,14 @@ test_that("pairwise_dist is a generic with methods for gen_tibbles", {
   )
   expect_identical(pairwise_dist(renamed_gt)$item1, c("A", "A", "B"))
   expect_error(pairwise_dist(test_gt, foo = 1), "must be empty")
+  # block_size is deprecated (not used), whichever the method
+  lifecycle::expect_deprecated(
+    d_block <- pairwise_dist(test_gt, as_matrix = TRUE, block_size = 2)
+  )
+  expect_identical(d_block, d)
+  lifecycle::expect_deprecated(
+    pairwise_dist(test_gt$genotypes, block_size = 2)
+  )
   # grouping is ignored, and tibbles that lost their class work
   expect_identical(pairwise_dist(test_gt %>% group_by(population)), d_tidy)
   expect_identical(pairwise_dist(as_tibble(test_gt)), d_tidy)

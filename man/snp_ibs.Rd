@@ -9,7 +9,7 @@ snp_ibs(
   ind.row = bigstatsr::rows_along(X),
   ind.col = bigstatsr::cols_along(X),
   type = c("proportion", "adjusted_counts", "raw_counts"),
-  block.size = bigstatsr::block_size(nrow(X)),
+  block.size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL
@@ -46,9 +46,8 @@ exceed \code{2 * n_loci}, and "proportion" can be negative (see
 alleles, from which the two other quantities are computed.
 }}
 
-\item{block.size}{not used any more (kept for compatibility): all the
-loci are compared in a single pass, packed as bits in chunks of 4096
-loci.}
+\item{block.size}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} not used: all the
+loci are compared in a single pass, in chunks chosen internally.}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}

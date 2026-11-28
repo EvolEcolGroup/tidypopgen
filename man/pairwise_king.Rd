@@ -12,7 +12,7 @@ pairwise_king(x, ...)
 \method{pairwise_king}{tbl_df}(
   x,
   as_matrix = FALSE,
-  block_size = bigstatsr::block_size(nrow(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   ...
 )
@@ -20,7 +20,7 @@ pairwise_king(x, ...)
 \method{pairwise_king}{vctrs_bigSNP}(
   x,
   as_matrix = FALSE,
-  block_size = bigstatsr::block_size(length(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   ...
 )
@@ -28,7 +28,7 @@ pairwise_king(x, ...)
 \method{pairwise_king}{grouped_df}(
   x,
   as_matrix = FALSE,
-  block_size = bigstatsr::block_size(nrow(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   ...
 )
@@ -43,9 +43,8 @@ labelled with the names of the vector).}
 \item{as_matrix}{boolean, determining whether the results should be a square
 symmetrical matrix (TRUE), or a tidied tibble (FALSE, the default)}
 
-\item{block_size}{not used any more (kept for compatibility): all the
-loci are compared in a single pass, packed as bits in chunks of 4096
-loci.}
+\item{block_size}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} not used: all the
+loci are compared in a single pass, in chunks chosen internally.}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}

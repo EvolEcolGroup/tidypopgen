@@ -25,10 +25,10 @@
 #'   [pairwise_allele_sharing()] with `as_matrix=TRUE`. As a number of
 #'   statistics can be derived from the Allele Sharing matrix, it is sometimes
 #'   more efficient to pre-compute this matrix.
-#' @param block_size not used any more (kept for compatibility): the allele
-#'   sharing matrix compares all the loci in a single pass, packed as bits in
-#'   chunks of 4096 loci (with `method = "plink"`, blocks are chosen as in
-#'   [gt_pca()]).
+#' @param block_size `r lifecycle::badge("deprecated")` not used: the
+#'   blocks of loci are chosen internally (for the allele sharing matrix, all
+#'   the loci are compared in a single pass; with `method = "plink"`, blocks
+#'   are chosen as in [gt_pca()]).
 #' @param n_cores number of cores to be used for the computation of the
 #'   allele sharing matrix, it defaults to [bigstatsr::nb_cores()]
 #' @param method the estimator: `"WG17"` (Weir and Goudet 2017, the default)
@@ -51,10 +51,17 @@
 pairwise_grm <- function(
   x,
   allele_sharing_mat = NULL,
-  block_size = bigstatsr::block_size(nrow(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   method = c("WG17", "plink")
 ) {
+  # block_size is deprecated (the blocks of loci are chosen internally)
+  if (lifecycle::is_present(block_size)) {
+    lifecycle::deprecate_soft(
+      "1.2.0", "pairwise_grm(block_size)",
+      details = "The blocks of loci are chosen internally."
+    )
+  }
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
@@ -81,7 +88,6 @@ pairwise_grm <- function(
     allele_sharing_mat <- pairwise_allele_sharing(
       x,
       as_matrix = TRUE,
-      block_size = block_size,
       n_cores = n_cores
     )
   }

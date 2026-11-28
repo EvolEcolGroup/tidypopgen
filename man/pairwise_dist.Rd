@@ -15,7 +15,7 @@ pairwise_dist(x, ...)
   as_matrix = FALSE,
   score = c("genotype", "nucleotide"),
   correction = c("log", "none", "jc"),
-  block_size = bigstatsr::block_size(length(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   ...
 )
@@ -42,9 +42,8 @@ heterozygote, 1 for opposite homozygotes; or "nucleotide", the same but
 4d/3)}{-3/4 log(1 - 4d/3)}, for d a divergence per nucleotide (\code{NA} for
 d of at least 0.75, with a warning).}
 
-\item{block_size}{not used any more (kept for compatibility): all the
-loci are compared in a single pass, packed as bits in chunks of 4096
-loci.}
+\item{block_size}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} not used: all the
+loci are compared in a single pass, in chunks chosen internally.}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}

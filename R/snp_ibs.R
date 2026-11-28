@@ -33,9 +33,8 @@
 #'   [pairwise_ibs()]).
 #'   - "raw_counts": the counts of identical alleles and of non-missing
 #'   alleles, from which the two other quantities are computed.
-#' @param block.size not used any more (kept for compatibility): all the
-#'   loci are compared in a single pass, packed as bits in chunks of 4096
-#'   loci.
+#' @param block.size `r lifecycle::badge("deprecated")` not used: all the
+#'   loci are compared in a single pass, in chunks chosen internally.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [bigstatsr::nb_cores()]
 #' @param missing_correction the correction for missing genotypes of
@@ -77,12 +76,19 @@ snp_ibs <- function(
   ind.row = bigstatsr::rows_along(X),
   ind.col = bigstatsr::cols_along(X),
   type = c("proportion", "adjusted_counts", "raw_counts"),
-  block.size = bigstatsr::block_size(nrow(X)),
+  block.size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL
 ) {
   # nolint end
+  # block.size is deprecated (all the loci are compared in a single pass)
+  if (lifecycle::is_present(block.size)) {
+    lifecycle::deprecate_soft(
+      "1.2.0", "snp_ibs(block.size)",
+      details = "All the loci are compared in a single pass."
+    )
+  }
   type <- match.arg(type)
   missing_correction <- match.arg(missing_correction)
   weighted <- missing_correction == "allele_freq"
@@ -128,8 +134,8 @@ snp_ibs <- function(
   }
 
   # the genotypes of all the loci are packed into bits and compared with
-  # popcounts in C++ (see src/pairwise_bitpacked.h), in a single pass
-  # (block.size is not used); the counts of each pair are exact integers
+  # popcounts in C++ (see src/pairwise_bitpacked.h), in a single pass; the
+  # counts of each pair are exact integers
   # (the weights of plink_missing_weights() sum to less than 2^32)
   if (weighted) {
     increment_ibs_counts_weighted(

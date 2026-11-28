@@ -33,9 +33,11 @@ test_that("snp_allele_sharing and pairwise_allele_sharing computes allele sharin
   dos_hier_match <- hierfstat::matching(test_genotypes)
   expect_true(all.equal(test_as, dos_hier_match))
 
-  # check that we get the same result if we split the operation into two blocks
-  test_as_2blocks <- snp_allele_sharing(test_fbm, block.size = 3)
-  expect_identical(test_as_2blocks[], test_as[])
+  # block.size is deprecated: it is not used, so the result is the same
+  lifecycle::expect_deprecated(
+    test_as_block <- snp_allele_sharing(test_fbm, block.size = 3)
+  )
+  expect_identical(test_as_block[], test_as[])
 
   # now estimate it with gen_tibble
   test_as_gt <- pairwise_allele_sharing(test_gt, as_matrix = TRUE)
@@ -44,22 +46,21 @@ test_that("snp_allele_sharing and pairwise_allele_sharing computes allele sharin
   expect_true(all.equal(test_as, test_as_gt,
     check.attributes = FALSE
   ))
+  # block_size is deprecated in the methods too
+  lifecycle::expect_deprecated(
+    pairwise_allele_sharing(test_gt, block_size = 3)
+  )
+  lifecycle::expect_deprecated(
+    pairwise_allele_sharing(test_gt$genotypes, block_size = 3)
+  )
 })
 
-test_that("snp_allele_sharing is correct when blocks have different sizes", {
+test_that("snp_allele_sharing is correct on a subset of the loci", {
   test_fbm <- tidypopgen:::.gt_get_fbm(test_gt)
-  # 5 loci in blocks of at most 2 loci gives blocks of different sizes
-  test_as_uneven <- snp_allele_sharing(test_fbm,
-    ind.col = 1:5,
-    block.size = 2
-  )
+  # the first 5 loci
+  test_as_subset <- snp_allele_sharing(test_fbm, ind.col = 1:5)
   dos_hier_match <- hierfstat::matching(test_genotypes[, 1:5])
-  expect_equal(test_as_uneven, dos_hier_match, ignore_attr = TRUE)
-  # and the same as computing it in a single block
-  expect_equal(
-    test_as_uneven,
-    snp_allele_sharing(test_fbm, ind.col = 1:5)
-  )
+  expect_equal(test_as_subset, dos_hier_match, ignore_attr = TRUE)
 })
 
 test_that("snp_allele_sharing is correct across bit-packing boundaries", {
@@ -86,7 +87,7 @@ test_that("snp_allele_sharing is correct across bit-packing boundaries", {
   cols <- c(150:80, 2:60)
   test_as <- snp_allele_sharing(test_fbm,
     ind.row = rows, ind.col = cols,
-    block.size = 70, n_cores = 2
+    n_cores = 2
   )
   # reference: 1/2 * (1 + tcrossprod(dos - 1) / tcrossprod(valid)), with
   # missing dosages set to 1
@@ -136,8 +137,12 @@ test_that("pairwise_allele_sharing is a generic with methods for gen_tibbles", {
     list(renamed_gt$id, renamed_gt$id)
   )
   expect_identical(pairwise_allele_sharing(renamed_gt)$item1, c("A", "A", "B"))
-  # arguments are matched by the methods, also by position
-  expect_identical(pairwise_allele_sharing(test_gt, TRUE, 2, 1), as_mat)
+  # arguments are matched by the methods, also by position (the third,
+  # block_size, is deprecated)
+  lifecycle::expect_deprecated(
+    as_pos <- pairwise_allele_sharing(test_gt, TRUE, 2, 1)
+  )
+  expect_identical(as_pos, as_mat)
   expect_error(pairwise_allele_sharing(test_gt, foo = 1), "must be empty")
   # grouping is ignored, and tibbles that lost their class work
   expect_identical(

@@ -13,9 +13,8 @@
 #'   specified, all rows are used. Don't use negative indices.
 #' @param ind.col An optional vector of the column indices that are used. If not
 #'   specified, all columns are used. Don't use negative indices.
-#' @param block.size not used any more (kept for compatibility): all the
-#'   loci are compared in a single pass, packed as bits in chunks of 4096
-#'   loci.
+#' @param block.size `r lifecycle::badge("deprecated")` not used: all the
+#'   loci are compared in a single pass, in chunks chosen internally.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [bigstatsr::nb_cores()]
 #' @returns a matrix of allele sharing between all pairs of individuals
@@ -34,10 +33,17 @@ snp_allele_sharing <- function(
   X, # nolint start
   ind.row = bigstatsr::rows_along(X),
   ind.col = bigstatsr::cols_along(X),
-  block.size = bigstatsr::block_size(nrow(X)),
+  block.size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores()
 ) {
   # nolint end
+  # block.size is deprecated (all the loci are compared in a single pass)
+  if (lifecycle::is_present(block.size)) {
+    lifecycle::deprecate_soft(
+      "1.2.0", "snp_allele_sharing(block.size)",
+      details = "All the loci are compared in a single pass."
+    )
+  }
 
   n <- length(ind.row)
   # no individuals (e.g. an empty group in group_map()): an empty matrix, as
@@ -45,7 +51,7 @@ snp_allele_sharing <- function(
   if (n == 0) {
     return(matrix(numeric(0), 0, 0))
   }
-  counts <- .allele_sharing_counts(X, ind.row, ind.col, block.size, n_cores)
+  counts <- .allele_sharing_counts(X, ind.row, ind.col, n_cores)
   # The allele sharing matrix is:
   # Mij <- 1/2 * (1+1/tcrossprod(na) * tcrossprod(dos-1)) #nolint
   # where dos is a dosage matrix (with missing values replaced by 1) and
@@ -62,8 +68,7 @@ snp_allele_sharing <- function(
 # not be empty). Allele sharing is `0.5 * (1 + num / denom)`; used by
 # snp_allele_sharing() and pairwise_dist(). The genotypes of all the loci are
 # packed into bits and compared with popcounts in C++, in a single pass (see
-# src/pairwise_bitpacked.h and as_counts_cpp() in src/snp_as.cpp), so
-# block.size is not used.
-.allele_sharing_counts <- function(X, ind.row, ind.col, block.size, n_cores) { # nolint
+# src/pairwise_bitpacked.h and as_counts_cpp() in src/snp_as.cpp).
+.allele_sharing_counts <- function(X, ind.row, ind.col, n_cores) { # nolint
   as_counts_cpp(X, ind.row, ind.col, ncores = n_cores)
 }
