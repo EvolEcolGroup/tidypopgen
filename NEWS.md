@@ -69,6 +69,8 @@
   the POPCNT instruction for the pairwise and LD kernels
 * the per-word dispatch of the weighted IBS counts is a function template
   rather than a class (the same generated code)
+* `gen_tibble()` from a matrix of dosages checks them in one pass rather
+  than two
 
 ## Internal changes
 
