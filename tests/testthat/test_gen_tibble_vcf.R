@@ -1375,6 +1375,39 @@ test_that("the cpp parser rejects invalid genotypes and positions", {
   )
 })
 
+test_that("the cpp parser reports the first invalid genotype line", {
+  # an invalid genotype at the second locus, then a FORMAT without GT at the
+  # third (the lines of a chunk are parsed in parallel: the error is that of
+  # the first bad line, as when reading them in order)
+  loci <- data.frame(
+    chrom = "1", pos = c(100, 200, 300), id = c("s1", "s2", "s3"),
+    ref = c("A", "G", "C"), alt = c("C", "T", "A")
+  )
+  bad_path <- write_merge_vcf(c("a", "b"), loci,
+    genotypes = rbind(c("0/1", "0/0"), c("2/1", "0/0"), c("1/1", "0/1"))
+  )
+  vcf_lines <- readLines(bad_path)
+  vcf_lines[6] <- sub("\tGT\t1/1\t0/1$", "\tDP:GT\t3:1/1\t4:0/1",
+    vcf_lines[6]
+  )
+  writeLines(vcf_lines, bad_path)
+  expect_error(
+    gen_tibble(bad_path, backingfile = tempfile(), quiet = TRUE, n_cores = 2),
+    "is not valid: the alleles of a"
+  )
+  # and when gt_merge_vcfs() reads the genotypes again in its second pass
+  good_path <- write_merge_vcf("c", loci,
+    genotypes = rbind("0/1", "1/1", "0/0")
+  )
+  withr::local_options(tidypopgen.merge_cache = FALSE)
+  expect_error(
+    gt_merge_vcfs(c(good_path, bad_path),
+      backingfile = tempfile(), quiet = TRUE
+    ),
+    "is not valid: the alleles of a"
+  )
+})
+
 test_that("the cpp parser handles unusual but valid VCF files", {
   loci <- data.frame(
     chrom = "1", pos = c(100, 200), id = c("s1", "s2"),

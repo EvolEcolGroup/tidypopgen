@@ -53,6 +53,8 @@
 * `gen_tibble()` warns when it sets the ploidy of individuals to 2 because
   their only genotypes were haploid on sex chromosomes or mtDNA (e.g. a *VCF*
   of mtDNA only)
+* `gen_tibble()`, `gt_merge_vcfs()`, `gt_concat_vcfs()`: fix the error on
+  unreadable genotypes, which now describes the first bad line of the *VCF*
 
 ## Internal changes
 

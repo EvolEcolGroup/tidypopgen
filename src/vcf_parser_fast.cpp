@@ -500,6 +500,44 @@ inline void stop_genotype_status(int status, const std::string &what) {
   }
 }
 
+/******************************************************************************
+ * Stop with the error of the first line of unphased genotypes that could not
+ * be read
+ *
+ * The genotypes of the lines of a chunk are counted in parallel, and the
+ * parallel loop only tells whether any line has an error (with a max
+ * reduction of the GenotypeStatus of the lines, which would report the
+ * largest status code of the chunk rather than its first error). So, once
+ * there is an error, the lines are parsed again in order (as
+ * stop_phased_genotypes() does for phased genotypes), and this stops with the
+ * error of the first line that can not be read, as a serial reading would.
+ * This is only done on the error path, so it costs nothing when the
+ * genotypes are valid.
+ *
+ * @param line_start,line_len the lines of the chunk (start and length)
+ * @param snp_lines the lines of the chunk that are biallelic snps, in order
+ * @param n the number of individuals
+ * @param what the VCF named in the error ("the VCF" or "the VCF <file>")
+ */
+inline void stop_unphased_genotypes(const std::vector<char*> &line_start,
+                                    const std::vector<size_t> &line_len,
+                                    const std::vector<size_t> &snp_lines,
+                                    size_t n, const std::string &what) {
+  // (the counts, the missing value, the allele counted and the ploidies do
+  // not change the status of a line)
+  std::vector<unsigned char> counts(n);
+  size_t max_alleles = 0;
+  size_t min_alleles = SIZE_MAX;
+  for (size_t k = 0; k < snp_lines.size(); k++) {
+    size_t l = snp_lines[k];
+    int status = count_alt_alleles(line_start[l], line_len[l], counts.data(),
+                                   n, 0, '1', max_alleles, min_alleles, NULL);
+    if (status != GENOTYPES_OK) {
+      stop_genotype_status(status, what);
+    }
+  }
+}
+
 // Function to stop with the error of the first phased genotype that could
 // not be read, among the lines `snp_lines` of a chunk (the lines are parsed in
 // parallel, so the first error of the file is found by parsing them again in
@@ -1220,6 +1258,13 @@ List vcf_to_bk(std::string filename, std::string bk_file,
           chunk_min_alleles, this_ploidy);
         status = std::max(status, line_status);
       }
+      // (the first error of the chunk, found by parsing its lines again)
+      if (status != GENOTYPES_OK) {
+        stop_unphased_genotypes(line_start, line_len, snp_lines,
+                                n_individuals,
+                                error_file.empty() ? "the VCF" :
+                                  "the VCF " + error_file);
+      }
     }
     if (status != GENOTYPES_OK) {
       stop_genotype_status(status, error_file.empty() ? "the VCF" :
@@ -1516,9 +1561,13 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
       }
     }
     if (status != GENOTYPES_OK) {
+      // (the first error of the chunk, found by parsing its lines again)
       if (phased) {
         stop_phased_genotypes(line_start, line_len, snp_lines, n_individuals,
                               phased_bytes, samples, filename);
+      } else {
+        stop_unphased_genotypes(line_start, line_len, snp_lines,
+                                n_individuals, "the VCF " + filename);
       }
       stop_genotype_status(status, "the VCF " + filename);
     }
