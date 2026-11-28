@@ -2,6 +2,7 @@
 #include <vector>
 #include <string>
 #include <cstdint>
+#include "shared_helpers.h"
 
 using namespace Rcpp;
 
@@ -383,16 +384,11 @@ private:
     return s;
   }
 
-  // hash of a chromosome and a position (the final mix of MurmurHash3, so
-  // that all the bits of the slot depend on both)
+  // hash of a chromosome and a position (the final mix of MurmurHash3,
+  // mix64(), so that all the bits of the slot depend on both)
   static uint32_t hash(int chr, int pos) {
     uint64_t h = ((uint64_t) (uint32_t) chr << 32) | (uint32_t) pos;
-    h ^= h >> 33;
-    h *= 0xff51afd7ed558ccdULL;
-    h ^= h >> 33;
-    h *= 0xc4ceb9fe1a85ec53ULL;
-    h ^= h >> 33;
-    return (uint32_t) h;
+    return (uint32_t) mix64<2>(h);
   }
 
   // double the size of the hash table, and put back the first site of each
@@ -415,22 +411,10 @@ private:
   }
 };
 
-// a character vector from alleles (NA for missing)
-CharacterVector alleles_to_r(const std::vector<char> &x) {
-  CharacterVector res(x.size());
-  std::vector<SEXP> strings(256, R_NilValue);
-  for (size_t i = 0; i < x.size(); i++) {
-    unsigned char c = x[i];
-    if (c == 0) {
-      SET_STRING_ELT(res, i, NA_STRING);
-      continue;
-    }
-    if (strings[c] == R_NilValue) {
-      strings[c] = Rf_mkCharLen(&x[i], 1);
-    }
-    SET_STRING_ELT(res, i, strings[c]);
-  }
-  return res;
+// a character vector from alleles (NA for missing alleles, coded 0; see
+// chars_to_strings() in shared_helpers.h)
+inline CharacterVector alleles_to_r(const std::vector<char> &x) {
+  return chars_to_strings(x, true);
 }
 
 // the sites of an external pointer created by merge_sites_new()

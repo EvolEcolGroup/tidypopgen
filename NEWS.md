@@ -110,6 +110,8 @@
   files, the prefixes of chromosome names)
 * the readers of the sidecar files move through them with a shared cursor
 * the C++ reader of the lines of VCF and .ped files is called `LineReader`
+* the hash tables of the C++ code share their final mix, and the conversion of
+  alleles to R strings is written once
 
 # tidypopgen 1.1.0
 

@@ -13,6 +13,7 @@
 #include <bigstatsr/BMCodeAcc.h>
 #include "loci_sidecar.h"
 #include "line_reader.h"
+#include "shared_helpers.h"
 
 using namespace Rcpp;
 using namespace std;
@@ -84,24 +85,6 @@ inline bool is_hemizygous_chromosome(const char* name, size_t len) {
 }
 
 
-// Function to convert a vector of characters into an R character vector,
-// reusing a single R string for each distinct character (rather than creating
-// a string for each element)
-inline CharacterVector chars_to_strings(const std::vector<char> &x) {
-  CharacterVector res(x.size());
-  // the R string of each of the 256 possible characters (created when first
-  // needed; each is protected by being stored in res)
-  std::vector<SEXP> char_strings(256, R_NilValue);
-  for (size_t i = 0; i < x.size(); i++) {
-    unsigned char c = x[i];
-    if (char_strings[c] == R_NilValue) {
-      char_strings[c] = Rf_mkCharLen(&x[i], 1);
-    }
-    SET_STRING_ELT(res, i, char_strings[c]);
-  }
-  return res;
-}
-
 // The names of the chromosomes, in order of appearance, with a hash table to
 // find the index of a name. The names are kept in a StringBuffer, and the
 // hash table (open addressing, with linear probing) only holds their indices,
@@ -144,17 +127,15 @@ public:
 private:
   std::vector<int> slots; // the chromosome in each slot (-1 if empty)
   std::vector<uint32_t> hashes; // the hash of the name of each chromosome
-  // FNV-1a hash of a string, with the final mix of MurmurHash3 (so that all
-  // its bits, and so the slot, depend on all the characters)
+  // FNV-1a hash of a string, with the first round of the final mix of
+  // MurmurHash3 (mix64(), so that all its bits, and so the slot, depend on
+  // all the characters)
   static uint32_t hash(const char* s, size_t len) {
     uint64_t h = 14695981039346656037ULL;
     for (size_t i = 0; i < len; i++) {
       h = (h ^ (unsigned char) s[i]) * 1099511628211ULL;
     }
-    h ^= h >> 33;
-    h *= 0xff51afd7ed558ccdULL;
-    h ^= h >> 33;
-    return (uint32_t) h;
+    return (uint32_t) mix64<1>(h);
   }
   // double the size of the hash table, and put back the chromosomes
   void grow() {
