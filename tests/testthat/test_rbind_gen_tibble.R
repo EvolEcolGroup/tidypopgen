@@ -544,3 +544,20 @@ test_that("Duplicated loci trigger clear errors (position and name)", {
     "The target gen_tibble contains duplicated loci"
   )
 })
+
+test_that("gt_copy_fbm() refuses NA in swap", {
+  from_fbm <- attr(pop_a_gt$genotypes, "fbm")
+  to_fbm <- bigstatsr::FBM.code256(
+    nrow = 2, ncol = 2, code = from_fbm$code256,
+    backingfile = tempfile(), init = NULL, create_bk = TRUE
+  )
+  copy_fbm <- function(swap) {
+    gt_copy_fbm(from_fbm, to_fbm,
+      rowInd = 1:2, colInd = 1:2, col_offset = 0L, row_offset = 0L,
+      swap = swap, swap_lut = 0:255, copy_lut = 0:255
+    )
+  }
+  expect_silent(copy_fbm(c(FALSE, TRUE)))
+  # NA is neither a swap nor a copy (it used to be taken as FALSE)
+  expect_error(copy_fbm(c(FALSE, NA)), "should not contain NA")
+})

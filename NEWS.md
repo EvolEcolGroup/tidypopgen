@@ -76,6 +76,8 @@
 * the unused internal `write_to_FBM()` is removed
 * the C++ code of `loci_ld_clump()` checks the order and ranks of the loci
   it is given
+* the C++ copy of FBMs (used by `rbind()` and `gt_update_backingfile()`)
+  refuses missing values in its flags of loci to swap
 
 ## Internal changes
 
