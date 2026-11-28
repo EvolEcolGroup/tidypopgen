@@ -4,6 +4,29 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-11-28 (laptopX1, manica01): code review of the C++ code (`codereview_cpp`)
+
+- **Done:** review of the whole of `src/` on `dev` `29603e19`: diploid,
+  polyploid and pseudohaploid paths unified where it costs nothing on the
+  diploid path; 81 commits on the local branch `codereview_cpp` (not
+  pushed), report `code_review_2026-11_cpp.md`. Every benchmarked function
+  equal to `dev` or faster on manica01 (KING 7-26%, IBS 5-13%, LD 1.4-2.3x;
+  per-locus, grouped and readers within noise); R CMD check, 6,425 tests and
+  lint clean.
+- **Found by benchmarking:** the unified per-locus kernels looped over
+  groups for ungrouped data (fixed with single-group paths); IBS was slower
+  only from where its loop's closing branch fell (fixed by unrolling the
+  word loop); KING swung by build from split loads (fixed by a
+  64-byte-aligned planes buffer).
+- **Decisions (Andrea):** behaviour changes and speed-ups approved;
+  `block_size` soft-deprecated; `loci_pi()` from counts everywhere; ploidy
+  searched in 10,000 variants by both parsers; `gt_merge_vcfs()` REF
+  mismatches independent of file order; B2 left as is; large-n pairwise
+  speed-ups deferred (claude_jobs#5).
+- **Notes changed:** `code_review_2026-11_cpp.md`, `benchmarking.md` and
+  `benchmarking/` (new), `README.md`, `handover.md`, `summary.md`,
+  `.claude/CLAUDE.md`.
+
 ## 2026-11-28 (laptopX1): #250 merged, attribute stress test, version-bump check
 
 - **Done:** stress test of `ancestry_labels` (#245) and `chr_types`
