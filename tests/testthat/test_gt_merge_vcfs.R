@@ -511,7 +511,9 @@ test_that("gt_merge_vcfs finds REF mismatches whatever the order of files", {
 test_that("gt_merge_vcfs drops REF mismatches with split ALT alleles", {
   # at 1:100, the files have A/C, G/T and A/G: A/C and A/G would be split
   # into separate sites, but G/T has another REF allele, so no site is kept
-  # at 1:100, whatever the order of the files (1:200 is the same in all)
+  # at 1:100, whatever the order of the files (1:200 is the same in all).
+  # The union of the sites is kept, as a site split at 1:100 is not in all
+  # the files (so the intersection would drop it anyway)
   vcf_ac <- write_merge_vcf("a",
     data.frame(
       chrom = "1", pos = c(100, 200), id = ".", ref = c("A", "G"),
@@ -537,7 +539,7 @@ test_that("gt_merge_vcfs drops REF mismatches with split ALT alleles", {
     list(c(vcf_ac, vcf_gt, vcf_ag), c(vcf_ac, vcf_ag, vcf_gt)),
     function(files) {
       gt_merge_vcfs(files,
-        alt_mismatch = "split", ref_mismatch = "drop",
+        variants = "union", alt_mismatch = "split", ref_mismatch = "drop",
         backingfile = tempfile(), quiet = TRUE
       )
     }
