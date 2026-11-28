@@ -325,7 +325,11 @@ struct PwAvx2 {
 // KING counts (see PwKing) of individual i against individuals j0 <= j < j1,
 // 4 words at a time; the byte counters cannot overflow, as a chunk has at
 // most 64 words (16 blocks, at most 8 per byte and block)
-__attribute__((target("avx2")))
+// Its loops are aligned too (PW_ALIGN_LOOPS): unaligned, the closing branch
+// of the 221-byte loop over the blocks straddled a cache line in some builds
+// and not in others (see PW_ALIGN_LOOPS above); aligned, it ends well inside
+// a 32-byte window (GCC 13, -O2).
+__attribute__((target("avx2"))) PW_ALIGN_LOOPS
 inline void pw_row_king_avx2(std::size_t i, std::size_t j0, std::size_t j1,
                              std::size_t ps, const uint64_t* planes,
                              uint32_t* cnt_i) {
