@@ -40,6 +40,11 @@
 * the *VCF* readers look for the ploidy of individuals without an informative
   genotype at the first variant in the next 10,000 variants, with either
   parser of `gen_tibble()` (`cpp` looked in 1,000, `vcfR` in the whole file)
+* `gt_pca(engine = "auto")` (also used by `pairwise_grm(method = "plink")`
+  and `predict()`) uses the BLAS when R's BLAS is an optimised library
+  (e.g. OpenBLAS, MKL, Accelerate) and the internal products otherwise,
+  rather than timing both, so its choice, and the last digits of the results,
+  no longer change between sessions
 
 ## Bug fixes
 

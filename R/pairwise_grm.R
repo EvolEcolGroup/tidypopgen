@@ -75,7 +75,7 @@ pairwise_grm <- function(
     grm <- grm_plink(x,
       center = scaling$center, scale = scaling$scale, n_cores = n_cores,
       block_size = grm_block_size(nrow(x)),
-      use_blas = grm_use_blas("auto", n_cores)
+      use_blas = grm_use_blas("auto")
     )
     # the count of missing genotypes is only used by gt_pca()
     attr(grm, "n_missing") <- NULL

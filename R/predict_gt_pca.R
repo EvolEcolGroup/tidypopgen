@@ -362,7 +362,7 @@ pca_project <- function(object, new_data, loci_subset, lsq_pcs, block_size,
     V = v,
     lsq_pcs = as.integer(lsq_pcs),
     block_size = block_size,
-    use_blas = grm_use_blas("auto", n_cores),
+    use_blas = grm_use_blas("auto"),
     ncores = n_cores
   )
 }

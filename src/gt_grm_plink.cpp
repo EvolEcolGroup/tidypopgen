@@ -10,7 +10,6 @@
 #include <Eigen/Core>
 // (Cholesky decompositions of small systems, in grm_loci_lsq_cpp())
 #include <Eigen/Cholesky>
-#include <chrono>
 #include <cmath>
 #include <limits>
 
@@ -155,21 +154,6 @@ static void grm_rank_update(double* G, const double* Z, std::size_t n,
       g.block(j0, j0, n_e - j0, w) += prod.cast<double>();
     }
   }
-}
-
-// Seconds taken by grm_rank_update() for a random n x nb block, to choose
-// the faster engine (see gt_pca())
-// [[Rcpp::export]]
-double grm_rank_update_seconds(int n, int nb, bool use_blas, int ncores) {
-  std::vector<double> Z(static_cast<std::size_t>(n) * nb);
-  for (std::size_t q = 0; q < Z.size(); q++) {
-    Z[q] = static_cast<double>((q * 2654435761u) % 1000) / 500.0 - 1.0;
-  }
-  std::vector<double> G(static_cast<std::size_t>(n) * n, 0.0);
-  auto start = std::chrono::steady_clock::now();
-  grm_rank_update(G.data(), Z.data(), n, nb, use_blas, ncores);
-  auto end = std::chrono::steady_clock::now();
-  return std::chrono::duration<double>(end - start).count();
 }
 
 /******************************************************************************/

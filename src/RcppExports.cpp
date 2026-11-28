@@ -112,20 +112,6 @@ BEGIN_RCPP
     return R_NilValue;
 END_RCPP
 }
-// grm_rank_update_seconds
-double grm_rank_update_seconds(int n, int nb, bool use_blas, int ncores);
-RcppExport SEXP _tidypopgen_grm_rank_update_seconds(SEXP nSEXP, SEXP nbSEXP, SEXP use_blasSEXP, SEXP ncoresSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< int >::type n(nSEXP);
-    Rcpp::traits::input_parameter< int >::type nb(nbSEXP);
-    Rcpp::traits::input_parameter< bool >::type use_blas(use_blasSEXP);
-    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    rcpp_result_gen = Rcpp::wrap(grm_rank_update_seconds(n, nb, use_blas, ncores));
-    return rcpp_result_gen;
-END_RCPP
-}
 // grm_plink_cpp
 NumericMatrix grm_plink_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const NumericVector& center, const NumericVector& scale, int block_size, int ncores, bool use_blas);
 RcppExport SEXP _tidypopgen_grm_plink_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP centerSEXP, SEXP scaleSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP, SEXP use_blasSEXP) {
@@ -994,7 +980,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_grouped_het_obs_polyploid", (DL_FUNC) &_tidypopgen_grouped_het_obs_polyploid, 8},
     {"_tidypopgen_grouped_missingness_cpp", (DL_FUNC) &_tidypopgen_grouped_missingness_cpp, 9},
     {"_tidypopgen_gt_copy_fbm", (DL_FUNC) &_tidypopgen_gt_copy_fbm, 9},
-    {"_tidypopgen_grm_rank_update_seconds", (DL_FUNC) &_tidypopgen_grm_rank_update_seconds, 4},
     {"_tidypopgen_grm_plink_cpp", (DL_FUNC) &_tidypopgen_grm_plink_cpp, 8},
     {"_tidypopgen_grm_loadings_cpp", (DL_FUNC) &_tidypopgen_grm_loadings_cpp, 10},
     {"_tidypopgen_grm_loci_lsq_cpp", (DL_FUNC) &_tidypopgen_grm_loci_lsq_cpp, 7},

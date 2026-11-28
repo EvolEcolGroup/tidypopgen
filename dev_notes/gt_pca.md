@@ -46,8 +46,10 @@ estimator gave errors independent of an individual's missingness (see
    - `"internal"`: Eigen's matrix products (RcppEigen, LinkingTo), in
      single precision for sub-blocks of 1,024 loci, added to the double
      accumulator; OpenMP over panels of 256 columns.
-   `"auto"` times both on a 512 x 512 product once per session (cached per
-   number of cores in `tidypopgen_cache`) and keeps the faster.
+   `"auto"` uses `"blas"` when R's BLAS is a known optimised library
+   (`blas_is_optimised()` on `extSoftVersion()[["BLAS"]]`, symbolic links
+   resolved), and `"internal"` otherwise (until 28 Nov 2026 it timed both on
+   a 512 x 512 product once per session and kept the faster).
 3. Denominator: `pw_bitpacked_counts<PwValid>` (popcount of the valid
    planes), skipped when no genotype is missing.
 4. Top-k eigenvectors with `RSpectra::eigs_sym(which = "LA")` (the matrix can
@@ -119,6 +121,13 @@ PLINK to 5e-7 (`data-raw/validate/create_plink_pca_test_data.R`, test
   laptop); R's reference BLAS (default on Windows and CRAN macOS builds)
   runs at ~1.8 GFLOPS. Eigen's portable SSE2 kernels give 43 GFLOPS in
   double and 82 in single precision.
+  (28 Nov 2026, Andrea, after the C++ code review: `"auto"` no longer times
+  the two engines, which agree only to about 1e-7, so that with close speeds
+  its choice, and the last digits of the PCA, could change between sessions;
+  it uses the BLAS when R's BLAS is a known optimised library (OpenBLAS,
+  MKL, Accelerate/vecLib, BLIS, ATLAS, ArmPL, AOCL, FlexiBLAS) and the
+  internal engine otherwise, so that the choice depends only on the
+  installation.)
 - **Single precision only in the internal engine**: R's BLAS interface and
   reference BLAS have no `ssyrk`, so a single-precision BLAS path is not
   portable. Eigen's float products over at most 1,024 loci, summed in

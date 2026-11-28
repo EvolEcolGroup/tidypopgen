@@ -771,7 +771,7 @@ test_that("gt_pca matches gt_pca_partialSVD on complete data", {
   complete_gt <- select_loci(complete_gt, which(freq > 0 & freq < 1))
   svd_pca <- gt_pca_partialSVD(complete_gt, k = 4)
   # both engines explicitly: "auto" picks the internal engine with R's
-  # reference BLAS (Windows, macOS) or when it times faster, and its single
+  # reference BLAS (Windows, macOS) or an unknown BLAS, and its single
   # precision products differ by about 1e-7
   for (engine in c("blas", "internal")) {
     tol <- if (engine == "blas") 1e-8 else 1e-6
@@ -785,6 +785,35 @@ test_that("gt_pca matches gt_pca_partialSVD on complete data", {
     )
   }
   gt_set_imputed(complete_gt, set = FALSE)
+})
+
+test_that("engine 'auto' chooses from the BLAS library, without timing", {
+  # optimised BLAS libraries, as extSoftVersion() names them (symbolic links
+  # resolved): OpenBLAS, MKL, vecLib (macOS), BLIS
+  expect_true(blas_is_optimised(
+    "/usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3"
+  ))
+  expect_true(blas_is_optimised("/opt/intel/oneapi/mkl/lib/libmkl_rt.so.2"))
+  expect_true(blas_is_optimised(
+    "/Library/Frameworks/R.framework/Resources/lib/libRblas.vecLib.dylib"
+  ))
+  expect_true(blas_is_optimised("/usr/lib/x86_64-linux-gnu/libblis.so.4"))
+  # R's reference BLAS, Debian's reference BLAS, a folder whose name contains
+  # one of the names, and an empty path
+  expect_false(blas_is_optimised("/usr/lib/R/lib/libRblas.so"))
+  expect_false(blas_is_optimised("/usr/lib/x86_64-linux-gnu/blas/libblas.so.3"))
+  expect_false(blas_is_optimised("/home/me/publish/R/lib/libRblas.so"))
+  expect_false(blas_is_optimised(""))
+  # "auto" uses the BLAS when R's is optimised; "blas" and "internal" are
+  # kept as they are
+  expect_identical(
+    grm_use_blas("auto"),
+    blas_is_optimised(normalizePath(extSoftVersion()[["BLAS"]],
+      mustWork = FALSE
+    ))
+  )
+  expect_true(grm_use_blas("blas"))
+  expect_false(grm_use_blas("internal"))
 })
 
 test_that("gt_pca rejects pairs without shared loci and bad k", {
