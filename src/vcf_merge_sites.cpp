@@ -285,7 +285,14 @@ private:
    *   with the conflicting site, makes the sites kept independent of the
    *   order of the files: a position with any REF mismatch keeps no site
    *   (e.g. A/C, G/T and A/G with split_alt: A/G was kept as its own site
-   *   in the order A/C, A/G, G/T, as G/T was only compared with A/C).
+   *   in the order A/C, A/G, G/T, as G/T was only compared with A/C). Loci
+   *   with a missing REF allele ("." or "0", which VCF does not allow) are
+   *   the exception: match_locus() merges them with a site whose alleles
+   *   agree, filling in a missing REF of the site, without comparing it
+   *   with the other sites at the position, so the sites kept (and whether
+   *   a mismatch is found) can then depend on the order of the files (e.g.
+   *   A/G, ./C and T/C keep both A/G and T/C, with split_alt, in the order
+   *   A/G, ./C, T/C, but not in the order A/G, T/C, ./C).
    *   Otherwise (or with ref_rule 2, whose REF mismatches are handled as
    *   below), the locus conflicts with the first site at its position that
    *   has no locus of this file, if any: a kept site is dropped as
@@ -504,8 +511,9 @@ MergedSites* get_merged_sites(SEXP sites) {
  *     with one of them, or added as a dropped site, so that later loci at the
  *     same position are dropped as well), so that a position with any REF
  *     mismatch keeps no site, whatever the order of the files (see
- *     place_locus()); with ref_rule 2 it is treated as below. This holds also
- *     for sites already dropped for a different ALT (below);
+ *     place_locus(); loci with a missing REF allele, which VCF does not
+ *     allow, are the exception); with ref_rule 2 it is treated as below.
+ *     This holds also for sites already dropped for a different ALT (below);
  *   - other loci (the same REF, a different ALT: the merged site would be
  *     multiallelic, which a gen_tibble can not store) drop the site (as
  *     above), or, with split_alt (bcftools merge -m none), become a new site
