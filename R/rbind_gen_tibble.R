@@ -31,12 +31,13 @@
 #' data (swapping alleles as needed).
 #'
 #' The genotypes of the merged `gen_tibble` are stored with the code of the
-#' backing matrix of the first one (its `code256`), and the genotypes of the
-#' second one are translated where its code differs (e.g. for the diploids of
-#' a dataset that also has tetraploids, or for imputed genotypes, see
-#' [gt_set_imputed()]), so that every genotype keeps the value shown before
-#' merging; a value that the code of the first `gen_tibble` can not store
-#' gives an error.
+#' backing matrix of the first one (its `code256`), or with the code of
+#' diploid data if the first one uses the code of data of higher ploidy (as do
+#' the diploids of a dataset that also has tetraploids). The genotypes of each
+#' dataset are translated where its code differs (e.g. for such diploids, or
+#' for imputed genotypes, see [gt_set_imputed()]), so that every genotype
+#' keeps the value shown before merging; a value that the merged code can not
+#' store gives an error.
 #'
 #' If the first `gen_tibble` is grouped, the merged `gen_tibble` is grouped by
 #' the same variables (as with [dplyr::bind_rows()]); the grouping of the
@@ -278,6 +279,13 @@ rbind.gen_tbl <- function(
   # 4, 1|0, becomes the unphased heterozygote, byte 1), and the merged FBM
   # uses the code of unphased data
   merged_code <- attr(ref$genotypes, "fbm")$code256
+  # only diploid (and pseudohaploid) data are merged, so a reference stored
+  # with the code256 of data of higher ploidy (e.g. the diploids of
+  # mixed-ploidy data) gives a merged FBM with the code256 of diploid data
+  # (the bytes of both datasets are translated, see below)
+  if (any(merged_code > 2, na.rm = TRUE)) {
+    merged_code <- bigsnpr::CODE_012
+  }
   if (ref_phased != target_phased) {
     if (!quiet) {
       message(

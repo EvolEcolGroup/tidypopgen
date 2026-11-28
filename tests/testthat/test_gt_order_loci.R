@@ -115,6 +115,58 @@ test_that("gt_update_backingfile correctly updates", {
   )
 })
 
+test_that("gt_update_backingfile stores diploids of mixed data as diploid", {
+  test_loci <- data.frame(
+    name = paste0("rs", 1:6),
+    chromosome = paste0("chr", c(1, 1, 1, 1, 2, 2)),
+    position = as.integer(c(3, 5, 65, 343, 23, 456)),
+    genetic_dist = as.double(rep(0, 6)),
+    allele_ref = c("A", "T", "C", "G", "C", "T"),
+    allele_alt = c("T", "C", "G", "C", "G", "A")
+  )
+  # two diploids with missing genotypes, a pseudohaploid-looking diploid (all
+  # homozygous) and a tetraploid: missing genotypes are byte 5
+  mixed_genotypes <- rbind(
+    c(1, 1, 0, NA, 1, 0),
+    c(2, NA, 1, 0, 1, 1),
+    c(0, 2, 0, 2, 0, 2),
+    c(4, 3, 0, 1, 2, 4)
+  )
+  mixed_gt <- gen_tibble(
+    x = mixed_genotypes,
+    loci = test_loci,
+    indiv_meta = data.frame(id = letters[1:4], population = "A"),
+    ploidy = c(2, 2, 2, 4),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  dip_gt <- gt_update_backingfile(mixed_gt[1:3, ],
+    backingfile = tempfile(), quiet = TRUE
+  )
+  expect_identical(attr(dip_gt$genotypes, "fbm")$code256, bigsnpr::CODE_012)
+  expect_equal(show_genotypes(dip_gt), mixed_genotypes[1:3, ])
+  expect_equal(show_ploidy(dip_gt), 2)
+  # also with pseudohaploids
+  pseudo_gt <- gt_pseudohaploid(mixed_gt[1:3, ], test_n_loci = 6)
+  expect_equal(show_ploidy(pseudo_gt), -2)
+  pseudo_gt <- gt_update_backingfile(pseudo_gt,
+    backingfile = tempfile(), quiet = TRUE
+  )
+  expect_identical(attr(pseudo_gt$genotypes, "fbm")$code256, bigsnpr::CODE_012)
+  expect_equal(show_genotypes(pseudo_gt), mixed_genotypes[1:3, ])
+  expect_equal(show_ploidy(pseudo_gt), -2)
+  expect_equal(indiv_ploidy(pseudo_gt), c(2, 2, 1))
+  # mixed data keep their code256
+  mixed_new <- gt_update_backingfile(mixed_gt,
+    backingfile = tempfile(), quiet = TRUE
+  )
+  expect_identical(
+    attr(mixed_new$genotypes, "fbm")$code256,
+    attr(mixed_gt$genotypes, "fbm")$code256
+  )
+  expect_equal(show_genotypes(mixed_new), mixed_genotypes)
+})
+
 test_that("gt_order_loci reorders and regenerates backingfiles", {
   test_indiv_meta <- data.frame(
     id = c("a", "b", "c"),

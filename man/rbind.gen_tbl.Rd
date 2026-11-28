@@ -81,12 +81,13 @@ discarded (with a message), and the two datasets are merged as unphased
 data (swapping alleles as needed).
 
 The genotypes of the merged \code{gen_tibble} are stored with the code of the
-backing matrix of the first one (its \code{code256}), and the genotypes of the
-second one are translated where its code differs (e.g. for the diploids of
-a dataset that also has tetraploids, or for imputed genotypes, see
-\code{\link[=gt_set_imputed]{gt_set_imputed()}}), so that every genotype keeps the value shown before
-merging; a value that the code of the first \code{gen_tibble} can not store
-gives an error.
+backing matrix of the first one (its \code{code256}), or with the code of
+diploid data if the first one uses the code of data of higher ploidy (as do
+the diploids of a dataset that also has tetraploids). The genotypes of each
+dataset are translated where its code differs (e.g. for such diploids, or
+for imputed genotypes, see \code{\link[=gt_set_imputed]{gt_set_imputed()}}), so that every genotype
+keeps the value shown before merging; a value that the merged code can not
+store gives an error.
 
 If the first \code{gen_tibble} is grouped, the merged \code{gen_tibble} is grouped by
 the same variables (as with \code{\link[dplyr:bind_rows]{dplyr::bind_rows()}}); the grouping of the

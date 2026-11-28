@@ -52,6 +52,10 @@
   of mixed-ploidy data
 * `loci_alt_freq()` and `loci_maf()` work on grouped polyploid and
   mixed-ploidy `gen_tibble`s (they gave an error)
+* `gt_update_backingfile()` and `rbind()` store the diploids of mixed-ploidy
+  data as plain diploid data; `gt_as_plink()`, `gt_impute_simple()` and
+  `gt_impute_xgboost()` ask for `gt_update_backingfile()` on such diploids
+  (they gave unclear errors)
 
 ## Bug fixes
 

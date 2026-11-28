@@ -790,6 +790,38 @@ test_that("gt_as_plink errors on polyploid data", {
   )
 })
 
+test_that("gt_as_plink asks to update the code of diploids of mixed data", {
+  test_loci <- data.frame(
+    name = paste0("rs", 1:4),
+    chromosome = c(1, 1, 2, 2),
+    position = c(3, 5, 23, 456),
+    genetic_dist = as.double(rep(0, 4)),
+    allele_ref = c("A", "T", "C", "G"),
+    allele_alt = c("T", "C", "G", "A")
+  )
+  mixed_gt <- gen_tibble(
+    x = rbind(c(1, 2, NA, 1), c(0, NA, 1, 0), c(4, 4, 0, 2), c(0, 1, 4, 4)),
+    loci = test_loci,
+    indiv_meta = data.frame(id = letters[1:4], population = "popA"),
+    ploidy = c(2, 2, 4, 4),
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  # the diploids keep the code256 of the mixed data (0 to 4)
+  dip_gt <- mixed_gt[1:2, ]
+  expect_error(
+    gt_as_plink(dip_gt, file = paste0(tempfile(), ".bed"), type = "bed"),
+    "use gt_update_backingfile"
+  )
+  # stored as diploid data, they can be written
+  dip_gt <- gt_update_backingfile(dip_gt,
+    backingfile = tempfile(), quiet = TRUE
+  )
+  bed_file <- gt_as_plink(dip_gt, file = paste0(tempfile(), ".bed"))
+  bed_gt <- gen_tibble(bed_file, backingfile = tempfile(), quiet = TRUE)
+  expect_equal(show_genotypes(bed_gt), show_genotypes(dip_gt))
+})
+
 test_that("gt_as_plink works on pseudohaploid data", {
   test_indiv_meta <- data.frame(
     id = c("d1", "p1", "p2", "d2"),

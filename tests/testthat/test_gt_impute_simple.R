@@ -60,6 +60,38 @@ test_that("backingfile error if individuals do not match the FBM", {
   expect_false(gt_has_imputed(missing_gt_dup))
 })
 
+test_that("the diploids of mixed data are imputed once stored as diploid", {
+  test_loci <- data.frame(
+    name = paste0("rs", 1:4),
+    chromosome = c(1, 1, 2, 2),
+    position = c(3, 5, 23, 456),
+    genetic_dist = as.double(rep(0, 4)),
+    allele_ref = c("A", "T", "C", "G"),
+    allele_alt = c("T", "C", "G", "A")
+  )
+  mixed_gt <- gen_tibble(
+    x = rbind(
+      c(1, 2, NA, 1), c(0, NA, 1, 0), c(2, 2, 1, 0), c(4, 4, 0, 2)
+    ),
+    loci = test_loci,
+    indiv_meta = data.frame(id = letters[1:4], population = "popA"),
+    ploidy = c(2, 2, 2, 4),
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  dip_gt <- gt_update_backingfile(mixed_gt[1:3, ],
+    backingfile = tempfile(), quiet = TRUE
+  )
+  dip_gt <- gt_impute_simple(dip_gt, method = "mode")
+  gt_set_imputed(dip_gt, set = TRUE)
+  expect_false(anyNA(show_genotypes(dip_gt)))
+  # diploids stored with the code256 of the mixed data (0 to 4) get an error
+  # that says how to store them as diploid data
+  attr(dip_gt$genotypes, "fbm")$code256 <- c(0:4, rep(NA, 251))
+  attr(dip_gt$genotypes, "imputed") <- NULL
+  expect_error(gt_impute_simple(dip_gt), "use gt_update_backingfile")
+})
+
 test_that("impute the whole FBM if the gen_tibble has a subset of the loci", {
   # each gen_tibble has its own FBM, as imputation modifies the FBM in place
   all_loci_gt <- gen_tibble(

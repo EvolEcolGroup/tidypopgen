@@ -384,6 +384,8 @@ test_that("rbind translates genotypes between different code256", {
     rbind(c(1, 2, NA, 1), c(0, NA, 1, 0), dip_genotypes),
     ignore_attr = TRUE
   )
+  # and the merged data are stored as diploid data
+  expect_identical(attr(merged_gt$genotypes, "fbm")$code256, bigsnpr::CODE_012)
   merged_gt <- rbind(dip_gt, mixed_gt[1:2, ],
     quiet = TRUE, backingfile = tempfile()
   )

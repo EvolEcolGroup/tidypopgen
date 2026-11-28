@@ -70,6 +70,23 @@ stopifnot_diploid <- function(x) {
   }
 }
 
+# stop if the backing matrix of x stores genotypes with the code256 of data
+# of higher ploidy than diploid (e.g. the diploids of mixed-ploidy data keep
+# the code256 of the FBM they come from), for the functions that need the
+# code256 of diploid data; gt_update_backingfile() writes diploid
+# individuals to a new backing matrix with that code (only use it after
+# checking that the individuals are diploid or pseudohaploid)
+stopifnot_diploid_code256 <- function(x) {
+  if (any(.gt_get_fbm(x)$code256 > 2, na.rm = TRUE)) {
+    stop(
+      "the genotypes of these diploid individuals are stored with the code ",
+      "of data of higher ploidy (as when they are selected from mixed-ploidy ",
+      "data): use gt_update_backingfile() to store them as diploid data first",
+      call. = FALSE
+    )
+  }
+}
+
 # stop if not diploid or pseudohaploid
 stopifnot_dip_pseudo <- function(x) {
   if (inherits(x, "tbl_df")) {
