@@ -61,12 +61,8 @@ gt_grouped_pi_polyploid <- function(BM, rowInd, colInd, groupIds, ngroups, ploid
     .Call(`_tidypopgen_gt_grouped_pi_polyploid`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size, return_n)
 }
 
-gt_ind_hetero <- function(BM, rowInd, colInd, ncores) {
-    .Call(`_tidypopgen_gt_ind_hetero`, BM, rowInd, colInd, ncores)
-}
-
-gt_ind_hetero_polyploid <- function(BM, rowInd, colInd, ploidy, ncores) {
-    .Call(`_tidypopgen_gt_ind_hetero_polyploid`, BM, rowInd, colInd, ploidy, ncores)
+gt_ind_hetero <- function(BM, rowInd, colInd, ploidy, ncores) {
+    .Call(`_tidypopgen_gt_ind_hetero`, BM, rowInd, colInd, ploidy, ncores)
 }
 
 pca_project_cpp <- function(BM, rowInd, colInd, center, scale, V, lsq_pcs, block_size, use_blas, ncores) {

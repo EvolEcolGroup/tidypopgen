@@ -11,7 +11,7 @@
 /******************************************************************************/
 
 // Shared kernel for per-individual (row-wise) counts of heterozygous and
-// missing genotypes, used by gt_ind_hetero() and gt_ind_hetero_polyploid().
+// missing genotypes, used by gt_ind_hetero().
 //
 // Rather than decoding every genotype through the code256 accessor (a double
 // lookup plus data-dependent branches, which the compiler cannot keep in

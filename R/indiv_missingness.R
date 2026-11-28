@@ -102,12 +102,16 @@ indiv_missingness.vctrs_bigSNP <- function(
   rows_to_keep <- vctrs::vec_data(.x)
 
 
-  # returns a matrix of 2 rows (count_1,count_na) and n_individuals columns
+  # returns a matrix of 2 rows (count_het, count_na) and n_individuals
+  # columns; only the counts of missing genotypes are used, which do not
+  # depend on the ploidy, so a single ploidy is given for all individuals
+  # (a single lookup table, the fastest path of the kernel)
   count_1_na <- function(BM, ind, rows_to_keep) { # nolint
     gt_ind_hetero(
       BM = BM,
       rowInd = rows_to_keep,
       colInd = ind,
+      ploidy = rep(2, length(rows_to_keep)),
       ncores = 1 # n_cores, I have not seen any improvement with n_cores > 1
     )
   }

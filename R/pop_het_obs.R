@@ -79,12 +79,12 @@ pop_het_obs <- function(
     groups <- list(n = 1L, ids = rep(0L, nrow(.x)), labels = "pop")
   }
 
-  # keep the diploid/pseudohaploid path on the kernel shared with
+  # keep the diploid path on the kernel shared with
   # pop_het_exp()/pop_fis()/pop_global_stats() (which also gives the global
   # Ho in the same pass over the genotypes), and only use the more general,
   # ploidy-aware kernel when the data actually contain polyploid or
-  # mixed-ploidy individuals.
-  if (is_diploid_only(.x) || is_pseudohaploid(.x)) {
+  # mixed-ploidy individuals (pseudohaploid data were refused above).
+  if (is_diploid_only(.x)) {
     pop_stats <- .pop_stats_dip_pseudo(
       .x,
       by_locus_ho = by_locus,
