@@ -12,7 +12,7 @@
 #include <Eigen/Cholesky>
 #include <cmath>
 #include <limits>
-// (omp_set_num_threads(), in grm_loadings_cpp())
+// (omp_set_num_threads(), in grm_rank_update() and grm_loadings_cpp())
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -126,6 +126,15 @@ static std::size_t grm_fill_block(double* Z, std::size_t n, std::size_t l0,
 // below the 6 significant digits that PLINK writes. With the vector
 // instructions of every x86-64 CPU (SSE2), this runs at about the speed of
 // OpenBLAS in double precision, many times faster than the reference BLAS.
+// Each panel's product runs on the thread of its panel: Eigen runs a large
+// product on threads of its own (omp_get_max_threads()) unless it is called
+// from an active parallel region, i.e. one of more than one thread, so with
+// ncores = 1 it used more cores than n_cores and summed the single-precision
+// products in another order (the GRM differed from that of ncores >= 2 by
+// about 1e-7). omp_set_num_threads(1) at the start of the region sets the
+// number of threads of the regions nested in it, Eigen's, to 1; the setting
+// belongs to the region's own tasks and ends with the region. The products,
+// and so the GRM, are then the same whatever ncores.
 static const std::size_t GRM_FLOAT_LOCI = 1024;
 
 static void grm_rank_update(double* G, const double* Z, std::size_t n,
@@ -151,13 +160,20 @@ static void grm_rank_update(double* G, const double* Z, std::size_t n,
     // this sub-block of loci in single precision
     Eigen::MatrixXf zf = Eigen::Map<const Eigen::MatrixXd>(
       Z + s0 * n, n_e, ns).cast<float>();
-    #pragma omp parallel for num_threads(ncores) schedule(dynamic, 1)
-    for (Eigen::Index p = 0; p < n_panels; p++) {
-      Eigen::Index j0 = p * panel;
-      Eigen::Index w = std::min(panel, n_e - j0);
-      Eigen::MatrixXf prod =
-        zf.middleRows(j0, n_e - j0) * zf.middleRows(j0, w).transpose();
-      g.block(j0, j0, n_e - j0, w) += prod.cast<double>();
+    #pragma omp parallel num_threads(ncores)
+    {
+#ifdef _OPENMP
+      // Eigen's products on this thread only (see above)
+      omp_set_num_threads(1);
+#endif
+      #pragma omp for schedule(dynamic, 1)
+      for (Eigen::Index p = 0; p < n_panels; p++) {
+        Eigen::Index j0 = p * panel;
+        Eigen::Index w = std::min(panel, n_e - j0);
+        Eigen::MatrixXf prod =
+          zf.middleRows(j0, n_e - j0) * zf.middleRows(j0, w).transpose();
+        g.block(j0, j0, n_e - j0, w) += prod.cast<double>();
+      }
     }
   }
 }
@@ -339,7 +355,8 @@ NumericMatrix grm_loadings_cpp(Environment BM,
       // called from an active parallel region (here, with ncores = 1): one
       // thread for the products of this thread (the setting ends with the
       // parallel region), so that ncores is respected and the products, and
-      // their summation order, are the same whatever ncores
+      // their summation order, are the same whatever ncores (as in
+      // grm_rank_update())
       omp_set_num_threads(1);
 #endif
       // this thread's buffers: the standardised genotypes of a task (n x

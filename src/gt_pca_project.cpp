@@ -11,6 +11,10 @@
 #include <Eigen/Core>
 #include <cmath>
 #include <vector>
+// (omp_set_num_threads(), in pca_project_cpp())
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #ifndef FCONE
 #define FCONE
@@ -98,7 +102,8 @@ inline void pca_decode_locus(const unsigned char* p_col,
  *   projection (empty for none)
  * @param block_size the number of loci decoded at a time
  * @param use_blas whether to use the BLAS (otherwise Eigen)
- * @param ncores the number of OpenMP threads (Eigen only)
+ * @param ncores the number of OpenMP threads (Eigen only; each product runs
+ *   on one of them)
  * @return a list with XV, row_sums_sq, n_missing and miss (see above)
  */
 // [[Rcpp::export]]
@@ -214,13 +219,25 @@ List pca_project_cpp(Environment BM,
       // in parallel over blocks of individuals (rows)
       const Eigen::Index chunk = 256;
       const Eigen::Index n_chunks = (n_e + chunk - 1) / chunk;
-      #pragma omp parallel for num_threads(ncores) schedule(dynamic, 1)
-      for (Eigen::Index c = 0; c < n_chunks; c++) {
-        Eigen::Index i0 = c * chunk;
-        Eigen::Index ni = std::min(chunk, n_e - i0);
-        xv.middleRows(i0, ni).noalias() += z.middleRows(i0, ni) * vb;
-        if (K2 > 0) {
-          mu.middleRows(i0, ni).noalias() += mi.middleRows(i0, ni) * wb;
+      #pragma omp parallel num_threads(ncores)
+      {
+#ifdef _OPENMP
+        // each product on the thread of its block of individuals: Eigen runs
+        // a large product on threads of its own unless it is called from an
+        // active parallel region (one of more than one thread), so with
+        // ncores = 1 it would use more cores than n_cores, and could sum in
+        // another order; the setting ends with the region (see
+        // grm_rank_update() in gt_grm_plink.cpp)
+        omp_set_num_threads(1);
+#endif
+        #pragma omp for schedule(dynamic, 1)
+        for (Eigen::Index c = 0; c < n_chunks; c++) {
+          Eigen::Index i0 = c * chunk;
+          Eigen::Index ni = std::min(chunk, n_e - i0);
+          xv.middleRows(i0, ni).noalias() += z.middleRows(i0, ni) * vb;
+          if (K2 > 0) {
+            mu.middleRows(i0, ni).noalias() += mi.middleRows(i0, ni) * wb;
+          }
         }
       }
     }

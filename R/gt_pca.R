@@ -111,7 +111,7 @@
 #' @param n_cores the number of cores. With `"partial"`, they read the
 #'   genotypes, count the loci genotyped in both individuals, run the
 #'   internal matrix products and compute the loadings of the loci (with
-#'   either engine; the loadings are the same whatever the number of cores);
+#'   either engine; the results are the same whatever the number of cores);
 #'   the BLAS uses its own threads (see the `RhpcBLASctl` package to set
 #'   them). With `"random"`, they run the
 #'   matrix products of [bigstatsr::big_prodVec()] and

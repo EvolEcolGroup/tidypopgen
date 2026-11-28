@@ -90,6 +90,10 @@
 * `predict()` of a `gt_pca`: fix meaningless scores for polyploid
   `new_data`, which now give an error, as in `gt_pca()` (only diploid and
   pseudohaploid data)
+* `gt_pca()`, `pairwise_grm(method = "plink")` and `predict()` with the
+  internal products: fix `n_cores = 1`, which used several cores and gave
+  results slightly different (about 1e-7) from those of more cores; results
+  are now the same whatever `n_cores`
 
 ## Internal changes
 

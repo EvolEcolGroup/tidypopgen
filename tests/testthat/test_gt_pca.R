@@ -605,6 +605,31 @@ test_that("the loadings of gt_pca are the same whatever the number of cores", {
   )
 })
 
+test_that("the internal engine gives the same results whatever the cores", {
+  # (with n_cores = 1, Eigen ran the products of the GRM on threads of its
+  # own, which summed them in another order: the PCA differed from that of
+  # n_cores = 2 by about 1e-7)
+  set.seed(9)
+  sim_gt <- gt_simulate_bn(
+    n_indiv = c(15, 15), n_loci = 600, fst = 0.1, missing = 0.1
+  )
+  pca_1 <- gt_pca(sim_gt, k = 3, n_cores = 1, engine = "internal")
+  pca_2 <- gt_pca(sim_gt, k = 3, n_cores = 2, engine = "internal")
+  expect_identical(pca_2$d, pca_1$d)
+  expect_identical(pca_2$u, pca_1$u)
+  expect_identical(pca_2$v, pca_1$v)
+  # the projection kernel with Eigen (as predict() without an optimised BLAS)
+  project <- function(n_cores) {
+    pca_project_cpp(
+      BM = .gt_get_fbm(sim_gt), rowInd = .gt_fbm_rows(sim_gt),
+      colInd = show_loci(sim_gt)$big_index, center = pca_1$center,
+      scale = pca_1$scale, V = unclass(pca_1$v), lsq_pcs = 1:3,
+      block_size = 100L, use_blas = FALSE, ncores = n_cores
+    )
+  }
+  expect_identical(project(2L), project(1L))
+})
+
 test_that("n_cores can be set gt_pca_autoSVD", {
   skip_if(
     Sys.getenv("_R_CHECK_LIMIT_CORES_", "") != "",
