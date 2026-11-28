@@ -426,44 +426,44 @@ MergedSites* get_merged_sites(SEXP sites) {
   return ptr.get();
 }
 
-/******************************************************************************
- * Match the biallelic SNPs of several VCFs into merged sites
+/******************************************************************************/
+
+/**
+ * @brief Match the biallelic SNPs of several VCFs into merged sites
+ * @details The loci of the files are added one file at a time (with
+ *   merge_sites_add_file(), all the loci of the first file, then of the
+ *   second, ...), and each locus is merged with a site at the same chromosome
+ *   and position, as in bcftools merge:
+ *   - a locus whose alleles agree with those of a site (the same REF and ALT,
+ *     or a missing allele, which can be any) is merged with it (a missing
+ *     allele of the site is then filled in from the locus);
+ *   - with ref_rule 2 ("swap"), a locus whose alleles agree with those of a
+ *     site once swapped (its REF is the ALT of the site, and vice versa) is
+ *     merged with it, and its genotypes will be swapped;
+ *   - a locus with a different REF from that of the site (both known) is a REF
+ *     mismatch, which bcftools does not allow: with ref_rule 0 ("error") it is
+ *     recorded (and gt_merge_vcfs() stops), with ref_rule 1 ("drop") the site
+ *     is dropped (and the locus merged with it, so that later loci at the same
+ *     position are dropped as well); with ref_rule 2 it is treated as below.
+ *     This holds also for a site already dropped for a different ALT (below);
+ *   - other loci (the same REF, a different ALT: the merged site would be
+ *     multiallelic, which a gen_tibble can not store) drop the site (as
+ *     above), or, with split_alt (bcftools merge -m none), become a new site
+ *     at the same position.
+ *   A site with the same alleles as the locus is preferred to one whose
+ *   alleles only agree because some are missing. A locus is never merged with
+ *   a site that already has a locus of the same file (so loci at the same
+ *   position in a file stay apart, as in bcftools); the loci of a file at the
+ *   same position (e.g. a multiallelic site split into biallelic records) are
+ *   all merged with the sites whose alleles agree with theirs before any of
+ *   them conflicts with a site (only if they are consecutive in the file, as
+ *   in a VCF sorted by position). A locus with no site at its position becomes
+ *   a new site.
  *
- * The loci of the files are added one file at a time (with
- * merge_sites_add_file(), all the loci of the first file, then of the
- * second, ...), and each locus is merged with a site at the same chromosome
- * and position, as in bcftools merge:
- * - a locus whose alleles agree with those of a site (the same REF and ALT,
- *   or a missing allele, which can be any) is merged with it (a missing
- *   allele of the site is then filled in from the locus);
- * - with ref_rule 2 ("swap"), a locus whose alleles agree with those of a
- *   site once swapped (its REF is the ALT of the site, and vice versa) is
- *   merged with it, and its genotypes will be swapped;
- * - a locus with a different REF from that of the site (both known) is a REF
- *   mismatch, which bcftools does not allow: with ref_rule 0 ("error") it is
- *   recorded (and gt_merge_vcfs() stops), with ref_rule 1 ("drop") the site
- *   is dropped (and the locus merged with it, so that later loci at the same
- *   position are dropped as well); with ref_rule 2 it is treated as below.
- *   This holds also for a site already dropped for a different ALT (below);
- * - other loci (the same REF, a different ALT: the merged site would be
- *   multiallelic, which a gen_tibble can not store) drop the site (as above),
- *   or, with split_alt (bcftools merge -m none), become a new site at the
- *   same position.
- * A site with the same alleles as the locus is preferred to one whose
- * alleles only agree because some are missing. A locus is never merged with
- * a site that already has a locus of the same file (so loci at the same
- * position in a file stay apart, as in bcftools); the loci of a file at the
- * same position (e.g. a multiallelic site split into biallelic records) are
- * all merged with the sites whose alleles agree with theirs before any of
- * them conflicts with a site (only if they are consecutive in the file, as
- * in a VCF sorted by position). A locus with no site at its position becomes
- * a new site.
- *
- * Only the sites, and the site of each locus (with whether its alleles are
- * swapped), are kept: the loci of each file can be dropped once they have
- * been added, so that the memory used does not grow with the loci of all the
- * files at once.
- *
+ *   Only the sites, and the site of each locus (with whether its alleles are
+ *   swapped), are kept: the loci of each file can be dropped once they have
+ *   been added, so that the memory used does not grow with the loci of all the
+ *   files at once.
  * @param split_alt whether loci with different alleles become separate sites
  *   (rather than dropping their site)
  * @param ref_rule what to do with REF mismatches: 0 (record them, to stop
@@ -482,9 +482,8 @@ SEXP merge_sites_new(bool split_alt, int ref_rule,
   return ptr;
 }
 
-/*
- * Add the biallelic SNPs of the next file to the merged sites
- *
+/**
+ * @brief Add the biallelic SNPs of the next file to the merged sites
  * @param sites the merged sites (from merge_sites_new())
  * @param chromosome the chromosome (an integer code, the same in all files)
  *   of each biallelic SNP of the file
@@ -503,9 +502,8 @@ IntegerVector merge_sites_add_file(SEXP sites, const IntegerVector& chromosome,
                                            allele_alt);
 }
 
-/*
- * The merged sites
- *
+/**
+ * @brief The merged sites
  * @param sites the merged sites (from merge_sites_new())
  * @return a list with the vectors of each site (`chromosome`, `position`,
  *   `allele_ref`, `allele_alt`, `first_file` and `first_locus` (1-based),
@@ -562,12 +560,10 @@ List merge_sites_result(SEXP sites) {
   );
 }
 
-/*
- * The columns of the merged FBM of the biallelic SNPs of a file
- *
- * The sites of the SNPs of the file are then released (each file is used
- * once, to write its genotypes).
- *
+/**
+ * @brief The columns of the merged FBM of the biallelic SNPs of a file
+ * @details The sites of the SNPs of the file are then released (each file
+ *   is used once, to write its genotypes).
  * @param sites the merged sites (from merge_sites_new())
  * @param file the (1-based) file
  * @param site_col the (0-based) column of each site in the merged FBM (-1 if

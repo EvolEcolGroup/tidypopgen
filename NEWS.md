@@ -112,6 +112,7 @@
 * the C++ reader of the lines of VCF and .ped files is called `LineReader`
 * the hash tables of the C++ code share their final mix, and the conversion of
   alleles to R strings is written once
+* the C++ readers, writers and sidecar code have doxygen documentation
 
 # tidypopgen 1.1.0
 

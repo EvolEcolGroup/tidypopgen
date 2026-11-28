@@ -151,8 +151,13 @@ private:
   }
 };
 
-// Function to split a string by multiple delimiters and return a vector of tokens
-inline std::vector<std::string> split_line(const std::string &s, const std::string &delimiters) {
+// Function to split a string by multiple delimiters and return a vector of
+// tokens. Consecutive delimiters are a single separator, and delimiters at
+// the start or end of the string are ignored (so there are no empty tokens),
+// unlike skip_fields(), for which each tab starts a new field; it is used
+// for the header line of the samples
+inline std::vector<std::string> split_line(const std::string &s,
+                                           const std::string &delimiters) {
   std::vector<std::string> tokens;
   size_t start = s.find_first_not_of(delimiters), end = 0;
 
@@ -253,7 +258,13 @@ inline int32_t parse_position(const char* p, size_t len) {
   return position;
 }
 
-// the outcome of count_alt_alleles() and phased_genotype_bytes()
+// the outcome of count_alt_alleles() and phased_genotype_bytes(). Any value
+// other than GENOTYPES_OK is an error. The parallel loops over the lines of a
+// chunk reduce the statuses of the lines with max(), which only tells
+// whether the chunk has an error (GENOTYPES_OK must stay 0, below the
+// others); the error reported is then that of the first bad line, found by
+// parsing the lines again in order (stop_unphased_genotypes(),
+// stop_phased_genotypes()), so the order of the other codes does not matter
 enum GenotypeStatus {
   GENOTYPES_OK = 0,
   // the line has fewer genotypes than individuals
@@ -310,17 +321,17 @@ inline int first_genotype(const char* line, const char* line_end,
   return GENOTYPES_OK;
 }
 
-/******************************************************************************
- * count the number of alternate alleles of each genotype of a line
- *
- * The genotypes start at the 10th field of the line (of length len), and the
- * genotype (GT) must be the first value of each field (as the VCF
- * specification requires, which we check in the FORMAT field). Each allele
- * of a biallelic SNP is a single character ('0', '1' or '.'), and alleles are
- * delimited by '/' or '|' (unphased or phased), so we jump from one allele to
- * the next, until we reach the end of the genotype section (':' or the end
- * of the field). A genotype with any missing allele is missing.
- *
+/******************************************************************************/
+
+/**
+ * @brief Count the number of alternate alleles of each genotype of a line
+ * @details The genotypes start at the 10th field of the line (of length len),
+ *   and the genotype (GT) must be the first value of each field (as the VCF
+ *   specification requires, which we check in the FORMAT field). Each allele
+ *   of a biallelic SNP is a single character ('0', '1' or '.'), and alleles
+ *   are delimited by '/' or '|' (unphased or phased), so we jump from one
+ *   allele to the next, until we reach the end of the genotype section (':' or
+ *   the end of the field). A genotype with any missing allele is missing.
  * @param line the line (a C string)
  * @param len the length of the line
  * @param alt_counts the array to store the counts of the n individuals
@@ -414,15 +425,17 @@ inline int count_alt_alleles(const char* line, size_t len,
   return (p <= line_end) ? TOO_MANY_GENOTYPES : GENOTYPES_OK;
 }
 
-/******************************************************************************
- * the phased bytes of the genotypes of a line
- *
- * As count_alt_alleles(), but for phased diploid genotypes (see
- * `?code_phased` in R): for each individual, this stores phased_lut[2 * a +
- * b] for a genotype a|b (with a and b equal to 0 for the reference allele
- * and 1 for the alternate allele), or missing_value if any of its alleles is
- * missing (e.g. ".|.", "0|."), or if it is a single missing allele (".").
- *
+/******************************************************************************/
+
+/**
+ * @brief The phased bytes of the genotypes of a line
+ * @details As count_alt_alleles(), but for phased diploid genotypes (see
+ *   `?code_phased` in R): for each individual, this stores phased_lut[2 * a +
+ *   b] for a genotype a|b (with a and b equal to 0 for the reference allele
+ *   and 1 for the alternate allele), or missing_value if any of its alleles is
+ *   missing (e.g. ".|.", "0|."), or if it is a single missing allele ("."). A
+ *   haploid genotype ('0' or '1', e.g. the X of a male) is stored as a
+ *   homozygote (0|0 or 1|1), as PLINK stores hemizygous genotypes.
  * @param line the line (a C string)
  * @param len the length of the line
  * @param bytes the array to store the bytes of the n individuals
@@ -431,8 +444,6 @@ inline int count_alt_alleles(const char* line, size_t len,
  * @param phased_lut the bytes of the genotypes 0|0, 0|1, 1|0 and 1|1
  * @param bad_indiv set to the (0-based) index of the individual whose
  *   genotype could not be read, if the status is not GENOTYPES_OK
- * A haploid genotype ('0' or '1', e.g. the X of a male) is stored as a
- * homozygote (0|0 or 1|1), as PLINK stores hemizygous genotypes.
  * @return a GenotypeStatus: any unphased genotype (with '/') is
  *   UNPHASED_GENOTYPE, a genotype with valid alleles that is neither
  *   diploid nor haploid is NOT_DIPLOID, and a line that goes on after the
@@ -506,8 +517,12 @@ inline int phased_genotype_bytes(const char* line, size_t len,
   return (p <= line_end) ? TOO_MANY_GENOTYPES : GENOTYPES_OK;
 }
 
-// Function to stop with the error of a GenotypeStatus (other than
-// GENOTYPES_OK), for the VCF `what` (e.g. "the VCF" or "the VCF <file>")
+/**
+ * @brief Stop with the error of a GenotypeStatus (other than GENOTYPES_OK)
+ * @param status the GenotypeStatus
+ * @param what the VCF named in the error (e.g. "the VCF" or "the VCF
+ *   <file>")
+ */
 inline void stop_genotype_status(int status, const std::string &what) {
   if (status == TOO_FEW_GENOTYPES) {
     stop("a variant line of " + what +
@@ -527,20 +542,20 @@ inline void stop_genotype_status(int status, const std::string &what) {
   }
 }
 
-/******************************************************************************
- * Stop with the error of the first line of unphased genotypes that could not
- * be read
- *
- * The genotypes of the lines of a chunk are counted in parallel, and the
- * parallel loop only tells whether any line has an error (with a max
- * reduction of the GenotypeStatus of the lines, which would report the
- * largest status code of the chunk rather than its first error). So, once
- * there is an error, the lines are parsed again in order (as
- * stop_phased_genotypes() does for phased genotypes), and this stops with the
- * error of the first line that can not be read, as a serial reading would.
- * This is only done on the error path, so it costs nothing when the
- * genotypes are valid.
- *
+/******************************************************************************/
+
+/**
+ * @brief Stop with the error of the first line of unphased genotypes that
+ *   could not be read
+ * @details The genotypes of the lines of a chunk are counted in parallel, and
+ *   the parallel loop only tells whether any line has an error (with a max
+ *   reduction of the GenotypeStatus of the lines, which would report the
+ *   largest status code of the chunk rather than its first error). So, once
+ *   there is an error, the lines are parsed again in order (as
+ *   stop_phased_genotypes() does for phased genotypes), and this stops with
+ *   the error of the first line that can not be read, as a serial reading
+ *   would. This is only done on the error path, so it costs nothing when the
+ *   genotypes are valid.
  * @param line_start,line_len the lines of the chunk (start and length)
  * @param snp_lines the lines of the chunk that are biallelic snps, in order
  * @param n the number of individuals
@@ -565,11 +580,20 @@ inline void stop_unphased_genotypes(const std::vector<char*> &line_start,
   }
 }
 
-// Function to stop with the error of the first phased genotype that could
-// not be read, among the lines `snp_lines` of a chunk (the lines are parsed in
-// parallel, so the first error of the file is found by parsing them again in
-// order, which is only done when there is an error), naming the individual
-// and the locus (chromosome:position), and the VCF `file` (if not "")
+/**
+ * @brief Stop with the error of the first phased genotype that could not be
+ *   read
+ * @details The lines of a chunk are parsed in parallel, so the first error
+ *   of the file is found by parsing them again in order (which is only done
+ *   when there is an error); the error names the individual and the locus
+ *   (chromosome:position), and the VCF `file` (if not "").
+ * @param line_start,line_len the lines of the chunk (start and length)
+ * @param snp_lines the lines of the chunk that are biallelic snps, in order
+ * @param n the number of individuals
+ * @param phased_lut the bytes of the genotypes 0|0, 0|1, 1|0 and 1|1
+ * @param samples the names of the individuals
+ * @param file the VCF named in the error, or ""
+ */
 inline void stop_phased_genotypes(const std::vector<char*> &line_start,
                                   const std::vector<size_t> &line_len,
                                   const std::vector<size_t> &snp_lines,
@@ -640,8 +664,6 @@ inline bool read_phased_lut(const IntegerVector &phased_lut,
 }
 
 
-// A writer that appends bytes to a new file, and removes the file if it is
-// destroyed before finish() (e.g. when an error stops the parsing)
 /**
  * @brief Append the name of a biallelic snp to a sink
  * @details The name is the ID of the snp, or, for a missing ID ".", its
@@ -699,8 +721,11 @@ inline void write_locus_line(Sink &writer, size_t key,
   writer.end_line();
 }
 
-// A sink for write_locus_line() that appends to a string (the lines of the
-// locus sidecar of the loci parsed by a thread, see vcf_to_bk())
+/**
+ * @brief A sink for write_locus_line() that appends to a string
+ * @details It holds the lines of the locus sidecar of the loci parsed by a
+ *   thread (see vcf_to_bk()), which are then added to the sidecar in order.
+ */
 struct StringSink {
   std::string buffer;
   void add(const char* x, size_t len) { buffer.append(x, len); }
@@ -756,7 +781,12 @@ struct ParsedLines {
   size_t error_line;
 };
 
-// (see TempFileWriter in loci_sidecar.h)
+/**
+ * @brief A writer that appends bytes to a new backing file
+ * @details The file is removed if the writer is destroyed before finish()
+ *   (e.g. when an error stops the parsing; see TempFileWriter in
+ *   loci_sidecar.h).
+ */
 class BkWriter : public TempFileWriter {
 public:
   explicit BkWriter(const std::string &filename)
@@ -769,41 +799,43 @@ public:
   void finish() { close_file(); }
 };
 
-/******************************************************************************
- * Read a VCF into a loci table and a backing file of genotypes
+/******************************************************************************/
+
+/**
+ * @brief Read a VCF into a loci table and a backing file of genotypes
+ * @details This function reads the VCF once: it creates a loci table with the
+ *   information on the biallelic snps, finds the sample names and the ploidy
+ *   of each individual, and writes the number of alternate alleles of each
+ *   individual at each biallelic snp to the backing file of an FBM (one byte
+ *   per genotype, the genotypes of a locus one after the other, with
+ *   max_ploidy + 1 for missing genotypes).
  *
- * This function reads the VCF once: it creates a loci table with the
- * information on the biallelic snps, finds the sample names and the ploidy of
- * each individual, and writes the number of alternate alleles of each
- * individual at each biallelic snp to the backing file of an FBM (one byte
- * per genotype, the genotypes of a locus one after the other, with max_ploidy
- * + 1 for missing genotypes).
+ *   The ploidy of each individual is the number of alleles of its genotype in
+ *   the first variant; for individuals whose genotype is missing (".") there,
+ *   we use their first genotype that is not "." in the next 1000 variants (or
+ *   else the largest ploidy of the other individuals, or 2). Haploid genotypes
+ *   on sex chromosomes and mtDNA (e.g. the X of a male) count as missing here;
+ *   individuals that only have those, in a file where no individual has a
+ *   known ploidy (e.g. a VCF of mtDNA), are flagged in `ploidy_hemizygous`.
+ *   Until those ploidies are known, the genotypes are kept in memory, with
+ *   provisional values: 255 for missing genotypes (provisional_missing), and
+ *   254 for haploid ALT alleles (haploid_alt_provisional), whose dosage is the
+ *   ploidy of their individual; both are replaced once the ploidies are known.
  *
- * The ploidy of each individual is the number of alleles of its genotype in
- * the first variant; for individuals whose genotype is missing (".") there,
- * we use their first genotype that is not "." in the next 1000 variants (or
- * else the largest ploidy of the other individuals, or 2). Haploid genotypes
- * on sex chromosomes and mtDNA (e.g. the X of a male) count as missing here;
- * individuals that only have those, in a file where no individual has a
- * known ploidy (e.g. a VCF of mtDNA), are flagged in `ploidy_hemizygous`.
- * Until those ploidies are known, the genotypes are kept in memory, with 255
- * as a provisional value for missing genotypes.
+ *   To limit memory use with many loci, chromosomes are returned as an integer
+ *   index (1-based) into a vector of chromosome names (in order of
+ *   appearance), alleles (a single character for biallelic snps) are stored as
+ *   characters, and locus names are only read if they are needed.
  *
- * To limit memory use with many loci, chromosomes are returned as an integer
- * index (1-based) into a vector of chromosome names (in order of appearance),
- * alleles (a single character for biallelic snps) are stored as characters,
- * and locus names are only read if they are needed.
+ *   The lines are read a chunk at a time: the metadata of the loci are read in
+ *   order, and the genotypes of the biallelic snps of a chunk are then counted
+ *   in parallel (with n_threads threads), as are the blocks of a BGZF file
+ *   decompressed.
  *
- * The lines are read a chunk at a time: the metadata of the loci are read in
- * order, and the genotypes of the biallelic snps of a chunk are then counted
- * in parallel (with n_threads threads), as are the blocks of a BGZF file
- * decompressed.
- *
- * With read_genotypes = false, only the loci, the samples and their ploidy
- * are read (no backing file is created): this is the first pass of
- * gt_merge_vcfs() and gt_concat_vcfs(), whose second pass
- * (vcf_merge_genotypes()) reads the genotypes.
- *
+ *   With read_genotypes = false, only the loci, the samples and their ploidy
+ *   are read (no backing file is created): this is the first pass of
+ *   gt_merge_vcfs() and gt_concat_vcfs(), whose second pass
+ *   (vcf_merge_genotypes()) reads the genotypes.
  * @param filename The name of the VCF file to parse
  * @param bk_file The name of the backing file to create (ignored if
  *   read_genotypes is false)
@@ -1385,14 +1417,16 @@ List vcf_to_bk(std::string filename, std::string bk_file,
                        Named("max_alleles") = (int) max_alleles));
 }
 
-/******************************************************************************
- * The targets of the genotypes of a file in the FBM of several merged files
- *
- * The rows and columns of the merged FBM where vcf_merge_genotypes() and
- * bk_merge_genotypes() write the genotypes of a file, with the alleles to
- * swap and the ploidy of its individuals, checked by check_merge_targets()
- * and copied into C++ vectors (so that the parallel loops do not touch R
- * objects).
+/******************************************************************************/
+
+/**
+ * @brief The targets of the genotypes of a file in the FBM of several merged
+ *   files
+ * @details The rows and columns of the merged FBM where vcf_merge_genotypes()
+ *   and bk_merge_genotypes() write the genotypes of a file, with the alleles
+ *   to swap and the ploidy of its individuals, checked by
+ *   check_merge_targets() and copied into C++ vectors (so that the parallel
+ *   loops do not touch R objects).
  */
 struct MergeTargets {
   unsigned char* bm; // the raw bytes of the merged FBM (column-major)
@@ -1477,27 +1511,27 @@ inline MergeTargets check_merge_targets(Environment BM, int row_offset,
   return t;
 }
 
-/******************************************************************************
- * Write the genotypes of a VCF into the FBM of several merged VCFs
+/******************************************************************************/
+
+/**
+ * @brief Write the genotypes of a VCF into the FBM of several merged VCFs
+ * @details This is the second pass of gt_merge_vcfs() and gt_concat_vcfs():
+ *   their first pass read the loci of each VCF (with vcf_to_bk(read_genotypes
+ *   = false)) and matched them across files, giving the column of the merged
+ *   FBM of each biallelic snp of this file. This function reads the VCF again,
+ *   and writes the number of alternate alleles of each of its individuals at
+ *   each of its biallelic snps that is kept straight into its column of the
+ *   merged FBM, in the rows of this file (row_offset onwards, or the rows
+ *   given by `row`). The FBM is column-major, so each snp is a contiguous
+ *   block of n_individuals bytes (unless the rows are given by `row`, in which
+ *   case the genotypes of a snp are counted in a buffer, then copied to their
+ *   rows); the snps of a chunk of lines go to different columns, so they are
+ *   written in parallel (with n_threads threads), as are the blocks of a BGZF
+ *   file decompressed.
  *
- * This is the second pass of gt_merge_vcfs() and gt_concat_vcfs(): their
- * first pass read the loci of each VCF (with vcf_to_bk(read_genotypes =
- * false)) and matched them across files, giving the column of the merged FBM
- * of each biallelic snp of this file. This function reads the VCF again, and
- * writes the number of alternate alleles of each of its individuals at each
- * of its biallelic snps that is kept straight into its column of the merged
- * FBM, in the rows of this file (row_offset onwards, or the rows given by
- * `row`). The FBM is column-major, so each snp is a contiguous block of
- * n_individuals bytes (unless the rows are given by `row`, in which case the
- * genotypes of a snp are counted in a buffer, then copied to their rows); the
- * snps of a chunk of lines go to different columns, so they are written in
- * parallel (with n_threads threads), as are the blocks of a BGZF file
- * decompressed.
- *
- * The snps are numbered as in the first pass (in the order of the file, with
- * the same test, is_biallelic_snp()), so the file must not change between
- * the two passes (we check that it has the same number of biallelic snps).
- *
+ *   The snps are numbered as in the first pass (in the order of the file, with
+ *   the same test, is_biallelic_snp()), so the file must not change between
+ *   the two passes (we check that it has the same number of biallelic snps).
  * @param filename The name of the VCF file to read
  * @param BM The merged FBM.code256 (with at least row_offset +
  *   length(ploidy) rows)
@@ -1677,23 +1711,23 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
   }
 }
 
-/******************************************************************************
- * Copy the genotypes of a VCF, kept in a backing file, into the FBM of
- * several merged VCFs
+/******************************************************************************/
+
+/**
+ * @brief Copy the genotypes of a VCF, kept in a backing file, into the FBM of
+ *   several merged VCFs
+ * @details This is the second pass of gt_merge_vcfs() when its first pass kept
+ *   the genotypes of each VCF in a temporary backing file (as vcf_to_bk()
+ *   writes it, one byte per genotype, the genotypes of a biallelic snp one
+ *   after the other): as vcf_merge_genotypes(), but the genotypes of each snp
+ *   are copied from that file instead of being read again from the VCF. The
+ *   file is read a chunk of snps at a time, and the snps of a chunk (which go
+ *   to different columns of the merged FBM) are copied in parallel.
  *
- * This is the second pass of gt_merge_vcfs() when its first pass kept the
- * genotypes of each VCF in a temporary backing file (as vcf_to_bk() writes
- * it, one byte per genotype, the genotypes of a biallelic snp one after the
- * other): as vcf_merge_genotypes(), but the genotypes of each snp are copied
- * from that file instead of being read again from the VCF. The file is read a
- * chunk of snps at a time, and the snps of a chunk (which go to different
- * columns of the merged FBM) are copied in parallel.
- *
- * Swapped alleles are only possible when every genotype that is not missing
- * has as many alleles as the ploidy of its individual (which gt_merge_vcfs()
- * checks), so that the number of REF alleles is the ploidy minus the number
- * of ALT alleles.
- *
+ *   Swapped alleles are only possible when every genotype that is not missing
+ *   has as many alleles as the ploidy of its individual (which gt_merge_vcfs()
+ *   checks), so that the number of REF alleles is the ploidy minus the number
+ *   of ALT alleles.
  * @param cache_file The backing file with the genotypes of the VCF
  * @param BM,row_offset,row,col,swap,ploidy,missing_value,n_threads As in
  *   vcf_merge_genotypes()

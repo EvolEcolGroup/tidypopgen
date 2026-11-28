@@ -378,13 +378,13 @@ struct SidecarColumns {
   }
 };
 
-/******************************************************************************
- * Build the sparse index of a sidecar file
- *
- * It reads the file once, checking its header and that its keys are positive
- * integers that strictly increase, and records the key and the byte offset
- * of every block-th line (the first line of each block of lines).
- *
+/******************************************************************************/
+
+/**
+ * @brief Build the sparse index of a sidecar file
+ * @details It reads the file once, checking its header and that its keys are
+ *   positive integers that strictly increase, and records the key and the byte
+ *   offset of every block-th line (the first line of each block of lines).
  * @param path the file
  * @param header its expected first line
  * @param block the number of lines per block
@@ -420,20 +420,20 @@ List sidecar_index(std::string path, std::string header, int block) {
                       _["n"] = (double) n);
 }
 
-/******************************************************************************
- * Fetch the lines of some keys from a sidecar file
+/******************************************************************************/
+
+/**
+ * @brief Fetch the lines of some keys from a sidecar file
+ * @details The keys can be in any order, with repeats and NAs. They are looked
+ *   up in increasing order, so that each block of the file is read at most
+ *   once: for each key, if the reader is before the block of the key (the last
+ *   indexed line at or before it), it seeks to the block, then reads forward
+ *   to the key. Keys in increasing order (e.g. all the loci of a gen_tibble
+ *   read from a VCF) are read in a single pass through the file.
  *
- * The keys can be in any order, with repeats and NAs. They are looked up in
- * increasing order, so that each block of the file is read at most once: for
- * each key, if the reader is before the block of the key (the last indexed
- * line at or before it), it seeks to the block, then reads forward to the
- * key. Keys in increasing order (e.g. all the loci of a gen_tibble read from
- * a VCF) are read in a single pass through the file.
- *
- * Optionally, an integer field is compared with expected values (the
- * positions of the loci in the gen_tibble, to check that the file belongs to
- * it): NAs are equal to each other.
- *
+ *   Optionally, an integer field is compared with expected values (the
+ *   positions of the loci in the gen_tibble, to check that the file belongs to
+ *   it): NAs are equal to each other.
  * @param path the file
  * @param keys the keys to fetch
  * @param index_keys,index_offsets the sparse index (from sidecar_index())
@@ -537,9 +537,10 @@ List sidecar_fetch(std::string path, IntegerVector keys,
   return res;
 }
 
-/******************************************************************************
- * Read all the lines of a sidecar file
- *
+/******************************************************************************/
+
+/**
+ * @brief Read all the lines of a sidecar file
  * @param path the file
  * @param header its expected first line
  * @param fields the fields to return (1-based; field 1 is the key)
@@ -586,16 +587,16 @@ List sidecar_read(std::string path, std::string header, IntegerVector fields,
   return columns.out;
 }
 
-/******************************************************************************
- * Copy the lines of some keys of a sidecar file into a new file
- *
- * This writes the sidecar of a new backing file (e.g. from
- * gt_update_backingfile() or rbind()), with the lines of the loci that it
- * keeps. The keys to keep are held in a bitset (one bit per possible key, so
- * N/8 bytes), and the file is streamed once, in the order of its keys
- * (whatever the order of the loci in the gen_tibble). The new file is removed
- * if an error stops the copy.
- *
+/******************************************************************************/
+
+/**
+ * @brief Copy the lines of some keys of a sidecar file into a new file
+ * @details This writes the sidecar of a new backing file (e.g. from
+ *   gt_update_backingfile() or rbind()), with the lines of the loci that it
+ *   keeps. The keys to keep are held in a bitset (one bit per possible key, so
+ *   N/8 bytes), and the file is streamed once, in the order of its keys
+ *   (whatever the order of the loci in the gen_tibble). The new file is
+ *   removed if an error stops the copy.
  * @param path_in the sidecar to copy from
  * @param path_out the new sidecar
  * @param header the expected first line of path_in (copied to path_out)
@@ -648,13 +649,13 @@ List sidecar_subset(std::string path_in, std::string path_out,
   return List::create(_["n_keys"] = n_keys, _["n_written"] = n_written);
 }
 
-/******************************************************************************
- * The integer codes of chromosomes, from R
- *
- * The rule of chromosome_int_codes() (see loci_sidecar.h), for chromosome
- * names held in R (e.g. by gt_merge_vcfs() and gt_concat_vcfs(), which match
- * loci across files by the names of their chromosomes).
- *
+/******************************************************************************/
+
+/**
+ * @brief The integer codes of chromosomes, from R
+ * @details The rule of chromosome_int_codes() (see loci_sidecar.h), for
+ *   chromosome names held in R (e.g. by gt_merge_vcfs() and gt_concat_vcfs(),
+ *   which match loci across files by the names of their chromosomes).
  * @param names the names of the chromosomes, unique and in order of first
  *   appearance ("." for a missing chromosome)
  * @return the code of each chromosome (NA for ".")
@@ -675,9 +676,10 @@ IntegerVector chromosome_int_codes_cpp(CharacterVector names) {
   return IntegerVector(codes.begin(), codes.end());
 }
 
-/******************************************************************************
- * Write a chromosome sidecar from R
- *
+/******************************************************************************/
+
+/**
+ * @brief Write a chromosome sidecar from R
  * @param path the new sidecar
  * @param codes the code of each chromosome (as given by
  *   chromosome_int_codes_cpp(); chromosomes coded NA are left out)
@@ -697,21 +699,21 @@ void write_chromosome_sidecar_cpp(std::string path, IntegerVector codes,
   write_chromosome_sidecar(path, codes_cpp, name_of);
 }
 
-/******************************************************************************
- * Gather the lines of some keys of a sidecar file, in a given order, with
- * new keys
- *
- * This builds the sidecars of gt_merge_vcfs() and gt_concat_vcfs(): e.g. the
- * loci of a VCF that create new sites are appended to a sidecar of the sites
- * (keyed by site), and the sites that are kept are then gathered in the order
- * of the merged loci, keyed 1..n. The output is in the order of `keys`, which
- * need not be sorted: the keys are taken a chunk at a time, and the lines of
- * each chunk are found in increasing order of key (as in sidecar_fetch(),
- * seeking with the sparse index), kept in memory, and written in the order of
- * the chunk. Memory is bounded by the chunk; when the keys are in nearly
- * increasing order (as usual), each chunk reads its own part of the file, so
- * the file is read about once.
- *
+/******************************************************************************/
+
+/**
+ * @brief Gather the lines of some keys of a sidecar file, in a given order,
+ *   with new keys
+ * @details This builds the sidecars of gt_merge_vcfs() and gt_concat_vcfs():
+ *   e.g. the loci of a VCF that create new sites are appended to a sidecar of
+ *   the sites (keyed by site), and the sites that are kept are then gathered
+ *   in the order of the merged loci, keyed 1..n. The output is in the order of
+ *   `keys`, which need not be sorted: the keys are taken a chunk at a time,
+ *   and the lines of each chunk are found in increasing order of key (as in
+ *   sidecar_fetch(), seeking with the sparse index), kept in memory, and
+ *   written in the order of the chunk. Memory is bounded by the chunk; when
+ *   the keys are in nearly increasing order (as usual), each chunk reads its
+ *   own part of the file, so the file is read about once.
  * @param path_in the sidecar to read
  * @param header its expected first line
  * @param index_keys,index_offsets the sparse index of path_in (from

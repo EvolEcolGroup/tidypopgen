@@ -110,11 +110,14 @@ protected:
   }
 };
 
-// A buffered writer of a new sidecar file, which removes the file if it is
-// destroyed before finish() (see TempFileWriter), as the BkWriter of the
-// backing file does. The file is opened in binary mode, so that lines end in
-// "\n" on all platforms. With append = true, lines are added to the end of an
-// existing file (which is then not removed on error: the caller removes it)
+/**
+ * @brief A buffered writer of a new sidecar file
+ * @details The file is removed if the writer is destroyed before finish()
+ *   (see TempFileWriter), as the BkWriter of the backing file is. The file is
+ *   opened in binary mode, so that lines end in "\n" on all platforms. With
+ *   append = true, lines are added to the end of an existing file (which is
+ *   then not removed on error: the caller removes it).
+ */
 class SidecarWriter : public TempFileWriter {
 public:
   explicit SidecarWriter(const std::string &filename, bool append = false)
@@ -178,25 +181,26 @@ inline size_t chromosome_prefix_length(const char* s, size_t len) {
   return 0;
 }
 
-/******************************************************************************
- * The integer codes of chromosomes (chromosomes_as_int)
- *
- * The codes follow cast_chromosome_to_int() in R (used by gt_as_plink(),
- * gt_order_loci() and others), so that the codes are easy to read, with two
- * changes that make them reversible (each name has its own code):
- * - a name that is a positive number, after an optional prefix "chr" or
- *   "chromosome" (see chromosome_prefix_length()), keeps that number as its
- *   code ("7", "chr7", "Chr07"); if several names give the same number
- *   ("1" and "chr1"), only the first to appear keeps it, and the others are
- *   coded as other names; numbers above INT_MAX, and 0, are other names (so
- *   that codes are positive, as the keys of the sidecar);
- * - other names ("chrX", "scaffold_17", "SNP_higher_path_42") are coded after
- *   the largest number, in order of first appearance;
- * - a missing chromosome "." is NA.
- * With millions of chromosomes (e.g. RAD loci assembled de novo), the numbers
- * that are taken are found by sorting pairs of (number, chromosome), rather
- * than with a hash set (about 8 times less memory).
- *
+/******************************************************************************/
+
+/**
+ * @brief The integer codes of chromosomes (chromosomes_as_int)
+ * @details The codes follow cast_chromosome_to_int() in R (used by
+ *   gt_as_plink(), gt_order_loci() and others), so that the codes are easy to
+ *   read, with two changes that make them reversible (each name has its own
+ *   code):
+ *   - a name that is a positive number, after an optional prefix "chr" or
+ *     "chromosome" (see chromosome_prefix_length()), keeps that number as its
+ *     code ("7", "chr7", "Chr07"); if several names give the same number ("1"
+ *     and "chr1"), only the first to appear keeps it, and the others are coded
+ *     as other names; numbers above INT_MAX, and 0, are other names (so that
+ *     codes are positive, as the keys of the sidecar);
+ *   - other names ("chrX", "scaffold_17", "SNP_higher_path_42") are coded
+ *     after the largest number, in order of first appearance;
+ *   - a missing chromosome "." is NA.
+ *   With millions of chromosomes (e.g. RAD loci assembled de novo), the
+ *   numbers that are taken are found by sorting pairs of (number, chromosome),
+ *   rather than with a hash set (about 8 times less memory).
  * @param n the number of chromosomes
  * @param name_of a function name_of(k, start, len) that gives the name of
  *   chromosome k (0-based, in order of first appearance)

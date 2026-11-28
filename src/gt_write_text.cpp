@@ -1,9 +1,12 @@
 /******************************************************************************/
 
+#include <Rcpp.h>
 #include <bigstatsr/BMCodeAcc.h>
 #include <fstream>
 #include <string>
 #include <vector>
+
+using namespace Rcpp;
 
 /******************************************************************************/
 

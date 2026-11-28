@@ -305,21 +305,24 @@ static void read_tgeno_records(std::ifstream& geno, const std::string& filename,
     const unsigned char* slab = buf[s & 1]->data();
     bool read_ok = true;
 #pragma omp parallel num_threads(n_threads)
-{
+    {
+      // one thread reads the next slab (into the other buffer), and then
+      // joins the others in transposing this one
 #pragma omp single nowait
-{
-  if (s + 1 < n_slabs) {
-    read_ok = read_slab(s + 1);
-  }
-}
+      {
+        if (s + 1 < n_slabs) {
+          read_ok = read_slab(s + 1);
+        }
+      }
+      // the tasks of this slab, in order
 #pragma omp for schedule(dynamic, 1)
-for (long t = 0; t < static_cast<long>(n_tasks); t++) {
-  std::size_t b0 = t * task_bytes;
-  std::size_t b1 = std::min(n_bytes, b0 + task_bytes);
-  transpose_tgeno_bytes(slab, slab_bytes, first_byte, b0, b1, n, m, lut, codes,
-                        fbm);
-}
-}
+      for (long t = 0; t < static_cast<long>(n_tasks); t++) {
+        std::size_t b0 = t * task_bytes;
+        std::size_t b1 = std::min(n_bytes, b0 + task_bytes);
+        transpose_tgeno_bytes(slab, slab_bytes, first_byte, b0, b1, n, m, lut,
+                              codes, fbm);
+      }
+    }
     if (!read_ok) {
       stop("error reading the .geno file " + filename);
     }
