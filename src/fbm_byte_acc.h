@@ -564,6 +564,39 @@ void dosage_sums(const FBMByteAcc& acc,
 
 /******************************************************************************/
 
+/**
+ * @brief Build the lookup tables of a set of classes of individuals.
+ *
+ * @details Each class (e.g. a ploidy, or a (copies, weight) pair) gets a
+ *   table of 256 packed 64-bit entries, one per byte value of the FBM, with
+ *   entry(c, x) for the bytes whose decoded value x is a non-missing
+ *   genotype (x > -1, which NA and NaN fail), and 0 for missing genotypes,
+ *   so that they add nothing. The tables are stored one after the other (the
+ *   table of class c starts at 256 * c), as LutSums expects. Shared by
+ *   alt_valid_counts(), GroupedSummariesDipPseudo and
+ *   grouped_het_obs_polyploid().
+ * @param acc the accessor, which gives the decoded value of each byte
+ * @param nclasses the number of classes
+ * @param entry function of the class and the decoded value, returning the
+ *   packed counters of a non-missing genotype
+ * @return the nclasses * 256 entries of the tables
+ */
+template <class Entry>
+inline std::vector<uint64_t> build_luts(const FBMByteAcc& acc,
+                                        size_t nclasses, Entry entry) {
+  std::vector<uint64_t> luts(256 * nclasses, 0);
+  for (size_t c = 0; c < nclasses; c++) {
+    for (int b = 0; b < 256; b++) {
+      double x = acc.code(b);
+      // missing genotypes (NA and NaN fail this comparison) add nothing
+      if (x > -1) luts[256 * c + b] = entry(c, x);
+    }
+  }
+  return luts;
+}
+
+/******************************************************************************/
+
 // Weighted count of alternate alleles and number of valid allele copies, for
 // each locus and group.
 //
@@ -612,17 +645,12 @@ void alt_valid_counts(const FBMByteAcc& acc,
     }, first);
     // one lookup table per class: low 32 bits hold 2 * x * weight, high 32
     // bits the number of copies; missing genotypes add nothing
-    std::vector<uint64_t> luts(256 * first.size(), 0);
-    for (size_t c = 0; c < first.size(); c++) {
-      for (int b = 0; b < 256; b++) {
-        double x = acc.code(b);
-        if (x > -1) {
-          uint64_t alt2 = static_cast<uint64_t>(2 * x * weight[first[c]]);
-          uint64_t n_copies = static_cast<uint64_t>(copies[first[c]]);
-          luts[256 * c + b] = alt2 | (n_copies << 32);
-        }
-      }
-    }
+    std::vector<uint64_t> luts = build_luts(acc, first.size(),
+                                            [&](size_t c, double x) {
+      uint64_t alt2 = static_cast<uint64_t>(2 * x * weight[first[c]]);
+      uint64_t n_copies = static_cast<uint64_t>(copies[first[c]]);
+      return alt2 | (n_copies << 32);
+    });
     GroupedRows grouped(acc.rows(), group_ids, lut_ids,
                         max_run_length<2>(luts));
     lut_sums<2>(acc, grouped, luts, ngroups, ncores, block_size,
@@ -683,16 +711,11 @@ public:
                             const NumericVector& ploidy)
     : _acc(BM, rowInd, colInd), _ngroups(ngroups) {
     size_t n = _acc.nrow();
-    if (groupIds.size() != (R_xlen_t) n || ploidy.size() != (R_xlen_t) n) {
-      stop("groupIds and ploidy should have one value per individual");
+    if (ploidy.size() != (R_xlen_t) n) {
+      stop("ploidy must have one entry per individual (rowInd)");
     }
-    std::vector<size_t> group_ids(n);
-    for (size_t i = 0; i < n; i++) {
-      if (groupIds[i] < 0 || (size_t) groupIds[i] >= ngroups) {
-        stop("groupIds should be between 0 and ngroups - 1");
-      }
-      group_ids[i] = groupIds[i];
-    }
+    // 0-based group of each individual (checked)
+    std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
     // weight of the dosages (0.5 for pseudohaploids, i.e. individuals of
     // ploidy 1 in this class) and allele copies of each individual
     std::vector<double> multiplier, copies;
@@ -709,23 +732,14 @@ public:
       // 2 * dosage * weight, ploidy and the heterozygote indicator
       std::vector<size_t> lut_ids(n);
       for (size_t i = 0; i < n; i++) lut_ids[i] = (copies[i] == 1) ? 0 : 1;
-      _luts.assign(256 * 2, 0);
-      for (size_t c = 0; c < 2; c++) {
+      _luts = build_luts(_acc, 2, [&](size_t c, double x) {
         double p = c + 1;
-        for (int b = 0; b < 256; b++) {
-          double x = _acc.code(b);
-          // NA (and NaN) fail this comparison, so they are not valid
-          if (x > -1) {
-            uint64_t alt2 = static_cast<uint64_t>(2 * x *
-                                                  allele_weight(p, true));
-            // heterozygotes are counted with the diploid rule for every
-            // individual (only diploids use them: see the class comment)
-            uint64_t het = is_het_dosage(x, 2) ? 1 : 0;
-            _luts[256 * c + b] = alt2 | (static_cast<uint64_t>(p) << 21) |
-              (het << 42);
-          }
-        }
-      }
+        uint64_t alt2 = static_cast<uint64_t>(2 * x * allele_weight(p, true));
+        // heterozygotes are counted with the diploid rule for every
+        // individual (only diploids use them: see the class comment)
+        uint64_t het = is_het_dosage(x, 2) ? 1 : 0;
+        return alt2 | (static_cast<uint64_t>(p) << 21) | (het << 42);
+      });
       _grouped = GroupedRows(_acc.rows(), group_ids, lut_ids,
                              max_run_length<3>(_luts));
     } else {
@@ -757,6 +771,61 @@ public:
   // size of the (per-thread) buffer needed by locus(), and by loci4()
   size_t buffer_size() const { return 3 * _ngroups; }
   size_t buffer_size4() const { return 4 * 3 * _ngroups; }
+
+  /**
+   * @brief Summarise a block of loci by group, in parallel.
+   *
+   * @details The loop over the loci of a block shared by
+   *   pop_stats_dip_pseudo_cpp() and pairwise_fst_blocks(). In an OpenMP
+   *   parallel region of ncores threads, each thread allocates its buffers
+   *   and calls make_finish() once, to get its own callback (which can then
+   *   keep per-thread scratch buffers, e.g. captured by value in a mutable
+   *   lambda). Loci are summed four at a time with loci4(), and the last (up
+   *   to three) loci of the block one at a time with locus(); for each locus
+   *   j0 + jj, the callback finish(jj, alt_sum, n_alleles, het2) is called
+   *   with the sums of its groups (arrays of ngroups values, see locus()),
+   *   in parallel and in no particular order. The callback is a template
+   *   parameter, so it is inlined into the loops, as when the loop was
+   *   written out in each kernel.
+   * @param j0 the first locus of the block (0-based index into colInd)
+   * @param nb the number of loci in the block
+   * @param ncores the number of OpenMP threads
+   * @param make_finish function with no arguments returning the callback
+   */
+  template <class MakeFinish>
+  void block_sums(size_t j0, size_t nb, int ncores,
+                  MakeFinish make_finish) const {
+#pragma omp parallel num_threads(ncores)
+{
+    // per-thread buffers for the sums of each group, for one or four loci
+    std::vector<double> alt_sum(_ngroups), n_alleles(_ngroups),
+      het2(_ngroups);
+    std::vector<uint64_t> buffer(buffer_size());
+    std::vector<double> alt_sum4(4 * _ngroups), n_alleles4(4 * _ngroups),
+      het24(4 * _ngroups);
+    std::vector<uint64_t> buffer4(buffer_size4());
+    // the callback of this thread
+    auto finish = make_finish();
+    // loci are summed four at a time, and the last (up to three) loci of the
+    // block one at a time
+    size_t n_quads = nb / 4;
+#pragma omp for
+    for (size_t q = 0; q < n_quads; q++) {
+      loci4(j0 + 4 * q, alt_sum4.data(), n_alleles4.data(), het24.data(),
+            buffer4.data());
+      for (size_t u = 0; u < 4; u++) {
+        finish(4 * q + u, &alt_sum4[u * _ngroups], &n_alleles4[u * _ngroups],
+               &het24[u * _ngroups]);
+      }
+    }
+#pragma omp for
+    for (size_t jj = 4 * n_quads; jj < nb; jj++) {
+      locus(j0 + jj, alt_sum.data(), n_alleles.data(), het2.data(),
+            buffer.data());
+      finish(jj, alt_sum.data(), n_alleles.data(), het2.data());
+    }
+}
+  }
 
   // The same as locus() for the four loci j, ..., j + 3: each output array
   // must have 4 * ngroups elements (the groups of locus j + u start at

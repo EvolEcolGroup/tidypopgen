@@ -57,6 +57,8 @@
   any ploidy, grouped or not, replacing three kernels
 * `grouped_missingness_cpp()` also counts missing genotypes for ungrouped
   data (`missingness_cpp()` is gone)
+* the population statistics and pairwise Fst kernels share their loop over
+  blocks of loci and the lookup tables of the allele counts
 
 # tidypopgen 1.1.0
 

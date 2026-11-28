@@ -121,105 +121,83 @@ List pop_stats_dip_pseudo_cpp(Environment BM,
     // number of loci in this block
     size_t nb = std::min(bs, m - j0);
 
-#pragma omp parallel num_threads(ncores)
-{
-    // per-thread buffers for the group summaries
-    std::vector<double> alt_sum(ngroups), n_alleles(ngroups), het2(ngroups);
-    std::vector<uint64_t> summ_buffer(summ.buffer_size());
-    std::vector<double> freq_alt(ngroups), freq_ref(ngroups), n_ind(ngroups);
-    std::vector<double> sp2(ngroups);
-    // buffers for the sums of the groups of four loci
-    std::vector<double> alt_sum4(4 * ngroups), n_alleles4(4 * ngroups),
-      het24(4 * ngroups);
-    std::vector<uint64_t> summ_buffer4(summ.buffer_size4());
-    // the statistics of locus j0 + jj, from the sums of its groups
-    auto locus_stats = [&](size_t jj, const double* alt_sum,
-                           const double* n_alleles, const double* het2) {
-      size_t j = j0 + jj;
-      double* ho = &b_ho[jj * ngroups];
-      double* hs = &b_hs[jj * ngroups];
-      double* fis = &b_fis[jj * ngroups];
-      // statistics for each group
-      for (size_t g = 0; g < ngroups; g++) {
-        freq_alt[g] = alt_sum[g] / n_alleles[g];
-        freq_ref[g] = 1 - freq_alt[g];
-        ho[g] = het2[g] / n_alleles[g];
-        // number of individuals
-        n_ind[g] = n_alleles[g] / 2;
-        // sum of squared frequencies
-        sp2[g] = freq_alt[g] * freq_alt[g] + freq_ref[g] * freq_ref[g];
-        // gene diversity (Nei 1987 eqn 7.39)
-        hs[g] = (n_ind[g] / (n_ind[g] - 1)) *
-          ((1 - sp2[g]) - ((ho[g] / 2) / n_ind[g]));
-        fis[g] = 1 - ho[g] / hs[g];
-      }
-      // global statistics; means across groups are computed in long double
-      // (as rowMeans() in R)
-      double mHo = mean_na_rm(ho, ngroups);
-      // number of groups with data (np) and harmonic mean of sample sizes
-      // (mn); groups with no valid genotypes at this locus are treated as
-      // missing (as hierfstat::ind.count returns NA for them)
-      double np = 0.0, denom = 0.0;
-      for (size_t g = 0; g < ngroups; g++) {
-        if (!std::isnan(n_ind[g]) && n_ind[g] > 0.0) {
-          np += 1.0;
-          denom += 1.0 / n_ind[g];
+    // summarise the loci of the block by group (in parallel), and compute
+    // the statistics of each locus from the sums of its groups; each thread
+    // has its own buffers for the statistics of the groups
+    summ.block_sums(j0, nb, ncores, [&]() {
+      return [&, freq_alt = std::vector<double>(ngroups),
+              freq_ref = std::vector<double>(ngroups),
+              n_ind = std::vector<double>(ngroups),
+              sp2 = std::vector<double>(ngroups)](
+                size_t jj, const double* alt_sum, const double* n_alleles,
+                const double* het2) mutable {
+        size_t j = j0 + jj;
+        double* ho = &b_ho[jj * ngroups];
+        double* hs = &b_hs[jj * ngroups];
+        double* fis = &b_fis[jj * ngroups];
+        // statistics for each group
+        for (size_t g = 0; g < ngroups; g++) {
+          freq_alt[g] = alt_sum[g] / n_alleles[g];
+          freq_ref[g] = 1 - freq_alt[g];
+          ho[g] = het2[g] / n_alleles[g];
+          // number of individuals
+          n_ind[g] = n_alleles[g] / 2;
+          // sum of squared frequencies
+          sp2[g] = freq_alt[g] * freq_alt[g] + freq_ref[g] * freq_ref[g];
+          // gene diversity (Nei 1987 eqn 7.39)
+          hs[g] = (n_ind[g] / (n_ind[g] - 1)) *
+            ((1 - sp2[g]) - ((ho[g] / 2) / n_ind[g]));
+          fis[g] = 1 - ho[g] / hs[g];
         }
-      }
-      double mn = (denom > 0.0) ? np / denom : NA_REAL;
-      // mean sum of squared frequencies, and sum of squared mean frequencies
-      double msp2 = mean_na_rm(sp2.data(), ngroups);
-      double mfreq_alt = mean_na_rm(freq_alt.data(), ngroups);
-      double mfreq_ref = mean_na_rm(freq_ref.data(), ngroups);
-      double mp2 = mfreq_alt * mfreq_alt + mfreq_ref * mfreq_ref;
-      double mHs = (mn / (mn - 1)) * ((1 - msp2) - ((mHo / 2) / mn));
-      double Ht = ((1 - mp2) + ((mHs / mn) / np)) - (((mHo / 2) / mn) / np);
-      double mFis = 1 - mHo / mHs;
-      double Dst = Ht - mHs;
-      double Dstp = (np / (np - 1)) * Dst;
-      double Htp = mHs + Dstp;
-      double* glob = &b_global[jj * n_global];
-      glob[0] = mHo;
-      glob[1] = mHs;
-      glob[2] = Ht;
-      glob[3] = Dst;
-      glob[4] = Htp;
-      glob[5] = Dstp;
-      glob[6] = Dst / Ht; // Fst
-      glob[7] = Dstp / Htp; // Fstp
-      glob[8] = mFis;
-      glob[9] = Dstp / (1 - mHs); // Dest
-      // store the statistics by locus, if requested
-      for (size_t g = 0; g < ngroups; g++) {
-        if (by_locus_ho) p_ho_locus[j + g * m] = ho[g];
-        if (by_locus_hs) p_hs_locus[j + g * m] = hs[g];
-        if (by_locus_fis) p_fis_locus[j + g * m] = fis[g];
-      }
-      if (by_locus_global) {
-        for (int k = 0; k < n_global; k++) {
-          p_global_locus[j + k * m] = glob[k];
+        // global statistics; means across groups are computed in long double
+        // (as rowMeans() in R)
+        double mHo = mean_na_rm(ho, ngroups);
+        // number of groups with data (np) and harmonic mean of sample sizes
+        // (mn); groups with no valid genotypes at this locus are treated as
+        // missing (as hierfstat::ind.count returns NA for them)
+        double np = 0.0, denom = 0.0;
+        for (size_t g = 0; g < ngroups; g++) {
+          if (!std::isnan(n_ind[g]) && n_ind[g] > 0.0) {
+            np += 1.0;
+            denom += 1.0 / n_ind[g];
+          }
         }
-      }
-    };
-    // loci are summed four at a time, and the last (up to three) loci of the
-    // block one at a time
-    size_t n_quads = nb / 4;
-#pragma omp for
-    for (size_t q = 0; q < n_quads; q++) {
-      summ.loci4(j0 + 4 * q, alt_sum4.data(), n_alleles4.data(),
-                 het24.data(), summ_buffer4.data());
-      for (size_t u = 0; u < 4; u++) {
-        locus_stats(4 * q + u, &alt_sum4[u * ngroups],
-                    &n_alleles4[u * ngroups], &het24[u * ngroups]);
-      }
-    }
-#pragma omp for
-    for (size_t jj = 4 * n_quads; jj < nb; jj++) {
-      summ.locus(j0 + jj, alt_sum.data(), n_alleles.data(), het2.data(),
-                 summ_buffer.data());
-      locus_stats(jj, alt_sum.data(), n_alleles.data(), het2.data());
-    }
-}
+        double mn = (denom > 0.0) ? np / denom : NA_REAL;
+        // mean sum of squared frequencies, and sum of squared mean frequencies
+        double msp2 = mean_na_rm(sp2.data(), ngroups);
+        double mfreq_alt = mean_na_rm(freq_alt.data(), ngroups);
+        double mfreq_ref = mean_na_rm(freq_ref.data(), ngroups);
+        double mp2 = mfreq_alt * mfreq_alt + mfreq_ref * mfreq_ref;
+        double mHs = (mn / (mn - 1)) * ((1 - msp2) - ((mHo / 2) / mn));
+        double Ht = ((1 - mp2) + ((mHs / mn) / np)) - (((mHo / 2) / mn) / np);
+        double mFis = 1 - mHo / mHs;
+        double Dst = Ht - mHs;
+        double Dstp = (np / (np - 1)) * Dst;
+        double Htp = mHs + Dstp;
+        double* glob = &b_global[jj * n_global];
+        glob[0] = mHo;
+        glob[1] = mHs;
+        glob[2] = Ht;
+        glob[3] = Dst;
+        glob[4] = Htp;
+        glob[5] = Dstp;
+        glob[6] = Dst / Ht; // Fst
+        glob[7] = Dstp / Htp; // Fstp
+        glob[8] = mFis;
+        glob[9] = Dstp / (1 - mHs); // Dest
+        // store the statistics by locus, if requested
+        for (size_t g = 0; g < ngroups; g++) {
+          if (by_locus_ho) p_ho_locus[j + g * m] = ho[g];
+          if (by_locus_hs) p_hs_locus[j + g * m] = hs[g];
+          if (by_locus_fis) p_fis_locus[j + g * m] = fis[g];
+        }
+        if (by_locus_global) {
+          for (int k = 0; k < n_global; k++) {
+            p_global_locus[j + k * m] = glob[k];
+          }
+        }
+      };
+    });
 
     // update the genome-wide means, locus by locus (in order)
     for (size_t jj = 0; jj < nb; jj++) {
