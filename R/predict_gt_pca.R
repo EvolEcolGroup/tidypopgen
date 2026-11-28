@@ -4,8 +4,10 @@
 #' projecting new data.
 #'
 #' New individuals are projected on the loadings of the PCA, with their
-#' genotypes centred and scaled as those of the PCA. The methods differ in how
-#' they deal with missing genotypes:
+#' genotypes centred and scaled as those of the PCA. As for [gt_pca()], they
+#' must be diploid or pseudohaploid (see [gt_pseudohaploid()]): the scaling
+#' is that of diploid genotypes, so other ploidies give an error. The methods
+#' differ in how they deal with missing genotypes:
 #'
 #' * `"least_squares"` (the default): for each individual, the least squares
 #'   fit of its standardised genotypes on the loadings of the loci genotyped
@@ -47,7 +49,8 @@
 #' had a larger error with those of all the individuals, as PLINK does.
 #'
 #' @param object the [`gt_pca`] object
-#' @param new_data a gen_tibble if scores are requested for a new dataset
+#' @param new_data a gen_tibble (of diploid or pseudohaploid individuals) if
+#'   scores are requested for a new dataset
 #' @param project_method the projection method: `"least_squares"` (the
 #'   default, as done by smartpca), `"simple"`, `"plink"` (as PLINK 1.9),
 #'   `"OADP"` (Online Augmentation, Decomposition, and Procrustes projection)
@@ -160,6 +163,11 @@ predict.gt_pca <- function(
     if (!inherits(new_data, "gen_tbl")) {
       stop("new_data should be a gen_tibble")
     }
+    # only diploid or pseudohaploid individuals, as in gt_pca(): the centre
+    # and scale of the PCA (2 p and sqrt(2 p (1 - p))) are those of diploid
+    # genotypes, so other dosages (e.g. 3 and 4 in tetraploids) would give
+    # meaningless scores
+    stopifnot_dip_pseudo(new_data)
     # the FBMs of the projections are temporary (the result is a matrix or a
     # tibble): make them in a private directory, deleted on exit, so that
     # their names cannot clash with other .bk files (see

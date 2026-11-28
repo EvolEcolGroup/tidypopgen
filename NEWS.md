@@ -82,6 +82,9 @@
   several records in a file (e.g. files with A/C, with A/G and A/T, and with
   G/C) now keeps no site (with `alt_mismatch = "drop"`, A/G or A/T was kept,
   depending on their order; with `"split"`, one or two sites)
+* `predict()` of a `gt_pca`: fix meaningless scores for polyploid
+  `new_data`, which now give an error, as in `gt_pca()` (only diploid and
+  pseudohaploid data)
 
 ## Internal changes
 

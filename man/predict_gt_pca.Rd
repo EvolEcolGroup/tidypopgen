@@ -18,7 +18,8 @@
 \arguments{
 \item{object}{the \code{\link{gt_pca}} object}
 
-\item{new_data}{a gen_tibble if scores are requested for a new dataset}
+\item{new_data}{a gen_tibble (of diploid or pseudohaploid individuals) if
+scores are requested for a new dataset}
 
 \item{project_method}{the projection method: \code{"least_squares"} (the
 default, as done by smartpca), \code{"simple"}, \code{"plink"} (as PLINK 1.9),
@@ -53,8 +54,10 @@ projecting new data.
 }
 \details{
 New individuals are projected on the loadings of the PCA, with their
-genotypes centred and scaled as those of the PCA. The methods differ in how
-they deal with missing genotypes:
+genotypes centred and scaled as those of the PCA. As for \code{\link[=gt_pca]{gt_pca()}}, they
+must be diploid or pseudohaploid (see \code{\link[=gt_pseudohaploid]{gt_pseudohaploid()}}): the scaling
+is that of diploid genotypes, so other ploidies give an error. The methods
+differ in how they deal with missing genotypes:
 \itemize{
 \item \code{"least_squares"} (the default): for each individual, the least squares
 fit of its standardised genotypes on the loadings of the loci genotyped

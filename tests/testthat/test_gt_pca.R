@@ -1228,3 +1228,43 @@ test_that("gt_pca works with pseudohaploids, coded as homozygous diploids", {
   expect_equal(pca_auto$center, pca_explicit$center)
   expect_equal(pca_auto$d, pca_explicit$d)
 })
+
+test_that("predict() projects only diploid or pseudohaploid new data", {
+  set.seed(6)
+  m <- 100
+  loci <- data.frame(
+    name = paste0("rs", 1:m), chromosome = 1L, position = 1:m,
+    genetic_dist = 0, allele_ref = "A", allele_alt = "T"
+  )
+  freq <- runif(m, 0.1, 0.9)
+  # a PCA of 20 diploids
+  ref_gt <- gen_tibble(
+    x = matrix(rbinom(20 * m, 2, rep(freq, each = 20)), 20, m),
+    indiv_meta = data.frame(id = paste0("d", 1:20), population = "a"),
+    loci = loci, backingfile = tempfile("dip_pred_"), quiet = TRUE
+  )
+  pca <- gt_pca(ref_gt, k = 2, n_cores = 1)
+  # tetraploids (dosages 0 to 4) are refused by every method, as by gt_pca():
+  # the centre and scale of the PCA are those of diploid genotypes
+  tetra_gt <- gen_tibble(
+    x = matrix(rbinom(4 * m, 4, rep(freq, each = 4)), 4, m),
+    indiv_meta = data.frame(id = paste0("t", 1:4), population = "b"),
+    loci = loci, ploidy = 4, backingfile = tempfile("tetra_pred_"),
+    quiet = TRUE
+  )
+  for (method in c("least_squares", "simple", "plink", "OADP", "none")) {
+    expect_error(
+      predict(pca, new_data = tetra_gt, project_method = method),
+      "only works on diploid or pseudohaploid data"
+    )
+  }
+  # pseudohaploids (coded 0 or 2) are projected
+  pseudo_gt <- gen_tibble(
+    x = 2 * matrix(rbinom(5 * m, 1, rep(freq, each = 5)), 5, m),
+    indiv_meta = data.frame(id = paste0("p", 1:5), population = "c"),
+    loci = loci, backingfile = tempfile("pseudo_pred_"), quiet = TRUE
+  )
+  pseudo_gt <- gt_pseudohaploid(pseudo_gt, test_n_loci = m)
+  expect_equal(show_ploidy(pseudo_gt), -2)
+  expect_equal(dim(predict(pca, new_data = pseudo_gt)), c(5, 2))
+})
