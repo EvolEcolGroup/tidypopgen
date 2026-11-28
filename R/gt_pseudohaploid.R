@@ -6,7 +6,9 @@
 #' However, the dosages are not changed, meaning that pseudohaploids are still
 #' coded as 0 or 2. If the `gen_tibble` is already set to pseudohaploid, running
 #' gt_pseudohaploid will update the ploidy values again, if pseudohaploid
-#' individuals have been removed then ploidy is reset to 2.
+#' individuals have been removed then ploidy is reset to 2. Subsetting the
+#' individuals (e.g. with `filter()` or `slice()`) also resets the ploidy to 2
+#' once no pseudohaploid individual remains.
 #'
 #' @param x a `gen_tibble` object
 #' @param test_n_loci the number of loci to test to determine if an individual

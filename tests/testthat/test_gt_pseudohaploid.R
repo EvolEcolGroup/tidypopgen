@@ -331,6 +331,26 @@ test_that("gt_pseudohaploid updates ploidy after dropping pseudohploids", {
   expect_equal(round(indiv_het_obs(test_gt), 1), c(0.2, 0.5, 0.3, 0.5))
 })
 
+test_that("any subset without pseudohaploids is diploid", {
+  test_gt_pseudo <- gt_pseudohaploid(test_gt)
+  # the diploids (a, c, e, g), by `[`, slice() and vctrs::vec_slice()
+  dip_rows <- c(1, 3, 5, 7)
+  dip_gt <- test_gt_pseudo[dip_rows, ]
+  expect_equal(show_ploidy(dip_gt), 2)
+  expect_equal(show_ploidy(dplyr::slice(test_gt_pseudo, dip_rows)), 2)
+  expect_equal(
+    show_ploidy(vctrs::vec_slice(test_gt_pseudo$genotypes, dip_rows)),
+    2
+  )
+  expect_no_error(indiv_het_obs(dip_gt))
+  # a subset with a pseudohaploid (b) is still pseudohaploid
+  pseudo_gt <- test_gt_pseudo[1:2, ]
+  expect_equal(show_ploidy(pseudo_gt), -2)
+  expect_error(indiv_het_obs(pseudo_gt), "does not support pseudohaploid")
+  # and so is their combination
+  expect_equal(show_ploidy(dplyr::bind_rows(dip_gt, pseudo_gt[2, ])), -2)
+})
+
 test_that("gt_pseudohaploid keeps ploidy of individuals not in the tibble", {
   test_gt_pseudo <- gt_pseudohaploid(test_gt)
   sub_gt <- test_gt_pseudo %>% filter(id %in% c("a", "c"))

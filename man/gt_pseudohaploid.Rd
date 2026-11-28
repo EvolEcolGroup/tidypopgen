@@ -25,7 +25,9 @@ individuals is updated, with pseudohaploids set to 1 and diploids set to 2.
 However, the dosages are not changed, meaning that pseudohaploids are still
 coded as 0 or 2. If the \code{gen_tibble} is already set to pseudohaploid, running
 gt_pseudohaploid will update the ploidy values again, if pseudohaploid
-individuals have been removed then ploidy is reset to 2.
+individuals have been removed then ploidy is reset to 2. Subsetting the
+individuals (e.g. with \code{filter()} or \code{slice()}) also resets the ploidy to 2
+once no pseudohaploid individual remains.
 }
 \examples{
 example_gt <- load_example_gt("gen_tbl")

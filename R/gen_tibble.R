@@ -665,6 +665,104 @@ summary.vctrs_bigSNP <- function(object, ...) {
   summary(rep("bigSNP-genotypes", length(object)))
 }
 
+# vctrs methods that keep the ploidy label of a vctrs_bigSNP up to date ------
+#
+# The data of a vctrs_bigSNP are the rows of the FBM that it holds, and its
+# attributes (the FBM, the loci, the per-row ploidies in "fbm_ploidy", ...)
+# are shared by all its subsets, except the top-level label "ploidy", which
+# describes the individuals held (see show_ploidy()).
+
+# vctrs rebuilds the column with vec_restore() whenever individuals are
+# subset (`[`, filter(), slice(), arrange(), group_split(), the subsets of
+# grouped computations, vctrs::vec_slice(), ...), combined
+# (vctrs::vec_c(), dplyr::bind_rows(), tidyr::unnest()) or assigned
+# (vctrs::vec_assign()): after the default method has copied the attributes
+# of `to`, the ploidy label is refreshed from the individuals that the
+# column now holds (e.g. a mixed-ploidy label becomes 2 for a subset of
+# diploids)
+#' @exportS3Method vctrs::vec_restore
+#' @noRd
+vec_restore.vctrs_bigSNP <- function(x, to, ...) {
+  # copy the attributes of `to` (the methods for vctrs_vctr)
+  out <- NextMethod()
+  # and refresh the ploidy label from the individuals held
+  .gt_refresh_ploidy(out)
+}
+
+# the common ploidy label of two vctrs_bigSNP of the same FBM, whose labels
+# can differ because each was refreshed from the individuals it holds (see
+# .gt_refresh_ploidy()), or NULL if they can not be combined. The common
+# label must describe all the individuals of both, before
+# .gt_refresh_ploidy() refines it from the individuals of the combination:
+# - equal labels are kept;
+# - diploid (2) and pseudohaploid (-2) give pseudohaploid (-2);
+# - other different labels (e.g. 2 and 4, or 0 and 2) give mixed (0);
+# - pseudohaploid with any label other than 2 gives NULL (they can not come
+#   from the same FBM, as pseudohaploids are only set in diploid data).
+# @param x_ploidy,y_ploidy the "ploidy" attributes of the two vctrs_bigSNP
+# @returns the common label, or NULL
+# @keywords internal
+# @noRd
+.gt_common_ploidy <- function(x_ploidy, y_ploidy) {
+  # a missing label can not be combined with anything
+  if (length(x_ploidy) != 1 || length(y_ploidy) != 1) {
+    return(NULL)
+  }
+  if (x_ploidy == y_ploidy) {
+    return(x_ploidy)
+  }
+  if (x_ploidy %in% c(2, -2) && y_ploidy %in% c(2, -2)) {
+    return(-2)
+  }
+  if (x_ploidy != -2 && y_ploidy != -2) {
+    return(0)
+  }
+  NULL
+}
+
+# the common type of two vctrs_bigSNP (e.g. in vctrs::vec_c(),
+# dplyr::bind_rows() or tidyr::unnest()): the same vctrs_bigSNP whatever the
+# individuals each holds, with the common ploidy label. Without this method,
+# vctrs would refuse to combine two subsets of the same gen_tibble whose
+# labels were refreshed to different values (e.g. its diploids and its
+# tetraploids)
+#' @exportS3Method vctrs::vec_ptype2
+#' @noRd
+vec_ptype2.vctrs_bigSNP.vctrs_bigSNP <- function(x, y, ...) {
+  common_ploidy <- .gt_common_ploidy(attr(x, "ploidy"), attr(y, "ploidy"))
+  if (!is.null(common_ploidy)) {
+    # give both the common label (on their prototypes, without individuals,
+    # so that the data are not copied)
+    x <- vctrs::vec_ptype(x)
+    y <- vctrs::vec_ptype(y)
+    attr(x, "ploidy") <- common_ploidy
+    attr(y, "ploidy") <- common_ploidy
+  }
+  # the default method checks that all the other attributes (the FBM, the
+  # loci, ...) are identical, and refuses to combine them otherwise
+  vctrs::vec_default_ptype2(x, y, ...)
+}
+
+# casting a vctrs_bigSNP to another of the same FBM (e.g. to their common
+# type in vctrs::vec_c(), or to the column assigned to in `[<-`): allowed when
+# the label of `to` describes the individuals of `x` as well (the common
+# label of the two is that of `to`, e.g. a subset of diploids into a
+# mixed-ploidy or pseudohaploid column), refused otherwise (e.g. diploids
+# into a tetraploid column, whose label would no longer describe its
+# individuals)
+#' @exportS3Method vctrs::vec_cast
+#' @noRd
+vec_cast.vctrs_bigSNP.vctrs_bigSNP <- function(x, to, ...) {
+  to_ploidy <- attr(to, "ploidy")
+  common_ploidy <- .gt_common_ploidy(attr(x, "ploidy"), to_ploidy)
+  if (!is.null(common_ploidy) && common_ploidy == to_ploidy) {
+    attr(x, "ploidy") <- to_ploidy
+  }
+  # the default method returns `x` if all its attributes are now those of
+  # `to`, and refuses the cast otherwise
+  vctrs::vec_default_cast(x, to, ...)
+}
+
 
 ################################################################################
 

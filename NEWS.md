@@ -45,6 +45,10 @@
   (e.g. OpenBLAS, MKL, Accelerate) and the internal products otherwise,
   rather than timing both, so its choice, and the last digits of the results,
   no longer change between sessions
+* the ploidy of a `gen_tibble` (`show_ploidy()`) is updated by any subset of
+  its individuals (`[`, `slice()`, grouped computations, ...), not only by
+  `filter()`: functions that need diploid data (e.g. `gt_pca()`,
+  `gt_extract_f2()`) accept the diploids of mixed-ploidy data
 
 ## Bug fixes
 

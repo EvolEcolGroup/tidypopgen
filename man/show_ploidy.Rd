@@ -32,6 +32,15 @@ the presence of pseudo-haploids (i.e. individuals with a ploidy of 2 but
 for which we only have information for one allele; the dosages are 0 or 2
 for these individuals).
 }
+\details{
+The ploidy is updated whenever individuals are dropped, however they are
+subset (e.g. with \code{filter()}, \code{slice()}, \code{[} or in grouped computations):
+a mixed ploidy (0) becomes the ploidy of the remaining individuals if they
+all share one (e.g. 2 for the diploids of a dataset with diploids and
+tetraploids, so that functions that need diploid data accept them), and
+pseudo-haploid data (-2) become diploid (2) once no pseudo-haploid
+individual remains.
+}
 \examples{
 example_gt <- load_example_gt("gen_tbl")
 

@@ -1,7 +1,7 @@
-# tests for .gt_refresh_ploidy(), used by filter.gen_tbl() and
-# filter.grouped_gen_tbl() to keep the top-level ploidy label from going
-# stale once individuals are dropped from a mixed-ploidy or pseudohaploid
-# gen_tibble.
+# tests for .gt_refresh_ploidy(), used by vec_restore.vctrs_bigSNP() to keep
+# the top-level ploidy label from going stale once individuals are dropped
+# from a mixed-ploidy or pseudohaploid gen_tibble (by filter() or any other
+# subset).
 
 mixed_ploidy_gt <- function() {
   # a,b diploid; c,d tetraploid
@@ -119,4 +119,44 @@ test_that("filter does not error when it drops all individuals", {
   expect_equal(nrow(empty_gt), 0)
   # ploidy label is left untouched (still mixed) rather than erroring
   expect_equal(show_ploidy(empty_gt), 0)
+})
+
+test_that("any subset of a mixed-ploidy gen_tibble refreshes its ploidy", {
+  test_gt <- mixed_ploidy_gt()
+  # the diploids, by `[`, slice() and vctrs::vec_slice() of the genotypes
+  dip_gt <- test_gt[1:2, ]
+  expect_equal(show_ploidy(dip_gt), 2)
+  expect_equal(show_ploidy(dplyr::slice(test_gt, 1:2)), 2)
+  expect_equal(show_ploidy(vctrs::vec_slice(test_gt$genotypes, 1:2)), 2)
+  # functions that need diploid data accept them
+  expect_no_error(indiv_inbreeding(dip_gt))
+  expect_no_error(indiv_inbreeding(dplyr::slice(test_gt, 1:2)))
+  # the tetraploids
+  expect_equal(show_ploidy(test_gt[3:4, ]), 4)
+  # a subset that is still mixed (here also reordered) keeps 0
+  expect_equal(show_ploidy(test_gt[c(3, 1), ]), 0)
+  expect_error(indiv_inbreeding(test_gt[c(3, 1), ]), "only works on diploid")
+  # the subsets of grouped computations (pop1 is diploid, pop2 tetraploid)
+  grouped_gt <- test_gt %>% dplyr::group_by(population)
+  expect_equal(dplyr::group_map(grouped_gt, ~ show_ploidy(.x)), list(2, 4))
+})
+
+test_that("subsets of a mixed-ploidy gen_tibble can be combined again", {
+  test_gt <- mixed_ploidy_gt()
+  # the diploids (2) and the tetraploids (4) combine into mixed data (0)
+  combined_gt <- dplyr::bind_rows(test_gt[1:2, ], test_gt[3:4, ])
+  expect_equal(show_ploidy(combined_gt), 0)
+  expect_equal(indiv_ploidy(combined_gt), c(2, 2, 4, 4))
+  # two diploid subsets combine into diploid data
+  expect_equal(
+    show_ploidy(vctrs::vec_c(test_gt$genotypes[1], test_gt$genotypes[2])),
+    2
+  )
+  # diploids can not be put in a column of tetraploids (its label would be
+  # wrong)
+  tetra_gt <- test_gt[3:4, ]
+  expect_error(
+    tetra_gt$genotypes[1] <- test_gt$genotypes[1],
+    "Can't convert"
+  )
 })
