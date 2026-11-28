@@ -25,8 +25,9 @@
 #'   [pairwise_allele_sharing()] with `as_matrix=TRUE`. As a number of
 #'   statistics can be derived from the Allele Sharing matrix, it is sometimes
 #'   more efficient to pre-compute this matrix.
-#' @param block_size the size of the blocks to use for the computation of the
-#'   allele sharing matrix (with `method = "plink"`, blocks are chosen as in
+#' @param block_size not used any more (kept for compatibility): the allele
+#'   sharing matrix compares all the loci in a single pass, packed as bits in
+#'   chunks of 4096 loci (with `method = "plink"`, blocks are chosen as in
 #'   [gt_pca()]).
 #' @param n_cores number of cores to be used for the computation of the
 #'   allele sharing matrix, it defaults to [bigstatsr::nb_cores()]

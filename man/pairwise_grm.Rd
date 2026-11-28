@@ -20,8 +20,9 @@ pairwise_grm(
 statistics can be derived from the Allele Sharing matrix, it is sometimes
 more efficient to pre-compute this matrix.}
 
-\item{block_size}{the size of the blocks to use for the computation of the
-allele sharing matrix (with \code{method = "plink"}, blocks are chosen as in
+\item{block_size}{not used any more (kept for compatibility): the allele
+sharing matrix compares all the loci in a single pass, packed as bits in
+chunks of 4096 loci (with \code{method = "plink"}, blocks are chosen as in
 \code{\link[=gt_pca]{gt_pca()}}).}
 
 \item{n_cores}{number of cores to be used for the computation of the
