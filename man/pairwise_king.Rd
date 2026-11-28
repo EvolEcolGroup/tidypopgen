@@ -43,9 +43,9 @@ labelled with the names of the vector).}
 \item{as_matrix}{boolean, determining whether the results should be a square
 symmetrical matrix (TRUE), or a tidied tibble (FALSE, the default)}
 
-\item{block_size}{maximum number of loci read at once. Genotypes are
-compared in a compact bit-packed form, so this has little effect on
-memory use.}
+\item{block_size}{not used any more (kept for compatibility): all the
+loci are compared in a single pass, packed as bits in chunks of 4096
+loci.}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
@@ -89,9 +89,6 @@ pairwise_king(example_gt, as_matrix = TRUE)
 
 # Or return a tidy tibble
 pairwise_king(example_gt, as_matrix = FALSE)
-
-# Adjust block_size
-pairwise_king(example_gt, block_size = 2)
 
 # Kinship within each population
 example_gt \%>\%

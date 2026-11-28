@@ -4,25 +4,39 @@
 
 /******************************************************************************/
 
-// Increment the KING-robust counts for a block of loci.
-// k: FBM (n x n) of the KING numerator, i.e. the number of loci at which both
-//    individuals are heterozygous, minus twice the number of loci at which
-//    they are opposite homozygotes
-// n_Aa_i: FBM (n x n) where element (i, j) is the number of loci at which i
-//    is heterozygous and j has a valid genotype
-// Genotypes are compared with the bit-packed kernel in pairwise_bitpacked.h
-
+/**
+ * @brief KING-robust kinship coefficients of all pairs of individuals.
+ *
+ * @details The robust (between-family) estimator of Manichaikul et al.
+ *   (2010): for individuals i and j, over the loci valid in both,
+ *   phi_ij = (N_AaAa - 2 N_AA,aa) / (2 min(N_Aa_i, N_Aa_j)) + 1/2 -
+ *     (N_Aa_i + N_Aa_j) / (4 min(N_Aa_i, N_Aa_j)),
+ *   where N_AaAa is the number of loci at which both are heterozygous,
+ *   N_AA,aa the number at which they are opposite homozygotes, and N_Aa_i
+ *   (N_Aa_j) the number at which i (j) is heterozygous and the other valid.
+ *   The counts are integers, from the bit-packed kernel of
+ *   pairwise_bitpacked.h over all the loci at once; the coefficients are
+ *   computed with the same floating point operations, in the same order, as
+ *   in .pairwise_king_by_group() (R), so both give identical values. Pairs
+ *   without heterozygous loci give NaN (0 / 0) or -Inf.
+ *
+ *   Manichaikul A, Mychaleckyj JC, Rich SS, Daly K, Sale M, Chen WM (2010)
+ *   Robust relationship inference in genome-wide association studies.
+ *   Bioinformatics 26:2867-2873. https://doi.org/10.1093/bioinformatics/btq559
+ *
+ * @param BM the FBM.code256 of the genotypes (decoded through its code256)
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param ncores the number of OpenMP threads
+ * @return the symmetric n x n matrix of kinship coefficients
+ */
 // [[Rcpp::export]]
-void increment_king_numerator(Environment k,
-                              Environment n_Aa_i,
-                              Environment BM,
+NumericMatrix king_matrix_cpp(Environment BM,
                               const IntegerVector& rowInd,
                               const IntegerVector& colInd,
                               int ncores) {
 
   std::size_t n = rowInd.size();
-  double* K = pw_fbm_double_ptr(k, n);
-  double* N_Aa_i = pw_fbm_double_ptr(n_Aa_i, n);
 
   // counts for the packed lower triangle: (het-het, opposite homozygotes,
   // i het & j valid, j het & i valid)
@@ -30,22 +44,27 @@ void increment_king_numerator(Environment k,
   std::vector<uint32_t> counts =
     pw_bitpacked_counts<PwKing>(BM, rowInd, colInd, tri_start, ncores);
 
+  NumericMatrix king(n, n);
+  double* K = king.begin();
   for (std::size_t i = 0; i < n; i++) {
     for (std::size_t j = i; j < n; j++) {
       const uint32_t* c = &counts[(tri_start[i] + j - i) * PwKing::N_COUNTS];
+      // the numerator, and the heterozygous loci of i (with j valid) and of
+      // j (with i valid)
       double numerator = static_cast<double>(c[0]) - 2.0 * c[1];
-      // the numerator is symmetric
-      K[j + i * n] += numerator;
-      if (j != i) {
-        K[i + j * n] += numerator;
-      }
-      // the counts of heterozygotes are not: (i, j) and (j, i)
-      N_Aa_i[i + j * n] += c[2];
-      if (j != i) {
-        N_Aa_i[j + i * n] += c[3];
-      }
+      double n_aa_i = c[2];
+      double n_aa_j = c[3];
+      double n_min = std::min(n_aa_i, n_aa_j);
+      // (as in R: K / (2 * pmin(Ni, Nj)) + 0.5 - 0.25 * (Ni + Nj) /
+      // pmin(Ni, Nj); it is symmetric, as the sum of two doubles does not
+      // depend on their order)
+      double phi = numerator / (2 * n_min) + 0.5 -
+        0.25 * (n_aa_i + n_aa_j) / n_min;
+      K[j + i * n] = phi;
+      K[i + j * n] = phi;
     }
   }
+  return king;
 }
 
 /******************************************************************************/

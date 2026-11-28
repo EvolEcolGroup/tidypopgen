@@ -33,9 +33,9 @@
 #'   labelled with the names of the vector).
 #' @param as_matrix boolean, determining whether the results should be a square
 #'   symmetrical matrix (TRUE), or a tidied tibble (FALSE, the default)
-#' @param block_size maximum number of loci read at once. Genotypes are
-#'   compared in a compact bit-packed form, so this has little effect on
-#'   memory use.
+#' @param block_size not used any more (kept for compatibility): all the
+#'   loci are compared in a single pass, packed as bits in chunks of 4096
+#'   loci.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [bigstatsr::nb_cores()]
 #' @param ... other arguments passed to specific methods, currently unused.
@@ -54,9 +54,6 @@
 #'
 #' # Or return a tidy tibble
 #' pairwise_king(example_gt, as_matrix = FALSE)
-#'
-#' # Adjust block_size
-#' pairwise_king(example_gt, block_size = 2)
 #'
 #' # Kinship within each population
 #' example_gt %>%
@@ -207,18 +204,14 @@ pairwise_king.grouped_df <- function(
   # individual
   group_end <- rep(cumsum(sizes), sizes)
   ind_col <- show_loci(.x$genotypes)$big_index
-  # counts for each pair within each group, summed over blocks of loci (the
-  # counts are integers, so the sums are exact)
-  counts <- 0
-  intervals <- CutBySize(length(ind_col), block_size)
-  for (j in bigstatsr::rows_along(intervals)) {
-    counts <- counts + king_counts_within_groups(X,
-      rowInd = ind_row,
-      colInd = ind_col[seq2(intervals[j, ])],
-      groupEnd = group_end,
-      ncores = n_cores
-    )
-  }
+  # counts for each pair within each group, over all the loci (block_size is
+  # not used: the genotypes are packed as bits in chunks of loci in C++)
+  counts <- king_counts_within_groups(X,
+    rowInd = ind_row,
+    colInd = ind_col,
+    groupEnd = group_end,
+    ncores = n_cores
+  )
   # the pairs of each group (i <= j) are consecutive columns of counts
   n_pairs <- sizes * (sizes + 1) / 2
   pair_offset <- c(0, cumsum(n_pairs))

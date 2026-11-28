@@ -177,8 +177,8 @@ increment_ibs_counts_weighted <- function(k, k2, k3, BM, rowInd, colInd, wts, nc
     invisible(.Call(`_tidypopgen_increment_ibs_counts_weighted`, k, k2, k3, BM, rowInd, colInd, wts, ncores))
 }
 
-increment_king_numerator <- function(k, n_Aa_i, BM, rowInd, colInd, ncores) {
-    invisible(.Call(`_tidypopgen_increment_king_numerator`, k, n_Aa_i, BM, rowInd, colInd, ncores))
+king_matrix_cpp <- function(BM, rowInd, colInd, ncores) {
+    .Call(`_tidypopgen_king_matrix_cpp`, BM, rowInd, colInd, ncores)
 }
 
 king_counts_within_groups <- function(BM, rowInd, colInd, groupEnd, ncores) {

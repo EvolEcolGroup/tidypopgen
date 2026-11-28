@@ -50,6 +50,9 @@
 
 * the bit-packed pairwise kernels (KING, IBS, allele sharing, GRM) check for
   user interrupts between chunks of loci
+* `snp_king()` and `pairwise_king()` compare all the loci in a single pass
+  in C++, which also computes the kinship coefficients (no temporary FBMs);
+  `block.size` and `block_size` are no longer used
 
 ## Internal changes
 

@@ -23,9 +23,9 @@ If not specified, all rows are used. Don't use negative indices.}
 \item{ind.col}{An optional vector of the column indices that are used. If not
 specified, all columns are used. Don't use negative indices.}
 
-\item{block.size}{maximum number of columns read at once. Genotypes are
-compared in a compact bit-packed form, so this has little effect on
-memory use.}
+\item{block.size}{not used any more (kept for compatibility): all the
+loci are compared in a single pass, packed as bits in chunks of 4096
+loci.}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
@@ -46,9 +46,6 @@ snp_king(X)
 
 # Compute for individuals 1 to 5
 snp_king(X, ind.row = 1:5, ind.col = 1:5)
-
-# Adjust block size
-snp_king(X, block.size = 2)
 
 }
 \references{
