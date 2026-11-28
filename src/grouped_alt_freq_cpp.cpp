@@ -74,15 +74,38 @@ NumericMatrix grouped_alt_freq_cpp(Environment BM,
   NumericMatrix freq_mat(m, with_valid ? ngroups * 2 : ngroups);
   double* out = freq_mat.begin();
 
-  alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores,
-                   block_size,
-                   [&](size_t j, size_t g, double alt, double valid) {
-                     // divide alt count by valid count (NA if no valid
-                     // alleles), unless we want the counts
-                     out[j + g * m] = as_counts ? alt :
-                       ((valid > 0) ? alt / valid : NA_REAL);
-                     if (with_valid) out[j + (ngroups + g) * m] = valid;
-                   });
+  // The layout of the output is chosen here, once, with one call of
+  // alt_valid_counts() per layout, so that the callback run at each locus
+  // and group has no tests of as_counts and freq_only. A single callback
+  // testing them ran 11-13 more instructions per locus (50 individuals),
+  // which, with the loop over the groups (see alt_valid_counts()), made
+  // loci_alt_freq() 6-11% slower at 1-2 threads than dev's dedicated
+  // ungrouped kernel on data with many loci and few individuals (SGDP, RAD;
+  // benchmark of November 2026).
+  if (as_counts) {
+    // counts of alternate alleles, then counts of valid alleles
+    alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores,
+                     block_size,
+                     [&](size_t j, size_t g, double alt, double valid) {
+                       out[j + g * m] = alt;
+                       out[j + (ngroups + g) * m] = valid;
+                     });
+  } else if (freq_only) {
+    // frequencies only: alt count / valid count (NA if no valid alleles)
+    alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores,
+                     block_size,
+                     [&](size_t j, size_t g, double alt, double valid) {
+                       out[j + g * m] = (valid > 0) ? alt / valid : NA_REAL;
+                     });
+  } else {
+    // frequencies, then counts of valid alleles
+    alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores,
+                     block_size,
+                     [&](size_t j, size_t g, double alt, double valid) {
+                       out[j + g * m] = (valid > 0) ? alt / valid : NA_REAL;
+                       out[j + (ngroups + g) * m] = valid;
+                     });
+  }
 
   return freq_mat;
 }
