@@ -94,7 +94,8 @@
   than two
 * `predict.gt_pca()` decodes the genotypes without testing, for each
   genotype, whether the least squares projection is used
-* the unused internal `write_to_FBM()` is removed
+* the unused internal `write_to_FBM()`, `CutBySize()` and `seq2()` are
+  removed
 * the C++ code of `loci_ld_clump()` checks the order and ranks of the loci
   it is given
 * the C++ copy of FBMs (used by `rbind()` and `gt_update_backingfile()`)
