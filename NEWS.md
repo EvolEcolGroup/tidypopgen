@@ -62,6 +62,9 @@
   loci for CPUs with POPCNT, so that r^2 needs no function call per pair
 * one helper fills the matrices of KING, IBS and allele sharing from the
   counts of the pairs (no change of output)
+* one header (`fbm_geno_codes.h`) checks the indices of rows and columns of
+  FBMs and decodes their bytes into genotypes for the kernels that read
+  FBMs directly (no change of output)
 
 ## Internal changes
 

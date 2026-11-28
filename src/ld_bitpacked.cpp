@@ -20,6 +20,7 @@
 // otherwise; decoded values other than 0, 1 and 2 are missing.
 
 #include <bigstatsr/BMAcc.h>
+#include "fbm_geno_codes.h"
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -59,46 +60,34 @@ struct LdPlanes {
   }
 };
 
-// The genotype (0, 1, 2, or 3 for missing) of each raw byte of the FBM,
-// decoded through its code256
-static void ld_geno_of_byte(Environment BM, uint8_t* geno_of_byte) {
-  NumericVector code256 = BM["code256"];
-  if (code256.size() != 256) {
-    Rcpp::stop("The FBM should have a code256 of 256 values.");
-  }
-  for (int b = 0; b < 256; b++) {
-    double g = code256[b];
-    geno_of_byte[b] = (g == 0 || g == 1 || g == 2) ?
-      static_cast<uint8_t>(g) : 3;
-  }
-}
-
-// Pack the loci colInd (1-based columns of the FBM) of the individuals rowInd
-// (1-based rows), in parallel over loci
+/**
+ * @brief Pack loci as bit planes over the individuals (see LdPlanes).
+ *
+ * @details In parallel over loci; each genotype is decoded through the
+ *   code256 of the FBM (see fbm_geno_classes()), and missing genotypes have
+ *   no bit set in any plane.
+ *
+ * @param BM the FBM.code256 of the genotypes
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param ncores the number of OpenMP threads
+ * @return the packed loci, with their counts of genotyped individuals, sums
+ *   and sums of squares of genotypes
+ */
 static LdPlanes ld_pack(Environment BM, const IntegerVector& rowInd,
                         const IntegerVector& colInd, int ncores) {
   XPtr<FBM> xpBM = BM["address"];
   const unsigned char* p_mat =
     static_cast<const unsigned char*>(xpBM->matrix());
   const std::size_t nrow_fbm = xpBM->nrow();
-  const std::size_t ncol_fbm = xpBM->ncol();
   const std::size_t n = rowInd.size();
   const std::size_t m = colInd.size();
-  std::vector<std::size_t> rows(n), cols(m);
-  for (std::size_t i = 0; i < n; i++) {
-    if (rowInd[i] < 1 || static_cast<std::size_t>(rowInd[i]) > nrow_fbm) {
-      Rcpp::stop("Subscript out of bounds.");
-    }
-    rows[i] = rowInd[i] - 1;
-  }
-  for (std::size_t l = 0; l < m; l++) {
-    if (colInd[l] < 1 || static_cast<std::size_t>(colInd[l]) > ncol_fbm) {
-      Rcpp::stop("Subscript out of bounds.");
-    }
-    cols[l] = colInd[l] - 1;
-  }
+  // checked 0-based rows and columns
+  const std::vector<std::size_t> rows = fbm_offsets(rowInd, nrow_fbm);
+  const std::vector<std::size_t> cols = fbm_offsets(colInd, xpBM->ncol());
+  // the genotype (0, 1, 2, or missing) of each raw byte of the FBM
   uint8_t geno_of_byte[256];
-  ld_geno_of_byte(BM, geno_of_byte);
+  fbm_geno_classes(BM, geno_of_byte);
 
   LdPlanes lp;
   lp.nw = (n + 63) / 64;
@@ -117,7 +106,7 @@ static LdPlanes ld_pack(Environment BM, const IntegerVector& rowInd,
     int64_t n_valid = 0, sum = 0, ssq = 0;
     for (std::size_t i = 0; i < n; i++) {
       const uint8_t g = geno_of_byte[p_col[rows[i]]];
-      if (g == 3) continue;
+      if (g == FBM_GENO_MISSING) continue;
       const uint64_t bit = uint64_t(1) << (i & 63);
       const std::size_t w = i >> 6;
       valid[w] |= bit;

@@ -20,34 +20,34 @@
 
 /******************************************************************************/
 
-// Checked 0-based rows and columns of the FBM for rowInd and colInd
+/**
+ * @brief Checked 0-based rows and columns of the FBM for rowInd and colInd
+ *   (see fbm_offsets()).
+ */
 static void grm_offsets(XPtr<FBM> xpBM, const IntegerVector& rowInd,
                         const IntegerVector& colInd,
                         std::vector<std::size_t>& rows,
                         std::vector<std::size_t>& cols) {
-  std::size_t nrow_fbm = xpBM->nrow();
-  std::size_t ncol_fbm = xpBM->ncol();
-  rows.resize(rowInd.size());
-  cols.resize(colInd.size());
-  for (std::size_t i = 0; i < rows.size(); i++) {
-    if (rowInd[i] < 1 || static_cast<std::size_t>(rowInd[i]) > nrow_fbm) {
-      Rcpp::stop("Subscript out of bounds.");
-    }
-    rows[i] = rowInd[i] - 1;
-  }
-  for (std::size_t l = 0; l < cols.size(); l++) {
-    if (colInd[l] < 1 || static_cast<std::size_t>(colInd[l]) > ncol_fbm) {
-      Rcpp::stop("Subscript out of bounds.");
-    }
-    cols[l] = colInd[l] - 1;
-  }
+  rows = fbm_offsets(rowInd, xpBM->nrow());
+  cols = fbm_offsets(colInd, xpBM->ncol());
 }
 
-// Standardised value of each genotype at each locus: 4 values per locus, for
-// genotypes 0, 1 and 2 and for missing (always 0). Loci with a zero (or
-// undefined) scale, i.e. monomorphic loci, are 0 for every genotype.
-// Also fills geno_of_byte: the genotype (0, 1, 2, or 3 for missing) of each
-// raw byte of the FBM, decoded through its code256.
+/**
+ * @brief The standardised value of each genotype at each locus, and the
+ *   genotype of each raw byte of the FBM.
+ *
+ * @details 4 values per locus, for genotypes 0, 1 and 2 and for missing
+ *   (always 0): (g - center) / scale. Loci with a zero (or undefined) scale,
+ *   i.e. monomorphic loci, are 0 for every genotype.
+ *
+ * @param BM the FBM.code256 of the genotypes
+ * @param center,scale the centre (2 p) and scale of each of the m loci
+ * @param m the number of loci
+ * @param geno_of_byte filled with the genotype (0, 1, 2, or
+ *   FBM_GENO_MISSING) of each raw byte, decoded through the code256 (see
+ *   fbm_geno_classes())
+ * @return the 4 m standardised values
+ */
 static std::vector<double> grm_z_lut(Environment BM,
                                      const NumericVector& center,
                                      const NumericVector& scale,
@@ -57,16 +57,8 @@ static std::vector<double> grm_z_lut(Environment BM,
       static_cast<std::size_t>(scale.size()) != m) {
     Rcpp::stop("center and scale should have one value per locus.");
   }
-  NumericVector code256 = BM["code256"];
-  if (code256.size() != 256) {
-    Rcpp::stop("The FBM should have a code256 of 256 values.");
-  }
-  // bytes decoding to anything other than 0, 1 or 2 are missing
-  for (int b = 0; b < 256; b++) {
-    double g = code256[b];
-    geno_of_byte[b] = (g == 0 || g == 1 || g == 2) ?
-      static_cast<uint8_t>(g) : 3;
-  }
+  // bytes decoding to anything other than 0, 1 or 2 are missing (3)
+  fbm_geno_classes(BM, geno_of_byte);
   std::vector<double> zlut(4 * m, 0.0);
   for (std::size_t l = 0; l < m; l++) {
     if (scale[l] > 0 && std::isfinite(scale[l]) && std::isfinite(center[l])) {
@@ -98,7 +90,7 @@ static std::size_t grm_fill_block(double* Z, std::size_t n, std::size_t l0,
     double* z = Z + s * n;
     for (std::size_t i = 0; i < n; i++) {
       uint8_t g = geno_of_byte[p_col[rows[i]]];
-      n_missing += (g == 3);
+      n_missing += (g == FBM_GENO_MISSING);
       z[i] = lut[g];
     }
   }
@@ -430,7 +422,7 @@ NumericMatrix grm_loci_lsq_cpp(Environment BM,
           if (g == 0) continue;
           // x_i (the first q entries of w_i) for genotypes 1 and 2, all of
           // w_i for missing genotypes, two entries at a time
-          const std::size_t len = (g == 3) ? P2 : q2;
+          const std::size_t len = (g == FBM_GENO_MISSING) ? P2 : q2;
           const double* __restrict w = &W[i * P2];
           double* __restrict a = &acc[g * P2];
           for (std::size_t k = 0; k < len; k += 2) {

@@ -4,6 +4,7 @@
 /******************************************************************************/
 
 #include <bigstatsr/BMAcc.h>
+#include "fbm_geno_codes.h"
 #include <vector>
 #include <cstdint>
 #include <algorithm>
@@ -468,20 +469,12 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
     Rcpp::stop("There are no loci (colInd is empty).");
   }
 
-  // 0-based offsets of rows and columns, checking the indices
-  std::vector<std::size_t> rows(n), cols(m);
-  for (std::size_t i = 0; i < n; i++) {
-    if (rowInd[i] < 1 || static_cast<std::size_t>(rowInd[i]) > nrow_fbm) {
-      Rcpp::stop("Subscript out of bounds.");
-    }
-    rows[i] = rowInd[i] - 1;
-  }
-  for (std::size_t j = 0; j < m; j++) {
-    if (colInd[j] < 1 || static_cast<std::size_t>(colInd[j]) > ncol_fbm) {
-      Rcpp::stop("Subscript out of bounds.");
-    }
-    cols[j] = colInd[j] - 1;
-  }
+  // checked 0-based rows of the individuals; the columns of the loci are
+  // checked, and read from colInd itself (all the loci are used in one call,
+  // so a copy as offsets would take 8 bytes per locus)
+  std::vector<std::size_t> rows = fbm_offsets(rowInd, nrow_fbm);
+  fbm_check_indices(colInd, ncol_fbm);
+  const int* p_col = colInd.begin();
 
   // the end of the pairs of each individual (all individuals, or the end of
   // its group)
@@ -521,19 +514,17 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   }
   const uint32_t* p_wts = wts_padded.empty() ? nullptr : wts_padded.data();
 
-  // planes for each possible raw byte, decoded through the code256 of the
-  // FBM (NA, and values other than 0, 1 and 2, are missing)
-  NumericVector code256 = BM["code256"];
-  if (code256.size() != 256) {
-    Rcpp::stop("The FBM should have a code256 of 256 values.");
-  }
+  // planes for each possible raw byte, from its genotype decoded through the
+  // code256 of the FBM (NA, and values other than 0, 1 and 2, are missing,
+  // see fbm_geno_classes())
+  uint8_t geno_of_byte[256];
+  fbm_geno_classes(BM, geno_of_byte);
   // (spread table: plane p of the genotype at bit 16 * p, see pw_pack_word())
   static_assert(Stat::N_PLANES <= 4, "At most 4 planes can be packed.");
   uint64_t spread[256];
   for (int b = 0; b < 256; b++) {
-    double g = code256[b];
-    uint64_t bits = (g == 0 || g == 1 || g == 2) ?
-      Stat::planes(static_cast<int>(g)) : 0;
+    uint64_t bits = (geno_of_byte[b] != FBM_GENO_MISSING) ?
+      Stat::planes(geno_of_byte[b]) : 0;
     spread[b] = 0;
     for (int p = 0; p < Stat::N_PLANES; p++) {
       spread[b] |= ((bits >> p) & 1) << (16 * p);
@@ -647,7 +638,8 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
         const unsigned char* col_ptr[64];
         for (std::size_t k = 0; k < 64; k++) {
           std::size_t l = l0 + w * 64 + (k < n_bits ? k : 0);
-          col_ptr[k] = p_mat + cols[l] * nrow_fbm;
+          col_ptr[k] = p_mat + static_cast<std::size_t>(p_col[l] - 1) *
+            nrow_fbm;
         }
         uint64_t loci_mask =
           (n_bits == 64) ? ~0ull : ((1ull << n_bits) - 1);

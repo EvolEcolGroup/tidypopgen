@@ -1,6 +1,7 @@
 /******************************************************************************/
 
 #include <bigstatsr/BMCodeAcc.h>
+#include "fbm_geno_codes.h"
 
 /******************************************************************************/
 
@@ -56,18 +57,12 @@ void gt_copy_fbm(Environment BM_from,
       (col_offset < 0) || ((size_t) col_offset + m > m_to)) {
     stop("the destination FBM is too small for the copy");
   }
-  std::vector<size_t> rows(n);
-  for (size_t i = 0; i < n; i++) {
-    if ((rowInd[i] < 1) || ((size_t) rowInd[i] > n_from)) {
-      stop("'rowInd' is out of the bounds of the source FBM");
-    }
-    rows[i] = rowInd[i] - 1;
-  }
-  for (size_t j = 0; j < m; j++) {
-    if ((colInd[j] < 1) || ((size_t) colInd[j] > m_from)) {
-      stop("'colInd' is out of the bounds of the source FBM");
-    }
-  }
+  // checked 0-based rows, and checked columns (used as colInd[j] - 1 below)
+  const std::vector<size_t> rows =
+    fbm_offsets(rowInd, n_from,
+                "'rowInd' is out of the bounds of the source FBM");
+  fbm_check_indices(colInd, m_from,
+                    "'colInd' is out of the bounds of the source FBM");
   if (any_swap && ((size_t) swap.size() != m)) {
     stop("'swap' should have one value per column");
   }

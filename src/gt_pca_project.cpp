@@ -4,6 +4,7 @@
 // the R headers are included
 #define USE_FC_LEN_T
 #include <bigstatsr/BMAcc.h>
+#include "fbm_geno_codes.h"
 #include <R_ext/BLAS.h>
 // Eigen (from RcppEigen) provides matrix products that do not depend on the
 // BLAS that R uses (see gt_grm_plink.cpp)
@@ -70,25 +71,10 @@ List pca_project_cpp(Environment BM,
   if (block_size < 1) Rcpp::stop("block_size should be positive.");
 
   // 0-based rows, columns and least squares components, checked
-  std::vector<std::size_t> rows(n), cols(m), pcs(K2);
-  for (std::size_t i = 0; i < n; i++) {
-    if (rowInd[i] < 1 || static_cast<std::size_t>(rowInd[i]) > nrow_fbm) {
-      Rcpp::stop("Subscript out of bounds.");
-    }
-    rows[i] = rowInd[i] - 1;
-  }
-  for (std::size_t l = 0; l < m; l++) {
-    if (colInd[l] < 1 || static_cast<std::size_t>(colInd[l]) > ncol_fbm) {
-      Rcpp::stop("Subscript out of bounds.");
-    }
-    cols[l] = colInd[l] - 1;
-  }
-  for (std::size_t k = 0; k < K2; k++) {
-    if (lsq_pcs[k] < 1 || static_cast<std::size_t>(lsq_pcs[k]) > K) {
-      Rcpp::stop("lsq_pcs out of bounds.");
-    }
-    pcs[k] = lsq_pcs[k] - 1;
-  }
+  const std::vector<std::size_t> rows = fbm_offsets(rowInd, nrow_fbm);
+  const std::vector<std::size_t> cols = fbm_offsets(colInd, ncol_fbm);
+  const std::vector<std::size_t> pcs =
+    fbm_offsets(lsq_pcs, K, "lsq_pcs out of bounds.");
 
   // decoded value of each raw byte (NA, or anything below -1, is missing)
   NumericVector code256 = BM["code256"];
