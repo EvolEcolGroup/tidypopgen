@@ -38,6 +38,11 @@
   dosages counted as heterozygous; only integer dosages strictly between 0 and
   the ploidy are, as for diploids
 
+## Internal changes
+
+* one helper, `allele_weights()`, gives the allele weights of each individual
+  (pseudohaploid, haploid, diploid or polyploid) to the C++ kernels
+
 # tidypopgen 1.1.0
 
 ## New features and changes

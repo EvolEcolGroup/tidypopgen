@@ -63,11 +63,12 @@ List loci_qc_cpp(Environment BM,
     ploidy_ids[i] = c;
   }
   size_t nclasses = ploidy_values.size();
-  // multiplier to convert dosages for pseudohaploid data (as in
-  // alt_freq_dip_pseudo_cpp())
+  // weight of the dosages of each ploidy class (0.5 for pseudohaploids, the
+  // individuals of ploidy 1, as only diploid and pseudohaploid data reach
+  // this function; see allele_weight())
   std::vector<double> pseudo_multiplier(nclasses);
   for (size_t c = 0; c < nclasses; c++) {
-    pseudo_multiplier[c] = 1 / (3 - ploidy_values[c]);
+    pseudo_multiplier[c] = allele_weight(ploidy_values[c], true);
   }
 
   // genotypes are counted for each combination of group and ploidy class

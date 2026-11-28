@@ -59,6 +59,51 @@ inline bool is_het_dosage(double x, double ploidy) {
 
 /******************************************************************************/
 
+/**
+ * @brief Weight of the alternate allele dosage of an individual.
+ *
+ * @details The alternate allele count of an individual is its dosage times
+ *   this weight: 0.5 for pseudohaploids (ploidy 1 in a dataset flagged as
+ *   pseudohaploid), whose single observed allele is stored as a homozygous
+ *   0/2 dosage, and 1 otherwise, including true haploids (ploidy 1 in a
+ *   dataset that is not pseudohaploid), whose dosages are 0/1. For diploid
+ *   and pseudohaploid data this is the same as 1 / (3 - ploidy).
+ * @param ploidy the ploidy of the individual
+ * @param is_pseudohaploid whether the dataset is flagged as pseudohaploid
+ *   (kernels that only handle diploid and pseudohaploid data pass true)
+ * @return the weight, 0.5 or 1
+ */
+inline double allele_weight(double ploidy, bool is_pseudohaploid) {
+  return (is_pseudohaploid && ploidy == 1) ? 0.5 : 1;
+}
+
+/**
+ * @brief Weights and allele copies of each individual, for allele counts.
+ *
+ * @details For each individual i, weight[i] is the weight of its alternate
+ *   allele dosage (see allele_weight()) and copies[i] the number of allele
+ *   copies it contributes when its genotype is not missing, its ploidy.
+ *   These are the inputs of alt_valid_counts() and of the other kernels
+ *   that count alleles (allele frequencies, pi, Tajima's D, SFS, Fst).
+ * @param ploidy the ploidy of each individual
+ * @param is_pseudohaploid whether the dataset is flagged as pseudohaploid
+ * @param weight output, the weight of each individual
+ * @param copies output, the allele copies of each individual
+ */
+inline void allele_weights(const NumericVector& ploidy, bool is_pseudohaploid,
+                           std::vector<double>& weight,
+                           std::vector<double>& copies) {
+  size_t n = ploidy.size();
+  weight.resize(n);
+  copies.resize(n);
+  for (size_t i = 0; i < n; i++) {
+    weight[i] = allele_weight(ploidy[i], is_pseudohaploid);
+    copies[i] = ploidy[i];
+  }
+}
+
+/******************************************************************************/
+
 // Accessor to the raw bytes of a subset (rows and columns) of an FBM.code256
 class FBMByteAcc {
 public:
@@ -454,7 +499,8 @@ void dosage_sums(const FBMByteAcc& acc,
 // For individual i with a non-missing genotype of dosage x, x * weight[i] is
 // added to the alternate allele count and copies[i] (usually its ploidy) to
 // the number of valid allele copies; weight[i] is 0.5 for pseudohaploids
-// (whose single allele is stored as a 0/2 dosage) and 1 otherwise.
+// (whose single allele is stored as a 0/2 dosage) and 1 otherwise (see
+// allele_weights()).
 // finish(j, g, alt, valid) is called for each locus j and group g (in
 // parallel), and block_done(j0, j1) after each block of loci (see
 // lut_sums()).
@@ -547,7 +593,9 @@ void alt_valid_counts(const FBMByteAcc& acc,
 //
 // For locus j (0-based index into colInd), locus() returns, for each group
 // g, alt_sum[g], the sum of alternate allele dosages (multiplied by
-// 1 / (3 - ploidy), i.e. halved for pseudohaploids), n_alleles[g], the
+// allele_weight(), i.e. halved for pseudohaploids: individuals of ploidy 1
+// are pseudohaploid, as this class is only used for diploid and
+// pseudohaploid data), n_alleles[g], the
 // number of valid alleles (sum of ploidy), and het2[g], twice the number of
 // heterozygotes (see is_het_dosage(); the diploid rule, i.e. dosage 1, is
 // used for every individual, since heterozygote counts are only used for
@@ -577,16 +625,16 @@ public:
       stop("groupIds and ploidy should have one value per individual");
     }
     std::vector<size_t> group_ids(n);
-    std::vector<double> multiplier(n), copies(n);
     for (size_t i = 0; i < n; i++) {
       if (groupIds[i] < 0 || (size_t) groupIds[i] >= ngroups) {
         stop("groupIds should be between 0 and ngroups - 1");
       }
       group_ids[i] = groupIds[i];
-      copies[i] = ploidy[i];
-      // multiplier to convert dosages for pseudohaploid data
-      multiplier[i] = 1 / (3 - ploidy[i]);
     }
+    // weight of the dosages (0.5 for pseudohaploids, i.e. individuals of
+    // ploidy 1 in this class) and allele copies of each individual
+    std::vector<double> multiplier, copies;
+    allele_weights(ploidy, true, multiplier, copies);
 
     // use lookup tables if codes are integers and ploidy is 1 or 2
     _use_luts = _acc.has_int_codes(255);
@@ -596,7 +644,7 @@ public:
 
     if (_use_luts) {
       // one lookup table per ploidy (table 0 for ploidy 1, 1 for ploidy 2):
-      // 2 * dosage * multiplier, ploidy and the heterozygote indicator
+      // 2 * dosage * weight, ploidy and the heterozygote indicator
       std::vector<size_t> lut_ids(n);
       for (size_t i = 0; i < n; i++) lut_ids[i] = (copies[i] == 1) ? 0 : 1;
       _luts.assign(256 * 2, 0);
@@ -606,7 +654,8 @@ public:
           double x = _acc.code(b);
           // NA (and NaN) fail this comparison, so they are not valid
           if (x > -1) {
-            uint64_t alt2 = static_cast<uint64_t>(2 * x * (1 / (3 - p)));
+            uint64_t alt2 = static_cast<uint64_t>(2 * x *
+                                                  allele_weight(p, true));
             // heterozygotes are counted with the diploid rule for every
             // individual (only diploids use them: see the class comment)
             uint64_t het = is_het_dosage(x, 2) ? 1 : 0;

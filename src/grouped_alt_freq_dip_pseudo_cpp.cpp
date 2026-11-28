@@ -34,7 +34,12 @@ NumericMatrix grouped_alt_freq_dip_pseudo_cpp(Environment BM,
   std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
 
   // multiplier to convert dosages for pseudohaploid data, and number of
-  // valid alleles contributed by each individual
+  // valid alleles contributed by each individual. The multiplier
+  // 1 / (3 - ploidy) is allele_weight(ploidy, true) for diploid and
+  // pseudohaploid data, but gt_to_aftable() (gt_extract_f2()) also calls this
+  // function on haploid and polyploid data, whose frequencies it then halves
+  // (haploids) or makes negative (ploidy above 3): it is kept until that is
+  // decided, so that the results of gt_extract_f2() do not change.
   std::vector<double> pseudo_multiplier(n), copies(n);
   for (size_t i = 0; i < n; i++) {
     pseudo_multiplier[i] = 1 / (3 - ploidy[i]);

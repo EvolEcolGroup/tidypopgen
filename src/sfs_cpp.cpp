@@ -389,11 +389,11 @@ List sfs_config_counts_cpp(Environment BM,
 
   // pseudohaploid individuals contribute half their (0/2) dosage, and every
   // individual contributes as many allele copies as its ploidy
-  std::vector<double> weight(n), copies(n);
+  std::vector<double> weight, copies;
+  allele_weights(ploidy, is_pseudohaploid, weight, copies);
+  // the largest number of allele copies in each group
   std::vector<int> group_max(ngroups, 0);
   for (size_t i = 0; i < n; i++) {
-    weight[i] = (is_pseudohaploid && ploidy[i] == 1) ? 0.5 : 1;
-    copies[i] = ploidy[i];
     group_max[group_ids[i]] += (int) ploidy[i];
   }
 

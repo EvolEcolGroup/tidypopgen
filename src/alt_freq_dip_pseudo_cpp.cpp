@@ -70,16 +70,14 @@ SEXP alt_freq_dip_pseudo_cpp(Environment BM,
     stop("ploidy must have one entry per individual (rowInd)");
   }
 
-  // multiplier to convert dosages for pseudohaploid data, and number of
-  // valid alleles contributed by each individual
-  std::vector<double> pseudo_multiplier(n), copies(n);
-  for (size_t i = 0; i < n; i++) {
-    pseudo_multiplier[i] = 1 / (3 - ploidy[i]);
-    copies[i] = ploidy[i];
-  }
+  // weight of the dosages (halved for pseudohaploids, the individuals of
+  // ploidy 1, as only diploid and pseudohaploid data reach this function),
+  // and number of valid alleles contributed by each individual
+  std::vector<double> weight, copies;
+  allele_weights(ploidy, true, weight, copies);
 
-  return alt_freq_output(acc, pseudo_multiplier, copies, as_counts, NA_REAL,
-                         ncores, block_size);
+  return alt_freq_output(acc, weight, copies, as_counts, NA_REAL, ncores,
+                         block_size);
 }
 
 /******************************************************************************/
@@ -106,12 +104,10 @@ SEXP alt_freq_polyploid_cpp(Environment BM,
     stop("ploidy must have one entry per individual (rowInd)");
   }
 
-  // dosages are counted as they are, and each individual contributes as many
-  // valid alleles as its ploidy
-  std::vector<double> weight(n, 1), copies(n);
-  for (size_t i = 0; i < n; i++) {
-    copies[i] = ploidy[i];
-  }
+  // dosages are counted as they are (the data are not pseudohaploid), and
+  // each individual contributes as many valid alleles as its ploidy
+  std::vector<double> weight, copies;
+  allele_weights(ploidy, false, weight, copies);
 
   return alt_freq_output(acc, weight, copies, as_counts, NA_REAL, ncores,
                          block_size);

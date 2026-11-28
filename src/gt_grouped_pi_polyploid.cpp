@@ -35,11 +35,8 @@ ListOf<NumericMatrix> gt_grouped_pi_polyploid(Environment BM,
 
   // pseudohaploid individuals contribute half their (0/2) dosage, and every
   // individual contributes as many valid alleles as its ploidy
-  std::vector<double> weight(n), copies(n);
-  for (size_t i = 0; i < n; i++) {
-    weight[i] = (is_pseudohaploid && ploidy[i] == 1) ? 0.5 : 1;
-    copies[i] = ploidy[i];
-  }
+  std::vector<double> weight, copies;
+  allele_weights(ploidy, is_pseudohaploid, weight, copies);
 
   NumericMatrix pi(m, ngroups);
   // only allocate the valid allele counts if they are needed
