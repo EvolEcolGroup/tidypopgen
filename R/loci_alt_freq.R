@@ -359,45 +359,19 @@ loci_alt_freq_dip_pseudo <- function(.x,
   if (length(rows_to_keep) == 0) {
     return(.alt_freq_no_indiv(.x, as_counts))
   }
-  # as long as we have more than one individual
-  if (length(rows_to_keep) > 1) {
-    # the cpp code reads the FBM directly (in blocks of block_size loci, using
-    # openMP for parallelisation) and returns either the vector of
-    # frequencies, or a matrix with the counts of alternate and valid alleles
-    freq <- alt_freq_dip_pseudo_cpp(
-      BM = geno_fbm,
-      rowInd = rows_to_keep,
-      colInd = attr(.x, "loci")$big_index,
-      ploidy = ploidy,
-      ncores = n_cores,
-      as_counts = as_counts,
-      block_size = block_size
-    )
-    return(freq)
-  } else {
-    # if we have a single individual, create a matrix with two columns
-    # counts and ploidy (i.e. number of copies), with no valid alleles (and
-    # thus no alternate alleles) for missing genotypes, as in the cpp code
-    geno <- geno_fbm[rows_to_keep, attr(.x, "loci")$big_index]
-    freq <- cbind(
-      n_alt = ifelse(is.na(geno), 0, geno),
-      n_valid = ifelse(is.na(geno), 0, ploidy)
-    )
-    # if this individual is pseudohaploid, get the right counts by dividing by 2
-    if (ploidy == 1) {
-      freq[, 1] <- freq[, 1] / 2
-    }
-    # if we are returning frequency, compute it for this individual
-    if (!as_counts) {
-      freq[, 1] <- freq[, 1] / freq[, 2]
-    }
-  }
-  if (!as_counts) {
-    # just return the first column with the frequency
-    return(freq[, 1])
-  } else {
-    return(freq)
-  }
+  # the cpp code reads the FBM directly (in blocks of block_size loci, using
+  # openMP for parallelisation) and returns either the vector of frequencies
+  # (NA for loci without valid alleles), or a matrix with the counts of
+  # alternate and valid alleles; this also holds for a single individual
+  alt_freq_dip_pseudo_cpp(
+    BM = geno_fbm,
+    rowInd = rows_to_keep,
+    colInd = attr(.x, "loci")$big_index,
+    ploidy = ploidy,
+    ncores = n_cores,
+    as_counts = as_counts,
+    block_size = block_size
+  )
 }
 
 # The output of loci_alt_freq() when there are no individuals (e.g. an empty
@@ -426,40 +400,19 @@ loci_alt_freq_polyploid <- function(.x, as_counts = FALSE, n_cores,
   if (length(rows_to_keep) == 0) {
     return(.alt_freq_no_indiv(.x, as_counts))
   }
-  # as long as we have more than one individual
-  ploidy_by_indiv <- indiv_ploidy(.x)
-  if (length(rows_to_keep) > 1) {
-    # counts of alternate and valid alleles, accounting for missing values
-    # (the cpp code reads the FBM directly, in blocks of block_size loci,
-    # using openMP for parallelisation)
-    counts <- alt_freq_polyploid_cpp(
-      BM = geno_fbm,
-      rowInd = rows_to_keep,
-      colInd = attr(.x, "loci")$big_index,
-      ploidy = ploidy_by_indiv,
-      ncores = n_cores,
-      as_counts = as_counts,
-      block_size = block_size
-    )
-    # if we only want frequencies, the cpp code returned them directly
-    if (!as_counts) {
-      return(counts)
-    }
-  } else {
-    # if we have a single individual (ploidy_by_indiv is already restricted
-    # to the individuals in .x, so it has length 1); missing genotypes have
-    # no valid alleles
-    geno <- geno_fbm[rows_to_keep, attr(.x, "loci")$big_index]
-    counts <- cbind(
-      n_alt = ifelse(is.na(geno), 0, geno),
-      n_valid = ifelse(is.na(geno), 0, ploidy_by_indiv)
-    )
-  }
-  if (as_counts) {
-    return(counts)
-  }
-  # now get frequency (unname, as a single locus would keep the column name)
-  unname(counts[, 1] / counts[, 2])
+  # counts of alternate and valid alleles, accounting for missing values, or
+  # the frequencies (NA for loci without valid alleles), also for a single
+  # individual (the cpp code reads the FBM directly, in blocks of block_size
+  # loci, using openMP for parallelisation)
+  alt_freq_polyploid_cpp(
+    BM = geno_fbm,
+    rowInd = rows_to_keep,
+    colInd = attr(.x, "loci")$big_index,
+    ploidy = indiv_ploidy(.x),
+    ncores = n_cores,
+    as_counts = as_counts,
+    block_size = block_size
+  )
 }
 
 #' Function to format the matrix for grouped operations

@@ -5,7 +5,8 @@
 /******************************************************************************/
 
 // Estimate the alternate allele frequency at each locus for each group, for
-// diploid and pseudohaploid data. If freq_only = TRUE (and as_counts = FALSE),
+// diploid and pseudohaploid data (NA for groups with no valid alleles at a
+// locus). If freq_only = TRUE (and as_counts = FALSE),
 // only the ngroups columns of frequencies are returned, to avoid allocating
 // the valid allele counts when they are not needed. Loci are processed in
 // blocks of block_size, checking for user interrupts between blocks.
@@ -50,9 +51,11 @@ NumericMatrix grouped_alt_freq_dip_pseudo_cpp(Environment BM,
   alt_valid_counts(acc, group_ids, ngroups, pseudo_multiplier, copies, ncores,
                    block_size,
                    [&](size_t j, size_t g, double alt, double valid) {
-                     // divide alt count by valid count (NaN if no valid
-                     // alleles), unless we want the counts
-                     out[j + g * m] = as_counts ? alt : alt / valid;
+                     // divide alt count by valid count (NA if no valid
+                     // alleles, as for ungrouped data), unless we want the
+                     // counts
+                     out[j + g * m] = as_counts ? alt :
+                       ((valid > 0) ? alt / valid : NA_REAL);
                      if (with_valid) out[j + (ngroups + g) * m] = valid;
                    });
 

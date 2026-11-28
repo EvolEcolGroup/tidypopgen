@@ -86,8 +86,8 @@ SEXP alt_freq_dip_pseudo_cpp(Environment BM,
 
 // Estimate the alternate allele frequency at each locus for polyploid (and
 // mixed ploidy) data, where each individual contributes its dosage and as
-// many valid alleles as its ploidy. Frequencies are NaN when there are no
-// valid alleles.
+// many valid alleles as its ploidy. Frequencies are NA when there are no
+// valid alleles (as for diploid data).
 
 // [[Rcpp::export]]
 SEXP alt_freq_polyploid_cpp(Environment BM,
@@ -113,7 +113,7 @@ SEXP alt_freq_polyploid_cpp(Environment BM,
     copies[i] = ploidy[i];
   }
 
-  return alt_freq_output(acc, weight, copies, as_counts, R_NaN, ncores,
+  return alt_freq_output(acc, weight, copies, as_counts, NA_REAL, ncores,
                          block_size);
 }
 

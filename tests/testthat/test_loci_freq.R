@@ -304,12 +304,23 @@ test_that("test loci_ with only one individual", {
     loci_alt_freq(one_indiv, as_counts = TRUE),
     cbind(n_alt = c(2, 1, 0, 0, 0, 0), n_valid = c(2, 2, 2, 0, 2, 0))
   )
-  expect_equal(loci_alt_freq(one_indiv), c(1, 0.5, 0, NaN, 0, NaN))
+  # loci without valid alleles are NA (not NaN), as for several individuals
+  expect_identical(loci_alt_freq(one_indiv), c(1, 0.5, 0, NA, 0, NA))
+  expect_identical(loci_maf(one_indiv), c(0, 0.5, 0, NA, 0, NA))
   two_indiv <- test_gt %>% filter(id %in% c("b", "c"))
   expect_equal(
     colnames(loci_alt_freq(two_indiv, as_counts = TRUE)),
     c("n_alt", "n_valid")
   )
+  # a group without valid alleles at a locus is NA (not NaN)
+  grouped_freq <- test_gt %>%
+    group_by(population) %>%
+    loci_alt_freq(type = "matrix")
+  expect_identical(unname(grouped_freq[, "pop2"]), c(1, 1, 0, 0, 0.5, NA))
+  grouped_maf <- test_gt %>%
+    group_by(population) %>%
+    loci_maf(type = "matrix")
+  expect_identical(unname(grouped_maf[, "pop2"]), c(0, 0, 0, 0, 0.5, NA))
 })
 
 
@@ -340,11 +351,32 @@ test_that("loci_alt_freq on polyploids", {
   # frequencies
   freq <- colSums(test_genotypes, na.rm = TRUE) / (c(3, 3, 2, 3, 3) * 4)
   expect_equal(suppressWarnings(loci_alt_freq(test_gt)), freq)
-  # a single individual that is not the first in the FBM
+  # a single individual that is not the first in the FBM (NA, not NaN, for
+  # its missing genotype)
   one_indiv <- test_gt %>% filter(id == "c")
-  expect_equal(
+  expect_identical(
     suppressWarnings(loci_alt_freq(one_indiv)),
-    test_genotypes[3, ] / 4
+    c(0.5, 0.5, NA, 1, 0.25)
+  )
+  # a locus where all genotypes are missing is NA (not NaN)
+  missing_gt <- gen_tibble(
+    x = rbind(c(0, NA, 4), c(3, NA, 2)),
+    loci = data.frame(
+      name = paste0("rs", 1:3),
+      chromosome = 1L,
+      position = as.integer(1:3 * 10),
+      genetic_dist = as.double(rep(0, 3)),
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    indiv_meta = data.frame(id = c("a", "b"), population = "pop1"),
+    ploidy = 4,
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  expect_identical(
+    suppressWarnings(loci_alt_freq(missing_gt)),
+    c(0.375, NA, 0.75)
   )
   # counts
   expect_equal(
