@@ -279,7 +279,10 @@ enum GenotypeStatus {
   UNPHASED_GENOTYPE = 4,
   // (phased genotypes only) a genotype is neither diploid nor haploid (e.g.
   // "0|1|1")
-  NOT_DIPLOID = 5
+  NOT_DIPLOID = 5,
+  // the line has more genotypes than individuals, or a tab after its last
+  // genotype (an empty field)
+  TOO_MANY_GENOTYPES = 6
 };
 
 // the provisional value of a haploid ALT allele, stored by
@@ -315,7 +318,9 @@ const unsigned char haploid_alt_provisional = 254;
  *   higher ploidy is stored as a homozygote (0 or its ploidy, as PLINK stores
  *   hemizygous genotypes), or, without ploidy, a haploid ALT allele is
  *   stored as haploid_alt_provisional (replaced once the ploidies are known)
- * @return a GenotypeStatus (GENOTYPES_OK if the genotypes are valid)
+ * @return a GenotypeStatus (GENOTYPES_OK if the genotypes are valid;
+ *   TOO_MANY_GENOTYPES if the line goes on after the genotype of the last
+ *   individual, with more fields or a tab at its end)
  */
 inline int count_alt_alleles(const char* line, size_t len,
                              unsigned char* alt_counts, size_t n,
@@ -385,7 +390,13 @@ inline int count_alt_alleles(const char* line, size_t len,
     // move to the next field
     p = field_end + 1;
   }
-  return invalid ? INVALID_GENOTYPE : GENOTYPES_OK;
+  if (invalid) {
+    return INVALID_GENOTYPE;
+  }
+  // the last genotype must end the line (p is then past the end of the
+  // line): otherwise there are more fields, or a tab at the end of the line
+  // (checked once per line, after the loop over the genotypes)
+  return (p <= line_end) ? TOO_MANY_GENOTYPES : GENOTYPES_OK;
 }
 
 /******************************************************************************
@@ -408,8 +419,9 @@ inline int count_alt_alleles(const char* line, size_t len,
  * A haploid genotype ('0' or '1', e.g. the X of a male) is stored as a
  * homozygote (0|0 or 1|1), as PLINK stores hemizygous genotypes.
  * @return a GenotypeStatus: any unphased genotype (with '/') is
- *   UNPHASED_GENOTYPE, and a genotype with valid alleles that is neither
- *   diploid nor haploid is NOT_DIPLOID
+ *   UNPHASED_GENOTYPE, a genotype with valid alleles that is neither
+ *   diploid nor haploid is NOT_DIPLOID, and a line that goes on after the
+ *   genotype of the last individual is TOO_MANY_GENOTYPES
  */
 inline int phased_genotype_bytes(const char* line, size_t len,
                                  unsigned char* bytes, size_t n,
@@ -480,7 +492,8 @@ inline int phased_genotype_bytes(const char* line, size_t len,
     // move to the next field
     p = field_end + 1;
   }
-  return GENOTYPES_OK;
+  // the last genotype must end the line (as in count_alt_alleles())
+  return (p <= line_end) ? TOO_MANY_GENOTYPES : GENOTYPES_OK;
 }
 
 // Function to stop with the error of a GenotypeStatus (other than
@@ -497,6 +510,10 @@ inline void stop_genotype_status(int status, const std::string &what) {
   if (status == NO_GT_FORMAT) {
     stop("the FORMAT of a variant of " + what + " does not start with GT " +
          "(the genotype should be the first value of each sample)");
+  }
+  if (status == TOO_MANY_GENOTYPES) {
+    stop("a variant line of " + what + " has more genotypes than " +
+         "individuals (or a tab at its end)");
   }
 }
 
@@ -575,6 +592,9 @@ inline void stop_phased_genotypes(const std::vector<char*> &line_start,
     if (status == TOO_FEW_GENOTYPES) {
       stop("the line of locus " + locus +
            " has fewer genotypes than individuals");
+    } else if (status == TOO_MANY_GENOTYPES) {
+      stop("the line of locus " + locus +
+           " has more genotypes than individuals (or a tab at its end)");
     } else if (status == UNPHASED_GENOTYPE) {
       stop("the genotype of " + where + " is unphased (with '/'): phased " +
            "genotypes need '|' between their alleles (use phased = FALSE " +
@@ -1004,6 +1024,12 @@ List vcf_to_bk(std::string filename, std::string bk_file,
           p = skip_fields(p, 1);
         }
         n_individuals = ploidy.size();
+        // a tab at the end of the line would be read as an extra (empty)
+        // genotype, and give the confusing error below
+        if ((n_individuals > 0) && (line[len - 1] == '\t')) {
+          stop("the first variant line of the VCF ends with a tab (an " +
+               std::string("empty genotype field)"));
+        }
         // each sample in the header needs a genotype (otherwise the error
         // would only come once the FBM is created, from its number of rows)
         if (n_individuals != sample_names.size()) {

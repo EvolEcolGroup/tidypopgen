@@ -1419,6 +1419,47 @@ test_that("the cpp parser reports the first invalid genotype line", {
   )
 })
 
+test_that("the cpp parser rejects extra genotype fields", {
+  loci <- data.frame(
+    chrom = "1", pos = c(100, 200), id = c("s1", "s2"),
+    ref = c("A", "G"), alt = c("C", "T")
+  )
+  # a VCF of two samples whose line `line` (4 or 5) gets `extra` at its end
+  unphased <- rbind(c("0/1", "0/0"), c("1/1", "0/1"))
+  extra_vcf <- function(line, extra, genotypes = unphased) {
+    vcf_path <- write_merge_vcf(c("a", "b"), loci, genotypes = genotypes)
+    vcf_lines <- readLines(vcf_path)
+    vcf_lines[line] <- paste0(vcf_lines[line], extra)
+    writeLines(vcf_lines, vcf_path)
+    vcf_path
+  }
+  # a tab at the end of the first variant line (an empty genotype field)
+  expect_error(
+    gen_tibble(extra_vcf(4, "\t"), backingfile = tempfile(), quiet = TRUE),
+    "ends with a tab"
+  )
+  # a genotype too many, or a tab at the end, of a later line
+  for (extra in c("\t1/1", "\t")) {
+    expect_error(
+      gen_tibble(extra_vcf(5, extra),
+        backingfile = tempfile(), quiet = TRUE
+      ),
+      "has more genotypes than individuals"
+    )
+  }
+  # and for phased genotypes
+  phased_path <- extra_vcf(5, "\t1|1",
+    genotypes = rbind(c("0|1", "0|0"), c("1|1", "0|1"))
+  )
+  expect_error(
+    gen_tibble(phased_path,
+      backingfile = tempfile(), quiet = TRUE,
+      phased = TRUE
+    ),
+    "locus 1:200 has more genotypes than individuals"
+  )
+})
+
 test_that("the cpp parser handles unusual but valid VCF files", {
   loci <- data.frame(
     chrom = "1", pos = c(100, 200), id = c("s1", "s2"),

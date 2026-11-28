@@ -58,6 +58,9 @@
 * `gen_tibble()`, `gt_merge_vcfs()`, `gt_concat_vcfs()`: fix compressed *VCF*
   files whose name does not end in .gz, which are now recognised by their
   content
+* `gen_tibble()`, `gt_merge_vcfs()`, `gt_concat_vcfs()`: a *VCF* line with
+  more genotypes than samples, or a tab at its end, is now an error (extra
+  genotypes were ignored, and a tab on the first line gave a confusing error)
 
 ## Internal changes
 
