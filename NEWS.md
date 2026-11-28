@@ -37,6 +37,9 @@
 * `indiv_het_obs()` and `pop_het_obs()` on polyploid data: fix non-integer
   dosages counted as heterozygous; only integer dosages strictly between 0 and
   the ploidy are, as for diploids
+* `gt_extract_f2()`: fix wrong allele frequencies on haploid (halved) and
+  polyploid (negative) data, which now give an error, as the function only
+  works on diploid and pseudohaploid data
 
 ## Internal changes
 
