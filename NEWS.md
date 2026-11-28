@@ -50,9 +50,9 @@
   data, which now give an error too
 * `gt_to_aftable()` and `gt_extract_f2()`: fix the error "'dimnames' applied
   to non-array" with a single group
-* `gen_tibble()` warns when it sets the ploidy of individuals to 2 because
-  their only genotypes were haploid on sex chromosomes or mtDNA (e.g. a *VCF*
-  of mtDNA only)
+* `gen_tibble()`, `gt_merge_vcfs()` and `gt_concat_vcfs()` warn when they set
+  the ploidy of individuals to 2 because their only genotypes were haploid on
+  sex chromosomes or mtDNA (e.g. a *VCF* of mtDNA only)
 * `gen_tibble()`, `gt_merge_vcfs()`, `gt_concat_vcfs()`: fix the error on
   unreadable genotypes, which now describes the first bad line of the *VCF*
 * `gen_tibble()`, `gt_merge_vcfs()`, `gt_concat_vcfs()`: fix compressed *VCF*

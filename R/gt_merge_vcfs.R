@@ -71,8 +71,10 @@
 #' does (e.g. sample 'S3' of the second file becomes '2:S3').
 #'
 #' As in [gen_tibble()], the ploidy of each individual is estimated from the
-#' first variants of its file. The individuals of different files can have
-#' different ploidies.
+#' first variants of its file (with a warning for the individuals of a file
+#' whose ploidy is set to 2 because their genotypes are haploid on sex
+#' chromosomes or mtDNA, e.g. a file of mtDNA only). The individuals of
+#' different files can have different ploidies.
 #'
 #' @param files a character vector with the paths to two or more *VCF* files
 #'   (.vcf or .vcf.gz, which are read faster if compressed with `bgzip`).
@@ -235,6 +237,10 @@ gt_merge_vcfs <- function(
   site_names <- vector("list", n_files)
   # chromosomes get codes shared by all files, in order of first appearance
   chromosome_names <- character(0)
+  # the individuals whose ploidy was set to 2 because no individual of their
+  # file had a known ploidy and their genotypes were haploid on sex
+  # chromosomes or mtDNA (e.g. a file of mtDNA only; see gen_tibble())
+  n_hemizygous <- 0
   for (f in seq_len(n_files)) {
     scan <- scan_vcf_file(files[f], names_as_int, n_cores, quiet,
       loci_file = if (names_as_int) sidecars$scan else "",
@@ -243,6 +249,7 @@ gt_merge_vcfs <- function(
     )
     sample_names[[f]] <- scan$sample_names
     file_ploidy[[f]] <- scan$ploidy
+    n_hemizygous <- n_hemizygous + sum(scan$ploidy_hemizygous)
     if (length(cache_files) > 0) {
       cache_missing[f] <- max(scan$ploidy) + 1L
       # the genotypes of swapped loci are the number of REF alleles, which
@@ -282,6 +289,9 @@ gt_merge_vcfs <- function(
     n_sites <- n_sites + length(new_loci)
     rm(scan, new_loci)
   }
+  # (the samples of each file are only in that file, so each file gives the
+  # ploidy of its own samples, as in gen_tibble())
+  warn_hemizygous_ploidy(n_hemizygous)
   sites <- merge_sites_result(merged_sites)
   if (sites$ref_mismatch$n > 0) {
     stop_ref_mismatch(sites, chromosome_names, files)

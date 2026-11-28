@@ -148,6 +148,28 @@ test_that("gt_merge_vcfs matches rbind() and handles REF mismatches", {
   expect_identical(show_genotypes(merged), show_genotypes(bound))
 })
 
+test_that("gt_merge_vcfs warns about ploidy from mtDNA genotypes only", {
+  # a file of mtDNA only, whose samples get ploidy 2 with a warning (as in
+  # gen_tibble()), merged with a file of an autosome
+  au <- write_merge_vcf("c",
+    data.frame(chrom = "1", pos = 10, id = "a1", ref = "A", alt = "G"),
+    rbind("0/1")
+  )
+  mt <- write_merge_vcf(c("a", "b"),
+    data.frame(chrom = "chrM", pos = 20, id = "m1", ref = "C", alt = "T"),
+    rbind(c("1", "0"))
+  )
+  expect_warning(
+    merged <- gt_merge_vcfs(c(au, mt),
+      variants = "union",
+      backingfile = tempfile(), quiet = TRUE
+    ),
+    "ploidy of 2 individual"
+  )
+  expect_identical(indiv_ploidy(merged), c(2L, 2L, 2L))
+  expect_equal(show_genotypes(merged), cbind(c(1, NA, NA), c(NA, 2, 0)))
+})
+
 test_that("gt_merge_vcfs handles samples, ploidy, integer names and gz", {
   # the same sample name in two files is an error, unless force_samples
   # renames it as bcftools does

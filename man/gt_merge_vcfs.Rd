@@ -169,8 +169,10 @@ prefixed by the index of their file, as \verb{bcftools merge --force-samples}
 does (e.g. sample 'S3' of the second file becomes '2:S3').
 
 As in \code{\link[=gen_tibble]{gen_tibble()}}, the ploidy of each individual is estimated from the
-first variants of its file. The individuals of different files can have
-different ploidies.
+first variants of its file (with a warning for the individuals of a file
+whose ploidy is set to 2 because their genotypes are haploid on sex
+chromosomes or mtDNA, e.g. a file of mtDNA only). The individuals of
+different files can have different ploidies.
 }
 \examples{
 vcf_a <- system.file("extdata", "pop_a.vcf", package = "tidypopgen")

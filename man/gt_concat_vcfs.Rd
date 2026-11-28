@@ -99,8 +99,10 @@ chromosome in which some individuals are haploid, they are still diploid).
 Files in which the genotypes of an individual are all missing in the first
 variants are ignored for its ploidy (unless they all are). As in
 \code{\link[=gen_tibble]{gen_tibble()}}, haploid genotypes on sex chromosomes and mtDNA do not set
-the ploidy (males are diploid in a file of the X chromosome), and haploid
-genotypes of diploid individuals are stored as homozygotes.
+the ploidy (males are diploid in a file of the X chromosome; an individual
+with only such genotypes, in files where no individual has a known ploidy,
+gets ploidy 2 with a warning), and haploid genotypes of diploid
+individuals are stored as homozygotes.
 
 Unlike \code{\link[=gen_tibble]{gen_tibble()}}, by default (\code{names_as_int = TRUE}) the loci are
 named with integers (their index in the \code{gen_tibble}), rather than with
