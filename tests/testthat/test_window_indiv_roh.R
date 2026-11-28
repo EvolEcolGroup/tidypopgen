@@ -141,8 +141,12 @@ test_that("the runs of homozygosity refuse polyploid and pseudohaploid data", {
     ploidy = 4
   )
   expect_error(small_roh(tetra_gt), "only works on diploid data")
-  # also the deprecated version, based on detectRUNS
-  expect_error(gt_roh_window(tetra_gt), "only works on diploid data")
+  # also the deprecated version, based on detectRUNS (with windows that fit
+  # in the 6 loci of each chromosome)
+  expect_error(
+    gt_roh_window(tetra_gt, window_size = 3, min_snp = 2),
+    "only works on diploid data"
+  )
   # a pseudohaploid individual (c, only 0 or 2) would be in a run everywhere
   pseudo_gt <- small_gt(
     rbind(
@@ -153,7 +157,10 @@ test_that("the runs of homozygosity refuse polyploid and pseudohaploid data", {
   ) %>% gt_pseudohaploid(test_n_loci = 12)
   expect_equal(indiv_ploidy(pseudo_gt), c(2, 2, 1))
   expect_error(small_roh(pseudo_gt), "only works on diploid data")
-  expect_error(gt_roh_window(pseudo_gt), "only works on diploid data")
+  expect_error(
+    gt_roh_window(pseudo_gt, window_size = 3, min_snp = 2),
+    "only works on diploid data"
+  )
   # without the pseudohaploid individual, the data are diploid
   expect_identical(
     small_roh(pseudo_gt %>% filter(id != "c")),
