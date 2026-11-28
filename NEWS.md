@@ -45,6 +45,8 @@
 
 * one helper, `allele_weights()`, gives the allele weights of each individual
   (pseudohaploid, haploid, diploid or polyploid) to the C++ kernels
+* one helper, `class_ids()`, gives individuals that need different lookup
+  tables (e.g. different ploidies) their class in the C++ kernels
 
 # tidypopgen 1.1.0
 

@@ -1,7 +1,6 @@
 /******************************************************************************/
 
 #include "gt_ind_counts.h"
-#include <map>
 
 /******************************************************************************/
 
@@ -28,27 +27,24 @@ IntegerMatrix gt_ind_hetero_polyploid(Environment BM,
   }
   NumericVector code256 = BM["code256"];
 
-  // assign each distinct ploidy value to a lookup table ("class"), and
-  // record for each individual the offset of its table
-  std::map<double, std::size_t> class_of_ploidy;
-  std::vector<std::size_t> row_class(rowInd.size());
-  std::vector<uint64_t> lut;
-  for (R_xlen_t i = 0; i < ploidy.size(); i++) {
-    double this_ploidy = ploidy[i];
-    auto found = class_of_ploidy.find(this_ploidy);
-    if (found == class_of_ploidy.end()) {
-      // new ploidy: append its table of 256 entries
-      std::size_t offset = lut.size();
-      class_of_ploidy[this_ploidy] = offset;
-      for (int b = 0; b < 256; b++) {
-        double x = code256[b];
-        bool valid = x > -1; // false for NA (as NaN)
-        lut.push_back(
-          gt_pack_het_na(valid && is_het_dosage(x, this_ploidy), !valid));
-      }
-      row_class[i] = offset;
-    } else {
-      row_class[i] = found->second;
+  // assign each distinct ploidy value to a lookup table ("class"), whose
+  // first individual is first[c], and record for each individual the offset
+  // of its table
+  std::size_t n = ploidy.size();
+  std::vector<std::size_t> first;
+  std::vector<std::size_t> row_class = class_ids(n, [&](size_t i, size_t k) {
+    return same_value(ploidy[i], ploidy[k]);
+  }, first);
+  for (std::size_t i = 0; i < n; i++) row_class[i] *= 256;
+  // the table of each class, of 256 entries
+  std::vector<uint64_t> lut(256 * first.size());
+  for (std::size_t c = 0; c < first.size(); c++) {
+    double this_ploidy = ploidy[first[c]];
+    for (int b = 0; b < 256; b++) {
+      double x = code256[b];
+      bool valid = x > -1; // false for NA (as NaN)
+      lut[256 * c + b] =
+        gt_pack_het_na(valid && is_het_dosage(x, this_ploidy), !valid);
     }
   }
 

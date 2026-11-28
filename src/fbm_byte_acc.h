@@ -104,6 +104,53 @@ inline void allele_weights(const NumericVector& ploidy, bool is_pseudohaploid,
 
 /******************************************************************************/
 
+/**
+ * @brief Equality of two values, with all NaN (and NA) values equal.
+ *
+ * @details Used to compare keys such as ploidies when assigning individuals
+ *   to classes (see class_ids()): with plain ==, every individual with a
+ *   missing value would get its own class.
+ * @param a,b the values to compare
+ * @return true if a == b, or both are NaN
+ */
+inline bool same_value(double a, double b) {
+  return a == b || (std::isnan(a) && std::isnan(b));
+}
+
+/**
+ * @brief Assign individuals to classes, one per distinct key.
+ *
+ * @details Used to give individuals that need different lookup tables
+ *   (e.g. different ploidies) different classes. Individuals 0, ..., n - 1
+ *   are assigned to classes numbered in the order in which their key first
+ *   appears; same(i, k) must return true if individuals i and k have the
+ *   same key (compared with same_value(), so that missing values form a
+ *   single class). The first individual of each class is recorded in first,
+ *   so that its key can be read from the per-individual vectors. Classes are
+ *   found by linear search, as there are only a few (e.g. one per ploidy).
+ * @param n the number of individuals
+ * @param same function of two individuals, true if they have the same key
+ * @param first output, the first individual of each class
+ * @return the class of each individual
+ */
+template <class Same>
+inline std::vector<size_t> class_ids(size_t n, Same same,
+                                     std::vector<size_t>& first) {
+  first.clear();
+  std::vector<size_t> ids(n);
+  for (size_t i = 0; i < n; i++) {
+    // look for the class of an earlier individual with the same key
+    size_t c = 0;
+    while (c < first.size() && !same(i, first[c])) c++;
+    // a new key starts a new class
+    if (c == first.size()) first.push_back(i);
+    ids[i] = c;
+  }
+  return ids;
+}
+
+/******************************************************************************/
+
 // Accessor to the raw bytes of a subset (rows and columns) of an FBM.code256
 class FBMByteAcc {
 public:
@@ -533,30 +580,21 @@ void alt_valid_counts(const FBMByteAcc& acc,
 
   if (use_luts) {
     // find the distinct (copies, weight) classes, and the class of each
-    // individual
-    std::vector<double> class_copies, class_weight;
-    std::vector<size_t> lut_ids(n);
-    for (size_t i = 0; i < n; i++) {
-      size_t c = 0;
-      while (c < class_copies.size() &&
-             !(class_copies[c] == copies[i] && class_weight[c] == weight[i])) {
-        c++;
-      }
-      if (c == class_copies.size()) {
-        class_copies.push_back(copies[i]);
-        class_weight.push_back(weight[i]);
-      }
-      lut_ids[i] = c;
-    }
+    // individual (first[c] is the first individual of class c)
+    std::vector<size_t> first;
+    std::vector<size_t> lut_ids = class_ids(n, [&](size_t i, size_t k) {
+      return same_value(copies[i], copies[k]) &&
+        same_value(weight[i], weight[k]);
+    }, first);
     // one lookup table per class: low 32 bits hold 2 * x * weight, high 32
     // bits the number of copies; missing genotypes add nothing
-    std::vector<uint64_t> luts(256 * class_copies.size(), 0);
-    for (size_t c = 0; c < class_copies.size(); c++) {
+    std::vector<uint64_t> luts(256 * first.size(), 0);
+    for (size_t c = 0; c < first.size(); c++) {
       for (int b = 0; b < 256; b++) {
         double x = acc.code(b);
         if (x > -1) {
-          uint64_t alt2 = static_cast<uint64_t>(2 * x * class_weight[c]);
-          uint64_t n_copies = static_cast<uint64_t>(class_copies[c]);
+          uint64_t alt2 = static_cast<uint64_t>(2 * x * weight[first[c]]);
+          uint64_t n_copies = static_cast<uint64_t>(copies[first[c]]);
           luts[256 * c + b] = alt2 | (n_copies << 32);
         }
       }

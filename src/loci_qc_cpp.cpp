@@ -54,15 +54,13 @@ List loci_qc_cpp(Environment BM,
   std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
 
   // distinct ploidy values (1 and/or 2), and the class of each individual
-  std::vector<double> ploidy_values;
-  std::vector<size_t> ploidy_ids(n);
-  for (size_t i = 0; i < n; i++) {
-    size_t c = std::find(ploidy_values.begin(), ploidy_values.end(),
-                         ploidy[i]) - ploidy_values.begin();
-    if (c == ploidy_values.size()) ploidy_values.push_back(ploidy[i]);
-    ploidy_ids[i] = c;
-  }
-  size_t nclasses = ploidy_values.size();
+  std::vector<size_t> first;
+  std::vector<size_t> ploidy_ids = class_ids(n, [&](size_t i, size_t k) {
+    return same_value(ploidy[i], ploidy[k]);
+  }, first);
+  size_t nclasses = first.size();
+  std::vector<double> ploidy_values(nclasses);
+  for (size_t c = 0; c < nclasses; c++) ploidy_values[c] = ploidy[first[c]];
   // weight of the dosages of each ploidy class (0.5 for pseudohaploids, the
   // individuals of ploidy 1, as only diploid and pseudohaploid data reach
   // this function; see allele_weight())

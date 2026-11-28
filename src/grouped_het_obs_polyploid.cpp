@@ -34,22 +34,19 @@ ListOf<NumericMatrix> grouped_het_obs_polyploid(Environment BM,
   }
   std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
 
-  // one lookup table per distinct ploidy: the low 32 bits count valid
-  // genotypes and the high 32 bits heterozygous ones
-  std::vector<double> ploidy_values;
-  std::vector<size_t> lut_ids(n);
-  for (size_t i = 0; i < n; i++) {
-    size_t c = std::find(ploidy_values.begin(), ploidy_values.end(),
-                         ploidy[i]) - ploidy_values.begin();
-    if (c == ploidy_values.size()) ploidy_values.push_back(ploidy[i]);
-    lut_ids[i] = c;
-  }
-  std::vector<uint64_t> luts(256 * ploidy_values.size(), 0);
-  for (size_t c = 0; c < ploidy_values.size(); c++) {
+  // one lookup table per distinct ploidy (class), whose first individual
+  // is first[c]: the low 32 bits count valid genotypes and the high 32 bits
+  // heterozygous ones
+  std::vector<size_t> first;
+  std::vector<size_t> lut_ids = class_ids(n, [&](size_t i, size_t k) {
+    return same_value(ploidy[i], ploidy[k]);
+  }, first);
+  std::vector<uint64_t> luts(256 * first.size(), 0);
+  for (size_t c = 0; c < first.size(); c++) {
     for (int b = 0; b < 256; b++) {
       double x = acc.code(b);
       if (x > -1) {
-        uint64_t het = is_het_dosage(x, ploidy_values[c]) ? 1 : 0;
+        uint64_t het = is_het_dosage(x, ploidy[first[c]]) ? 1 : 0;
         luts[256 * c + b] = 1 | (het << 32);
       }
     }
