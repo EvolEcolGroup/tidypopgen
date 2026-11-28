@@ -48,31 +48,39 @@ inline int genotype_ploidy(const char* p) {
   return n_alleles;
 }
 
-// Function to tell whether a chromosome name (not null terminated) is that of
-// a sex chromosome or of the mitochondrial genome, on which males (or
-// females) are hemizygous, as recognised by tidypopgen (see
-// chromosome_name_type_index() in R): "X", "Y", "Z", "W", "MT", "M" or "0M",
-// in any case, after removing a prefix "chromosome_", "chr_", "chromosome"
-// or "chr" (in any case). Haploid genotypes on these chromosomes give no
-// information on the ploidy of an individual (e.g. the X of a male).
+/**
+ * @brief Tell whether a chromosome is a sex chromosome or the mitochondrial
+ *   genome
+ * @details These are the chromosomes on which males (or females) are
+ *   hemizygous, as recognised by tidypopgen (see
+ *   chromosome_name_type_index() in R): "X", "Y", "Z", "W", "MT", "M" or
+ *   "0M", in any case, after removing a prefix "chromosome_", "chr_",
+ *   "chromosome" or "chr" (in any case, see chromosome_prefix_length() in
+ *   loci_sidecar.h). Haploid genotypes on these chromosomes give no
+ *   information on the ploidy of an individual (e.g. the X of a male). The
+ *   name is compared in place, without a copy.
+ * @param name the name of the chromosome (not null terminated)
+ * @param len the length of the name
+ * @return whether it is a sex chromosome or mtDNA
+ */
 inline bool is_hemizygous_chromosome(const char* name, size_t len) {
-  // (the longest name is "chromosome_MT")
-  if (len > 13) {
-    return false;
+  // the name without its prefix
+  const size_t prefix = chromosome_prefix_length(name, len);
+  const char* s = name + prefix;
+  const size_t n = len - prefix;
+  if (n == 1) {
+    // X, Y, Z, W or M
+    const char c = (char) std::toupper((unsigned char) s[0]);
+    return (c == 'X') || (c == 'Y') || (c == 'Z') || (c == 'W') ||
+      (c == 'M');
   }
-  std::string upper(name, len);
-  for (size_t i = 0; i < len; i++) {
-    upper[i] = (char) std::toupper((unsigned char) upper[i]);
+  if (n == 2) {
+    // MT or 0M
+    const char c0 = (char) std::toupper((unsigned char) s[0]);
+    const char c1 = (char) std::toupper((unsigned char) s[1]);
+    return ((c0 == 'M') && (c1 == 'T')) || ((c0 == '0') && (c1 == 'M'));
   }
-  const char* prefixes[4] = {"CHROMOSOME_", "CHR_", "CHROMOSOME", "CHR"};
-  for (int k = 0; k < 4; k++) {
-    if (upper.compare(0, std::strlen(prefixes[k]), prefixes[k]) == 0) {
-      upper.erase(0, std::strlen(prefixes[k]));
-      break;
-    }
-  }
-  return (upper == "X") || (upper == "Y") || (upper == "Z") ||
-    (upper == "W") || (upper == "MT") || (upper == "M") || (upper == "0M");
+  return false;
 }
 
 
@@ -715,21 +723,7 @@ inline void write_locus_line(Sink &writer, size_t key,
 struct StringSink {
   std::string buffer;
   void add(const char* x, size_t len) { buffer.append(x, len); }
-  void add_int(int64_t x) {
-    char digits[24];
-    int n = 0;
-    uint64_t u = (x < 0) ? (uint64_t) (-(x + 1)) + 1 : (uint64_t) x;
-    do {
-      digits[n++] = '0' + (char) (u % 10);
-      u /= 10;
-    } while (u > 0);
-    if (x < 0) {
-      digits[n++] = '-';
-    }
-    // (the digits are in reverse order)
-    std::reverse(digits, digits + n);
-    buffer.append(digits, n);
-  }
+  void add_int(int64_t x) { append_int(buffer, x); }
   void tab() { buffer.push_back('\t'); }
   void end_line() { buffer.push_back('\n'); }
 };
@@ -781,42 +775,17 @@ struct ParsedLines {
   size_t error_line;
 };
 
-class BkWriter {
+// (see TempFileWriter in loci_sidecar.h)
+class BkWriter : public TempFileWriter {
 public:
   explicit BkWriter(const std::string &filename)
-    : filename(filename), finished(false) {
-    fp = std::fopen(filename.c_str(), "wb");
-    if (fp == NULL) {
-      stop("could not create the backing file " + filename);
-    }
-  }
-  ~BkWriter() {
-    if (!finished) {
-      if (fp != NULL) {
-        std::fclose(fp);
-      }
-      std::remove(filename.c_str());
-    }
-  }
+    : TempFileWriter(filename, "the backing file ") {}
+  // append the bytes of x
   void write(const std::vector<unsigned char> &x) {
-    if ((x.size() > 0) &&
-        (std::fwrite(&x[0], 1, x.size(), fp) != x.size())) {
-      stop("error writing the backing file " + filename);
-    }
+    write_bytes(x.data(), x.size());
   }
-  void finish() {
-    if (std::fclose(fp) != 0) {
-      fp = NULL;
-      stop("error writing the backing file " + filename);
-    }
-    fp = NULL;
-    finished = true;
-  }
-
-private:
-  std::string filename;
-  std::FILE* fp;
-  bool finished;
+  // close the file, which keeps it
+  void finish() { close_file(); }
 };
 
 /******************************************************************************

@@ -106,6 +106,8 @@
   the locus sidecar, with a single function
 * the unphased and phased genotype parsers of the VCF reader share the check
   of the FORMAT field
+* the C++ readers share small helpers (integers as text, the writer of new
+  files, the prefixes of chromosome names)
 
 # tidypopgen 1.1.0
 
