@@ -70,11 +70,24 @@ static std::vector<double> grm_z_lut(Environment BM,
   return zlut;
 }
 
-// Fill the n x nb block Z (column-major) with the standardised genotypes of
-// loci l0 to l0 + nb - 1, and return the number of missing genotypes.
-// This is done on one thread: the fill is a small part of the work, and an
-// OpenMP team spinning between blocks would compete with the threads of the
-// BLAS (with 1,000 individuals, half the CPU time went to spinning).
+/**
+ * @brief Fill a block of standardised genotypes.
+ *
+ * @details The n x nb block Z (column-major) gets the standardised genotypes
+ *   of loci l0 to l0 + nb - 1. This is done on one thread: the fill is a
+ *   small part of the work, and an OpenMP team spinning between blocks would
+ *   compete with the threads of the BLAS (with 1,000 individuals, half the
+ *   CPU time went to spinning).
+ *
+ * @param Z the block (n x nb doubles)
+ * @param n,l0,nb the number of individuals, the first locus and the number
+ *   of loci of the block
+ * @param p_mat,nrow_fbm the raw bytes of the FBM and its number of rows
+ * @param rows,cols the 0-based rows and columns of the individuals and loci
+ * @param zlut,geno_of_byte the standardised values and the genotype of each
+ *   raw byte (see grm_z_lut())
+ * @return the number of missing genotypes in the block
+ */
 static std::size_t grm_fill_block(double* Z, std::size_t n, std::size_t l0,
                                   std::size_t nb, const unsigned char* p_mat,
                                   std::size_t nrow_fbm,
@@ -309,35 +322,47 @@ NumericMatrix grm_loadings_cpp(Environment BM,
 
 /******************************************************************************/
 
-// Least squares regression of each locus on an intercept and the columns of
-// S (n x K), over the individuals genotyped at that locus: the loadings of
-// the loci in gt_dapc() with a PCA of missing genotypes, S being (scaled)
-// scores of the PCA. With X = [1, S] (n x q, q = K + 1), O the individuals
-// genotyped at locus l and z_l its standardised genotypes (as in
-// grm_plink_cpp()), the coefficients b_l solve
-//   (X_O^T X_O) b_l = X_O^T z_O,
-// with
-//   X_O^T X_O = X^T X - sum_{i missing at l} x_i x_i^T, and
-//   X_O^T z_O = sum_g z(g) sum_{i with genotype g at l} x_i,
-// since z takes one value z(g) for each genotype g (0, 1, 2) of a locus.
-// Each locus therefore needs, from its bytes, the sums of x_i over the
-// individuals with genotypes 1 and 2 (those with genotype 0 are the rest)
-// and the sum of the products w_i = x_i x_i^T (the P = q(q+1)/2 entries
-// a <= b) over the missing individuals; the first q entries of w_i (the
-// pairs (0, b)) are x_i itself. This reads each genotype once, without
-// decoding blocks of doubles or matrix products (which took 8 times longer
-// on 1,043 individuals and 643,591 loci with 44% missing genotypes), in
-// parallel over the loci. The q x q system of each locus is then solved by a
-// Cholesky decomposition.
-// With complete genotypes, and columns of S that are orthogonal and of mean
-// 0 (the scores of a PCA), the coefficients of S are the loadings V of the
-// PCA, up to the scale of S.
-// Loci genotyped in fewer than q individuals, or whose system is nearly
-// singular (reciprocal condition number below 1e-10, as in the least squares
-// of predict.gt_pca()), get NA.
-// Returns the m x K coefficients of the columns of S (not of the intercept),
-// with the number of individuals genotyped at each locus as the attribute
-// "n_genotyped" (for the minimum that gt_dapc() asks for, see max_missing).
+/**
+ * @brief Least squares regression of each locus on an intercept and the
+ *   columns of S, over the individuals genotyped at that locus (the loadings
+ *   of the loci in gt_dapc() with a PCA of missing genotypes).
+ *
+ * @details S (n x K) holds (scaled) scores of the PCA. With X = [1, S]
+ *   (n x q, q = K + 1), O the individuals genotyped at locus l and z_l its
+ *   standardised genotypes (as in grm_plink_cpp()), the coefficients b_l
+ *   solve
+ *     (X_O^T X_O) b_l = X_O^T z_O,
+ *   with
+ *     X_O^T X_O = X^T X - sum_{i missing at l} x_i x_i^T, and
+ *     X_O^T z_O = sum_g z(g) sum_{i with genotype g at l} x_i,
+ *   since z takes one value z(g) for each genotype g (0, 1, 2) of a locus.
+ *   Each locus therefore needs, from its bytes, the sums of x_i over the
+ *   individuals with genotypes 1 and 2 (those with genotype 0 are the rest)
+ *   and the sum of the products w_i = x_i x_i^T (the P = q(q+1)/2 entries
+ *   a <= b) over the missing individuals; the first q entries of w_i (the
+ *   pairs (0, b)) are x_i itself. This reads each genotype once, without
+ *   decoding blocks of doubles or matrix products (which took 8 times longer
+ *   on 1,043 individuals and 643,591 loci with 44% missing genotypes), in
+ *   parallel over the loci. The q x q system of each locus is then solved by
+ *   a Cholesky decomposition.
+ *   With complete genotypes, and columns of S that are orthogonal and of
+ *   mean 0 (the scores of a PCA), the coefficients of S are the loadings V
+ *   of the PCA, up to the scale of S.
+ *   Loci genotyped in fewer than q individuals, or whose system is nearly
+ *   singular (reciprocal condition number below 1e-10, as in the least
+ *   squares of predict.gt_pca()), get NA.
+ *
+ * @param BM the FBM.code256 of the genotypes (decoded through its code256)
+ * @param rowInd,colInd the (1-based) rows and columns of the individuals and
+ *   loci
+ * @param center,scale the centre and scale of each locus
+ * @param S the n x K regressors (without the intercept)
+ * @param ncores the number of OpenMP threads
+ * @return the m x K coefficients of the columns of S (not of the
+ *   intercept), with the number of individuals genotyped at each locus as
+ *   the attribute "n_genotyped" (for the minimum that gt_dapc() asks for,
+ *   see max_missing)
+ */
 // [[Rcpp::export]]
 NumericMatrix grm_loci_lsq_cpp(Environment BM,
                                const IntegerVector& rowInd,

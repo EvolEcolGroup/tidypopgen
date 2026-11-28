@@ -28,9 +28,14 @@
 
 /******************************************************************************/
 
-// Hardware popcount: the loops that compute r^2 are compiled twice, and the
-// version with POPCNT is used on x86 CPUs that have it (see popcount.h,
-// shared with pairwise_bitpacked.h); counts are 64-bit here
+/**
+ * @brief The number of bits set in a word, as a 64-bit count (the sums of
+ *   r^2 are 64-bit).
+ *
+ * @details The loops that compute r^2 are compiled twice, and the version
+ *   with POPCNT is used on x86 CPUs that have it (see popcount.h, shared
+ *   with pairwise_bitpacked.h).
+ */
 PW_ALWAYS_INLINE int64_t ld_pop(uint64_t x) {
   return static_cast<int64_t>(pw_popcount(x));
 }
