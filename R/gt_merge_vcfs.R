@@ -472,27 +472,51 @@ merge_vcfs_sample_names <- function(sample_names, force_samples = FALSE) {
 }
 
 # stop because the REF alleles of loci at the same position differ between
-# files, listing the first few (the alleles of a site may come from several
-# files, e.g. a missing ALT filled in by a later file, so they are described
-# as those of the earlier files)
+# files (or within a file), listing the first few (the alleles of a site may
+# come from several files, e.g. a missing ALT filled in by a later file, so
+# they are described as those of the earlier files). A mismatch between a
+# locus and a site first found in the same file (e.g. the records A/C and G/T
+# at a position of a file) is described as a mismatch within that file
 stop_ref_mismatch <- function(sites, chromosome_names, files) {
   mm <- sites$ref_mismatch
   alleles <- function(ref, alt) {
     paste0(ifelse(is.na(ref), ".", ref), "/", ifelse(is.na(alt), ".", alt))
   }
+  # whether each mismatch listed is within a file (the locus comes from the
+  # file in which the site was first found)
+  within_file <- sites$first_file[mm$site] == mm$file
   examples <- vapply(seq_along(mm$site), function(i) {
     s <- mm$site[i]
-    paste0(
-      chromosome_names[sites$chromosome[s]], ":", sites$position[s], " (",
-      alleles(mm$site_ref[i], mm$site_alt[i]), " in the earlier files, ",
-      "first in ", basename(files[sites$first_file[s]]), "; ",
-      alleles(mm$locus_ref[i], mm$locus_alt[i]), " in ",
-      basename(files[mm$file[i]]), ")"
+    where <- paste0(
+      chromosome_names[sites$chromosome[s]], ":", sites$position[s], " ("
     )
+    if (within_file[i]) {
+      # both alleles of the same file
+      paste0(
+        where, alleles(mm$site_ref[i], mm$site_alt[i]), " and ",
+        alleles(mm$locus_ref[i], mm$locus_alt[i]), " in ",
+        basename(files[mm$file[i]]), ")"
+      )
+    } else {
+      paste0(
+        where, alleles(mm$site_ref[i], mm$site_alt[i]),
+        " in the earlier files, first in ",
+        basename(files[sites$first_file[s]]), "; ",
+        alleles(mm$locus_ref[i], mm$locus_alt[i]), " in ",
+        basename(files[mm$file[i]]), ")"
+      )
+    }
   }, character(1))
+  # (the mismatches beyond those listed are not described, so they are
+  # assumed to be of the same kinds)
+  between <- if (any(within_file)) {
+    "between files or within a file"
+  } else {
+    "between files"
+  }
   stop(
     "the REF alleles of ", format(mm$n, big.mark = ","), " loci differ ",
-    "between files (REF/ALT shown), e.g. ",
+    between, " (REF/ALT shown), e.g. ",
     paste(examples, collapse = "; "),
     ". Use ref_mismatch = 'swap' to merge loci with swapped alleles, or ",
     "ref_mismatch = 'drop' to drop these loci.",

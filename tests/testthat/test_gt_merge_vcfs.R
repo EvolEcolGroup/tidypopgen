@@ -508,6 +508,34 @@ test_that("gt_merge_vcfs finds REF mismatches whatever the order of files", {
   }
 })
 
+test_that("gt_merge_vcfs describes REF mismatches within a file", {
+  # file one has the records A/C and G/T at 1:100: their REF alleles differ
+  # within that file (file two has A/C there, and both have 1:200)
+  vcf_one <- write_merge_vcf("a",
+    data.frame(
+      chrom = "1", pos = c(100, 100, 200), id = ".", ref = c("A", "G", "G"),
+      alt = c("C", "T", "T")
+    ),
+    genotypes = rbind("0/1", "0/1", "1/1")
+  )
+  vcf_two <- write_merge_vcf("b",
+    data.frame(
+      chrom = "1", pos = c(100, 200), id = ".", ref = c("A", "G"),
+      alt = c("C", "T")
+    ),
+    genotypes = rbind("0/1", "1/1")
+  )
+  # (the name of file one, with its dot escaped for the regular expression)
+  vcf_one_name <- gsub(".", "\\.", basename(vcf_one), fixed = TRUE)
+  expect_error(
+    gt_merge_vcfs(c(vcf_one, vcf_two), backingfile = tempfile(), quiet = TRUE),
+    paste0(
+      "the REF alleles of 1 loci differ between files or within a file .* ",
+      "1:100 \\(A/C and G/T in ", vcf_one_name, "\\)"
+    )
+  )
+})
+
 test_that("gt_merge_vcfs drops REF mismatches with split ALT alleles", {
   # at 1:100, the files have A/C, G/T and A/G: A/C and A/G would be split
   # into separate sites, but G/T has another REF allele, so no site is kept
