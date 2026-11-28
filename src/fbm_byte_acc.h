@@ -175,15 +175,37 @@ inline std::vector<size_t> class_ids(size_t n, Same same,
 
 /******************************************************************************/
 
-// Accessor to the raw bytes of a subset (rows and columns) of an FBM.code256
+/**
+ * @brief Accessor to the raw bytes of a subset (rows and columns) of an
+ *   FBM.code256.
+ *
+ * @details Each locus is resolved to a pointer to the start of its column
+ *   (col()), the rows are converted once to 0-based indices, and code256 is
+ *   copied into a plain array (code()), so that kernels can build lookup
+ *   tables on the raw bytes (see the file comment). The row and column
+ *   indices are checked once, when the accessor is built: missing values
+ *   first (subtracting 1 from NA_INTEGER, the smallest int, would overflow),
+ *   then the bounds.
+ */
 class FBMByteAcc {
 public:
+  /**
+   * @brief Build the accessor, checking the indices.
+   * @param BM the FBM.code256 (an environment with its address and code256)
+   * @param rowInd the (1-based) rows of the individuals
+   * @param colInd the (1-based) columns of the loci; the vector is used
+   *   directly (not copied), so it must outlive the accessor
+   */
   FBMByteAcc(Environment BM,
              const IntegerVector& rowInd,
              const IntegerVector& colInd) {
     XPtr<FBM> xpBM = BM["address"];
     _pMat = static_cast<const unsigned char*>(xpBM->matrix());
     _nrow_fbm = xpBM->nrow();
+    // missing indices would overflow when converted to 0-based indices
+    for (R_xlen_t i = 0; i < rowInd.size(); i++) {
+      if (rowInd[i] == NA_INTEGER) stop("rowInd must not contain NA");
+    }
     // 0-based row indices (checking bounds)
     _rows = vec_int_to_size(rowInd, _nrow_fbm, 1);
     // check the bounds of the (1-based) column indices, but keep using the
@@ -192,6 +214,8 @@ public:
     _ncol = colInd.size();
     _colInd = colInd.begin();
     for (size_t j = 0; j < _ncol; j++) {
+      // NA first, as NA_INTEGER - 1 would overflow
+      if (_colInd[j] == NA_INTEGER) stop("colInd must not contain NA");
       myassert_bounds(static_cast<size_t>(_colInd[j] - 1), ncol_fbm);
     }
     // copy the code used to decode each byte into a plain array

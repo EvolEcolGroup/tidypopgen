@@ -60,6 +60,8 @@
 * the population statistics and pairwise Fst kernels share their loop over
   blocks of loci and the lookup tables of the allele counts
 * the unused C++ functions `hwe_on_matrix()` and `SNPHWE2_R()` are removed
+* the accessor of the C++ kernels checks for missing row and column indices
+  before converting them (which overflowed), and then their bounds
 
 # tidypopgen 1.1.0
 
