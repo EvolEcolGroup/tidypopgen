@@ -156,6 +156,8 @@ static void grm_rank_update(double* G, const double* Z, std::size_t n,
   typedef Eigen::Map<Eigen::MatrixXd> MapMat;
   const Eigen::Index n_e = static_cast<Eigen::Index>(n);
   MapMat g(G, n_e, n_e);
+  // (at least one thread, as in grm_loadings_cpp())
+  const int n_threads = std::max(ncores, 1);
   // panels of 256 columns: rows j0 to n - 1 of columns j0 to j0 + w - 1;
   // later panels are shorter, so use a dynamic schedule
   const Eigen::Index panel = 256;
@@ -166,7 +168,7 @@ static void grm_rank_update(double* G, const double* Z, std::size_t n,
     // this sub-block of loci in single precision
     Eigen::MatrixXf zf = Eigen::Map<const Eigen::MatrixXd>(
       Z + s0 * n, n_e, ns).cast<float>();
-    #pragma omp parallel for num_threads(ncores) schedule(dynamic, 1)
+    #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 1)
     for (Eigen::Index p = 0; p < n_panels; p++) {
       Eigen::Index j0 = p * panel;
       Eigen::Index w = std::min(panel, n_e - j0);
@@ -434,7 +436,7 @@ NumericMatrix grm_loadings_cpp(Environment BM,
  *   loci
  * @param center,scale the centre and scale of each locus
  * @param S the n x K regressors (without the intercept)
- * @param ncores the number of OpenMP threads
+ * @param ncores the number of OpenMP threads (one if below 1)
  * @return the m x K coefficients of the columns of S (not of the
  *   intercept), with the number of individuals genotyped at each locus as
  *   the attribute "n_genotyped" (for the minimum that gt_dapc() asks for,
@@ -500,11 +502,13 @@ NumericMatrix grm_loci_lsq_cpp(Environment BM,
   int* p_n = n_genotyped.begin();
   // (NA_REAL is read once, outside the parallel loops)
   const double na = NA_REAL;
+  // (at least one thread, as in grm_loadings_cpp())
+  const int n_threads = std::max(ncores, 1);
   // the loci are processed in chunks, to check for user interrupts
   const std::size_t chunk = 16384;
   for (std::size_t l0 = 0; l0 < m; l0 += chunk) {
     const Eigen::Index nb = static_cast<Eigen::Index>(std::min(chunk, m - l0));
-    #pragma omp parallel num_threads(ncores)
+    #pragma omp parallel num_threads(n_threads)
     {
       // the sums of x_i over the individuals with genotypes 1 and 2, and of
       // w_i over the missing ones (rows 1 to 3 of acc, of P2 entries each)

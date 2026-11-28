@@ -155,6 +155,9 @@
 * the package is compiled with `EIGEN_DONT_PARALLELIZE`: Eigen's products run
   only on the package's own threads, so results do not change when another
   package sets Eigen's number of threads
+* the C++ kernels of the GRM, the loadings and the projection of `gt_pca()`
+  and of the locus regression of `gt_dapc()` run on one thread when given
+  fewer than one core
 
 # tidypopgen 1.1.0
 

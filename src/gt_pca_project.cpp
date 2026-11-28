@@ -106,7 +106,7 @@ inline void pca_decode_locus(const unsigned char* p_col,
  * @param block_size the number of loci decoded at a time
  * @param use_blas whether to use the BLAS (otherwise Eigen)
  * @param ncores the number of OpenMP threads (Eigen only; each product runs
- *   on one of them)
+ *   on one of them; one if below 1)
  * @return a list with XV, row_sums_sq, n_missing and miss (see above)
  */
 // [[Rcpp::export]]
@@ -138,6 +138,8 @@ List pca_project_cpp(Environment BM,
     Rcpp::stop("V, center and scale should have one row or value per locus.");
   }
   if (block_size < 1) Rcpp::stop("block_size should be positive.");
+  // (at least one thread, as in grm_loadings_cpp())
+  const int n_threads = std::max(ncores, 1);
 
   // 0-based rows, columns and least squares components, checked
   const std::vector<std::size_t> rows = fbm_offsets(rowInd, nrow_fbm);
@@ -224,7 +226,7 @@ List pca_project_cpp(Environment BM,
       const Eigen::Index n_chunks = (n_e + chunk - 1) / chunk;
       // (each product on the thread of its block of individuals: Eigen does
       // not use threads of its own, see the top of this file)
-      #pragma omp parallel for num_threads(ncores) schedule(dynamic, 1)
+      #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 1)
       for (Eigen::Index c = 0; c < n_chunks; c++) {
         Eigen::Index i0 = c * chunk;
         Eigen::Index ni = std::min(chunk, n_e - i0);
