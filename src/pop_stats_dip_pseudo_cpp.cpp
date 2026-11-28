@@ -23,8 +23,8 @@
 // number of global statistics
 const int n_global = 10;
 
-// mean of the non-NaN values of x (length n, with stride), accumulated in
-// long double as in R's rowMeans(x, na.rm = TRUE)
+// mean of the non-NaN values of x (length n), accumulated in long double as
+// in R's rowMeans(x, na.rm = TRUE)
 inline double mean_na_rm(const double* x, size_t n) {
   long double sum = 0.0;
   int cnt = 0;
@@ -71,6 +71,40 @@ private:
 
 /******************************************************************************/
 
+/**
+ * @brief Population statistics of Nei (1987), by group and globally, in a
+ *   single pass over the genotypes.
+ *
+ * @details See the comment at the top of the file. The genotypes of each
+ *   block of loci are summarised by group with
+ *   GroupedSummariesDipPseudo::block_sums(), and the statistics of each
+ *   locus are computed in parallel from the sums of its groups: for each
+ *   group, the observed heterozygosity Ho, the gene diversity Hs (Nei 1987,
+ *   eqn 7.39) and Fis; and the global statistics Ho, Hs, Ht, Dst, Htp, Dstp,
+ *   Fst, Fstp, Fis and Dest (as hierfstat::basic.stats()). The genome-wide
+ *   means are then accumulated locus by locus, in order, so they do not
+ *   depend on the number of cores or on the block size.
+ *
+ *   References: Nei M (1987) Molecular Evolutionary Genetics. Columbia
+ *   University Press. Goudet J (2005) hierfstat, a package for R to compute
+ *   and test hierarchical F-statistics. Mol Ecol Notes 5:184-186.
+ * @param BM the FBM.code256 of the genotypes
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param groupIds the (0-based) group of each individual
+ * @param ngroups the number of groups
+ * @param ploidy the ploidy of each individual (diploid data only: the R
+ *   callers use stopifnot_diploid() or stopifnot_no_pseudohaploid())
+ * @param by_locus_ho,by_locus_hs,by_locus_fis,by_locus_global should the
+ *   statistics by locus (loci x groups matrices, or loci x 10 for the
+ *   global ones) be returned? (empty matrices otherwise)
+ * @param block_size the number of loci in each block
+ * @param ncores the number of OpenMP threads
+ * @return a list with the statistics by locus (ho, hs, fis, global), the
+ *   genome-wide means of each group (mean_ho, mean_hs, mean_fis), and the
+ *   genome-wide means of the global statistics, keeping (mean_global) or
+ *   dropping (mean_global_finite) infinite values
+ */
 // [[Rcpp::export]]
 List pop_stats_dip_pseudo_cpp(Environment BM,
                               const IntegerVector& rowInd,

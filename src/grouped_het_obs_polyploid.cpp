@@ -4,16 +4,34 @@
 
 /******************************************************************************/
 
-// Compute per-locus, per-group observed heterozygosity, defined simply as
-// the proportion of heterozygous individuals (integer dosage strictly between
-// 0 and the individual's own ploidy, see is_het_dosage()) among the
-// non-missing individuals in that group.
-// Unlike the allele-frequency-based statistics (gene diversity, Fis, Fst,
-// ...), this definition is ploidy-agnostic and requires no weighting
-// decision, so it is valid even for groups that mix individuals of
-// different ploidy. Loci are processed in blocks of block_size, checking for
-// user interrupts between blocks.
-
+/**
+ * @brief Observed heterozygosity at each locus, for each group, for any
+ *   ploidy.
+ *
+ * @details Observed heterozygosity is defined simply as the proportion of
+ *   heterozygous individuals (integer dosage strictly between 0 and the
+ *   individual's own ploidy, see is_het_dosage()) among the non-missing
+ *   individuals in that group. Unlike the allele-frequency-based statistics
+ *   (gene diversity, Fis, Fst, ...), this definition is ploidy-agnostic and
+ *   requires no weighting decision, so it is valid even for groups that mix
+ *   individuals of different ploidy. Individuals of each ploidy use their
+ *   own lookup table (see class_ids() and build_luts()), which packs the
+ *   valid and heterozygous indicators into two 32-bit counters summed by
+ *   lut_sums<2>(). Used by pop_het_obs() for polyploid and mixed-ploidy
+ *   data. Loci are processed in blocks of block_size, checking for user
+ *   interrupts between blocks.
+ * @param BM the FBM.code256 of the genotypes
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param groupIds the (0-based) group of each individual
+ * @param ngroups the number of groups
+ * @param ploidy the ploidy of each individual
+ * @param ncores the number of OpenMP threads
+ * @param block_size the number of loci in each block
+ * @return a list of two loci x groups matrices: het_obs, the observed
+ *   heterozygosity (NaN for groups without valid genotypes), and n, the
+ *   number of individuals with a valid genotype
+ */
 // [[Rcpp::export]]
 ListOf<NumericMatrix> grouped_het_obs_polyploid(Environment BM,
                                    const IntegerVector& rowInd,

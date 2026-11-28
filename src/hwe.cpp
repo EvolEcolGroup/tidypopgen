@@ -29,6 +29,25 @@ using namespace Rcpp;
 #define SMALL_EPSILON 0.00000000000005684341886080801486968994140625
 #define EXACT_TEST_BIAS 0.00000000000000000000000010339757656912845935892608650874535669572651386260986328125
 
+/**
+ * @brief Exact test of Hardy-Weinberg equilibrium at a biallelic locus.
+ *
+ * @details PLINK 1.90's SNPHWE2() (see the licence above), used by
+ *   gt_grouped_hwe() (loci_hwe()) and loci_qc_cpp() (qc_report_loci()):
+ *   the exact test of Wigginton, Cutler & Abecasis (2005), with the mid-p
+ *   variant of Graffelman & Moreno (2013). Details from the original
+ *   comments follow in the body.
+ *
+ *   References: Wigginton JE, Cutler DJ, Abecasis GR (2005) A note on exact
+ *   tests of Hardy-Weinberg equilibrium. Am J Hum Genet 76:887-893.
+ *   Graffelman J, Moreno V (2013) The mid p-value in exact tests for
+ *   Hardy-Weinberg equilibrium. Stat Appl Genet Mol Biol 12:433-448.
+ * @param obs_hets the number of heterozygotes
+ * @param obs_hom1 the number of homozygotes for the first allele
+ * @param obs_hom2 the number of homozygotes for the second allele
+ * @param midp if non-zero, the mid-p value is returned
+ * @return the p-value
+ */
 double SNPHWE2(int32_t obs_hets, int32_t obs_hom1, int32_t obs_hom2, uint32_t midp) {
   // This function implements an exact SNP test of Hardy-Weinberg
   // Equilibrium as described in Wigginton, JE, Cutler, DJ, and
@@ -191,10 +210,19 @@ double SNPHWE2(int32_t obs_hets, int32_t obs_hom1, int32_t obs_hom2, uint32_t mi
 }
 
 /******************************************************************************/
-// Lookup table to count genotypes by class, packing four 16-bit counters:
-// dosage 0, 1 and 2 (counters 0 to 2) and missing genotypes (counter 3). As
-// in the original implementation, non-integer dosages are truncated; dosages
-// above 2 (which only occur for non-diploid data) are not counted.
+
+/**
+ * @brief Lookup table to count genotypes by class.
+ *
+ * @details Each of the 256 entries (one per byte value of the FBM) packs
+ *   four 16-bit counters: dosage 0, 1 and 2 (counters 0 to 2) and missing
+ *   genotypes (counter 3). As in the original implementation, non-integer
+ *   dosages are truncated; dosages above 2 (which only occur for non-diploid
+ *   data) are not counted. Used by gt_grouped_hwe() and loci_qc_cpp(), with
+ *   LutSums<4>.
+ * @param acc the accessor, which gives the decoded value of each byte
+ * @return the 256 packed entries
+ */
 std::vector<uint64_t> genotype_count_lut(const FBMByteAcc& acc) {
   std::vector<uint64_t> lut(256, 0);
   for (int b = 0; b < 256; b++) {
@@ -210,11 +238,28 @@ std::vector<uint64_t> genotype_count_lut(const FBMByteAcc& acc) {
 }
 
 /******************************************************************************/
-// Estimate HWE p on a grouped gen_tibble
-// this only works for diploid data. Loci are processed in blocks of
-// block_size, checking for user interrupts between blocks.
 
-
+/**
+ * @brief HWE exact test p-values at each locus, for each group.
+ *
+ * @details Counts the genotypes with dosage 0, 1 and 2 of each group at each
+ *   locus (with genotype_count_lut() and LutSums<4>), and runs SNPHWE2() on
+ *   them, within the parallel loop over loci. This only works for diploid
+ *   data: the R caller, loci_hwe(), stops on other data with
+ *   stopifnot_diploid() (which also refuses pseudohaploid data that include
+ *   individuals of ploidy 1). Ungrouped data are a single group. Loci are
+ *   processed in blocks of block_size, checking for user interrupts between
+ *   blocks.
+ * @param BM the FBM.code256 of the genotypes
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param groupIds the (0-based) group of each individual
+ * @param ngroups the number of groups
+ * @param midp if non-zero, mid-p values are returned
+ * @param ncores the number of OpenMP threads
+ * @param block_size the number of loci in each block
+ * @return a loci x groups matrix of p-values
+ */
 // [[Rcpp::export]]
 NumericMatrix gt_grouped_hwe(Environment BM,
                                      const IntegerVector& rowInd,

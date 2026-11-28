@@ -11,23 +11,39 @@ std::vector<uint64_t> genotype_count_lut(const FBMByteAcc& acc);
 
 /******************************************************************************/
 
-// Compute the statistics of qc_report_loci() (minor allele frequency,
-// missingness and HWE exact test p-value) in a single pass over the
-// genotypes, rather than reading them once for each statistic.
-//
-// For each locus, we count the genotypes with dosage 0, 1 and 2 and the
-// missing genotypes, separately for each group and ploidy (ploidy one for
-// pseudohaploid individuals, which store their allele as a 0/2 dosage), and
-// derive:
-// - maf: the minor allele frequency over all individuals, as loci_maf()
-// - missingness: the proportion of missing genotypes, as loci_missingness()
-// - hwe_p: the smallest HWE p-value across groups (computed only if hwe is
-//   TRUE, otherwise NA), as loci_hwe()
-// Since counts are exact, results are identical to those functions. This
-// requires all non-missing codes to be 0, 1 or 2 (i.e. raw calls or imputed
-// calls, but not dosages). Loci are processed in blocks of block_size,
-// checking for user interrupts between blocks.
-
+/**
+ * @brief The statistics of qc_report_loci() in a single pass over the
+ *   genotypes.
+ *
+ * @details Computes the minor allele frequency, the missingness and the HWE
+ *   exact test p-value of each locus, rather than reading the genotypes once
+ *   for each statistic. For each locus, we count the genotypes with dosage
+ *   0, 1 and 2 and the missing genotypes (genotype_count_lut() and
+ *   LutSums<4>), separately for each group and ploidy class (ploidy 1 for
+ *   pseudohaploid individuals, which store their allele as a 0/2 dosage and
+ *   are weighted by allele_weight()), and derive:
+ *   - maf: the minor allele frequency over all individuals, as loci_maf();
+ *   - missingness: the proportion of missing genotypes, as
+ *     loci_missingness();
+ *   - hwe_p: the smallest HWE p-value across groups (SNPHWE2(), computed
+ *     only if hwe is TRUE, otherwise NA), as loci_hwe().
+ *   Since counts are exact, results are identical to those functions. This
+ *   requires all non-missing codes to be 0, 1 or 2 (i.e. raw calls or
+ *   imputed calls, but not dosages), and diploid or pseudohaploid data (as
+ *   qc_report_loci() checks). Loci are processed in blocks of block_size,
+ *   checking for user interrupts between blocks.
+ * @param BM the FBM.code256 of the genotypes
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param groupIds the (0-based) group of each individual (for HWE)
+ * @param ngroups the number of groups
+ * @param ploidy the ploidy of each individual (1 for pseudohaploids)
+ * @param hwe should the HWE p-values be computed?
+ * @param midp if non-zero, mid-p values are used
+ * @param ncores the number of OpenMP threads
+ * @param block_size the number of loci in each block
+ * @return a list with the vectors maf, missingness and hwe_p
+ */
 // [[Rcpp::export]]
 List loci_qc_cpp(Environment BM,
                  const IntegerVector& rowInd,

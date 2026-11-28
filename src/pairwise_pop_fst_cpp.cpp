@@ -135,19 +135,40 @@ inline void fst_pairs(const IntegerMatrix& pairwise_combn, size_t ngroups,
 }
 
 /******************************************************************************/
-// Compute the numerator and denominator of pairwise Fst for all pairs of
-// groups, in a single pass over the FBM.
-//
-// Loci are processed in blocks of `block_size` loci: for each block, we first
-// summarise the genotypes of each group (in parallel over loci), and then
-// compute the numerator and denominator of Fst for every pair of groups (in
-// parallel over pairs). For each pair, consume(k, j0, nb, num, den) is then
-// called with the numerators and denominators of the nb loci of the block
-// (starting at locus j0); as each pair is handled by a single thread, and
-// blocks are processed in order, consume() sees the loci of each pair in
-// order, so sums accumulated by it do not depend on the number of cores or
-// on the block size. Memory use is limited to the block summaries, as we
-// never store the full loci x groups summaries.
+
+/**
+ * @brief Numerators and denominators of pairwise Fst for all pairs of
+ *   groups, in a single pass over the FBM.
+ *
+ * @details Loci are processed in blocks of `block_size` loci: for each
+ *   block, we first summarise the genotypes of each group (in parallel over
+ *   loci, with GroupedSummariesDipPseudo::block_sums()), storing the
+ *   frequencies, the number of valid alleles and the within-group term of
+ *   each group, and then compute the numerator and denominator of Fst for
+ *   every pair of groups (in parallel over pairs), with the method's
+ *   formula (Hudson: Bhatia et al. 2013; Nei87: Nei 1987, as
+ *   hierfstat::pairwise.neifst(); WC84: Weir & Cockerham 1984, as
+ *   hierfstat::pairwise.WCfst()). For each pair, consume(k, j0, nb, num,
+ *   den) is then called with the numerators and denominators of the nb loci
+ *   of the block (starting at locus j0); as each pair is handled by a single
+ *   thread, and blocks are processed in order, consume() sees the loci of
+ *   each pair in order, so sums accumulated by it do not depend on the
+ *   number of cores or on the block size. Memory use is limited to the block
+ *   summaries, as we never store the full loci x groups summaries.
+ *
+ *   References: Bhatia G, Patterson N, Sankararaman S, Price AL (2013)
+ *   Estimating and interpreting FST: the impact of rare variants. Genome
+ *   Res 23:1514-1521. Nei M (1987) Molecular Evolutionary Genetics. Weir BS,
+ *   Cockerham CC (1984) Estimating F-statistics for the analysis of
+ *   population structure. Evolution 38:1358-1370.
+ * @param summ the summaries of the genotypes by group
+ * @param pop1,pop2 the (0-based) groups of each pair
+ * @param method_id the method (see fst_method_id())
+ * @param block_size the number of loci in each block
+ * @param ncores the number of OpenMP threads
+ * @param consume callback consume(k, j0, nb, num, den) for pair k and the
+ *   nb loci of a block starting at locus j0
+ */
 template <class Consumer>
 void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
                          const std::vector<int>& pop1,

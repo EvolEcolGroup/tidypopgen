@@ -62,6 +62,7 @@
 * the unused C++ functions `hwe_on_matrix()` and `SNPHWE2_R()` are removed
 * the accessor of the C++ kernels checks for missing row and column indices
   before converting them (which overflowed), and then their bounds
+* doxygen documentation for the per-locus and per-individual C++ kernels
 
 # tidypopgen 1.1.0
 
