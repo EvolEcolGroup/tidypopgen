@@ -51,6 +51,8 @@
   genotypes of individuals of any ploidy (`gt_ind_hetero_polyploid()` is gone)
 * one C++ kernel, `gt_grouped_pi()`, computes pi for any ploidy, grouped or
   not, replacing four kernels
+* one C++ kernel, `grouped_alt_freq_cpp()`, computes allele frequencies for
+  any ploidy, grouped or not, replacing three kernels
 
 # tidypopgen 1.1.0
 

@@ -230,9 +230,7 @@ gt_to_aftable <- function(
   if (!inherits(.x, "grouped_df")) {
     stop(".x should be a grouped df")
   }
-  # allele frequencies are computed for diploid and pseudohaploid data only
-  # (the kernel weights the dosages of individuals of ploidy 1 as
-  # pseudohaploids, which would halve the frequencies of haploids)
+  # f-statistics are only computed for diploid and pseudohaploid data
   stopifnot_dip_pseudo(.x)
   # the aftable is passed on to admixtools, so always drop empty groups (e.g.
   # from group_by(.drop = FALSE)), which would be populations without data
@@ -244,14 +242,15 @@ gt_to_aftable <- function(
   geno_fbm <- .gt_get_fbm(.x)
   groups <- .group_info(.x)
 
-  aftable <- grouped_alt_freq_dip_pseudo_cpp(
+  aftable <- grouped_alt_freq_cpp(
     BM = geno_fbm,
     rowInd = .gt_fbm_rows(.x),
     colInd = .gt_fbm_cols(.x),
     groupIds = groups$ids,
     ngroups = groups$n,
-    ncores = n_cores,
     ploidy = indiv_ploidy(.x),
+    is_pseudohaploid = is_pseudohaploid(.x),
+    ncores = n_cores,
     as_counts = FALSE
   )
 
