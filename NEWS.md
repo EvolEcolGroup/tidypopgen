@@ -137,6 +137,9 @@
 * the hash tables of the C++ code share their final mix, and the conversion of
   alleles to R strings is written once
 * the C++ readers, writers and sidecar code have doxygen documentation
+* the projection kernel of `predict.gt_pca()` counts values other than 0, 1
+  and 2 as missing genotypes, as the GRM of `gt_pca()` and the pairwise
+  kernels do
 
 # tidypopgen 1.1.0
 

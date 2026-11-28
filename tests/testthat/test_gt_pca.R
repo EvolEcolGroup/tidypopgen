@@ -1170,6 +1170,36 @@ test_that("projections with missing genotypes match an R reference", {
   expect_identical(is.na(sparse[, 1]), n_obs < 3, ignore_attr = TRUE)
 })
 
+test_that("the projection kernel counts values other than 0, 1, 2 as missing", {
+  # bytes 0 to 2 decode to genotypes 0 to 2 and byte 3 to NA; bytes 4 and 5
+  # decode to 3 and 0.5, which are not genotypes either: they are missing,
+  # as in the GRM of gt_pca() and the pairwise kernels (fbm_geno_classes())
+  code <- c(0, 1, 2, NA, 3, 0.5, rep(NA, 250))
+  # 4 individuals x 3 loci: individual 4 has byte 4 at the first locus,
+  # individual 2 byte 5 at the second and byte 3 at the third
+  bytes <- c(0, 1, 2, 4, 2, 5, 1, 0, 1, 3, 0, 2)
+  odd_fbm <- bigstatsr::FBM.code256(4, 3,
+    code = code, init = bytes, backingfile = tempfile()
+  )
+  # the same genotypes, with bytes 4 and 5 replaced by the missing byte 3
+  na_fbm <- bigstatsr::FBM.code256(4, 3,
+    code = code, init = replace(bytes, bytes > 3, 3), backingfile = tempfile()
+  )
+  v <- matrix(c(0.5, -0.2, 0.1, 0.3, 0.4, -0.6), 3, 2)
+  project <- function(fbm, use_blas) {
+    pca_project_cpp(
+      BM = fbm, rowInd = 1:4, colInd = 1:3, center = c(0.8, 1, 1.2),
+      scale = c(0.7, 0.8, 0.9), V = v, lsq_pcs = 1:2, block_size = 2L,
+      use_blas = use_blas, ncores = 1L
+    )
+  }
+  for (use_blas in c(TRUE, FALSE)) {
+    odd_proj <- project(odd_fbm, use_blas)
+    expect_identical(odd_proj$n_missing, c(0, 2, 0, 1))
+    expect_identical(odd_proj, project(na_fbm, use_blas))
+  }
+})
+
 test_that("gt_pca works with pseudohaploids, coded as homozygous diploids", {
   set.seed(1)
   n <- 30

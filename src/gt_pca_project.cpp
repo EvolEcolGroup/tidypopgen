@@ -31,8 +31,8 @@
  * @param p_col the raw bytes of the locus (its column of the FBM)
  * @param rows the 0-based rows of the n individuals
  * @param n the number of individuals
- * @param code,missing_byte the decoded value of each raw byte, and whether
- *   it is missing
+ * @param geno_of_byte the genotype of each raw byte: 0, 1 or 2, or
+ *   FBM_GENO_MISSING (see fbm_geno_classes())
  * @param c,inv_s the centre of the locus and the inverse of its scale (0
  *   for loci without a scale)
  * @param z,row_sums_sq,n_missing,mi see above (mi is not used without
@@ -41,14 +41,16 @@
 template <bool WITH_MI>
 inline void pca_decode_locus(const unsigned char* p_col,
                              const std::size_t* rows, std::size_t n,
-                             const double* code, const bool* missing_byte,
+                             const uint8_t* geno_of_byte,
                              double c, double inv_s, double* z,
                              double* row_sums_sq, double* n_missing,
                              double* mi) {
   for (std::size_t i = 0; i < n; i++) {
-    const unsigned char byte = p_col[rows[i]];
-    const bool is_missing = missing_byte[byte];
-    const double v = is_missing ? 0.0 : (code[byte] - c) * inv_s;
+    const uint8_t g = geno_of_byte[p_col[rows[i]]];
+    const bool is_missing = (g == FBM_GENO_MISSING);
+    // (g is 0, 1 or 2 when not missing, as a double exactly its decoded
+    // value)
+    const double v = is_missing ? 0.0 : (g - c) * inv_s;
     z[i] = v;
     row_sums_sq[i] += v * v;
     n_missing[i] += is_missing;
@@ -85,7 +87,9 @@ inline void pca_decode_locus(const unsigned char* p_col,
  *   ancestry prediction using principal component analysis, Bioinformatics
  *   36:3439-3446, for OADP.
  *
- * @param BM the FBM.code256 of the genotypes (decoded through its code256)
+ * @param BM the FBM.code256 of the genotypes, decoded through its code256:
+ *   bytes that decode to anything other than 0, 1 or 2 (NA, or other
+ *   dosages) are missing, as in the GRM of gt_pca() (see fbm_geno_classes())
  * @param rowInd the (1-based) rows of the individuals
  * @param colInd the (1-based) columns of the loci
  * @param center,scale the centre and scale of each locus (from the gt_pca)
@@ -133,17 +137,12 @@ List pca_project_cpp(Environment BM,
   const std::vector<std::size_t> pcs =
     fbm_offsets(lsq_pcs, K, "lsq_pcs out of bounds.");
 
-  // decoded value of each raw byte (NA, or anything below -1, is missing)
-  NumericVector code256 = BM["code256"];
-  if (code256.size() != 256) {
-    Rcpp::stop("The FBM should have a code256 of 256 values.");
-  }
-  double code[256];
-  bool missing_byte[256];
-  for (int b = 0; b < 256; b++) {
-    code[b] = code256[b];
-    missing_byte[b] = !(code[b] > -1);
-  }
+  // the genotype of each raw byte, decoded through the code256: 0, 1 or 2,
+  // and missing for any other decoded value (NA, or another dosage), with
+  // the rule of the GRM of gt_pca() (grm_z_lut()) and of the pairwise
+  // kernels (see fbm_geno_classes())
+  uint8_t geno_of_byte[256];
+  fbm_geno_classes(BM, geno_of_byte);
 
   const double* p_V = V.begin();
   const std::size_t bs =
@@ -169,12 +168,12 @@ List pca_project_cpp(Environment BM,
       double* z = &Z[s * n];
       // (the indicators of missing genotypes only for least squares)
       if (K2 > 0) {
-        pca_decode_locus<true>(p_col, rows.data(), n, code, missing_byte, c,
+        pca_decode_locus<true>(p_col, rows.data(), n, geno_of_byte, c,
                                inv_s, z, row_sums_sq.data(),
                                n_missing.data(), &Mi[s * n]);
       } else {
-        pca_decode_locus<false>(p_col, rows.data(), n, code, missing_byte,
-                                c, inv_s, z, row_sums_sq.data(),
+        pca_decode_locus<false>(p_col, rows.data(), n, geno_of_byte, c,
+                                inv_s, z, row_sums_sq.data(),
                                 n_missing.data(), nullptr);
       }
       // the loadings of this locus, and the products of those for lsq
