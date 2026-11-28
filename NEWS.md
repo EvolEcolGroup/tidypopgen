@@ -46,8 +46,27 @@
   data, which now give an error
 * `gt_roh_window()` (deprecated): fix runs in polyploid and pseudohaploid
   data, which now give an error too
+
 ## Internal changes
 
+* one helper, `allele_weights()`, gives the allele weights of each individual
+  (pseudohaploid, haploid, diploid or polyploid) to the C++ kernels
+* one helper, `class_ids()`, gives individuals that need different lookup
+  tables (e.g. different ploidies) their class in the C++ kernels
+* one C++ kernel, `gt_ind_hetero()`, counts heterozygous and missing
+  genotypes of individuals of any ploidy (`gt_ind_hetero_polyploid()` is gone)
+* one C++ kernel, `gt_grouped_pi()`, computes pi for any ploidy, grouped or
+  not, replacing four kernels
+* one C++ kernel, `grouped_alt_freq_cpp()`, computes allele frequencies for
+  any ploidy, grouped or not, replacing three kernels
+* `grouped_missingness_cpp()` also counts missing genotypes for ungrouped
+  data (`missingness_cpp()` is gone)
+* the population statistics and pairwise Fst kernels share their loop over
+  blocks of loci and the lookup tables of the allele counts
+* the unused C++ functions `hwe_on_matrix()` and `SNPHWE2_R()` are removed
+* the accessor of the C++ kernels checks for missing row and column indices
+  before converting them (which overflowed), and then their bounds
+* doxygen documentation for the per-locus and per-individual C++ kernels
 * the bit-packed pairwise kernels (KING, IBS, allele sharing, GRM) check for
   user interrupts between chunks of loci
 * `snp_king()` and `pairwise_king()` compare all the loci in a single pass
@@ -80,27 +99,6 @@
   refuses missing values in its flags of loci to swap
 * experiment (benchmark before keeping): the LD kernels pack the genotypes
   without a branch on each genotype
-
-## Internal changes
-
-* one helper, `allele_weights()`, gives the allele weights of each individual
-  (pseudohaploid, haploid, diploid or polyploid) to the C++ kernels
-* one helper, `class_ids()`, gives individuals that need different lookup
-  tables (e.g. different ploidies) their class in the C++ kernels
-* one C++ kernel, `gt_ind_hetero()`, counts heterozygous and missing
-  genotypes of individuals of any ploidy (`gt_ind_hetero_polyploid()` is gone)
-* one C++ kernel, `gt_grouped_pi()`, computes pi for any ploidy, grouped or
-  not, replacing four kernels
-* one C++ kernel, `grouped_alt_freq_cpp()`, computes allele frequencies for
-  any ploidy, grouped or not, replacing three kernels
-* `grouped_missingness_cpp()` also counts missing genotypes for ungrouped
-  data (`missingness_cpp()` is gone)
-* the population statistics and pairwise Fst kernels share their loop over
-  blocks of loci and the lookup tables of the allele counts
-* the unused C++ functions `hwe_on_matrix()` and `SNPHWE2_R()` are removed
-* the accessor of the C++ kernels checks for missing row and column indices
-  before converting them (which overflowed), and then their bounds
-* doxygen documentation for the per-locus and per-individual C++ kernels
 
 # tidypopgen 1.1.0
 
