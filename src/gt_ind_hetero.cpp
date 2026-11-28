@@ -11,7 +11,8 @@
 // Both share the same lookup-table kernel (gt_ind_het_na_counts(), see
 // gt_ind_counts.h); here all individuals use a single table, built from
 // code256 with the same rules as decoding each genotype (a genotype is
-// missing unless its decoded value is > -1, and heterozygous if it equals 1).
+// missing unless its decoded value is > -1, and heterozygous if it equals 1,
+// see is_het_dosage()).
 
 
 // [[Rcpp::export]]
@@ -26,7 +27,7 @@ IntegerMatrix gt_ind_hetero(Environment BM,
   for (int b = 0; b < 256; b++) {
     double x = code256[b];
     bool valid = x > -1; // false for NA (as NaN)
-    lut[b] = gt_pack_het_na(valid && (x == 1), !valid);
+    lut[b] = gt_pack_het_na(valid && is_het_dosage(x, 2), !valid);
   }
   // a single table for all individuals
   std::vector<std::size_t> row_class(rowInd.size(), 0);

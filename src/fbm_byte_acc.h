@@ -31,10 +31,31 @@
 
 #include <bigstatsr/BMCodeAcc.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <numeric>
 #include <vector>
+
+/******************************************************************************/
+
+/**
+ * @brief Is a decoded genotype heterozygous?
+ *
+ * @details The rule shared by every kernel that counts heterozygotes: a
+ *   genotype is heterozygous if its dosage is an integer strictly between 0
+ *   and the ploidy of the individual (e.g. 1 for a diploid; 1, 2 or 3 for a
+ *   tetraploid). Non-integer dosages (e.g. from imputation probabilities)
+ *   are never heterozygous, whatever the ploidy, and neither are missing
+ *   genotypes (NA and NaN fail every comparison). Kernels apply it once per
+ *   byte value when they build their lookup tables, never per genotype.
+ * @param x the decoded dosage (a value of code256)
+ * @param ploidy the ploidy of the individual
+ * @return true if the genotype is heterozygous
+ */
+inline bool is_het_dosage(double x, double ploidy) {
+  return x > 0 && x < ploidy && x == std::floor(x);
+}
 
 /******************************************************************************/
 
@@ -528,7 +549,11 @@ void alt_valid_counts(const FBMByteAcc& acc,
 // g, alt_sum[g], the sum of alternate allele dosages (multiplied by
 // 1 / (3 - ploidy), i.e. halved for pseudohaploids), n_alleles[g], the
 // number of valid alleles (sum of ploidy), and het2[g], twice the number of
-// heterozygotes (dosage 1), over the individuals with a valid genotype.
+// heterozygotes (see is_het_dosage(); the diploid rule, i.e. dosage 1, is
+// used for every individual, since heterozygote counts are only used for
+// diploid data: pseudohaploid data only reach pairwise_pop_fst() with
+// method "Hudson", which does not use them), over the individuals with a
+// valid genotype.
 //
 // When all codes are integers and ploidy is 1 or 2, it uses one lookup
 // table per ploidy that packs 2 * dosage * multiplier, ploidy and the
@@ -582,7 +607,9 @@ public:
           // NA (and NaN) fail this comparison, so they are not valid
           if (x > -1) {
             uint64_t alt2 = static_cast<uint64_t>(2 * x * (1 / (3 - p)));
-            uint64_t het = (x == 1) ? 1 : 0;
+            // heterozygotes are counted with the diploid rule for every
+            // individual (only diploids use them: see the class comment)
+            uint64_t het = is_het_dosage(x, 2) ? 1 : 0;
             _luts[256 * c + b] = alt2 | (static_cast<uint64_t>(p) << 21) |
               (het << 42);
           }
@@ -608,7 +635,7 @@ public:
         _is_valid[b] = (x > -1);
         // we add 2 for heterozygotes so that we can then divide by valid
         // alleles (heterozygote counts are meaningless for pseudohaploids)
-        _het_inc[b] = (x == 1) ? 2.0 : 0.0;
+        _het_inc[b] = is_het_dosage(x, 2) ? 2.0 : 0.0;
       }
     }
   }

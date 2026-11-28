@@ -5,8 +5,9 @@
 /******************************************************************************/
 
 // Compute per-locus, per-group observed heterozygosity, defined simply as
-// the proportion of heterozygous individuals (dosage neither 0 nor the
-// individual's own ploidy) among the non-missing individuals in that group.
+// the proportion of heterozygous individuals (integer dosage strictly between
+// 0 and the individual's own ploidy, see is_het_dosage()) among the
+// non-missing individuals in that group.
 // Unlike the allele-frequency-based statistics (gene diversity, Fis, Fst,
 // ...), this definition is ploidy-agnostic and requires no weighting
 // decision, so it is valid even for groups that mix individuals of
@@ -48,7 +49,7 @@ ListOf<NumericMatrix> grouped_het_obs_polyploid(Environment BM,
     for (int b = 0; b < 256; b++) {
       double x = acc.code(b);
       if (x > -1) {
-        uint64_t het = (x > 0 && x < ploidy_values[c]) ? 1 : 0;
+        uint64_t het = is_het_dosage(x, ploidy_values[c]) ? 1 : 0;
         luts[256 * c + b] = 1 | (het << 32);
       }
     }

@@ -34,6 +34,9 @@
   which now follow PLINK (23 to 26 in humans; MT was coded before X)
 * `loci_alt_freq()` and `loci_maf()`: loci without valid alleles are `NA`
   (they were `NaN` for a single individual, polyploids and grouped data)
+* `indiv_het_obs()` and `pop_het_obs()` on polyploid data: fix non-integer
+  dosages counted as heterozygous; only integer dosages strictly between 0 and
+  the ploidy are, as for diploids
 
 # tidypopgen 1.1.0
 

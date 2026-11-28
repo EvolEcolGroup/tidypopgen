@@ -7,9 +7,9 @@
 
 // Function to count heterozygotes and na alleles in a matrix of genotypes
 // by individual, generalised to arbitrary and mixed ploidy: a genotype is
-// heterozygous whenever its dosage is neither 0 nor the individual's own
-// ploidy (pseudohaploid dosages, which only ever take values 0 or 2, are
-// correctly never counted as heterozygous under this same rule).
+// heterozygous whenever its dosage is an integer strictly between 0 and the
+// individual's own ploidy (see is_het_dosage(); non-integer dosages, e.g.
+// from imputation, are never heterozygous).
 // It shares the lookup-table kernel of gt_ind_hetero() (see
 // gt_ind_counts.h), with one table per distinct ploidy value, so the
 // ploidy comparison is done once per (ploidy, byte) rather than once per
@@ -44,7 +44,7 @@ IntegerMatrix gt_ind_hetero_polyploid(Environment BM,
         double x = code256[b];
         bool valid = x > -1; // false for NA (as NaN)
         lut.push_back(
-          gt_pack_het_na(valid && (x > 0 && x < this_ploidy), !valid));
+          gt_pack_het_na(valid && is_het_dosage(x, this_ploidy), !valid));
       }
       row_class[i] = offset;
     } else {
