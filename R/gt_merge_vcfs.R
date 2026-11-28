@@ -31,7 +31,10 @@
 #'   be the base of the reference genome at that position, so `bcftools merge`
 #'   stops with an error, as does this function by default (`ref_mismatch =
 #'   "error"`, listing the first few mismatches). With `ref_mismatch = "drop"`
-#'   such sites are dropped; with `ref_mismatch = "swap"`, loci whose alleles
+#'   all the sites at a position with a REF mismatch are dropped (including
+#'   those that `alt_mismatch = "split"` would keep apart, e.g. A/C and A/G
+#'   when a third file has G/T), whatever the order of the files; with
+#'   `ref_mismatch = "swap"`, loci whose alleles
 #'   are swapped (A/C and C/A) are merged, swapping the genotypes of the later
 #'   file (as [rbind()][rbind.gen_tbl] does), and other mismatches are handled
 #'   as with `alt_mismatch`. Swapping is needed e.g. for *VCF* files exported
@@ -89,8 +92,8 @@
 #'   "split" keeps them as separate loci (see details).
 #' @param ref_mismatch what to do with loci at the same position that have a
 #'   different REF allele: "error" (the default) stops with an error, "drop"
-#'   drops the site, "swap" merges loci whose alleles are swapped, swapping
-#'   their genotypes (see details).
+#'   drops all the sites at that position, "swap" merges loci whose alleles
+#'   are swapped, swapping their genotypes (see details).
 #' @param force_samples boolean: whether to allow the same sample name in
 #'   different files, prefixing the duplicated names by the index of their file
 #'   (see details). Defaults to FALSE.

@@ -508,6 +508,44 @@ test_that("gt_merge_vcfs finds REF mismatches whatever the order of files", {
   }
 })
 
+test_that("gt_merge_vcfs drops REF mismatches with split ALT alleles", {
+  # at 1:100, the files have A/C, G/T and A/G: A/C and A/G would be split
+  # into separate sites, but G/T has another REF allele, so no site is kept
+  # at 1:100, whatever the order of the files (1:200 is the same in all)
+  vcf_ac <- write_merge_vcf("a",
+    data.frame(
+      chrom = "1", pos = c(100, 200), id = ".", ref = c("A", "G"),
+      alt = c("C", "T")
+    ),
+    genotypes = rbind("0/1", "1/1")
+  )
+  vcf_gt <- write_merge_vcf("b",
+    data.frame(
+      chrom = "1", pos = c(100, 200), id = ".", ref = c("G", "G"),
+      alt = c("T", "T")
+    ),
+    genotypes = rbind("0/1", "1/1")
+  )
+  vcf_ag <- write_merge_vcf("c",
+    data.frame(
+      chrom = "1", pos = c(100, 200), id = ".", ref = c("A", "G"),
+      alt = c("G", "T")
+    ),
+    genotypes = rbind("0/1", "1/1")
+  )
+  merged <- lapply(
+    list(c(vcf_ac, vcf_gt, vcf_ag), c(vcf_ac, vcf_ag, vcf_gt)),
+    function(files) {
+      gt_merge_vcfs(files,
+        alt_mismatch = "split", ref_mismatch = "drop",
+        backingfile = tempfile(), quiet = TRUE
+      )
+    }
+  )
+  expect_identical(show_loci(merged[[1]])$position, 200L)
+  expect_identical(show_loci(merged[[2]]), show_loci(merged[[1]]))
+})
+
 test_that("gt_merge_vcfs swaps genotypes with fewer alleles than the ploidy", {
   vcf_a <- write_merge_vcf("a",
     data.frame(

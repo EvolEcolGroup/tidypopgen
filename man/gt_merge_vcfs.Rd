@@ -40,8 +40,8 @@ same REF but a different ALT allele: "drop" (the default) drops the site,
 
 \item{ref_mismatch}{what to do with loci at the same position that have a
 different REF allele: "error" (the default) stops with an error, "drop"
-drops the site, "swap" merges loci whose alleles are swapped, swapping
-their genotypes (see details).}
+drops all the sites at that position, "swap" merges loci whose alleles
+are swapped, swapping their genotypes (see details).}
 
 \item{force_samples}{boolean: whether to allow the same sample name in
 different files, prefixing the duplicated names by the index of their file
@@ -128,7 +128,10 @@ kept as separate loci at the same position (which needs \code{allow_duplicates =
 \item loci with a different REF allele (e.g. A/C and C/A): the REF allele should
 be the base of the reference genome at that position, so \verb{bcftools merge}
 stops with an error, as does this function by default (\code{ref_mismatch = "error"}, listing the first few mismatches). With \code{ref_mismatch = "drop"}
-such sites are dropped; with \code{ref_mismatch = "swap"}, loci whose alleles
+all the sites at a position with a REF mismatch are dropped (including
+those that \code{alt_mismatch = "split"} would keep apart, e.g. A/C and A/G
+when a third file has G/T), whatever the order of the files; with
+\code{ref_mismatch = "swap"}, loci whose alleles
 are swapped (A/C and C/A) are merged, swapping the genotypes of the later
 file (as \link[=rbind.gen_tbl]{rbind()} does), and other mismatches are handled
 as with \code{alt_mismatch}. Swapping is needed e.g. for \emph{VCF} files exported

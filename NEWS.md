@@ -70,6 +70,9 @@
 * `gen_tibble()`, `gt_merge_vcfs()`, `gt_concat_vcfs()`: a *VCF* line with
   more genotypes than samples, or a tab at its end, is now an error (extra
   genotypes were ignored, and a tab on the first line gave a confusing error)
+* `gt_merge_vcfs(ref_mismatch = "drop", alt_mismatch = "split")`: fix sites
+  kept at a position with a REF mismatch in some orders of the files (e.g.
+  A/G after A/C, then G/T); no site is kept at such a position
 
 ## Internal changes
 
