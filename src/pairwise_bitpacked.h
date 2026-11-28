@@ -732,6 +732,60 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   return counts;
 }
 
+/**
+ * @brief Visit the pairs of the packed lower triangle returned by
+ *   pw_bitpacked_counts(), to fill symmetric n x n outputs.
+ *
+ * @details For each pair (i, j) with i <= j, calls f(c, ij, ji), with c the
+ *   Stat::N_COUNTS counts of the pair, and ij = j + i * n and ji = i + j * n
+ *   the positions of elements (j, i) and (i, j) of a column-major n x n
+ *   matrix (the same element when i == j). The callers write the value of
+ *   the pair at both positions (or, for accumulators, add it at ij and, if
+ *   ij != ji, at ji). f is inlined (a lambda passed by value).
+ *
+ * @param counts,tri_start the counts and the start of each column of the
+ *   packed lower triangle (see pw_bitpacked_counts(), without row_end)
+ * @param n the number of individuals
+ * @param f the function called for each pair
+ */
+template <class Stat, class F>
+inline void pw_scatter(const std::vector<uint32_t>& counts,
+                       const std::vector<std::size_t>& tri_start,
+                       std::size_t n, F f) {
+  for (std::size_t i = 0; i < n; i++) {
+    const uint32_t* c_i = counts.data() + tri_start[i] * Stat::N_COUNTS;
+    for (std::size_t j = i; j < n; j++) {
+      f(c_i + (j - i) * Stat::N_COUNTS, j + i * n, i + j * n);
+    }
+  }
+}
+
+/**
+ * @brief The row_end argument of pw_bitpacked_counts() for pairs within
+ *   groups, from the groupEnd argument given from R.
+ *
+ * @details groupEnd gives, for each individual (in rowInd, ordered by group),
+ *   the 1-based inclusive position of the last individual of its group,
+ *   which is the 0-based exclusive end that pw_bitpacked_counts() takes (and
+ *   checks: each end must be after the individual, and at most n; NA and
+ *   negative values become huge and fail that check).
+ *
+ * @param groupEnd the 1-based inclusive ends of the groups
+ * @param n the number of individuals
+ * @return the 0-based exclusive ends
+ */
+inline std::vector<std::size_t> pw_row_end(const IntegerVector& groupEnd,
+                                           std::size_t n) {
+  if (static_cast<std::size_t>(groupEnd.size()) != n) {
+    Rcpp::stop("groupEnd should have one value per individual.");
+  }
+  std::vector<std::size_t> row_end(n);
+  for (std::size_t i = 0; i < n; i++) {
+    row_end[i] = groupEnd[i];
+  }
+  return row_end;
+}
+
 // get a pointer to the data of a double FBM (as used for the accumulators)
 inline double* pw_fbm_double_ptr(Environment BM, std::size_t n) {
   XPtr<FBM_RW> xpBM = BM["address_rw"];

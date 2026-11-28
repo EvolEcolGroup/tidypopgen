@@ -46,59 +46,58 @@ NumericMatrix king_matrix_cpp(Environment BM,
 
   NumericMatrix king(n, n);
   double* K = king.begin();
-  for (std::size_t i = 0; i < n; i++) {
-    for (std::size_t j = i; j < n; j++) {
-      const uint32_t* c = &counts[(tri_start[i] + j - i) * PwKing::N_COUNTS];
-      // the numerator, and the heterozygous loci of i (with j valid) and of
-      // j (with i valid)
-      double numerator = static_cast<double>(c[0]) - 2.0 * c[1];
-      double n_aa_i = c[2];
-      double n_aa_j = c[3];
-      double n_min = std::min(n_aa_i, n_aa_j);
-      // (as in R: K / (2 * pmin(Ni, Nj)) + 0.5 - 0.25 * (Ni + Nj) /
-      // pmin(Ni, Nj); it is symmetric, as the sum of two doubles does not
-      // depend on their order)
-      double phi = numerator / (2 * n_min) + 0.5 -
-        0.25 * (n_aa_i + n_aa_j) / n_min;
-      K[j + i * n] = phi;
-      K[i + j * n] = phi;
-    }
-  }
+  pw_scatter<PwKing>(counts, tri_start, n,
+                     [K](const uint32_t* c, std::size_t ij, std::size_t ji) {
+    // the numerator, and the heterozygous loci of i (with j valid) and of j
+    // (with i valid)
+    double numerator = static_cast<double>(c[0]) - 2.0 * c[1];
+    double n_aa_i = c[2];
+    double n_aa_j = c[3];
+    double n_min = std::min(n_aa_i, n_aa_j);
+    // (as in R: K / (2 * pmin(Ni, Nj)) + 0.5 - 0.25 * (Ni + Nj) /
+    // pmin(Ni, Nj); it is symmetric, as the sum of two doubles does not
+    // depend on their order)
+    double phi = numerator / (2 * n_min) + 0.5 -
+      0.25 * (n_aa_i + n_aa_j) / n_min;
+    K[ij] = phi;
+    K[ji] = phi;
+  });
   return king;
 }
 
 /******************************************************************************/
 
-// Counts for KING-robust within groups of individuals: rowInd lists the
-// individuals ordered by group, and groupEnd gives, for each of them, the
-// (1-based, inclusive) position in rowInd of the last individual of its
-// group. Only the pairs within each group are visited, packing the genotypes
-// of all individuals once (rather than once for each group).
-// Returns a matrix with a column for each pair (i, j), with i <= j in the
-// same group (in the order of the packed triangle of each group, one group
-// after the other), and 4 rows: the number of loci where both are
-// heterozygous, where they are opposite homozygotes, where i is
-// heterozygous and j has a valid genotype, and where j is heterozygous and i
-// has a valid genotype.
-
+/**
+ * @brief Counts for KING-robust within groups of individuals.
+ *
+ * @details Only the pairs within each group are visited, packing the
+ *   genotypes of all individuals once (rather than once for each group); the
+ *   kinship of each pair is computed from its counts in R
+ *   (.pairwise_king_by_group(), with the formula of king_matrix_cpp()).
+ *
+ * @param BM the FBM.code256 of the genotypes (decoded through its code256)
+ * @param rowInd the (1-based) rows of the individuals, ordered by group
+ * @param colInd the (1-based) columns of the loci
+ * @param groupEnd for each individual, the (1-based, inclusive) position in
+ *   rowInd of the last individual of its group
+ * @param ncores the number of OpenMP threads
+ * @return a matrix with a column for each pair (i, j), with i <= j in the
+ *   same group (in the order of the packed triangle of each group, one group
+ *   after the other), and 4 rows: the number of loci where both are
+ *   heterozygous, where they are opposite homozygotes, where i is
+ *   heterozygous and j has a valid genotype, and where j is heterozygous and
+ *   i has a valid genotype
+ */
 // [[Rcpp::export]]
 NumericMatrix king_counts_within_groups(Environment BM,
                                         const IntegerVector& rowInd,
                                         const IntegerVector& colInd,
                                         const IntegerVector& groupEnd,
                                         int ncores) {
-  std::size_t n = rowInd.size();
-  if ((std::size_t) groupEnd.size() != n) {
-    Rcpp::stop("groupEnd should have one value per individual.");
-  }
-  std::vector<std::size_t> row_end(n);
-  for (std::size_t i = 0; i < n; i++) {
-    row_end[i] = groupEnd[i]; // the exclusive 0-based end
-  }
   std::vector<std::size_t> tri_start;
   std::vector<uint32_t> counts =
     pw_bitpacked_counts<PwKing>(BM, rowInd, colInd, tri_start, ncores,
-                                row_end);
+                                pw_row_end(groupEnd, rowInd.size()));
   // (a local copy, as the constructor takes a reference)
   const int n_counts = PwKing::N_COUNTS;
   std::size_t n_pairs = counts.size() / n_counts;

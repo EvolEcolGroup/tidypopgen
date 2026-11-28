@@ -44,54 +44,52 @@ List as_counts_cpp(Environment BM,
   NumericMatrix num(n, n), denom(n, n);
   double* K = num.begin();
   double* K2 = denom.begin();
-  for (std::size_t i = 0; i < n; i++) {
-    for (std::size_t j = i; j < n; j++) {
-      const uint32_t* c =
-        &counts[(tri_start[i] + j - i) * PwAlleleSharing::N_COUNTS];
-      double dos_cross = static_cast<double>(c[0]) - c[1];
-      double n_valid = c[2];
-      K[j + i * n] = dos_cross;
-      K2[j + i * n] = n_valid;
-      K[i + j * n] = dos_cross;
-      K2[i + j * n] = n_valid;
-    }
-  }
+  pw_scatter<PwAlleleSharing>(counts, tri_start, n,
+                              [K, K2](const uint32_t* c, std::size_t ij,
+                                      std::size_t ji) {
+    double dos_cross = static_cast<double>(c[0]) - c[1];
+    double n_valid = c[2];
+    K[ij] = dos_cross;
+    K2[ij] = n_valid;
+    K[ji] = dos_cross;
+    K2[ji] = n_valid;
+  });
   return List::create(_["num"] = num, _["denom"] = denom);
 }
 
 /******************************************************************************/
 
-// Counts for allele sharing within groups of individuals: rowInd lists the
-// individuals ordered by group, and groupEnd gives, for each of them, the
-// (1-based, inclusive) position in rowInd of the last individual of its
-// group (as in king_counts_within_groups()). Only the pairs within each group
-// are visited, packing the genotypes of all individuals once (rather than
-// once for each group).
-// Returns a matrix with a column for each pair (i, j), with i <= j in the
-// same group (in the order of the packed triangle of each group, one group
-// after the other), and 2 rows: the number of loci at which the two
-// individuals are the same homozygote minus the number at which they are
-// opposite homozygotes (the sum of the products of their centred dosages),
-// and the number of loci valid in both. Allele sharing is
-// 0.5 * (1 + row 1 / row 2).
-
+/**
+ * @brief Counts for allele sharing within groups of individuals (for the
+ *   WG17 inbreeding of each group, .indiv_inbreeding_by_group()).
+ *
+ * @details Only the pairs within each group are visited, packing the
+ *   genotypes of all individuals once (rather than once for each group).
+ *   Allele sharing is 0.5 * (1 + row 1 / row 2), as in as_counts_cpp().
+ *
+ * @param BM the FBM.code256 of the genotypes (decoded through its code256)
+ * @param rowInd the (1-based) rows of the individuals, ordered by group
+ * @param colInd the (1-based) columns of the loci
+ * @param groupEnd for each individual, the (1-based, inclusive) position in
+ *   rowInd of the last individual of its group
+ * @param ncores the number of OpenMP threads
+ * @return a matrix with a column for each pair (i, j), with i <= j in the
+ *   same group (in the order of the packed triangle of each group, one group
+ *   after the other), and 2 rows: the number of loci at which the two
+ *   individuals are the same homozygote minus the number at which they are
+ *   opposite homozygotes (the sum of the products of their centred
+ *   dosages), and the number of loci valid in both
+ */
 // [[Rcpp::export]]
 NumericMatrix as_counts_within_groups(Environment BM,
                                       const IntegerVector& rowInd,
                                       const IntegerVector& colInd,
                                       const IntegerVector& groupEnd,
                                       int ncores) {
-  std::size_t n = rowInd.size();
-  if ((std::size_t) groupEnd.size() != n) {
-    Rcpp::stop("groupEnd should have one value per individual.");
-  }
-  std::vector<std::size_t> row_end(n);
-  for (std::size_t i = 0; i < n; i++) {
-    row_end[i] = groupEnd[i]; // the exclusive 0-based end
-  }
   std::vector<std::size_t> tri_start;
   std::vector<uint32_t> counts = pw_bitpacked_counts<PwAlleleSharing>(
-    BM, rowInd, colInd, tri_start, ncores, row_end);
+    BM, rowInd, colInd, tri_start, ncores,
+    pw_row_end(groupEnd, rowInd.size()));
   std::size_t n_pairs = counts.size() / PwAlleleSharing::N_COUNTS;
   NumericMatrix res(2, n_pairs);
   for (std::size_t p = 0; p < n_pairs; p++) {

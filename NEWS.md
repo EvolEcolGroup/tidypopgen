@@ -60,6 +60,8 @@
   FBMs); `block.size` and `block_size` are no longer used
 * `loci_ld_clump()` and `loci_ld_prune()` compile their loops over pairs of
   loci for CPUs with POPCNT, so that r^2 needs no function call per pair
+* one helper fills the matrices of KING, IBS and allele sharing from the
+  counts of the pairs (no change of output)
 
 ## Internal changes
 

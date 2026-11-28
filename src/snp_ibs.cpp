@@ -42,19 +42,18 @@ void increment_ibs_counts(Environment k,
     pw_bitpacked_counts<PwIbs>(BM, rowInd, colInd, tri_start, ncores);
 
   // add them to both triangles of the (symmetric) accumulators
-  for (std::size_t i = 0; i < n; i++) {
-    for (std::size_t j = i; j < n; j++) {
-      const uint32_t* c = &counts[(tri_start[i] + j - i) * PwIbs::N_COUNTS];
-      double n_valid = c[0];
-      double ibs = 2 * n_valid - c[1];
-      K[j + i * n] += ibs;
-      K2[j + i * n] += 2 * n_valid;
-      if (j != i) {
-        K[i + j * n] += ibs;
-        K2[i + j * n] += 2 * n_valid;
-      }
+  pw_scatter<PwIbs>(counts, tri_start, n,
+                    [K, K2](const uint32_t* c, std::size_t ij,
+                            std::size_t ji) {
+    double n_valid = c[0];
+    double ibs = 2 * n_valid - c[1];
+    K[ij] += ibs;
+    K2[ij] += 2 * n_valid;
+    if (ji != ij) {
+      K[ji] += ibs;
+      K2[ji] += 2 * n_valid;
     }
-  }
+  });
 }
 
 /******************************************************************************/
@@ -119,23 +118,21 @@ void increment_ibs_counts_weighted(Environment k,
     locus_wts);
 
   // add them to both triangles of the (symmetric) accumulators
-  for (std::size_t i = 0; i < n; i++) {
-    for (std::size_t j = i; j < n; j++) {
-      const uint32_t* c =
-        &counts[(tri_start[i] + j - i) * PwIbsWeighted::N_COUNTS];
-      double n_valid = c[0];
-      double ibs = 2 * n_valid - c[1];
-      double w_missing = c[2];
-      K[j + i * n] += ibs;
-      K2[j + i * n] += 2 * n_valid;
-      K3[j + i * n] += w_missing;
-      if (j != i) {
-        K[i + j * n] += ibs;
-        K2[i + j * n] += 2 * n_valid;
-        K3[i + j * n] += w_missing;
-      }
+  pw_scatter<PwIbsWeighted>(counts, tri_start, n,
+                            [K, K2, K3](const uint32_t* c, std::size_t ij,
+                                        std::size_t ji) {
+    double n_valid = c[0];
+    double ibs = 2 * n_valid - c[1];
+    double w_missing = c[2];
+    K[ij] += ibs;
+    K2[ij] += 2 * n_valid;
+    K3[ij] += w_missing;
+    if (ji != ij) {
+      K[ji] += ibs;
+      K2[ji] += 2 * n_valid;
+      K3[ji] += w_missing;
     }
-  }
+  });
 }
 
 /******************************************************************************/
