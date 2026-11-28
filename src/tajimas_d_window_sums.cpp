@@ -21,9 +21,8 @@
 // - n: n_x;
 // - n_loci: 1.
 // Loci with no valid allele copies (n_x = 0) are ignored. Pi and n_x are
-// computed as in gt_grouped_pi_polyploid() (pseudohaploids contribute half
-// their 0/2 dosage, and every individual as many allele copies as its
-// ploidy), which for diploids is the same as gt_grouped_pi_diploid().
+// computed as in gt_grouped_pi() (pseudohaploids contribute half their 0/2
+// dosage, and every individual as many allele copies as its ploidy).
 //
 // For each locus j (in the order of colInd), locus_first[j] and
 // locus_last[j] give the first and last window (0-based) that include it (see
@@ -124,10 +123,7 @@ List tajimas_d_window_sums_cpp(Environment BM,
                      size_t k = (j % bs) * ngroups + g;
                      // pi is not defined with fewer than 2 valid allele
                      // copies, where the locus contributes 0 (as in pixy)
-                     b_pi[k] = (this_valid_alleles > 1) ?
-                       (alt * (this_valid_alleles - alt) /
-                         (this_valid_alleles * (this_valid_alleles - 1) / 2)) :
-                       0;
+                     b_pi[k] = pi_from_counts(alt, this_valid_alleles, 0);
                      b_valid[k] = this_valid_alleles;
                    },
                    [&](size_t j0, size_t j1) {

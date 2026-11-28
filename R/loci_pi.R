@@ -125,30 +125,24 @@ loci_pi.vctrs_bigSNP <- function(
   rows_to_keep <- vctrs::vec_data(.x)
   # as long as we have more than one individual
   if (length(rows_to_keep) > 1) {
-    # Keep the common diploid case on the ploidy-free kernel. Pseudohaploid
-    # samples retain 0/2 dosage storage despite contributing one allele, so
-    # they must use the ploidy-aware kernel. The cpp code reads the FBM
+    # all individuals form a single group; the cpp code reads the FBM
     # directly, in blocks of block_size loci, using openMP for
-    # parallelisation.
-    if (is_diploid_only(.x)) {
-      pi <- gt_pi_diploid(
-        BM = geno_fbm,
-        rowInd = rows_to_keep,
-        colInd = attr(.x, "loci")$big_index,
-        ncores = n_cores,
-        block_size = block_size
-      )
-    } else {
-      pi <- gt_pi_polyploid(
-        BM = geno_fbm,
-        rowInd = rows_to_keep,
-        colInd = attr(.x, "loci")$big_index,
-        ploidy = indiv_ploidy(.x),
-        is_pseudohaploid = is_pseudohaploid(.x),
-        ncores = n_cores,
-        block_size = block_size
-      )
-    }
+    # parallelisation. Pseudohaploid samples retain 0/2 dosage storage
+    # despite contributing one allele, which the kernel accounts for (with
+    # is_pseudohaploid).
+    pi <- gt_grouped_pi(
+      BM = geno_fbm,
+      rowInd = rows_to_keep,
+      colInd = attr(.x, "loci")$big_index,
+      groupIds = integer(length(rows_to_keep)),
+      ngroups = 1L,
+      ploidy = indiv_ploidy(.x),
+      is_pseudohaploid = is_pseudohaploid(.x),
+      ncores = n_cores,
+      block_size = block_size
+    )$pi
+    # a vector rather than a one-column matrix
+    dim(pi) <- NULL
   } else {
     # if we have a single individual
     # pi does not really make sense for a single individual
@@ -181,12 +175,11 @@ loci_pi.grouped_gen_tbl <- function(
   # rows (individuals) that we want to use
   rows_to_keep <- .gt_fbm_rows(.x)
 
-  # Keep the common diploid case on the ploidy-free kernel. Pseudohaploid
-  # samples retain 0/2 dosage storage despite contributing one allele, so
-  # they must use the ploidy-aware kernel. The cpp code reads the FBM
-  # directly, in blocks of block_size loci, and fills a single matrix
-  # (rather than binding the matrices from each block); openMP uses
-  # multiple cores in the cpp code.
+  # The cpp code reads the FBM directly, in blocks of block_size loci, and
+  # fills a single matrix (rather than binding the matrices from each
+  # block); openMP uses multiple cores in the cpp code. Pseudohaploid samples
+  # retain 0/2 dosage storage despite contributing one allele, which the
+  # kernel accounts for (with is_pseudohaploid).
   if (nrow(.x) == 1) {
     # with a single individual, pi is NA at every locus, for every group (as
     # for an ungrouped gen_tibble); it is formatted below as given by type,
@@ -196,18 +189,8 @@ loci_pi.grouped_gen_tbl <- function(
       nrow = count_loci(.x),
       ncol = dplyr::n_groups(.x)
     )
-  } else if (is_diploid_only(.x)) {
-    pi_mat <- gt_grouped_pi_diploid(
-      BM = geno_fbm,
-      rowInd = rows_to_keep,
-      colInd = .gt_fbm_cols(.x),
-      groupIds = dplyr::group_indices(.x) - 1L,
-      ngroups = dplyr::n_groups(.x),
-      ncores = n_cores,
-      block_size = block_size
-    )$pi
   } else {
-    pi_mat <- gt_grouped_pi_polyploid(
+    pi_mat <- gt_grouped_pi(
       BM = geno_fbm,
       rowInd = rows_to_keep,
       colInd = .gt_fbm_cols(.x),

@@ -49,6 +49,8 @@
   tables (e.g. different ploidies) their class in the C++ kernels
 * one C++ kernel, `gt_ind_hetero()`, counts heterozygous and missing
   genotypes of individuals of any ploidy (`gt_ind_hetero_polyploid()` is gone)
+* one C++ kernel, `gt_grouped_pi()`, computes pi for any ploidy, grouped or
+  not, replacing four kernels
 
 # tidypopgen 1.1.0
 

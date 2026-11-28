@@ -105,6 +105,30 @@ inline void allele_weights(const NumericVector& ploidy, bool is_pseudohaploid,
 /******************************************************************************/
 
 /**
+ * @brief Nucleotide diversity (pi) from allele counts.
+ *
+ * @details The unbiased gene diversity of Nei & Roychoudhury (1974),
+ *   n / (n - 1) * (1 - p^2 - (1 - p)^2) with p = alt / n, written as the
+ *   proportion of pairs of the n valid allele copies that differ:
+ *   alt * (n - alt) / (n * (n - 1) / 2) (for any ploidy, see DeGiorgio,
+ *   Jankovic & Rosenberg 2010, eqn 3). It is not defined with fewer than 2
+ *   valid allele copies, where `undefined` is returned (NA for loci_pi(), 0
+ *   for the sums of Tajima's D). For diploids n is even, so n > 1 is the
+ *   same as n > 0. The arithmetic (and so the rounding) is the same in every
+ *   kernel that uses it.
+ * @param alt the number of alternate allele copies
+ * @param valid the number of valid allele copies (n)
+ * @param undefined the value returned when valid < 2
+ * @return pi
+ */
+inline double pi_from_counts(double alt, double valid, double undefined) {
+  return (valid > 1) ? (alt * (valid - alt) / (valid * (valid - 1) / 2)) :
+    undefined;
+}
+
+/******************************************************************************/
+
+/**
  * @brief Equality of two values, with all NaN (and NA) values equal.
  *
  * @details Used to compare keys such as ploidies when assigning individuals

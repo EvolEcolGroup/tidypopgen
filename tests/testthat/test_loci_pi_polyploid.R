@@ -221,7 +221,7 @@ test_that("loci_pi is NA when a locus has 0 or 1 valid allele copies in a group"
   expect_true(is.na(test_pi["rs1", "popB"]))
 })
 
-test_that("the polyploid kernel reduces to the diploid kernel at ploidy 2", {
+test_that("the pi kernel gives the diploid formula at ploidy 2", {
   test_genotypes <- rbind(
     c(1, 1, 0, 1, 1, 2),
     c(2, 1, 0, NA, 0, NA),
@@ -252,28 +252,33 @@ test_that("the polyploid kernel reduces to the diploid kernel at ploidy 2", {
   X <- attr(test_gt$genotypes, "fbm") # nolint
   rows <- vctrs::vec_data(test_gt$genotypes)
   ind <- attr(test_gt$genotypes, "loci")$big_index
+  # pi from the counts of alternate (k) and valid (n) allele copies
+  ref_pi <- function(geno) {
+    k <- colSums(geno, na.rm = TRUE)
+    n <- 2 * colSums(!is.na(geno))
+    ifelse(n > 1, k * (n - k) / (n * (n - 1) / 2), NA_real_)
+  }
 
-  dip_pi <- tidypopgen:::gt_pi_diploid(
-    BM = X, rowInd = rows, colInd = ind, ncores = 1
-  )
-  poly_pi <- tidypopgen:::gt_pi_polyploid(
-    BM = X, rowInd = rows, colInd = ind, ploidy = ploidy_2,
+  # a single group (as for ungrouped data)
+  one_group <- tidypopgen:::gt_grouped_pi(
+    BM = X, rowInd = rows, colInd = ind,
+    groupIds = integer(length(rows)), ngroups = 1, ploidy = ploidy_2,
     is_pseudohaploid = FALSE, ncores = 1
-  )
-  expect_equal(dip_pi, poly_pi)
+  )$pi
+  expect_equal(one_group[, 1], ref_pi(test_genotypes))
+  expect_equal(loci_pi(test_gt), ref_pi(test_genotypes))
 
+  # two groups
   grouped <- test_gt %>% dplyr::group_by(population)
-  dip_grouped <- tidypopgen:::gt_grouped_pi_diploid(
+  two_groups <- tidypopgen:::gt_grouped_pi(
     BM = X, rowInd = rows, colInd = ind,
     groupIds = dplyr::group_indices(grouped) - 1,
-    ngroups = 2, ncores = 1
-  )$pi
-  poly_grouped <- tidypopgen:::gt_grouped_pi_polyploid(
-    BM = X, rowInd = rows, colInd = ind,
-    groupIds = dplyr::group_indices(grouped) - 1,
-    ngroups = 2, ploidy = ploidy_2, is_pseudohaploid = FALSE, ncores = 1
-  )$pi
-  expect_equal(dip_grouped, poly_grouped)
+    ngroups = 2, ploidy = ploidy_2, is_pseudohaploid = FALSE, ncores = 1,
+    return_n = TRUE
+  )
+  expect_equal(two_groups$pi[, 1], ref_pi(test_genotypes[1:2, ]))
+  expect_equal(two_groups$pi[, 2], ref_pi(test_genotypes[3:4, ]))
+  expect_equal(two_groups$n[, 2], 2 * colSums(!is.na(test_genotypes[3:4, ])))
 })
 
 test_that("loci_pi computes pseudohaploid allele counts correctly", {
