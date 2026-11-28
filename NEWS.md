@@ -50,6 +50,9 @@
   data, which now give an error too
 * `gt_to_aftable()` and `gt_extract_f2()`: fix the error "'dimnames' applied
   to non-array" with a single group
+* `gen_tibble()` warns when it sets the ploidy of individuals to 2 because
+  their only genotypes were haploid on sex chromosomes or mtDNA (e.g. a *VCF*
+  of mtDNA only)
 
 ## Internal changes
 

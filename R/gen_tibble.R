@@ -13,7 +13,9 @@
 #' parser looks for it in the next 1,000 variants only (so that the search
 #' does not slow down parsing), the `vcfR` parser in the whole file.
 #' Individuals with no such genotype get the largest ploidy of the other
-#' individuals (or 2, if no ploidy is known). Sex chromosomes named with
+#' individuals (or 2, if no ploidy is known, with a warning if their genotypes
+#' were haploid on sex chromosomes or mtDNA, e.g. in a *VCF* of mtDNA only).
+#' Sex chromosomes named with
 #' numbers (e.g. 23) are not recognised: if the first variant is on such a
 #' chromosome, the parser may fail with 'Error: a genotype has more than
 #' max_ploidy alleles...'; change the order of variants so that the first

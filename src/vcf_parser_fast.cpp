@@ -701,9 +701,12 @@ private:
  * The ploidy of each individual is the number of alleles of its genotype in
  * the first variant; for individuals whose genotype is missing (".") there,
  * we use their first genotype that is not "." in the next 1000 variants (or
- * else the largest ploidy of the other individuals, or 2). Until those
- * ploidies are known, the genotypes are kept in memory, with 255 as a
- * provisional value for missing genotypes.
+ * else the largest ploidy of the other individuals, or 2). Haploid genotypes
+ * on sex chromosomes and mtDNA (e.g. the X of a male) count as missing here;
+ * individuals that only have those, in a file where no individual has a
+ * known ploidy (e.g. a VCF of mtDNA), are flagged in `ploidy_hemizygous`.
+ * Until those ploidies are known, the genotypes are kept in memory, with 255
+ * as a provisional value for missing genotypes.
  *
  * To limit memory use with many loci, chromosomes are returned as an integer
  * index (1-based) into a vector of chromosome names (in order of appearance),
@@ -756,7 +759,10 @@ private:
  * @return a list with the loci table (`loci_tbl`), `chromosome_names`,
  *   `sample_names`, the `ploidy` of each individual, `ploidy_guessed`,
  *   whether its ploidy was guessed (its genotypes were all missing in the
- *   first variants), and the smallest number of alleles of a genotype that
+ *   first variants), `ploidy_hemizygous`, whether its ploidy was set to 2
+ *   because no individual had a known ploidy and its only genotypes in the
+ *   first variants were haploid on sex chromosomes or mtDNA (so that R can
+ *   warn about it), and the smallest number of alleles of a genotype that
  *   is not missing (`min_alleles`, NA if none) and the largest number of
  *   alleles of a genotype (`max_alleles`), if the genotypes were read
  *   (unphased)
@@ -809,6 +815,12 @@ List vcf_to_bk(std::string filename, std::string bk_file,
   // guessed, because its genotypes were all missing in the first variants)
   std::vector<int> ploidy;
   std::vector<int> ploidy_guessed;
+  // whether each individual had a haploid genotype on a sex chromosome or
+  // mtDNA while its ploidy was unknown (which gives no information on its
+  // ploidy), and whether its ploidy was then set to 2 only because no
+  // individual had a known ploidy (e.g. a VCF of mtDNA, or of the Y)
+  std::vector<char> hemizygous_call;
+  std::vector<int> ploidy_hemizygous;
   std::vector<std::string> sample_names;
   std::string last_header_line; // the last line of the header has the samples
   bool first_variant = true;
@@ -843,18 +855,24 @@ List vcf_to_bk(std::string filename, std::string bk_file,
   // far, and replace the provisional value for missing genotypes
   auto set_ploidy = [&]() {
     ploidy_guessed.assign(ploidy.size(), 0);
+    ploidy_hemizygous.assign(ploidy.size(), 0);
     if (!unknown_ploidy.empty()) {
       int default_ploidy = 0;
       for (size_t i = 0; i < ploidy.size(); ++i) {
         default_ploidy = std::max(default_ploidy, ploidy[i]);
       }
-      if (default_ploidy == 0) {
+      // (no individual has a known ploidy: those with haploid genotypes on
+      // sex chromosomes or mtDNA are flagged, as their ploidy of 2 is only a
+      // guess)
+      const bool no_ploidy_known = (default_ploidy == 0);
+      if (no_ploidy_known) {
         default_ploidy = 2;
       }
       for (size_t i = 0; i < ploidy.size(); ++i) {
         if (ploidy[i] == 0) {
           ploidy[i] = default_ploidy;
           ploidy_guessed[i] = 1;
+          ploidy_hemizygous[i] = no_ploidy_known && hemizygous_call[i];
         }
       }
       unknown_ploidy.clear();
@@ -936,13 +954,15 @@ List vcf_to_bk(std::string filename, std::string bk_file,
         const char* p = skip_fields(line, 9);
         while (p != NULL) {
           int this_ploidy = genotype_ploidy(p);
-          if (hemizygous_line && (this_ploidy == 1)) {
+          const bool hemizygous = hemizygous_line && (this_ploidy == 1);
+          if (hemizygous) {
             this_ploidy = 0;
           }
           if (this_ploidy == 0) {
             unknown_ploidy.push_back(ploidy.size());
           }
           ploidy.push_back(this_ploidy);
+          hemizygous_call.push_back(hemizygous);
           p = skip_fields(p, 1);
         }
         n_individuals = ploidy.size();
@@ -976,6 +996,7 @@ List vcf_to_bk(std::string filename, std::string bk_file,
           int this_ploidy = (p != NULL) ? genotype_ploidy(p) : 0;
           if (hemizygous_line && (this_ploidy == 1)) {
             this_ploidy = 0;
+            hemizygous_call[i] = 1;
           }
           if (this_ploidy > 0) {
             ploidy[i] = this_ploidy;
@@ -1281,6 +1302,8 @@ List vcf_to_bk(std::string filename, std::string bk_file,
                        Named("ploidy") = ploidy,
                        Named("ploidy_guessed") = LogicalVector(
                          ploidy_guessed.begin(), ploidy_guessed.end()),
+                       Named("ploidy_hemizygous") = LogicalVector(
+                         ploidy_hemizygous.begin(), ploidy_hemizygous.end()),
                        Named("min_alleles") = (min_alleles == SIZE_MAX) ?
                          NA_INTEGER : (int) min_alleles,
                        Named("max_alleles") = (int) max_alleles));

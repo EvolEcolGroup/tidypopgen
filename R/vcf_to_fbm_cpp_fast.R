@@ -108,6 +108,10 @@ vcf_to_fbm_cpp <- function(
       "positive integers"
     )
   }
+  # warn if the ploidy of individuals was set to 2 only because their
+  # genotypes were haploid on sex chromosomes or mtDNA, and no individual
+  # had a known ploidy (as the vcfR parser does)
+  warn_hemizygous_ploidy(sum(vcf_meta$ploidy_hemizygous))
   fbm_ploidy <- ploidy
   max_ploidy <- max(ploidy)
   # phased genotypes are only stored for diploid individuals

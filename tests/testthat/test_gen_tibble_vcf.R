@@ -709,7 +709,7 @@ if (rlang::is_installed("vcfR")) {
       rbind(c("1", "0/1", "0"), c("0", "1/1", "."), c("0/1", "0/0", "1/1"))
     )
     # and in a file of the X chromosome only, they get the ploidy of the
-    # females (or 2, without females)
+    # females (or 2, without females, with a warning)
     x_vcf <- write_merge_vcf(c("m1", "m2"),
       data.frame(chrom = "X", pos = 10, id = "x1", ref = "A", alt = "G"),
       rbind(c("1", "0"))
@@ -724,12 +724,51 @@ if (rlang::is_installed("vcfR")) {
         show_genotypes(x_gt),
         rbind(c(2, 0, 1), c(1, 2, 0), c(0, NA, 2))
       )
-      x_only_gt <- gen_tibble(x_vcf,
-        backingfile = tempfile(), quiet = TRUE,
-        parser = parser
+      expect_warning(
+        x_only_gt <- gen_tibble(x_vcf,
+          backingfile = tempfile(), quiet = TRUE,
+          parser = parser
+        ),
+        "ploidy of 2 individual"
       )
       expect_identical(as.numeric(indiv_ploidy(x_only_gt)), c(2, 2))
       expect_equal(show_genotypes(x_only_gt), rbind(2, 0))
+    }
+  })
+
+  test_that("haploid genotypes on mtDNA or Y only give a warning", {
+    # no ploidy is known: individuals with haploid genotypes on mtDNA or the
+    # Y get ploidy 2 with a warning, which does not count individuals whose
+    # genotypes are all missing (f1)
+    mt_vcf <- write_merge_vcf(c("m1", "f1", "m2"),
+      data.frame(
+        chrom = "chrM", pos = c(10, 20), id = c("mt1", "mt2"),
+        ref = c("A", "C"), alt = c("G", "T")
+      ),
+      rbind(c("1", ".", "0"), c("0", ".", "1"))
+    )
+    y_vcf <- write_merge_vcf(c("m1", "f1", "m2"),
+      data.frame(chrom = "Y", pos = 10, id = "y1", ref = "A", alt = "G"),
+      rbind(c("1", ".", "0"))
+    )
+    for (parser in c("cpp", "vcfR")) {
+      expect_warning(
+        mt_gt <- gen_tibble(mt_vcf,
+          backingfile = tempfile(), quiet = TRUE,
+          parser = parser
+        ),
+        "ploidy of 2 individual"
+      )
+      expect_identical(as.numeric(indiv_ploidy(mt_gt)), c(2, 2, 2))
+      expect_equal(show_genotypes(mt_gt), rbind(c(2, 0), c(NA, NA), c(0, 2)))
+      expect_warning(
+        y_gt <- gen_tibble(y_vcf,
+          backingfile = tempfile(), quiet = TRUE,
+          parser = parser
+        ),
+        "haploid on sex chromosomes or mtDNA"
+      )
+      expect_identical(as.numeric(indiv_ploidy(y_gt)), c(2, 2, 2))
     }
   })
 }

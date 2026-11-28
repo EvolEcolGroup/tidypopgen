@@ -84,6 +84,13 @@ vcf_to_fbm_vcfR <- function(
     temp_gt[1, ],
     vcfR::getCHROM(temp_vcf)
   ))
+  # whether each individual had a haploid genotype on a sex chromosome or
+  # mtDNA while its ploidy was unknown (to warn if its ploidy can only be
+  # guessed, see below)
+  hemizygous_call <- unname(haploid_hemizygous(
+    temp_gt[1, ],
+    vcfR::getCHROM(temp_vcf)
+  ))
   n_read <- 1
   while (any(unknown_ploidy) && (n_read < no_variants)) {
     next_vcf <- vcfR::read.vcfR(
@@ -101,15 +108,24 @@ vcf_to_fbm_vcfR <- function(
       if (length(known) > 0) {
         ploidy[i] <- get_ploidy(next_gt[known[1], i])
         unknown_ploidy[i] <- FALSE
+      } else {
+        hemizygous_call[i] <- hemizygous_call[i] ||
+          any(haploid_hemizygous(next_gt[, i], next_chrom))
       }
     }
     n_read <- n_read + nrow(next_gt)
   }
   # individuals with only missing genotypes get the largest ploidy of the
-  # other individuals (or 2 if no ploidy could be estimated)
+  # other individuals (or 2 if no ploidy could be estimated, with a warning
+  # for those whose genotypes were haploid on sex chromosomes or mtDNA, as in
+  # the cpp parser)
   if (any(unknown_ploidy)) {
-    ploidy[unknown_ploidy] <-
-      if (all(unknown_ploidy)) 2 else max(ploidy[!unknown_ploidy])
+    if (all(unknown_ploidy)) {
+      ploidy[unknown_ploidy] <- 2
+      warn_hemizygous_ploidy(sum(hemizygous_call & unknown_ploidy))
+    } else {
+      ploidy[unknown_ploidy] <- max(ploidy[!unknown_ploidy])
+    }
   }
 
 
@@ -261,10 +277,32 @@ vcf_to_fbm_vcfR <- function(
 # missing ("."), nor if they are haploid on a sex chromosome or mtDNA
 # (chrom, the chromosome of each genotype), e.g. the X of a male
 ploidy_informative <- function(gt, chrom) {
+  (gt != ".") & !haploid_hemizygous(gt, chrom)
+}
+
+# whether genotypes are haploid calls (not missing) on a sex chromosome or
+# mtDNA (chrom, the chromosome of each genotype), e.g. the X of a male, which
+# do not tell the ploidy of their individual
+haploid_hemizygous <- function(gt, chrom) {
   hemizygous <- chromosome_name_type_index(chrom) %in%
     match(hemizygous_types, chromosome_type_levels)
   haploid <- !grepl("[/|]", gt)
-  (gt != ".") & !(hemizygous & haploid)
+  (gt != ".") & hemizygous & haploid
+}
+
+# warning for the n individuals whose ploidy was set to 2 because no
+# individual of the VCF had a known ploidy and their only genotypes were
+# haploid on sex chromosomes or mtDNA (e.g. a VCF of mtDNA, or of the Y), by
+# both parsers (see vcf_to_bk() for the cpp parser)
+warn_hemizygous_ploidy <- function(n) {
+  if (n > 0) {
+    warning(
+      "the ploidy of ", n, " individual(s) could not be determined, as ",
+      "their genotypes were haploid on sex chromosomes or mtDNA: their ",
+      "ploidy was set to 2 (haploid genotypes are stored as homozygotes)",
+      call. = FALSE
+    )
+  }
 }
 
 # get ploidy for a given individual
