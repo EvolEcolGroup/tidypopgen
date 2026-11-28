@@ -190,6 +190,7 @@ diffNgroup
 dist
 distruct
 doi
+doxygen
 dplyr
 easySFS
 ece
@@ -273,6 +274,7 @@ pca
 pcadapt
 ped
 ploidies
+popcount
 pos
 prcomp
 precomputing
