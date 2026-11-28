@@ -67,6 +67,8 @@
   FBMs directly (no change of output)
 * one header (`popcount.h`) holds the popcount and the run-time choice of
   the POPCNT instruction for the pairwise and LD kernels
+* the per-word dispatch of the weighted IBS counts is a function template
+  rather than a class (the same generated code)
 
 ## Internal changes
 

@@ -112,27 +112,33 @@ struct PwIbsWeighted {
   }
 };
 
-// Add the counts of word w; only PwIbsWeighted uses the weights of the loci
-// of the chunk, wts (the other statistics ignore them). The offset of the
-// weights of word w is only computed here, as wts is nullptr for the other
-// statistics, and an offset added to a null pointer is undefined behaviour
-// (even if the result is never used)
+/**
+ * @brief Add the counts of word w (64 loci) of individuals i and j.
+ *
+ * @details Only PwIbsWeighted uses the weights of the loci of the chunk, wts
+ *   (the other statistics ignore them, see the specialisation below). The
+ *   offset of the weights of word w is only computed for it, as wts is
+ *   nullptr for the other statistics, and an offset added to a null pointer
+ *   is undefined behaviour (even if the result is never used). (A function
+ *   template, as `if constexpr` would need C++17.)
+ *
+ * @param wi,wj the N_PLANES words of individuals i and j
+ * @param c the counts of the pair
+ * @param wts the weights of the loci of the chunk (PwIbsWeighted only)
+ * @param w the index of the word in the chunk
+ */
 template <class Stat>
-struct PwAdd {
-  static PW_ALWAYS_INLINE void run(const uint64_t* wi, const uint64_t* wj,
-                                   uint32_t* c, const uint32_t*,
-                                   std::size_t) {
-    Stat::add(wi, wj, c);
-  }
-};
+PW_ALWAYS_INLINE void pw_add(const uint64_t* wi, const uint64_t* wj,
+                             uint32_t* c, const uint32_t*, std::size_t) {
+  Stat::add(wi, wj, c);
+}
 template <>
-struct PwAdd<PwIbsWeighted> {
-  static PW_ALWAYS_INLINE void run(const uint64_t* wi, const uint64_t* wj,
-                                   uint32_t* c, const uint32_t* wts,
-                                   std::size_t w) {
-    PwIbsWeighted::add(wi, wj, c, wts + w * 64);
-  }
-};
+PW_ALWAYS_INLINE void pw_add<PwIbsWeighted>(const uint64_t* wi,
+                                            const uint64_t* wj, uint32_t* c,
+                                            const uint32_t* wts,
+                                            std::size_t w) {
+  PwIbsWeighted::add(wi, wj, c, wts + w * 64);
+}
 
 // KING: planes are valid, heterozygous (g == 1), homozygous reference (g == 0)
 // and homozygous alternate (g == 2); counts are the number of loci at which
@@ -221,8 +227,8 @@ PW_ALWAYS_INLINE void pw_row_body(std::size_t i, std::size_t j0,
     const uint64_t* pj = planes + j * stride;
     uint32_t c[Stat::N_COUNTS] = {0};
     for (std::size_t w = 0; w < n_words; w++) {
-      PwAdd<Stat>::run(pi + w * Stat::N_PLANES, pj + w * Stat::N_PLANES, c,
-                       wts, w);
+      pw_add<Stat>(pi + w * Stat::N_PLANES, pj + w * Stat::N_PLANES, c, wts,
+                   w);
     }
     uint32_t* cnt_ij = cnt_i + (j - i) * Stat::N_COUNTS;
     for (int k = 0; k < Stat::N_COUNTS; k++) {
