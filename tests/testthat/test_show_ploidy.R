@@ -78,8 +78,10 @@ test_that("ploidy works correctly", {
   )
   expect_equal(indiv_ploidy(as.data.frame(test_gt)), c(2, 4, 2))
 
-  # expect warning when trying to do something with a mixed ploidy object
-  expect_warning(test_gt %>% loci_maf(), "this function ")
+  # minor allele frequencies of a mixed ploidy object: each individual
+  # contributes as many alleles as its ploidy (without a warning)
+  expect_no_warning(maf <- test_gt %>% loci_maf())
+  expect_equal(maf, c(1 / 8, 1 / 2, 3 / 8, 1 / 4, 1 / 4, 0))
 
   # missingness
   count_na <- function(x) {
