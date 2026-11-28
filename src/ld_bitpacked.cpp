@@ -376,6 +376,18 @@ IntegerVector ld_clump_cpp(Environment BM,
   if (ordInd.size() != m || rankInd.size() != m || pos.size() != m) {
     Rcpp::stop("ordInd, rankInd and pos should have one value per locus.");
   }
+  // ordInd must be a permutation of 1..m, and rankInd its inverse
+  // (rankInd[ordInd[k]] = k, 1-based): out of bounds values would be read
+  // outside the vectors, and a locus listed twice or never, or ranks out of
+  // the order of ordInd, would leave threads waiting forever for a decision
+  // (NA fails both tests)
+  for (int k = 0; k < m; k++) {
+    const int o = ordInd[k];
+    if (o < 1 || o > m || rankInd[o - 1] != k + 1) {
+      Rcpp::stop("ordInd should be a permutation of the loci, and rankInd "
+                 "its inverse.");
+    }
+  }
   LdPlanes lp = ld_pack(BM, rowInd, colInd, ncores);
   const int64_t n = rowInd.size();
   // the decision on a locus, compiled for this CPU
