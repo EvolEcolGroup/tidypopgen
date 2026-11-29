@@ -207,6 +207,23 @@ static LdPlanes ld_pack(Environment BM, const IntegerVector& rowInd,
   return ld_pack(src, 0, src.cols.size(), ncores);
 }
 
+// The positions of the loci (bp), from an integer or a double vector of R
+// (read without a copy)
+struct LdPos {
+  const int* pi = nullptr;
+  const double* pd = nullptr;
+  double operator[](std::size_t l) const {
+    return pi ? static_cast<double>(pi[l]) : pd[l];
+  }
+  // the positions from locus l0 on
+  LdPos from(std::size_t l0) const {
+    LdPos p;
+    p.pi = pi ? pi + l0 : nullptr;
+    p.pd = pd ? pd + l0 : nullptr;
+    return p;
+  }
+};
+
 /******************************************************************************/
 
 // The r^2 of a pair of loci, with the number of individuals genotyped at
@@ -354,7 +371,7 @@ List ld_r2_pairs_cpp(Environment BM,
  *
  * @details Locus j0 is compared with the loci of ind_to_check (the more
  *   important loci within its window that were not removed when they were
- *   listed, see ld_clump_cpp()); it is removed as soon as one of them is
+ *   listed, see ld_clump_locus()); it is removed as soon as one of them is
  *   kept and linked to it (see ld_linked()). Loci that are not decided yet
  *   (another thread is working on them) are waited for, and loci found to
  *   be removed are skipped, so that the result is that of the sequential
@@ -431,27 +448,116 @@ static bool ld_clump_decide_popcnt(int j0, std::vector<int>& ind_to_check,
 #endif
 
 /**
- * @brief Clumping of the loci of one chromosome, as bigsnpr's clumping_chr()
+ * @brief Whether the user interrupted R.
+ *
+ * @details R's check of interrupts, run as Rcpp::checkUserInterrupt() does
+ *   (so that it can not jump out of the calling code), but without throwing
+ *   an exception, which can not leave an OpenMP region. Only on R's thread
+ *   (the master thread of a parallel region started from it).
+ */
+static void ld_interrupt_fn(void*) {
+  R_CheckUserInterrupt();
+}
+static bool ld_interrupt_pending() {
+  return R_ToplevelExec(ld_interrupt_fn, nullptr) == FALSE;
+}
+
+/**
+ * @brief The decision of clumping on one locus of a chromosome (see
+ *   ld_clump_cpp()).
+ *
+ * @details The more important loci within the window of j0 that are not
+ *   removed (as bigsnpr's which_to_check()) are listed, and j0 is compared
+ *   with them (see ld_clump_decide_body()); the decision is written to
+ *   p_keep[j0]. All indices are within the chromosome.
+ *
+ * @param j0 the (0-based) locus to decide
+ * @param m the number of loci of the chromosome
+ * @param lp,n the packed loci of the chromosome and the number of
+ *   individuals
+ * @param p_rank the rank of importance of each locus (smaller is more
+ *   important)
+ * @param pos,size the positions of the loci, and the half width of the window
+ * @param thr,min_shared,remove_insufficient see ld_linked()
+ * @param p_keep the decisions (-1: not decided yet, 0: removed, 1: kept)
+ * @param ind_to_check a buffer for the loci to compare j0 with
+ * @param decide the decision on a locus, compiled for this CPU
+ */
+PW_ALWAYS_INLINE void ld_clump_locus(int j0, int m, const LdPlanes& lp,
+                                     int64_t n, const int* p_rank,
+                                     const LdPos& pos, double size,
+                                     double thr, int min_shared,
+                                     bool remove_insufficient, int* p_keep,
+                                     std::vector<int>& ind_to_check,
+                                     LdClumpDecide decide) {
+  // the more important loci within the window that are not removed (as
+  // bigsnpr's which_to_check())
+  ind_to_check.clear();
+  const double pos_min = pos[j0] - size;
+  const double pos_max = pos[j0] + size;
+  bool not_min = true, not_max = true;
+  for (int d = 1; not_max || not_min; d++) {
+    if (not_max) {
+      const int j = j0 + d;
+      not_max = (j < m) && (pos[j] <= pos_max);
+      if (not_max && (p_rank[j0] > p_rank[j])) {
+        int kj;
+        #pragma omp atomic read
+        kj = p_keep[j];
+        if (kj != 0) ind_to_check.push_back(j);
+      }
+    }
+    if (not_min) {
+      const int j = j0 - d;
+      not_min = (j >= 0) && (pos[j] >= pos_min);
+      if (not_min && (p_rank[j0] > p_rank[j])) {
+        int kj;
+        #pragma omp atomic read
+        kj = p_keep[j];
+        if (kj != 0) ind_to_check.push_back(j);
+      }
+    }
+  }
+  // compare j0 with them
+  const bool keep_j0 = decide(j0, ind_to_check, lp, n, thr, min_shared,
+                              remove_insufficient, p_keep);
+  #pragma omp atomic write
+  p_keep[j0] = keep_j0;
+}
+
+/**
+ * @brief Clumping of each chromosome, as bigsnpr's clumping_chr()
  *   (src/clumping.cpp, GPL-3, Florian Prive), with r^2 over the individuals
  *   genotyped at both loci.
  *
- * @details The loci are visited in order of importance (ordInd, 1-based); a
- *   locus is kept unless it is linked (see ld_linked()) to a more important
- *   locus that is kept, within `size` of its position (pos; loci of colInd in
- *   increasing position). Loci are processed in parallel: a thread waits for
- *   the decision on a more important locus before using it, so that the
- *   result is that of the sequential algorithm (see ld_clump_decide_body()).
+ * @details Within each chromosome, the loci are visited in order of
+ *   importance (ordInd); a locus is kept unless it is linked (see
+ *   ld_linked()) to a more important locus that is kept, within `size` of
+ *   its position (pos; the loci of each chromosome in increasing position).
  *   Privé F, Aschard H, Ziyatdinov A, Blum MGB (2018) Efficient analysis of
  *   large-scale genome-wide data with two R packages: bigstatsr and bigsnpr.
  *   Bioinformatics 34:2781-2787.
  *
+ *   Large chromosomes are clumped one after the other, each with its loci
+ *   packed and visited in parallel: a thread waits for the decision on a
+ *   more important locus before using it, so that the result is that of the
+ *   sequential algorithm (see ld_clump_decide_body()). Many small
+ *   chromosomes (e.g. the contigs of RAD data) are clumped in parallel, each
+ *   on one thread, with its loci packed by that thread; a chromosome is
+ *   small if its packed loci take at most 4 MB (so that memory stays
+ *   bounded), and they are clumped this way if there are at least 4 per
+ *   thread (otherwise, as large ones). The loci kept are the same either
+ *   way.
+ *
  * @param BM the FBM.code256 of the genotypes (decoded through its code256)
  * @param rowInd the (1-based) rows of the individuals
- * @param colInd the (1-based) columns of the loci, in increasing position
- * @param ordInd the (1-based) indices into colInd, by decreasing importance
- * @param rankInd the rank of importance of each locus (1 is the most
- *   important)
- * @param pos the positions of the loci
+ * @param colInd the (1-based) columns of the loci, chromosome after
+ *   chromosome
+ * @param chrom_size the number of loci of each chromosome, consecutive in
+ *   colInd from the first locus to the last
+ * @param ordInd the (1-based) indices into colInd, chromosome after
+ *   chromosome, and within each chromosome by decreasing importance
+ * @param pos the positions of the loci (integer or double)
  * @param size the half width of the window, in the unit of pos
  * @param thr,min_shared,remove_insufficient see ld_linked()
  * @param ncores the number of OpenMP threads
@@ -461,32 +567,63 @@ static bool ld_clump_decide_popcnt(int j0, std::vector<int>& ind_to_check,
 IntegerVector ld_clump_cpp(Environment BM,
                            const IntegerVector& rowInd,
                            const IntegerVector& colInd,
+                           const IntegerVector& chrom_size,
                            const IntegerVector& ordInd,
-                           const IntegerVector& rankInd,
-                           const NumericVector& pos,
+                           SEXP pos,
                            double size,
                            double thr,
                            int min_shared,
                            bool remove_insufficient,
                            int ncores) {
   const int m = colInd.size();
-  if (ordInd.size() != m || rankInd.size() != m || pos.size() != m) {
-    Rcpp::stop("ordInd, rankInd and pos should have one value per locus.");
+  if (TYPEOF(pos) != INTSXP && TYPEOF(pos) != REALSXP) {
+    Rcpp::stop("pos should be a numeric vector.");
   }
-  // ordInd must be a permutation of 1..m, and rankInd its inverse
-  // (rankInd[ordInd[k]] = k, 1-based): out of bounds values would be read
-  // outside the vectors, and a locus listed twice or never, or ranks out of
-  // the order of ordInd, would leave threads waiting forever for a decision
-  // (NA fails both tests)
-  for (int k = 0; k < m; k++) {
-    const int o = ordInd[k];
-    if (o < 1 || o > m || rankInd[o - 1] != k + 1) {
-      Rcpp::stop("ordInd should be a permutation of the loci, and rankInd "
-                 "its inverse.");
+  if (ordInd.size() != m || Rf_xlength(pos) != m) {
+    Rcpp::stop("ordInd and pos should have one value per locus.");
+  }
+  // the chromosomes: consecutive ranges of loci, which cover them all
+  const int n_chrom = chrom_size.size();
+  std::vector<int> chrom_start(n_chrom + 1, 0);
+  for (int c = 0; c < n_chrom; c++) {
+    const int mc = chrom_size[c];
+    if (mc == NA_INTEGER || mc < 1 || mc > m - chrom_start[c]) {
+      Rcpp::stop("chrom_size should give the number of loci of each "
+                 "chromosome.");
+    }
+    chrom_start[c + 1] = chrom_start[c] + mc;
+  }
+  if (chrom_start[n_chrom] != m) {
+    Rcpp::stop("chrom_size should give the number of loci of each "
+               "chromosome.");
+  }
+  // ordInd must be a permutation of 1..m that keeps each chromosome in its
+  // range, and rank its inverse (rank[ordInd[k]] = k, 1-based): a locus
+  // listed twice or never, or out of its chromosome, would be read outside
+  // the vectors or leave threads waiting forever for a decision (NA fails
+  // these tests)
+  std::vector<int> rank(m, 0);
+  for (int c = 0; c < n_chrom; c++) {
+    for (int k = chrom_start[c]; k < chrom_start[c + 1]; k++) {
+      const int o = ordInd[k];
+      if (o <= chrom_start[c] || o > chrom_start[c + 1] || rank[o - 1] != 0) {
+        Rcpp::stop("ordInd should be a permutation of the loci of each "
+                   "chromosome.");
+      }
+      rank[o - 1] = k + 1;
     }
   }
-  LdPlanes lp = ld_pack(BM, rowInd, colInd, ncores);
+  if (m == 0) return IntegerVector(0);
+  if (ncores < 1) ncores = 1;
+  const LdSource src = ld_source(BM, rowInd, colInd);
   const int64_t n = rowInd.size();
+  const std::size_t nw = (src.n + 63) / 64;
+  LdPos lpos;
+  if (TYPEOF(pos) == INTSXP) {
+    lpos.pi = INTEGER(pos);
+  } else {
+    lpos.pd = REAL(pos);
+  }
   // the decision on a locus, compiled for this CPU
   LdClumpDecide decide = ld_clump_decide_generic;
 #ifdef PW_X86_POPCNT
@@ -494,75 +631,101 @@ IntegerVector ld_clump_cpp(Environment BM,
 #endif
   // -1: not decided yet, 0: removed, 1: kept
   std::vector<int> keep(m, -1);
-  int* p_keep = keep.data();
-  const int* p_rank = rankInd.begin();
-  const double* p_pos = pos.begin();
   const int* p_ord = ordInd.begin();
 
-  #pragma omp parallel num_threads(ncores)
-  {
-    std::vector<int> ind_to_check;
-    ind_to_check.reserve(m);
-
-    #pragma omp for schedule(dynamic, 1)
-    for (int k = 0; k < m; k++) {
-      const int j0 = p_ord[k] - 1;
-      // the more important loci within the window that are not removed (as
-      // bigsnpr's which_to_check())
-      ind_to_check.clear();
-      const double pos_min = p_pos[j0] - size;
-      const double pos_max = p_pos[j0] + size;
-      bool not_min = true, not_max = true;
-      for (int d = 1; not_max || not_min; d++) {
-        if (not_max) {
-          const int j = j0 + d;
-          not_max = (j < m) && (p_pos[j] <= pos_max);
-          if (not_max && (p_rank[j0] > p_rank[j])) {
-            int kj;
-            #pragma omp atomic read
-            kj = p_keep[j];
-            if (kj != 0) ind_to_check.push_back(j);
-          }
-        }
-        if (not_min) {
-          const int j = j0 - d;
-          not_min = (j >= 0) && (p_pos[j] >= pos_min);
-          if (not_min && (p_rank[j0] > p_rank[j])) {
-            int kj;
-            #pragma omp atomic read
-            kj = p_keep[j];
-            if (kj != 0) ind_to_check.push_back(j);
-          }
-        }
-      }
-      // compare j0 with them
-      const bool keep_j0 = decide(j0, ind_to_check, lp, n, thr, min_shared,
-                                  remove_insufficient, p_keep);
-      #pragma omp atomic write
-      p_keep[j0] = keep_j0;
+  // the small chromosomes (packed loci of at most 4 MB), clumped in parallel
+  // if there are at least 4 per thread, and the others
+  const double small_bytes = 4.0 * 1024 * 1024;
+  std::vector<int> small, large;
+  for (int c = 0; c < n_chrom; c++) {
+    const double bytes = 3.0 * nw * sizeof(uint64_t) * chrom_size[c];
+    if (bytes <= small_bytes) {
+      small.push_back(c);
+    } else {
+      large.push_back(c);
     }
   }
+  if (small.size() < 4 * static_cast<std::size_t>(ncores)) {
+    large.insert(large.end(), small.begin(), small.end());
+    small.clear();
+  }
+
+  // large chromosomes, one after the other, each with all the threads
+  for (const int c : large) {
+    const int l0 = chrom_start[c], mc = chrom_size[c];
+    const LdPlanes lp = ld_pack(src, l0, mc, ncores);
+    const LdPos cpos = lpos.from(l0);
+    const int* c_rank = rank.data() + l0;
+    int* c_keep = keep.data() + l0;
+    #pragma omp parallel num_threads(ncores)
+    {
+      std::vector<int> ind_to_check;
+      ind_to_check.reserve(mc);
+      #pragma omp for schedule(dynamic, 1)
+      for (int k = 0; k < mc; k++) {
+        const int j0 = p_ord[l0 + k] - 1 - l0;
+        ld_clump_locus(j0, mc, lp, n, c_rank, cpos, size, thr, min_shared,
+                       remove_insufficient, c_keep, ind_to_check, decide);
+      }
+    }
+    Rcpp::checkUserInterrupt();
+  }
+
+  // small chromosomes, in parallel, each on one thread (its loci are visited
+  // in order of importance, so the decisions it needs are already taken);
+  // every 1024 chromosomes, R's thread checks for a user interrupt
+  int stop_flag = 0;
+  if (!small.empty()) {
+    #pragma omp parallel num_threads(ncores)
+    {
+#ifdef _OPENMP
+      const bool on_r_thread = omp_get_thread_num() == 0;
+#else
+      const bool on_r_thread = true;
+#endif
+      // this thread's packed loci, grown when a chromosome needs more
+      LdPlanes lp;
+      lp.nw = nw;
+      std::vector<int> ind_to_check;
+      int n_done = 0;
+      #pragma omp for schedule(dynamic, 1)
+      for (std::size_t s = 0; s < small.size(); s++) {
+        int f;
+        #pragma omp atomic read
+        f = stop_flag;
+        if (f) continue;
+        const int c = small[s];
+        const int l0 = chrom_start[c], mc = chrom_size[c];
+        if (lp.n_valid.size() < static_cast<std::size_t>(mc)) {
+          lp.planes.resize(static_cast<std::size_t>(mc) * 3 * nw);
+          lp.n_valid.resize(mc);
+          lp.sum.resize(mc);
+          lp.ssq.resize(mc);
+        }
+        for (int l = 0; l < mc; l++) {
+          ld_pack_locus(src, l0 + l, nw, lp.planes.data() + l * 3 * nw,
+                        lp.n_valid[l], lp.sum[l], lp.ssq[l]);
+        }
+        const LdPos cpos = lpos.from(l0);
+        const int* c_rank = rank.data() + l0;
+        int* c_keep = keep.data() + l0;
+        for (int k = 0; k < mc; k++) {
+          const int j0 = p_ord[l0 + k] - 1 - l0;
+          ld_clump_locus(j0, mc, lp, n, c_rank, cpos, size, thr, min_shared,
+                         remove_insufficient, c_keep, ind_to_check, decide);
+        }
+        if (on_r_thread && ++n_done % 1024 == 0 && ld_interrupt_pending()) {
+          #pragma omp atomic write
+          stop_flag = 1;
+        }
+      }
+    }
+  }
+  if (stop_flag) throw Rcpp::internal::InterruptedException();
   return IntegerVector(keep.begin(), keep.end());
 }
 
 /******************************************************************************/
-
-// The positions of the loci (bp), from an integer or a double vector of R
-// (read without a copy)
-struct LdPos {
-  const int* pi = nullptr;
-  const double* pd = nullptr;
-  double operator[](std::size_t l) const {
-    return pi ? static_cast<double>(pi[l]) : pd[l];
-  }
-  // the positions from locus l0 on
-  LdPos from(std::size_t l0) const {
-    LdPos p;
-    p.pi = pi ? pi + l0 : nullptr;
-    p.pd = pd ? pd + l0 : nullptr;
-    return p;
-  }
-};
 
 /**
  * @brief The window loop of PLINK 1.9's --indep-pairwise (pairwise mode) on
@@ -804,21 +967,6 @@ static std::size_t ld_ring_slots(const LdPos& pos, std::size_t m,
   std::size_t slots = 1;
   while (slots < need) slots <<= 1;
   return slots;
-}
-
-/**
- * @brief Whether the user interrupted R.
- *
- * @details R's check of interrupts, run as Rcpp::checkUserInterrupt() does
- *   (so that it can not jump out of the calling code), but without throwing
- *   an exception, which can not leave an OpenMP region. Only on R's thread
- *   (the master thread of a parallel region started from it).
- */
-static void ld_interrupt_fn(void*) {
-  R_CheckUserInterrupt();
-}
-static bool ld_interrupt_pending() {
-  return R_ToplevelExec(ld_interrupt_fn, nullptr) == FALSE;
 }
 
 // Pruning of a chromosome on one thread of a parallel region, packing its

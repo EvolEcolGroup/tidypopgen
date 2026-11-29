@@ -65,8 +65,8 @@ ld_r2_pairs_cpp <- function(BM, rowInd, colInd, pairs) {
     .Call(`_tidypopgen_ld_r2_pairs_cpp`, BM, rowInd, colInd, pairs)
 }
 
-ld_clump_cpp <- function(BM, rowInd, colInd, ordInd, rankInd, pos, size, thr, min_shared, remove_insufficient, ncores) {
-    .Call(`_tidypopgen_ld_clump_cpp`, BM, rowInd, colInd, ordInd, rankInd, pos, size, thr, min_shared, remove_insufficient, ncores)
+ld_clump_cpp <- function(BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, ncores) {
+    .Call(`_tidypopgen_ld_clump_cpp`, BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, ncores)
 }
 
 ld_prune_cpp <- function(BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, ncores) {

@@ -92,6 +92,9 @@
   one)
 * `loci_ld_prune()` prunes the chromosomes in parallel (about twice as fast
   on 4 cores), with less memory
+* `loci_ld_prune()` and `loci_ld_clump()` are much faster on data with many
+  small chromosomes or contigs (e.g. RAD loci), which they no longer process
+  one at a time from R
 * `gt_pca(method = "random")` and `gt_pca_randomSVD()` keep bigstatsr's check
   of two levels of parallelism when given `fun_prod` or `fun_cprod` on 3
   cores or more, as their workers run these functions

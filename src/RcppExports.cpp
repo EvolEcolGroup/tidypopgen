@@ -294,23 +294,23 @@ BEGIN_RCPP
 END_RCPP
 }
 // ld_clump_cpp
-IntegerVector ld_clump_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& ordInd, const IntegerVector& rankInd, const NumericVector& pos, double size, double thr, int min_shared, bool remove_insufficient, int ncores);
-RcppExport SEXP _tidypopgen_ld_clump_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP ordIndSEXP, SEXP rankIndSEXP, SEXP posSEXP, SEXP sizeSEXP, SEXP thrSEXP, SEXP min_sharedSEXP, SEXP remove_insufficientSEXP, SEXP ncoresSEXP) {
+IntegerVector ld_clump_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& chrom_size, const IntegerVector& ordInd, SEXP pos, double size, double thr, int min_shared, bool remove_insufficient, int ncores);
+RcppExport SEXP _tidypopgen_ld_clump_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP chrom_sizeSEXP, SEXP ordIndSEXP, SEXP posSEXP, SEXP sizeSEXP, SEXP thrSEXP, SEXP min_sharedSEXP, SEXP remove_insufficientSEXP, SEXP ncoresSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type chrom_size(chrom_sizeSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type ordInd(ordIndSEXP);
-    Rcpp::traits::input_parameter< const IntegerVector& >::type rankInd(rankIndSEXP);
-    Rcpp::traits::input_parameter< const NumericVector& >::type pos(posSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type pos(posSEXP);
     Rcpp::traits::input_parameter< double >::type size(sizeSEXP);
     Rcpp::traits::input_parameter< double >::type thr(thrSEXP);
     Rcpp::traits::input_parameter< int >::type min_shared(min_sharedSEXP);
     Rcpp::traits::input_parameter< bool >::type remove_insufficient(remove_insufficientSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    rcpp_result_gen = Rcpp::wrap(ld_clump_cpp(BM, rowInd, colInd, ordInd, rankInd, pos, size, thr, min_shared, remove_insufficient, ncores));
+    rcpp_result_gen = Rcpp::wrap(ld_clump_cpp(BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, ncores));
     return rcpp_result_gen;
 END_RCPP
 }
