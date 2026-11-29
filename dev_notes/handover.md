@@ -22,7 +22,6 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `ld_prune_parallel`, `loci_order_contigs` | merged by PRs #255 and #256 (squash): delete, local and remote (task 7) | `dev` at `8f51b9a2` | yes | yes |
 | `thread_management` | thread management, merged by PR #254 (`8f51b9a2`): delete (task 7) | `dev` at `d72ba056` | yes | yes |
 | `codereview_cpp` | the code review of the C++ code; merged by PR #253 (`d72ba056`): delete (task 1) | `dev` at `29603e19` | yes | yes |
 | `cr_cpp_kernels`, `cr_cpp_pairwise`, `cr_cpp_readers`, `cr_cpp_ploidy_label`, `cr_cpp_indiv_threads` | the side branches of the review, all their commits in `dev` (cherry-picked with `-x` or fast-forwarded): delete (task 1) | `dev` / `codereview_cpp` | no | yes |
@@ -166,16 +165,6 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 ### 7. **P3** [cleanup] Branches and scratch files
 
-- LD across chromosomes (29 Nov): `ld_prune_parallel` and
-  `loci_order_contigs` (merged, squashed: their commits are not in `dev`,
-  delete them once nothing needs their history); on the laptop's annex, `tidypopgen/ld_prune_par/` (2.1 GB: the
-  -O2 libraries of `dev`, `60df9cc9`, `c1932dbb`, `a81a36f6`, copies of
-  HGDP650 complete and masked, scripts, the manica01 results) and
-  `tidypopgen/memory_check/` (2.5 GB: the outputs of the memory checks;
-  each run rewrites its own folder); on manica01,
-  `~/project_temp/claude/tidypopgen/ld_prune/` (1.4 GB: the libraries,
-  the HGDP650 gen_tibble of the benchmarks, the windows' results). Ask
-  Andrea before deleting (benchmark files).
 - Thread management (29 Nov): `thread_management` (merged by PR #254); on
   the laptop, the measurement scratch in
   `/media/andrea/annex/tmp/claude/tidypopgen/threads/` (the -O2 libraries
