@@ -1,6 +1,7 @@
 # tidypopgen: handover
 
-Updated 2026-11-29 (laptopX1 and manica01: LD pruning and clumping across
+Updated 2026-11-29 (laptopX1 and manica01: the PCA in single precision
+with OpenBLAS, branch `grm_single_precision`; LD pruning and clumping across
 chromosomes and the memory check, merged by PR #255, and
 `is_loci_table_ordered()` on millions of contigs, merged by PR #256;
 earlier, thread management merged by PR #254; the code review of the C++
@@ -22,6 +23,7 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
+| `grm_single_precision` | `gt_pca()` and `pairwise_grm()` in single precision with OpenBLAS (`engine = "blas_single"`), early stop on empty pairs (1.1.0.9006); see task 1 | `dev` at `28d374d9` | yes | no |
 | `thread_management` | thread management, merged by PR #254 (`8f51b9a2`): delete (task 7) | `dev` at `d72ba056` | yes | yes |
 | `codereview_cpp` | the code review of the C++ code; merged by PR #253 (`d72ba056`): delete (task 1) | `dev` at `29603e19` | yes | yes |
 | `cr_cpp_kernels`, `cr_cpp_pairwise`, `cr_cpp_readers`, `cr_cpp_ploidy_label`, `cr_cpp_indiv_threads` | the side branches of the review, all their commits in `dev` (cherry-picked with `-x` or fast-forwarded): delete (task 1) | `dev` / `codereview_cpp` | no | yes |
@@ -31,7 +33,33 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 ## Next tasks
 
-### 1. **P2** [review] The boxes of PR #253
+### 1. **P2** [review] The PR of `grm_single_precision`, then the boxes of PR #253
+
+- **Branch `grm_single_precision`** (from `dev` `28d374d9`, 1.1.0.9006;
+  design, decisions and numbers in `gt_pca.md`, "Single precision with
+  OpenBLAS, and the AADR"; scripts and results in `dev_notes/gt_pca/`):
+  - `e922e07a` counts the loci genotyped in both individuals before the
+    products, and `gt_pca()` stops at once on pairs with none (the full
+    AADR has 15,612: the error came after 825 s of products);
+  - `0e749d77`, `ee57b965`, `22e00578`: `engine = "blas_single"`,
+    OpenBLAS's `sgemm` found at run time in R's BLAS library (OpenBLAS
+    0.3.10 or later, threaded builds; not on Windows), on tiles of the GRM
+    shared among the package's threads, single precision over blocks of
+    1,024 loci summed in double; `"auto"` chooses it; `"blas"` stays
+    double;
+  - `17a8d663` gives `pairwise_grm(method = "plink")` the same `engine`;
+    `73278037` the option `tidypopgen.grm_engine`.
+- **Checks:** full suite passes (6,941, laptop); identical outputs to
+  `dev` with `"blas"` and (before `22e00578`) `"internal"`; single
+  precision within 1.5e-6 of a PC's SD on HGDP650 and the AADR; A/B on
+  manica01: the AADR's 16,161 individuals 836 -> 311 s on 23 threads and
+  782 -> 458 s on the 8 P-cores; 4,000 of them 0.59x, HGDP650 0.74x.
+  CI on the PR to check (the `blas_single` tests skip without OpenBLAS).
+- **To decide when reviewing:** the change from the approved plan: tiles
+  on the package's threads (each calling OpenBLAS on one thread) instead of
+  capping the BLAS at the P-cores of hybrid CPUs; and `"blas_single"`
+  only with OpenBLAS (MKL, Accelerate, BLIS, FlexiBLAS and Windows left
+  for later, see `gt_pca.md`, open questions).
 
 - **Merged on 29 Nov:** PR #255 (`3765485d`, squash; pruning in parallel
   over chromosomes, clumping in one call, the memory check; design,
@@ -110,9 +138,14 @@ History is in `progress.md`; designs are in the topic documents listed in
 - **Candidates:** pcadapt's t-scores (bigsnpr's `multLinReg`, ~5 of 7 s on
   HGDP650 with 44% missing genotypes), which would also give the counts of
   missing genotypes that `max_missing` now reads in an extra pass (+4%);
-  the GRM's count of loci genotyped in both individuals (~2-3 s with
-  missing genotypes); the DAPC regression (3.8 s); the other KING ideas
-  ranked in `pairwise_bitpacked.md`; the further VCF merge candidates.
+  the GRM's count of loci genotyped in both individuals (73 s of 782 s on
+  16,161 AADR individuals; an AVX2 popcount for `PwValid`); the DAPC
+  regression (3.8 s); the other KING ideas ranked in
+  `pairwise_bitpacked.md`; the further VCF merge candidates. The products
+  of the GRM are done (`grm_single_precision`, task 1); for users without
+  OpenBLAS, an AVX2/FMA single-precision kernel for the internal engine
+  (`gt_pca.md`, open questions). The non-PCA candidates were taken up by
+  another session on 29 Nov (pcadapt, DAPC, pairwise AVX2, pairwise Fst).
 - **Check:** -O2 builds only (`pkgbuild::clean_dll()`,
   `compile_dll(debug = FALSE)`, `load_all(compile = FALSE)`, or
   `R CMD INSTALL` into a separate library); the benchmarking skill; the
@@ -165,6 +198,16 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 ### 7. **P3** [cleanup] Branches and scratch files
 
+- PCA in single precision (29 Nov): the branch `grm_single_precision`
+  and its worktree `/media/andrea/annex/tmp/claude/tidypopgen/wt_grm_single`
+  after its PR is merged; on manica01, `~/project_temp/claude/tidypopgen/
+  grm_single/` (25 GB: the -O2 libraries of `dev` `da92c727`, `ee57b965`
+  and `22e00578`, compact copies of the AADR (16,161 and 4,000
+  individuals) and HGDP650, the windows' results) and `pca_speed/` (4 GB:
+  the double and single GRMs of the 16,161 AADR individuals, perf
+  recordings, the stand-alone benchmarks); on the laptop's annex,
+  `tidypopgen/grm_single/` (test logs). Ask Andrea before deleting
+  (benchmark files).
 - Thread management (29 Nov): `thread_management` (merged by PR #254); on
   the laptop, the measurement scratch in
   `/media/andrea/annex/tmp/claude/tidypopgen/threads/` (the -O2 libraries

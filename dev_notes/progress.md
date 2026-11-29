@@ -4,6 +4,30 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-11-29 (laptopX1 and manica01): gt_pca() in single precision with OpenBLAS
+
+- **Question** (Andrea): the next big speed gain, as `gt_pca()` took
+  minutes on the AADR. On 16,161 AADR individuals (manica01, 8 P-cores):
+  782 s, of which the GRM's products (`dsyrk`) 685 s and the count of
+  loci genotyped in both 73 s; on all 17,468, an error after the GRM (pairs
+  with no shared locus).
+- **Branch `grm_single_precision`** (from `dev` `da92c727`): count first and
+  stop on empty pairs (`e922e07a`); `engine = "blas_single"`, OpenBLAS's
+  `sgemm` found at run time, tiles on the package's threads (`0e749d77`,
+  `ee57b965`, `22e00578`); `engine` in `pairwise_grm()` (`17a8d663`); option
+  `tidypopgen.grm_engine` (`73278037`). Suite passes (6,941, laptop).
+- **Numbers** (two A/B windows, manica01): AADR 16,161 on the default 23
+  threads 836 -> 311 s (0.37), on 8 P-cores 782 -> 458 s (0.59); 4,000
+  0.59, HGDP650 0.74; scores within 1.5e-6 of a PC's SD of double
+  precision.
+- **Decisions:** single precision by default where OpenBLAS is found,
+  `"blas"` stays double, the option, `engine` in `pairwise_grm()` (Andrea);
+  tiles on the package's threads instead of capping the BLAS at the P-cores,
+  OpenBLAS >= 0.3.10 threaded builds only (Claude, to confirm).
+- **Notes changed:** `gt_pca.md` (section "Single precision with OpenBLAS,
+  and the AADR"; scripts and results in `gt_pca/`), `handover.md`,
+  `summary.md`.
+
 ## 2026-11-29 (laptopX1 and manica01): PRs #255 and #256 merged
 
 - **PR #255** merged (`3765485d`, squash, 1.1.0.9004) after two rounds of

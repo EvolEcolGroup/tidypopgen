@@ -1,9 +1,10 @@
 # tidypopgen: summary
 
-Updated 2026-11-29 (laptopX1 and manica01: LD pruning and clumping across
-chromosomes and the memory check, merged by PR #255; `is_loci_table_ordered()`
-on millions of contigs, merged by PR #256; earlier: thread management merged
-by PR #254, the C++ review by PR #253; 1.1.0 accepted by CRAN and tagged). One section: the package's issue in dramanica/claude_jobs,
+Updated 2026-11-29 (laptopX1 and manica01: the PCA in single precision,
+branch `grm_single_precision`; LD pruning and clumping across chromosomes
+and the memory check, merged by PR #255; `is_loci_table_ordered()` on
+millions of contigs, merged by PR #256; earlier: thread management merged by
+PR #254, the C++ review by PR #253; 1.1.0 accepted by CRAN and tagged). One section: the package's issue in dramanica/claude_jobs,
 with the single list of its tasks. Its first paragraph, status and next
 steps are copied into the issue (`scripts/sync_issue.py`).
 
@@ -11,7 +12,20 @@ steps are copied into the issue (`scripts/sync_issue.py`).
 
 Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
 
-**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`) and `dev` is 1.1.0.9005 with the C++ review (#253), thread management (#254), LD pruning in parallel over chromosomes and clumping in one call (#255: pruning 2.5-7x faster on 8 cores on HGDP650 and SGDP, 67x on RAD's 13M contigs, identical loci) and a fast `is_loci_table_ordered()` on millions of contigs (#256); CI passing. Handover: `dev_notes/handover.md` and `ld_missing.md` on `dev`.
+**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`) and `dev` is 1.1.0.9005 with the C++ review (#253), thread management (#254), LD pruning in parallel over chromosomes and clumping in one call (#255: pruning 2.5-7x faster on 8 cores on HGDP650 and SGDP, 67x on RAD's 13M contigs, identical loci) and a fast `is_loci_table_ordered()` on millions of contigs (#256); CI passing. Branch `grm_single_precision` (1.1.0.9006, PR to review) runs the GRM of `gt_pca()` and `pairwise_grm()` in single precision with OpenBLAS: on 16,161 AADR individuals `gt_pca()` goes from 836 to 311 s on manica01's default 23 threads (782 to 458 s on its 8 P-cores), with scores within 2e-6 of a PC's SD. Handover: `dev_notes/handover.md` and `gt_pca.md` on `grm_single_precision`.
+
+PCA in single precision (29 Nov, branch `grm_single_precision`): on the
+AADR, `gt_pca()` spent 88% of its 13 minutes in the GRM's products
+(`dsyrk`) and 9% counting the loci genotyped in both individuals. A new
+engine, `"blas_single"`, takes OpenBLAS's single-precision products (found
+at run time) on tiles shared among the package's threads, which also puts
+the efficiency cores to use; `"auto"` chooses it, `"blas"` stays double,
+and the option `tidypopgen.grm_engine` or `engine =` in `gt_pca()` and
+`pairwise_grm()` pick another. On manica01: 16,161 AADR individuals
+836 -> 311 s (23 threads) and 782 -> 458 s (8 P-cores); 4,000 0.59x and
+HGDP650 0.74x (8 P-cores).
+`gt_pca()` also stops before the products when some pairs share no locus
+(the full AADR: after about 1.5 instead of 14 minutes).
 
 LD across chromosomes (29 Nov, PRs #255 and #256, merged): pruning ran
 each chromosome from R with its packing in parallel and its window loop on
@@ -70,10 +84,10 @@ stored as homozygotes (as PLINK), and about 40 diploid-autosome functions
 leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
-- [ ] **P2** [review] Tick or revert the boxes of `code_review_2026-11_cpp.md` (PR #253, merged), at leisure: a revert is a new commit on `dev`.
+- [ ] **P2** [review] Review and merge the PR of `grm_single_precision` (`gt_pca()` and `pairwise_grm()` in single precision with OpenBLAS, early stop on empty pairs; confirm the tiles on the package's threads instead of the P-core cap, and OpenBLAS only); then tick or revert the boxes of `code_review_2026-11_cpp.md` (PR #253, merged), at leisure: a revert is a new commit on `dev`.
 - [ ] **P2** [andrea] Make a GitHub release for `v1.1.0` (blocked for Claude by a permission check): `gh release create v1.1.0 --verify-tag` with the 1.1.0 NEWS.
 - [ ] **P2** [desktop] Re-time the HGDP650 PCA/DAPC/pcadapt/LD benchmarks on the P-cores (scripts in `dev_notes/benchmarking/`), and the speed of 1 vs 8 cores of PR #254's new defaults and of ADMIXTURE `-j` (`dev_notes/thread_management/run_speed.sh`): medians in `gt_pca.md`, `ld_missing.md`, `thread_management.md`.
-- [ ] **P2** [claude] Keep optimising, after `codereview_cpp` is merged: pcadapt's t-scores, the GRM's count of shared loci, the DAPC regression, the other KING and VCF merge ideas: done when >5% faster with identical outputs.
+- [ ] **P2** [claude] Keep optimising: pcadapt's t-scores, the DAPC regression, the other KING and VCF merge ideas (another session on 29 Nov), the GRM's count of shared loci (an AVX2 popcount), an AVX2 kernel for the internal PCA engine (users without OpenBLAS): done when >5% faster with identical outputs.
 - [ ] **P3** [decide] The GRM diagonal of pseudohaploids in `gt_pca(method = "partial")`: coded 0/2 with the diploid scaling, their relationships are unbiased but their self-term is about 2 instead of 1; subtract their expected extra sampling variance from the diagonal (as GCTA does), never rescale them? Test on NORNE against projection (handover, task 5).
 - [ ] **P3** [decide] Sex chromosomes and mtDNA, phase 2: which sex-aware statistics first (frequencies and missingness on X, HWE on X, Fst on X/MT, heterozygous haploid counts)? Recommended: frequencies and missingness on X first, as most others build on them.
 - [ ] **P3** [claude] Speed up the pairwise kernels for many individuals (IBS, allele sharing, KING; after `codereview_cpp`, beyond its scope): super-chunks of loci so that the per-pair counts stay in cache (each 4,096-locus chunk re-reads all n^2 counts, ~1.2 GB per chunk at n = 17k), an AVX2 kernel for IBS and allele sharing (as KING has), matrices returned directly rather than through FBMs: done when faster on the full AADR (n = 17,468) with identical outputs.
