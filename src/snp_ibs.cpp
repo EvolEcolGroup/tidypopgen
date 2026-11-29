@@ -198,4 +198,89 @@ NumericMatrix ibs_dist_weighted_cpp(Environment BM,
   return ibs_dist;
 }
 
+/**
+ * @brief The frequency of the alternate allele at each locus.
+ *
+ * @details From the genotypes decoded through the code256 of the FBM, with
+ *   values other than 0, 1 and 2 treated as missing (see fbm_geno_classes(),
+ *   as in the pairwise kernels): (n_1 + 2 n_2) / (2 n_valid), from exact
+ *   integer counts, the same division as snp_alt_freq() did in R from the
+ *   counts of bigstatsr::big_counts() (single-threaded), so the values are
+ *   identical (NaN for loci without genotypes). For the weights of PLINK
+ *   1.9's correction for missing genotypes (see snp_ibs()). Each byte adds
+ *   its alternate alleles (low 32 bits) and 1 if it is valid (high 32 bits)
+ *   to a 64-bit counter, through a table of the 256 bytes; the loci are
+ *   shared between the threads.
+ *
+ * @param BM the FBM.code256 of the genotypes (decoded through its code256)
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param ncores the number of OpenMP threads
+ * @return the frequency of the alternate allele at each locus of colInd
+ */
+
+// [[Rcpp::export]]
+NumericVector alt_freq_cpp(Environment BM,
+                           const IntegerVector& rowInd,
+                           const IntegerVector& colInd,
+                           int ncores) {
+  XPtr<FBM> xpBM = BM["address"];
+  // raw (undecoded) bytes of the FBM, stored column-major
+  const unsigned char* p_mat =
+    static_cast<const unsigned char*>(xpBM->matrix());
+  std::size_t nrow_fbm = xpBM->nrow();
+  // checked 0-based rows of the individuals, and checked columns of the loci
+  std::vector<std::size_t> rows = fbm_offsets(rowInd, nrow_fbm);
+  fbm_check_indices(colInd, xpBM->ncol());
+  const int* p_col = colInd.begin();
+  const std::size_t n = rows.size();
+  const std::size_t m = colInd.size();
+  // (the alternate alleles of n individuals, at most 2 n, must fit in 32 bits)
+  if (n >= 2147483648.0) {
+    Rcpp::stop("Too many individuals.");
+  }
+  // the alternate alleles (low 32 bits) and validity (high 32 bits) of each
+  // raw byte, decoded through the code256
+  uint8_t geno_of_byte[256];
+  fbm_geno_classes(BM, geno_of_byte);
+  uint64_t lut[256];
+  for (int b = 0; b < 256; b++) {
+    lut[b] = (geno_of_byte[b] == FBM_GENO_MISSING) ? 0 :
+      (geno_of_byte[b] | (1ull << 32));
+  }
+  // whether the rows are consecutive (then read without the offsets)
+  bool consecutive = true;
+  for (std::size_t i = 1; i < n; i++) {
+    if (rows[i] != rows[0] + i) {
+      consecutive = false;
+      break;
+    }
+  }
+  const std::size_t row0 = (n > 0) ? rows[0] : 0;
+  const std::size_t* p_rows = rows.data();
+
+  NumericVector freq(m);
+  double* p_freq = freq.begin();
+  #pragma omp parallel for num_threads(ncores) schedule(static)
+  for (std::size_t j = 0; j < m; j++) {
+    const unsigned char* col = p_mat +
+      static_cast<std::size_t>(p_col[j] - 1) * nrow_fbm;
+    uint64_t acc = 0;
+    if (consecutive) {
+      const unsigned char* p = col + row0;
+      for (std::size_t i = 0; i < n; i++) {
+        acc += lut[p[i]];
+      }
+    } else {
+      for (std::size_t i = 0; i < n; i++) {
+        acc += lut[col[p_rows[i]]];
+      }
+    }
+    double n_alt = static_cast<double>(acc & 0xFFFFFFFFull);
+    double n_valid = static_cast<double>(acc >> 32);
+    p_freq[j] = n_alt / (2 * n_valid);
+  }
+  return freq;
+}
+
 /******************************************************************************/

@@ -787,6 +787,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// alt_freq_cpp
+NumericVector alt_freq_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, int ncores);
+RcppExport SEXP _tidypopgen_alt_freq_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(alt_freq_cpp(BM, rowInd, colInd, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
 // king_matrix_cpp
 NumericMatrix king_matrix_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, int ncores);
 RcppExport SEXP _tidypopgen_king_matrix_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP ncoresSEXP) {
@@ -1061,6 +1075,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_increment_ibs_counts", (DL_FUNC) &_tidypopgen_increment_ibs_counts, 6},
     {"_tidypopgen_ibs_prop_cpp", (DL_FUNC) &_tidypopgen_ibs_prop_cpp, 4},
     {"_tidypopgen_ibs_dist_weighted_cpp", (DL_FUNC) &_tidypopgen_ibs_dist_weighted_cpp, 6},
+    {"_tidypopgen_alt_freq_cpp", (DL_FUNC) &_tidypopgen_alt_freq_cpp, 4},
     {"_tidypopgen_king_matrix_cpp", (DL_FUNC) &_tidypopgen_king_matrix_cpp, 4},
     {"_tidypopgen_king_counts_within_groups", (DL_FUNC) &_tidypopgen_king_counts_within_groups, 5},
     {"_tidypopgen_all_in_cpp", (DL_FUNC) &_tidypopgen_all_in_cpp, 2},

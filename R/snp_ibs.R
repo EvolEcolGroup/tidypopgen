@@ -138,7 +138,10 @@ snp_ibs <- function(
   if (weighted) {
     # PLINK 1.9's integer weights of missing loci (see plink_missing_weights())
     if (is.null(allele_freqs)) {
-      allele_freqs <- snp_alt_freq(X, ind.row = ind.row, ind.col = ind.col)
+      allele_freqs <- snp_alt_freq(X,
+        ind.row = ind.row, ind.col = ind.col,
+        n_cores = n_cores
+      )
     }
     missing_wts <- plink_missing_weights(allele_freqs, m)
     # PLINK 1.9's weighted correction: the number of alleles that differ,
@@ -203,8 +206,9 @@ plink_missing_weights <- function(allele_freqs, n_loci) {
   }
   p <- allele_freqs
   p[is.na(p)] <- 0.5
-  # expected distance under HWE, up to a constant (exactly 0 if monomorphic)
-  raw_wts <- ifelse(p == 0 | p == 1, 0, p * (1.0 - p) * (p * p - p + 1))
+  # expected distance under HWE, up to a constant (exactly 0 if monomorphic,
+  # as p * (1 - p) is then exactly 0)
+  raw_wts <- p * (1.0 - p) * (p * p - p + 1)
   raw_sum <- sum(raw_wts)
   if (!(raw_sum > 0)) {
     stop(
@@ -223,20 +227,14 @@ plink_missing_weights <- function(allele_freqs, n_loci) {
 #' genotypes) at each locus, from the genotypes decoded with the code256 of
 #' the FBM (so imputed genotypes are used only if the code256 decodes them);
 #' values other than 0, 1 and 2 are treated as missing, as in snp_ibs().
+#' Computed in C++ from exact counts (see alt_freq_cpp()), in parallel over
+#' loci.
 #' @param X an FBM.code256
 #' @param ind.row,ind.col the rows (individuals) and columns (loci) used
+#' @param n_cores the number of cores
 #' @returns a vector of frequencies (NaN for loci without genotypes)
 #' @keywords internal
 #' @noRd
-snp_alt_freq <- function(X, ind.row, ind.col) { # nolint
-  counts <- bigstatsr::big_counts(X, ind.row = ind.row, ind.col = ind.col)
-  # rows of counts are the decoded values (the last one, NA, has no name)
-  values <- suppressWarnings(as.numeric(rownames(counts)))
-  count_of <- function(g) {
-    if (g %in% values) counts[which(values == g), ] else rep(0, ncol(counts))
-  }
-  n_1 <- count_of(1)
-  n_2 <- count_of(2)
-  n_valid <- count_of(0) + n_1 + n_2
-  (n_1 + 2 * n_2) / (2 * n_valid)
+snp_alt_freq <- function(X, ind.row, ind.col, n_cores = 1) { # nolint
+  alt_freq_cpp(X, ind.row, ind.col, ncores = n_cores)
 }

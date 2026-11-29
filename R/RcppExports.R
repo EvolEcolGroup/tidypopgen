@@ -185,6 +185,10 @@ ibs_dist_weighted_cpp <- function(BM, rowInd, colInd, wts, w_total, ncores) {
     .Call(`_tidypopgen_ibs_dist_weighted_cpp`, BM, rowInd, colInd, wts, w_total, ncores)
 }
 
+alt_freq_cpp <- function(BM, rowInd, colInd, ncores) {
+    .Call(`_tidypopgen_alt_freq_cpp`, BM, rowInd, colInd, ncores)
+}
+
 king_matrix_cpp <- function(BM, rowInd, colInd, ncores) {
     .Call(`_tidypopgen_king_matrix_cpp`, BM, rowInd, colInd, ncores)
 }
