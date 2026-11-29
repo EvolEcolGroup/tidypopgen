@@ -19,6 +19,7 @@ benchmark go in the topic document of the work (e.g.
 | Four datasets: HGDP650, AADR (all, and a compact copy of its `.DG` high-coverage diploids), SGDP (big_data article), RAD (rad_seq article) | HGDP only | per-locus overheads only show with many loci and few individuals (SGDP, RAD: 17-21M loci); per-genotype costs with many individuals (AADR: 17,468 x 1.23M) | 2026-11-28 | Andrea |
 | One R process per run, balanced order A B B A A B, medians and ranges | `bench::mark()` in one process | separate processes keep page cache, heap and loaded DLLs from leaking between versions; the order cancels drift | 2026-11-28 | Claude |
 | Digest of every output compared between versions | eyeballing a few values | a refactor must give identical results; the digest catches any change, including NA vs NaN | 2026-11-28 | Claude |
+| A memory check: a standard workflow on HGDP650 with R capped at 1 GB, page cache included (`memory_check/`) | a simulated dataset larger than the cap (2 GB, 1 GB cap); HGDP650 with 512 MB | real data already on both machines; R holds 340-430 MB, so the 670 MB backing file does not fit beside it; at 512 MB `gt_pca()` is killed, too tight to be a fair bar | 2026-11-29 | Andrea |
 
 ## How it works
 
@@ -241,6 +242,19 @@ locus looped over a run-time number of groups and tested `as_counts` /
 per output layout brought them back to `dev` or 3-4% below. Lesson: when
 merging a dedicated ungrouped kernel into a grouped one, keep the
 one-group case on a path where the group index is the constant 0.
+
+### Memory check: the whole workflow in 1 GB
+
+`memory_check/run_check.sh <lib> <out_dir>` runs `memory_check/workflow.R`
+(from `gen_tibble()` on the HGDP650 `.bed` to QC, filtering, KING, Fst, LD
+pruning and clumping, PCA, DAPC, a new backing file, imputation, export,
+saving and loading) under a 1 GB cap of the user's systemd (no root), from
+a cold page cache, and records the peak anonymous memory of each step and a
+hash of its result. Run it with the build of `dev` and that of a change that
+touches memory (kernels, readers, per-locus or per-individual allocations),
+and compare: both must pass, with the same hashes and no step much higher.
+How to run it, the reference results and what was learnt are in
+`memory_check/README.md`.
 
 ## Numbers
 
