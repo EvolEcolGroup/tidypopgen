@@ -26,7 +26,7 @@
 #' - 'random': randomly sample a genotype based on the observed
 #'    allele frequencies
 #' @param n_cores the number of cores to be used.
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @returns a [gen_tibble] with imputed genotypes
 #' @export
 #' @seealso [bigsnpr::snp_fastImputeSimple()] which this function wraps.

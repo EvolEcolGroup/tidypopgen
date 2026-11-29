@@ -92,8 +92,8 @@
 #'   returned by locus(TRUE), or as a single genome wide value (FALSE, the
 #'   default).
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @returns a tibble of population statistics, with populations as rows and
 #'   statistics as columns
 #' @export
@@ -115,7 +115,7 @@
 pop_global_stats <- function(
   .x,
   by_locus = FALSE,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
@@ -185,7 +185,7 @@ pop_global_stats <- function(
 #' @param by_locus_global boolean, should a matrix of the global statistics
 #'   by locus (loci as rows, 10 statistics as columns) be returned?
 #' @param n_cores number of cores to be used.
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @returns a list with elements `ho`, `hs`, `fis` and `global` (matrices by
 #'   locus, empty if not requested), `mean_ho`, `mean_hs` and `mean_fis`
 #'   (means across loci for each group), `mean_global` (means across loci of
@@ -199,7 +199,7 @@ pop_global_stats <- function(
   by_locus_hs = FALSE,
   by_locus_fis = FALSE,
   by_locus_global = FALSE,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 ) {
   # get the populations if it is a grouped gen_tibble
   if (inherits(.x, "grouped_df")) {

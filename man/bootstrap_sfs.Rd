@@ -20,7 +20,7 @@ bootstrap_pop_sfs(.x, ...)
   folded = TRUE,
   ancestral = NULL,
   type = c("tidy", "array"),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 
@@ -36,7 +36,7 @@ bootstrap_pairwise_pop_sfs(.x, ...)
   ancestral = NULL,
   type = c("tidy", "array"),
   fastest = c("last", "first"),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 
@@ -53,7 +53,7 @@ bootstrap_nwise_pop_sfs(.x, ...)
   type = c("tidy", "array"),
   fastest = c("last", "first"),
   max_cells = 1e+07,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 }
@@ -94,8 +94,8 @@ a warning, for folded spectra.}
 "array".}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{fastest}{the order of the cells of each spectrum in the tidy
 output: "last" (the default) keeps the order of the populations, so

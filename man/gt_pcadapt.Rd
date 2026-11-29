@@ -15,7 +15,7 @@ individuals of \code{x} (see Details for missing genotypes).}
 \item{k}{Number of principal components to use in the analysis.}
 
 \item{n_cores}{Number of cores to use.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{max_missing}{the largest fraction of missing genotypes at a locus for
 it to be tested (see Details); loci with more get \code{NA} statistics.

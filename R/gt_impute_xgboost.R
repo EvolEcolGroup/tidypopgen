@@ -18,7 +18,7 @@
 #'   Default uses them all.
 #' @param seed An integer, for reproducibility. Default doesn't use seeds.
 #' @param n_cores the number of cores to be used.
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param append_error boolean, should the xgboost error estimates be appended
 #' as an attribute to the genotype column of
 #' the gen_tibble. If TRUE (the default), a matrix of two rows (the number

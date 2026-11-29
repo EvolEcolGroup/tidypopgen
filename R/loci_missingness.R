@@ -14,8 +14,8 @@
 #'   rate) should be returned. It defaults to FALSE (i.e. rates are returned by
 #'   default).
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param block_size maximum number of loci read at once.
 #' @param type type of object to return, if using grouped method. One of "tidy",
 #'   "list", or "matrix". Default is "tidy".
@@ -60,7 +60,7 @@
 #'   reframe(missing = loci_missingness(genotypes))
 #'
 loci_missingness <- function(.x, .col = "genotypes", as_counts = FALSE,
-                             n_cores = bigstatsr::nb_cores(),
+                             n_cores = tidypopgen_cores(),
                              block_size, type, ...) {
   UseMethod("loci_missingness", .x)
 }
@@ -71,7 +71,7 @@ loci_missingness.tbl_df <- function(
   .x,
   .col = "genotypes",
   as_counts = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   # the bigapply that splits in blocks is not
   # multithreaded, as we use the multiple
   # threads for openMP,
@@ -104,7 +104,7 @@ loci_missingness.vctrs_bigSNP <- function(
   .x,
   .col = "genotypes",
   as_counts = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(length(.x), 1), # nolint
   ...
 ) {
@@ -154,7 +154,7 @@ loci_missingness.grouped_gen_tbl <- function(
   .x,
   .col = "genotypes",
   as_counts = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1), # nolint
   type = c("tidy", "list", "matrix"),
   ...

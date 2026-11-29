@@ -10,7 +10,7 @@ snp_ibs(
   ind.col = bigstatsr::cols_along(X),
   type = c("proportion", "adjusted_counts", "raw_counts"),
   block.size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL
 )
@@ -50,8 +50,8 @@ alleles, from which the two other quantities are computed.
 loci are compared in a single pass, in chunks chosen internally.}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{missing_correction}{the correction for missing genotypes of
 "proportion" and "adjusted_counts": "flat" (the default, as PLINK 1.9's

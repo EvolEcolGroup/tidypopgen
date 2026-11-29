@@ -16,8 +16,8 @@
 #' @param hwe boolean, whether to compute the HWE exact test (the default).
 #'   It is never computed for pseudohaploid data.
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... currently unused
 #' @returns either a tibble with 3 elements (maf, missingness and hwe_p). For
 #'   pseudohaploid data, or if `hwe = FALSE`, a tibble with 2 elements (maf
@@ -46,7 +46,7 @@
 #' example_gt <- example_gt %>% group_by(population)
 #' example_gt %>% qc_report_loci()
 #'
-qc_report_loci <- function(.x, hwe = TRUE, n_cores = bigstatsr::nb_cores(),
+qc_report_loci <- function(.x, hwe = TRUE, n_cores = tidypopgen_cores(),
                            ...) {
   UseMethod("qc_report_loci", .x)
 }
@@ -54,7 +54,7 @@ qc_report_loci <- function(.x, hwe = TRUE, n_cores = bigstatsr::nb_cores(),
 #' @export
 #' @rdname qc_report_loci
 qc_report_loci.gen_tbl <- function(.x, hwe = TRUE,
-                                   n_cores = bigstatsr::nb_cores(), ...) {
+                                   n_cores = tidypopgen_cores(), ...) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
@@ -113,7 +113,7 @@ qc_report_loci_pseudohaploid <- function(.x, n_cores, ...) {
 #' @param .x a [`gen_tibble`] object, possibly grouped.
 #' @param hwe boolean, whether the HWE test should be computed.
 #' @param n_cores number of cores to be used.
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @returns a tibble with columns `snp_id`, `maf`, `missingness` and (if
 #'   `hwe = TRUE`) `hwe_p`, the smallest p-value across groups.
 #' @keywords internal
@@ -180,7 +180,7 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
 #' @export
 #' @rdname qc_report_loci
 qc_report_loci.grouped_gen_tbl <- function(.x, hwe = TRUE,
-                                           n_cores = bigstatsr::nb_cores(),
+                                           n_cores = tidypopgen_cores(),
                                            ...) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)

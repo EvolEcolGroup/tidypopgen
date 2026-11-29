@@ -61,7 +61,7 @@
 #'   fewer than `min_shared` individuals: `"keep"` (the default) both loci,
 #'   or `"remove"` the less important one, as if they were linked.
 #' @param n_cores number of cores to be used.
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param return_id boolean on whether the id of SNPs to keep should be
 #'   returned. It defaults to FALSE, which returns a vector of booleans (TRUE or
 #'   FALSE)

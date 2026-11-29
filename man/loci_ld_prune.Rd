@@ -58,7 +58,7 @@ were linked.}
 
 \item{n_cores}{number of cores to be used (to read the genotypes; the
 pruning itself runs on one core, as in PLINK).
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{return_id}{boolean on whether the id of SNPs to keep should be
 returned. It defaults to FALSE, which returns a vector of booleans (TRUE or

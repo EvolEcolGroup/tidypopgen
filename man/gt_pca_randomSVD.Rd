@@ -32,7 +32,7 @@ biallelic SNPs. Alternatively it is possible to use  custom function (see
 \item{verbose}{Should some progress be printed? Default is \code{FALSE}.}
 
 \item{n_cores}{Number of cores used (see \code{\link[=gt_pca]{gt_pca()}}).
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{fun_prod}{Function that takes 6 arguments (in this order):
 \itemize{

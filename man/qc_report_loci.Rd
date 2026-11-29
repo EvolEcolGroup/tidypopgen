@@ -6,11 +6,11 @@
 \alias{qc_report_loci.grouped_gen_tbl}
 \title{Create a Quality Control report for loci}
 \usage{
-qc_report_loci(.x, hwe = TRUE, n_cores = bigstatsr::nb_cores(), ...)
+qc_report_loci(.x, hwe = TRUE, n_cores = tidypopgen_cores(), ...)
 
-\method{qc_report_loci}{gen_tbl}(.x, hwe = TRUE, n_cores = bigstatsr::nb_cores(), ...)
+\method{qc_report_loci}{gen_tbl}(.x, hwe = TRUE, n_cores = tidypopgen_cores(), ...)
 
-\method{qc_report_loci}{grouped_gen_tbl}(.x, hwe = TRUE, n_cores = bigstatsr::nb_cores(), ...)
+\method{qc_report_loci}{grouped_gen_tbl}(.x, hwe = TRUE, n_cores = tidypopgen_cores(), ...)
 }
 \arguments{
 \item{.x}{a \code{\link{gen_tibble}} object.}
@@ -19,8 +19,8 @@ qc_report_loci(.x, hwe = TRUE, n_cores = bigstatsr::nb_cores(), ...)
 It is never computed for pseudohaploid data.}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{...}{currently unused}
 }

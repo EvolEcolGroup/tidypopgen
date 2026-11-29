@@ -83,7 +83,7 @@ file next to the backing file (see \code{\link[=gen_tibble]{gen_tibble()}} and
 
 \item{n_cores}{the number of cores used to decompress bgzipped files and to
 parse the genotypes. Defaults to 1.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{phased}{boolean: whether to store phased genotypes, giving a phased
 \code{gen_tibble} (see \code{phased} in \code{\link[=gen_tibble]{gen_tibble()}}). All the files must then be

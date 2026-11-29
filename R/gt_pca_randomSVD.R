@@ -35,7 +35,7 @@
 #'   not be possible to assign a proportion of variance explained to the
 #'   components).
 #' @param n_cores Number of cores used (see [gt_pca()]).
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param tol Precision parameter of [svds][RSpectra::svds]. Default is `1e-4`.
 #' @param verbose Should some progress be printed? Default is `FALSE`.
 #' @param fun_prod Function that takes 6 arguments (in this order):

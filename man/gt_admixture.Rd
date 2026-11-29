@@ -27,7 +27,7 @@ file}
 (defaults to FALSE)}
 
 \item{n_cores}{number of cores (defaults to 1).
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{seed}{the seed for the random number generator, either a vector of
 length \code{n_runs} (used for each value of \code{k}) or of length \code{n_runs} *

@@ -16,8 +16,8 @@
 #' @param block.size `r lifecycle::badge("deprecated")` not used: all the
 #'   loci are compared in a single pass, in chunks chosen internally.
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @returns a matrix of allele sharing between all pairs of individuals
 #' @export
 #' @seealso [pairwise_allele_sharing()] [hierfstat::matching()]
@@ -35,7 +35,7 @@ snp_allele_sharing <- function(
   ind.row = bigstatsr::rows_along(X),
   ind.col = bigstatsr::cols_along(X),
   block.size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)

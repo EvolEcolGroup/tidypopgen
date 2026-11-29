@@ -74,7 +74,7 @@
 #' @param apply_corr Apply small-sample-size correction when computing
 #'   f2-statistics (default `TRUE`)
 #' @param n_cores Parallelize computation across `n_cores` cores.
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param quiet Suppress printing of progress updates
 #' @return SNP metadata (invisibly)
 #' @export
@@ -222,14 +222,14 @@ gt_extract_f2 <- function(
 #' inbreed: NO` option. Setting `adjust_pseudohaploid` to an integer `n`
 #' will check the first `n` SNPs instead of the first 1000 SNPs.
 #' @param n_cores Parallelize computation across `n_cores` cores.
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @returns a list of 3 elements: afs, counts, and snp
 #' @keywords internal
 #' @noRd
 gt_to_aftable <- function(
   .x,
   adjust_pseudohaploid = TRUE,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 ) {
   if (!inherits(.x, "grouped_df")) {
     stop(".x should be a grouped df")

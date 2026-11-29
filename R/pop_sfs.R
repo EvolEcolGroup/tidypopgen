@@ -96,8 +96,8 @@
 #' @param type the type of object to return, either "tidy" (the default) or
 #'   "array".
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param block_size maximum number of loci read at once.
 #' @param ... other arguments passed to specific methods, currently unused.
 #' @returns If `type = "tidy"`, a tibble with one row per cell of the
@@ -163,7 +163,7 @@ pop_sfs.tbl_df <- function(
   folded = TRUE,
   ancestral = NULL,
   type = c("tidy", "array"),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 ) {
@@ -189,7 +189,7 @@ pop_sfs.vctrs_bigSNP <- function(
   folded = TRUE,
   ancestral = NULL,
   type = c("tidy", "array"),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 ) {
@@ -213,7 +213,7 @@ pop_sfs.grouped_gen_tbl <- function(
   folded = TRUE,
   ancestral = NULL,
   type = c("tidy", "array"),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 ) {
@@ -310,8 +310,8 @@ pop_sfs.grouped_gen_tbl <- function(
 #' @param ancestral the ancestral allele of each locus (see [pop_sfs()]): if
 #'   given, the loci whose ancestral allele is unknown are left out.
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param block_size maximum number of loci read at once.
 #' @param ... other arguments passed to specific methods, currently unused.
 #' @returns a tibble with columns `group` (or one column per grouping
@@ -350,7 +350,7 @@ pop_sfs_preview <- function(.x, ...) {
 pop_sfs_preview.tbl_df <- function(
   .x,
   ancestral = NULL,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 ) {
@@ -370,7 +370,7 @@ pop_sfs_preview.tbl_df <- function(
 pop_sfs_preview.vctrs_bigSNP <- function(
   .x,
   ancestral = NULL,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 ) {
@@ -390,7 +390,7 @@ pop_sfs_preview.vctrs_bigSNP <- function(
 pop_sfs_preview.grouped_gen_tbl <- function(
   .x,
   ancestral = NULL,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 ) {

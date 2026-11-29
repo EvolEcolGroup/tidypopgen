@@ -111,7 +111,7 @@ parallel, for a PLINK \emph{.bed} file and a \emph{packedancestry} GENO file the
 genotypes are decoded in parallel, and for a \emph{packedancestry} TGENO file
 they are transposed in parallel. It is ignored for other formats and for
 \code{parser = "vcfR"}.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{chunk_size}{the number of loci or individuals (depending on the format)
 processed at a time (currently used if \code{x} is a vcf with parser "vcfR")}

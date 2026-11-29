@@ -7,13 +7,13 @@
 \alias{indiv_het_obs.vctrs_bigSNP}
 \title{Estimate individual observed heterozygosity}
 \usage{
-indiv_het_obs(.x, as_counts = FALSE, n_cores = bigstatsr::nb_cores(), ...)
+indiv_het_obs(.x, as_counts = FALSE, n_cores = tidypopgen_cores(), ...)
 
-\method{indiv_het_obs}{tbl_df}(.x, as_counts = FALSE, n_cores = bigstatsr::nb_cores(), ...)
+\method{indiv_het_obs}{tbl_df}(.x, as_counts = FALSE, n_cores = tidypopgen_cores(), ...)
 
-\method{indiv_het_obs}{grouped_gen_tbl}(.x, as_counts = FALSE, n_cores = bigstatsr::nb_cores(), ...)
+\method{indiv_het_obs}{grouped_gen_tbl}(.x, as_counts = FALSE, n_cores = tidypopgen_cores(), ...)
 
-\method{indiv_het_obs}{vctrs_bigSNP}(.x, as_counts = FALSE, n_cores = bigstatsr::nb_cores(), ...)
+\method{indiv_het_obs}{vctrs_bigSNP}(.x, as_counts = FALSE, n_cores = tidypopgen_cores(), ...)
 }
 \arguments{
 \item{.x}{a vector of class \code{vctrs_bigSNP} (usually the \code{genotype} column of
@@ -25,8 +25,8 @@ individual. These quantities can be useful to compute more complex
 quantities.}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{...}{currently unused.}
 }

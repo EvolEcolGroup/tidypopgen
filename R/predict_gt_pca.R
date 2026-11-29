@@ -63,7 +63,7 @@
 #' speed up computation, but require more memory); by default, blocks of about
 #' 128 MB.
 #' @param n_cores number of cores.
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param as_matrix logical, whether to return the result as a matrix (default)
 #'   or a tibble.
 #' @param ... no used

@@ -7,19 +7,13 @@
 \alias{indiv_missingness.vctrs_bigSNP}
 \title{Estimate individual missingness}
 \usage{
-indiv_missingness(
-  .x,
-  as_counts,
-  block_size,
-  n_cores = bigstatsr::nb_cores(),
-  ...
-)
+indiv_missingness(.x, as_counts, block_size, n_cores = tidypopgen_cores(), ...)
 
 \method{indiv_missingness}{tbl_df}(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 
@@ -27,7 +21,7 @@ indiv_missingness(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 
@@ -35,7 +29,7 @@ indiv_missingness(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(length(.x), 1),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 }
@@ -52,8 +46,8 @@ interrupts are checked between blocks). It is rounded down to a
 multiple of 4 loci per thread, with at least 4 loci per thread.}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{...}{currently unused.}
 }

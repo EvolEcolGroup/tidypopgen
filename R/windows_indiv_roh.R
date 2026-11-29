@@ -44,7 +44,7 @@
 #'   which gives the lengths of PLINK 1.07)
 #' @param n_cores the number of cores to use (individuals are analysed in
 #'   parallel).
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... other arguments passed to specific methods. The method for
 #'   [`gen_tibble`] objects uses none: the arguments of the version of this
 #'   function based on `detectRUNS` (e.g. `window_size`) give an error: use
@@ -150,7 +150,7 @@ windows_indiv_roh.gen_tbl <- function(
   max_gap_kb = 1000,
   max_het = Inf,
   subtract_1_from_lengths = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
   # the number of cores (0 for all the available cores)

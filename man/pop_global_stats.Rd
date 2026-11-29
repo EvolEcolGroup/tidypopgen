@@ -4,7 +4,7 @@
 \alias{pop_global_stats}
 \title{Compute basic population global statistics}
 \usage{
-pop_global_stats(.x, by_locus = FALSE, n_cores = bigstatsr::nb_cores())
+pop_global_stats(.x, by_locus = FALSE, n_cores = tidypopgen_cores())
 }
 \arguments{
 \item{.x}{a \code{\link{gen_tibble}} (usually grouped, as obtained by using
@@ -18,8 +18,8 @@ returned by locus(TRUE), or as a single genome wide value (FALSE, the
 default).}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 a tibble of population statistics, with populations as rows and

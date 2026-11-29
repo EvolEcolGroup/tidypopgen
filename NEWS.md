@@ -66,8 +66,10 @@
   the loci in one multi-threaded pass (they used a single core)
 * `n_cores = 0` uses all the available cores, and `n_cores` is checked in
   every function (a negative or fractional value, or more cores than the
-  machine has, is an error); new `?tidypopgen_cores` explains what `n_cores`
-  controls
+  machine has, is an error)
+* new `tidypopgen_cores()` sets the number of cores that functions use by
+  default for the rest of the session (the default of `n_cores`, until set
+  `bigstatsr::nb_cores()`), and explains what `n_cores` controls
 
 ## Bug fixes
 

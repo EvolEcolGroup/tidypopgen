@@ -159,7 +159,7 @@ indiv_inbreeding.grouped_gen_tbl <- function(
 # individuals within each group are compared (see as_counts_within_groups()).
 .indiv_inbreeding_by_group <- function(
   .x,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 ) {
   X <- attr(.x$genotypes, "fbm") # nolint
   # the rows of each group, and the individuals (rows of the FBM) ordered by

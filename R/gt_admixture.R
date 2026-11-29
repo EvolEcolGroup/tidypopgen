@@ -26,7 +26,7 @@
 #' @param crossval boolean, should cross validation be used to assess the fit
 #'   (defaults to FALSE)
 #' @param n_cores number of cores (defaults to 1).
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param seed the seed for the random number generator, either a vector of
 #'   length `n_runs` (used for each value of `k`) or of length `n_runs` *
 #'   `length(k)`. If NULL (the default), the runs for each value of `k` use

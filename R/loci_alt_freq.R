@@ -24,8 +24,8 @@
 #'   (i.e. total number) alleles (rather than the frequencies) should be
 #'   returned. It defaults to FALSE (i.e. frequencies are returned by default).
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param block_size maximum number of loci read at once.
 #' @param type type of object to return, if using grouped method. One of "tidy",
 #'   "list", or "matrix". Default is "tidy".
@@ -110,7 +110,7 @@ loci_alt_freq.tbl_df <- function(
   as_counts = FALSE,
   # multicore is used by openMP within the
   # freq cpp function
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   # the bigapply that splits in blocks is not
   # multithreaded, as we use the multiple threads
@@ -142,7 +142,7 @@ loci_alt_freq.vctrs_bigSNP <- function(
   .x,
   .col = "genotypes",
   as_counts = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 ) {
@@ -191,7 +191,7 @@ loci_alt_freq.grouped_gen_tbl <- function(
   .x,
   .col = "genotypes",
   as_counts = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   type = c("tidy", "list", "matrix"),
   ...
@@ -257,7 +257,7 @@ loci_maf <- function(.x,
 loci_maf.tbl_df <- function(
   .x,
   .col = "genotypes",
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 ) {
@@ -280,7 +280,7 @@ loci_maf.tbl_df <- function(
 loci_maf.vctrs_bigSNP <- function(
   .x,
   .col = "genotypes",
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 ) {
@@ -300,7 +300,7 @@ loci_maf.vctrs_bigSNP <- function(
 loci_maf.grouped_gen_tbl <- function(
   .x,
   .col = "genotypes",
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   type = c("tidy", "list", "matrix"),
   ...

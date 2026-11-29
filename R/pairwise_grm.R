@@ -30,8 +30,8 @@
 #'   the loci are compared in a single pass; with `method = "plink"`, blocks
 #'   are chosen as in [gt_pca()]).
 #' @param n_cores number of cores to be used for the computation of the
-#'   allele sharing matrix, it defaults to [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   allele sharing matrix, it defaults to [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param method the estimator: `"WG17"` (Weir and Goudet 2017, the default)
 #'   or `"plink"` (PLINK 1.9's variance-standardised matrix).
 #' @returns a matrix of GR between all pairs of individuals
@@ -53,7 +53,7 @@ pairwise_grm <- function(
   x,
   allele_sharing_mat = NULL,
   block_size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   method = c("WG17", "plink")
 ) {
   # the number of cores (0 for all the available cores)

@@ -29,9 +29,9 @@
 #'   `as_matrix=TRUE`. As a number of statistics can be derived from the Allele
 #'   Sharing matrix, it is sometimes more efficient to pre-compute this matrix.
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()] (for "WG17", to compute the allele sharing matrix
+#'   [tidypopgen_cores()] (for "WG17", to compute the allele sharing matrix
 #'   if it is not given, see [pairwise_allele_sharing()]).
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @returns a vector of population specific fis (plus the global value if
 #'   `include_global=TRUE`)
 #' @export
@@ -68,7 +68,7 @@ pop_fis <- function(
   by_locus = FALSE,
   include_global = FALSE,
   allele_sharing_mat = NULL,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
@@ -101,7 +101,7 @@ pop_fis_nei87 <- function(
   .x,
   by_locus = FALSE,
   include_global = FALSE,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 ) {
   stopifnot_diploid(.x)
   # compute Fis = 1 - Ho/Hs for each population (and the global statistics,
@@ -142,7 +142,7 @@ pop_fis_wg17 <- function(
   .x,
   include_global = FALSE,
   allele_sharing_mat = NULL,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 ) {
   stopifnot_diploid(.x)
   if (!inherits(.x, "grouped_df")) {

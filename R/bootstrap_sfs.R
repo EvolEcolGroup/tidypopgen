@@ -38,8 +38,8 @@
 #' @param size_unit the unit of `block_size`: "snp" (the default), "cM" or
 #'   "bp".
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... other arguments passed to specific methods, currently unused.
 #' @returns If `type = "tidy"`, a tibble with the columns of the tidy output
 #'   of [pop_sfs()], [pairwise_pop_sfs()] or [nwise_pop_sfs()], and a column
@@ -98,7 +98,7 @@ bootstrap_pop_sfs.gen_tbl <- function(
   folded = TRUE,
   ancestral = NULL,
   type = c("tidy", "array"),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
   # the number of cores (0 for all the available cores)
@@ -165,7 +165,7 @@ bootstrap_pairwise_pop_sfs.gen_tbl <- function(
   ancestral = NULL,
   type = c("tidy", "array"),
   fastest = c("last", "first"),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
   # the number of cores (0 for all the available cores)
@@ -240,7 +240,7 @@ bootstrap_nwise_pop_sfs.gen_tbl <- function(
   type = c("tidy", "array"),
   fastest = c("last", "first"),
   max_cells = 1e7,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
   # the number of cores (0 for all the available cores)

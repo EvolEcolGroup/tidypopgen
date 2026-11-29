@@ -132,7 +132,7 @@
 #'   [gt_lookup_chromosomes()]). Default is FALSE.
 #' @param n_cores the number of cores used to decompress bgzipped files and to
 #'   parse the genotypes. Defaults to 1.
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param phased boolean: whether to store phased genotypes, giving a phased
 #'   `gen_tibble` (see `phased` in [gen_tibble()]). All the files must then be
 #'   phased: any unphased genotype (with '/') or individual that is not

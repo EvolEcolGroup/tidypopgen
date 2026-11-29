@@ -18,7 +18,7 @@ allele frequencies
 }}
 
 \item{n_cores}{the number of cores to be used.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 a \link{gen_tibble} with imputed genotypes

@@ -33,7 +33,7 @@ Default uses them all.}
 \item{seed}{An integer, for reproducibility. Default doesn't use seeds.}
 
 \item{n_cores}{the number of cores to be used.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{append_error}{boolean, should the xgboost error estimates be appended
 as an attribute to the genotype column of

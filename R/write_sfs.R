@@ -214,7 +214,7 @@ write_sfs.gen_tbl <- function(
   bootstrap_size_unit = c("snp", "cM", "bp"),
   max_cells = 1e7,
   overwrite = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(x), 1),
   ...
 ) {

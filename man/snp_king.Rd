@@ -9,7 +9,7 @@ snp_king(
   ind.row = bigstatsr::rows_along(X),
   ind.col = bigstatsr::cols_along(X),
   block.size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 )
 }
 \arguments{
@@ -27,8 +27,8 @@ specified, all columns are used. Don't use negative indices.}
 loci are compared in a single pass, in chunks chosen internally.}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 a square symmetrical matrix of relationship coefficients between

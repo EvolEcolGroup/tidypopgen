@@ -1,7 +1,8 @@
 #' Number of cores used by tidypopgen
 #'
-#' Functions that can run in parallel have an argument `n_cores`, the number
-#' of cores they may use.
+#' `tidypopgen_cores()` returns the number of cores that tidypopgen's
+#' functions use by default (the default of their argument `n_cores`);
+#' `tidypopgen_cores(n_cores)` sets it for the rest of the session.
 #'
 #' @details
 #' `n_cores` is a whole number of at least 1, or `0` for all the cores
@@ -11,12 +12,15 @@
 #' of 2 cores of `R CMD check`. More cores than the machine has (option
 #' `bigstatsr.ncores.max`) is an error.
 #'
-#' Most functions default to [bigstatsr::nb_cores()]: all the physical cores
-#' of a CPU with more logical than physical cores (hyperthreading), and
+#' Until it is set, the default is [bigstatsr::nb_cores()]: all the physical
+#' cores of a CPU with more logical than physical cores (hyperthreading), and
 #' otherwise all the available cores but one, which is left for the rest of
 #' the system (e.g. 3 on a laptop with 4 cores, or 1 in a process limited to
-#' 2 cores). Functions that read files, and some others, default to 1 (see
-#' their help).
+#' 2 cores). `tidypopgen_cores(n_cores)` sets the option
+#' `tidypopgen.n_cores`, which can also be set directly (e.g. in an
+#' `.Rprofile`); `tidypopgen_cores(NULL)` goes back to
+#' [bigstatsr::nb_cores()]. Functions that read files, and some others,
+#' default to 1 (see their help).
 #'
 #' `n_cores` is the number of threads of tidypopgen's compiled code (with
 #' OpenMP), and the number of cores given to the functions of bigstatsr and
@@ -31,14 +35,39 @@
 #'
 #' When several tidypopgen calls run at the same time (in several R
 #' processes, or with e.g. [parallel::mclapply()]), give each of them an
-#' `n_cores` such that the total does not exceed the cores available: by
-#' default, each call uses [bigstatsr::nb_cores()] cores.
+#' `n_cores` (or set `tidypopgen_cores()` in each process) such that the
+#' total does not exceed the cores available.
 #'
+#' @param n_cores the number of cores that functions use by default: a whole
+#'   number of at least 1, `0` for all the available cores, or `NULL` for
+#'   [bigstatsr::nb_cores()]. If missing, the current default is returned.
+#' @returns With no argument, the number of cores that functions use by
+#'   default. With `n_cores`, the previous setting (`NULL` if there was
+#'   none), invisibly.
 #' @seealso [bigstatsr::nb_cores()], [parallelly::availableCores()]
-#' @name tidypopgen_cores
+#' @export
 #' @examples
 #' # the default number of cores
-#' bigstatsr::nb_cores()
-#' # all the cores available to this process (what n_cores = 0 uses)
-#' parallelly::availableCores()
-NULL
+#' tidypopgen_cores()
+#' # use 2 cores, then go back to the default
+#' old <- tidypopgen_cores(2)
+#' tidypopgen_cores()
+#' tidypopgen_cores(old)
+tidypopgen_cores <- function(n_cores) {
+  # without an argument: the number of cores to use by default
+  if (missing(n_cores)) {
+    n_cores <- getOption("tidypopgen.n_cores")
+    if (is.null(n_cores)) {
+      return(bigstatsr::nb_cores())
+    }
+    # (0 is resolved here, so that the cores available are counted when
+    # they are used)
+    return(check_n_cores(n_cores))
+  }
+  # with an argument: check it (0 stays 0, see above), and set the option
+  if (!is.null(n_cores)) {
+    check_n_cores(n_cores)
+  }
+  old <- options(tidypopgen.n_cores = n_cores)
+  invisible(old$tidypopgen.n_cores)
+}

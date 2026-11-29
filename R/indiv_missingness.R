@@ -22,8 +22,8 @@
 #'   interrupts are checked between blocks). It is rounded down to a
 #'   multiple of 4 loci per thread, with at least 4 loci per thread.
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... currently unused.
 #' @returns a vector of missingness, one per individuals in the
 #'   [`gen_tibble`]
@@ -38,7 +38,7 @@
 #' example_gt %>% indiv_missingness(as_counts = TRUE)
 #'
 indiv_missingness <- function(.x, as_counts, block_size,
-                              n_cores = bigstatsr::nb_cores(), ...) {
+                              n_cores = tidypopgen_cores(), ...) {
   UseMethod("indiv_missingness", .x)
 }
 
@@ -48,7 +48,7 @@ indiv_missingness.tbl_df <- function(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1), # nolint
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
   # the number of cores (0 for all the available cores)
@@ -70,7 +70,7 @@ indiv_missingness.grouped_gen_tbl <- function(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1), # nolint
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
   # the number of cores (0 for all the available cores)
@@ -107,7 +107,7 @@ indiv_missingness.vctrs_bigSNP <- function(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(length(.x), 1), # nolint
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
   # the number of cores (0 for all the available cores)

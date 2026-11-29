@@ -36,7 +36,7 @@
 #'   individuals of `x` (see Details for missing genotypes).
 #' @param k Number of principal components to use in the analysis.
 #' @param n_cores Number of cores to use.
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param max_missing the largest fraction of missing genotypes at a locus for
 #'   it to be tested (see Details); loci with more get `NA` statistics.
 #'   Default is `0.5`. The fraction is that given by [loci_missingness()]

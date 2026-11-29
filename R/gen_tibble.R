@@ -125,7 +125,7 @@
 #'   genotypes are decoded in parallel, and for a *packedancestry* TGENO file
 #'   they are transposed in parallel. It is ignored for other formats and for
 #'   `parser = "vcfR"`.
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param valid_alleles a vector of valid allele values; it defaults to 'A','T',
 #'   'C' and 'G'.
 #' @param missing_alleles a vector of values in the BIM file/loci dataframe that

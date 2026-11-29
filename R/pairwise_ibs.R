@@ -81,8 +81,8 @@
 #' @param block_size `r lifecycle::badge("deprecated")` not used: all the
 #'   loci are compared in a single pass, in chunks chosen internally.
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param missing_correction the correction for missing genotypes, for
 #'   "proportion" and "adjusted_counts": "flat" (the default, as PLINK 1.9
 #'   with the `flat-missing` modifier) or "allele_freq" (as PLINK 1.9's
@@ -133,7 +133,7 @@ pairwise_ibs.tbl_df <- function(
     "raw_counts"
   ),
   block_size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL,
   ...
@@ -190,7 +190,7 @@ pairwise_ibs.vctrs_bigSNP <- function(
     "raw_counts"
   ),
   block_size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL,
   ...

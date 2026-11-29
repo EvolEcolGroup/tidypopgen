@@ -24,8 +24,8 @@
 #'  individual. These quantities can be useful to compute more complex
 #'  quantities.
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... currently unused.
 #' @returns either:
 #'  - a vector of heterozygosities, one per individuals in the [`gen_tibble`]
@@ -43,14 +43,14 @@
 #' example_gt %>% indiv_het_obs(as_counts = TRUE)
 #'
 indiv_het_obs <- function(.x, as_counts = FALSE,
-                          n_cores = bigstatsr::nb_cores(), ...) {
+                          n_cores = tidypopgen_cores(), ...) {
   UseMethod("indiv_het_obs", .x)
 }
 
 #' @export
 #' @rdname indiv_het_obs
 indiv_het_obs.tbl_df <- function(.x, as_counts = FALSE,
-                                 n_cores = bigstatsr::nb_cores(), ...) {
+                                 n_cores = tidypopgen_cores(), ...) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   stopifnot_has_genotypes(.x)
@@ -61,7 +61,7 @@ indiv_het_obs.tbl_df <- function(.x, as_counts = FALSE,
 #' @export
 #' @rdname indiv_het_obs
 indiv_het_obs.grouped_gen_tbl <- function(.x, as_counts = FALSE,
-                                          n_cores = bigstatsr::nb_cores(),
+                                          n_cores = tidypopgen_cores(),
                                           ...) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
@@ -88,7 +88,7 @@ indiv_het_obs.data.frame <- function(.x, ...) {
 #' @export
 #' @rdname indiv_het_obs
 indiv_het_obs.vctrs_bigSNP <- function(.x, as_counts = FALSE,
-                                       n_cores = bigstatsr::nb_cores(), ...) {
+                                       n_cores = tidypopgen_cores(), ...) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used

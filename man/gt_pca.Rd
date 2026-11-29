@@ -9,7 +9,7 @@ gt_pca(
   k = 10,
   method = c("partial", "random"),
   fun_scaling = NULL,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = NULL,
   engine = c("auto", "blas", "internal"),
   tol = 1e-04,
@@ -40,7 +40,7 @@ matrix products of \code{\link[bigstatsr:big_prodVec]{bigstatsr::big_prodVec()}}
 \code{fun_cprod}, the parallel SVD of \code{\link[bigstatsr:big_randomSVD]{bigstatsr::big_randomSVD()}} runs on
 \code{n_cores - 1} workers and one more process that coordinates them (or on
 one core, with fewer than 3 cores).
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{block_size}{for \code{"partial"}, the number of loci decoded at a time
 (each block takes 8 bytes per individual and locus). By default, blocks

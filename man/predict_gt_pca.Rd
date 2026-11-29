@@ -36,7 +36,7 @@ speed up computation, but require more memory); by default, blocks of about
 128 MB.}
 
 \item{n_cores}{number of cores.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{as_matrix}{logical, whether to return the result as a matrix (default)
 or a tibble.}

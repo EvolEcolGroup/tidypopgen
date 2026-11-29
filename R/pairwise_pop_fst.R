@@ -58,8 +58,8 @@
 #'   of the mean numerator and denominator (FALSE, the default).
 #' @param method one of 'Hudson', 'Nei87', and 'WC84'
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param return_num_dem returns a list of numerators and denominators for each
 #'   locus. This is useful for creating windowed estimates of Fst (as we need to
 #'   compute the mean numerator and denominator within each window). Default is
@@ -111,7 +111,7 @@ pairwise_pop_fst.gen_tbl <- function(
   by_locus_type = c("tidy", "matrix", "list"),
   method = c("Hudson", "Nei87", "WC84"),
   return_num_dem = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
   # the number of cores (0 for all the available cores)

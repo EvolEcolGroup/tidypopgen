@@ -12,7 +12,7 @@ gt_dapc(
   loadings_by_locus = TRUE,
   data = NULL,
   max_missing = 0.5,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 )
 }
 \arguments{
@@ -48,8 +48,8 @@ Ignored with a PCA of complete or imputed genotypes.}
 
 \item{n_cores}{the number of cores used to estimate the loadings of the
 loci of a PCA with missing genotypes. Default is
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}.
-\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 an object of class \link[adegenet:dapc]{adegenet::dapc}

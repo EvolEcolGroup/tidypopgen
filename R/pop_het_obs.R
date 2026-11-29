@@ -38,8 +38,8 @@
 #'   will return a vector of n populations plus 1 (the global value), or a
 #'   matrix with n+1 columns if `by_locus=TRUE`.
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()].
-#'   `0` uses all the available cores (see [tidypopgen_cores]).
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @returns a vector of mean population observed heterozygosities (if
 #'   `by_locus=FALSE`), or a matrix of estimates by locus (rows are loci,
 #'   columns are populations, `by_locus=TRUE`)
@@ -65,7 +65,7 @@ pop_het_obs <- function(
   .x,
   by_locus = FALSE,
   include_global = FALSE,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
