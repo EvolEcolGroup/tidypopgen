@@ -23,9 +23,15 @@
 #include "fbm_geno_codes.h"
 #include "popcount.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <thread>
 #include <vector>
+// (omp_get_thread_num(), in ld_prune_cpp())
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 /******************************************************************************/
 
@@ -43,58 +49,146 @@ PW_ALWAYS_INLINE int64_t ld_pop(uint64_t x) {
 
 /******************************************************************************/
 
-// The loci packed as bit planes: for locus k, planes[k * 3 * nw + p * nw + w]
-// is word w of plane p (0: genotyped, 1: genotype >= 1, 2: genotype == 2);
-// and, over its genotyped individuals, their number, the sum of the genotypes
-// and the sum of their squares.
-struct LdPlanes {
+// The loci packed as bit planes: for the locus in slot s,
+// planes[s * 3 * nw + p * nw + w] is word w of plane p (0: genotyped, 1:
+// genotype >= 1, 2: genotype == 2); and, over its genotyped individuals, their
+// number, the sum of the genotypes and the sum of their squares. Locus k is
+// in slot k when all the loci are packed (Ring = false, LdPlanes), and in
+// slot k & mask in a ring buffer that holds the loci of a window of pruning,
+// packed as they enter it (Ring = true, LdRing, see ld_prune_cpp()).
+template <bool Ring>
+struct LdPlanesT {
   std::size_t nw = 0;
+  std::size_t mask = 0;
   std::vector<uint64_t> planes;
   std::vector<int64_t> n_valid, sum, ssq;
-  const uint64_t* locus(std::size_t k) const {
-    return &planes[k * 3 * nw];
+  std::size_t slot(std::size_t k) const {
+    return Ring ? (k & mask) : k;
   }
+  const uint64_t* locus(std::size_t k) const {
+    return planes.data() + slot(k) * 3 * nw;
+  }
+};
+typedef LdPlanesT<false> LdPlanes;
+typedef LdPlanesT<true> LdRing;
+
+// Where the genotypes of the loci are read from, and how their bytes are
+// decoded: the part of packing that uses R's API, done before any parallel
+// region (see ld_source())
+struct LdSource {
+  const unsigned char* p_mat = nullptr;
+  std::size_t nrow_fbm = 0;
+  // the number of individuals, and the 0-based rows of the individuals and
+  // columns of the loci in the FBM
+  std::size_t n = 0;
+  std::vector<std::size_t> rows, cols;
+  // the bits of each raw byte of the FBM in the three planes: bit 0
+  // genotyped, bit 1 genotype >= 1, bit 2 genotype == 2 (none for missing
+  // genotypes)
+  uint8_t planes_of_byte[256];
 };
 
 /**
- * @brief Pack loci as bit planes over the individuals (see LdPlanes).
+ * @brief The genotypes to pack, and how to decode them (see LdSource).
  *
- * @details In parallel over loci; each genotype is decoded through the
- *   code256 of the FBM (see fbm_geno_classes()), and missing genotypes have
- *   no bit set in any plane.
+ * @details Each genotype is decoded through the code256 of the FBM (see
+ *   fbm_geno_classes()), and missing genotypes have no bit set in any plane.
  *
  * @param BM the FBM.code256 of the genotypes
  * @param rowInd the (1-based) rows of the individuals
  * @param colInd the (1-based) columns of the loci
- * @param ncores the number of OpenMP threads
- * @return the packed loci, with their counts of genotyped individuals, sums
- *   and sums of squares of genotypes
+ * @return the source of the genotypes, with checked 0-based rows and columns
  */
-static LdPlanes ld_pack(Environment BM, const IntegerVector& rowInd,
-                        const IntegerVector& colInd, int ncores) {
+static LdSource ld_source(Environment BM, const IntegerVector& rowInd,
+                          const IntegerVector& colInd) {
   XPtr<FBM> xpBM = BM["address"];
-  const unsigned char* p_mat =
-    static_cast<const unsigned char*>(xpBM->matrix());
-  const std::size_t nrow_fbm = xpBM->nrow();
-  const std::size_t n = rowInd.size();
-  const std::size_t m = colInd.size();
+  LdSource src;
+  src.p_mat = static_cast<const unsigned char*>(xpBM->matrix());
+  src.nrow_fbm = xpBM->nrow();
+  src.n = rowInd.size();
   // checked 0-based rows and columns
-  const std::vector<std::size_t> rows = fbm_offsets(rowInd, nrow_fbm);
-  const std::vector<std::size_t> cols = fbm_offsets(colInd, xpBM->ncol());
+  src.rows = fbm_offsets(rowInd, src.nrow_fbm);
+  src.cols = fbm_offsets(colInd, xpBM->ncol());
   // the genotype (0, 1, 2, or missing) of each raw byte of the FBM, and its
-  // bits in the three planes: bit 0 genotyped, bit 1 genotype >= 1, bit 2
-  // genotype == 2 (none for missing genotypes)
+  // bits in the three planes
   uint8_t geno_of_byte[256];
   fbm_geno_classes(BM, geno_of_byte);
-  uint8_t planes_of_byte[256];
   for (int b = 0; b < 256; b++) {
     const uint8_t g = geno_of_byte[b];
-    planes_of_byte[b] = (g == FBM_GENO_MISSING) ? 0 :
+    src.planes_of_byte[b] = (g == FBM_GENO_MISSING) ? 0 :
       static_cast<uint8_t>(1 | ((g >= 1) << 1) | ((g == 2) << 2));
   }
+  return src;
+}
 
+/**
+ * @brief Pack one locus as bit planes over the individuals (see LdPlanesT).
+ *
+ * @details Uses no R API, so that it can run in any thread.
+ *
+ * @param src the source of the genotypes (see ld_source())
+ * @param l the (0-based) index of the locus in src.cols
+ * @param nw the number of words of a plane
+ * @param valid the 3 * nw words of the planes of the locus (written)
+ * @param n_valid_out,sum_out,ssq_out the number of genotyped individuals,
+ *   and the sum of their genotypes and of their squares (written)
+ */
+PW_ALWAYS_INLINE void ld_pack_locus(const LdSource& src, std::size_t l,
+                                    std::size_t nw, uint64_t* valid,
+                                    int64_t& n_valid_out, int64_t& sum_out,
+                                    int64_t& ssq_out) {
+  const std::size_t n = src.n;
+  const std::size_t* rows = src.rows.data();
+  const uint8_t* planes_of_byte = src.planes_of_byte;
+  // the bytes of this locus are contiguous in the column-major FBM
+  const unsigned char* p_col = src.p_mat + src.cols[l] * src.nrow_fbm;
+  uint64_t* ge1 = valid + nw;
+  uint64_t* eq2 = valid + 2 * nw;
+  // (experiment: without a branch on each genotype, which is
+  // unpredictable; the words of the three planes are built in registers
+  // from the table of plane bits, and written once)
+  int64_t n_valid = 0, n_ge1 = 0, n_eq2 = 0;
+  for (std::size_t w = 0; w < nw; w++) {
+    const std::size_t i0 = w * 64;
+    const std::size_t i1 = std::min(n, i0 + 64);
+    uint64_t v = 0, a = 0, e = 0;
+    for (std::size_t i = i0; i < i1; i++) {
+      const uint64_t pb = planes_of_byte[p_col[rows[i]]];
+      const unsigned shift = static_cast<unsigned>(i - i0);
+      v |= (pb & 1) << shift;
+      a |= ((pb >> 1) & 1) << shift;
+      e |= (pb >> 2) << shift;
+      n_valid += pb & 1;
+      n_ge1 += (pb >> 1) & 1;
+      n_eq2 += pb >> 2;
+    }
+    valid[w] = v;
+    ge1[w] = a;
+    eq2[w] = e;
+  }
+  // over the genotyped individuals: g = (g >= 1) + (g == 2), and
+  // g^2 = (g >= 1) + 3 (g == 2)
+  n_valid_out = n_valid;
+  sum_out = n_ge1 + n_eq2;
+  ssq_out = n_ge1 + 3 * n_eq2;
+}
+
+/**
+ * @brief Pack a range of loci as bit planes over the individuals (see
+ *   LdPlanesT).
+ *
+ * @details In parallel over loci (see ld_pack_locus()).
+ *
+ * @param src the source of the genotypes (see ld_source())
+ * @param l0,m the (0-based) first locus in src.cols, and the number of loci
+ * @param ncores the number of OpenMP threads
+ * @return the packed loci (locus l0 + k in slot k), with their counts of
+ *   genotyped individuals, sums and sums of squares of genotypes
+ */
+static LdPlanes ld_pack(const LdSource& src, std::size_t l0, std::size_t m,
+                        int ncores) {
   LdPlanes lp;
-  lp.nw = (n + 63) / 64;
+  lp.nw = (src.n + 63) / 64;
   lp.planes.assign(m * 3 * lp.nw, 0);
   lp.n_valid.assign(m, 0);
   lp.sum.assign(m, 0);
@@ -102,41 +196,35 @@ static LdPlanes ld_pack(Environment BM, const IntegerVector& rowInd,
   const std::size_t nw = lp.nw;
   #pragma omp parallel for num_threads(ncores) schedule(dynamic, 256)
   for (std::size_t l = 0; l < m; l++) {
-    // the bytes of this locus are contiguous in the column-major FBM
-    const unsigned char* p_col = p_mat + cols[l] * nrow_fbm;
-    uint64_t* valid = &lp.planes[l * 3 * nw];
-    uint64_t* ge1 = valid + nw;
-    uint64_t* eq2 = valid + 2 * nw;
-    // (experiment: without a branch on each genotype, which is
-    // unpredictable; the words of the three planes are built in registers
-    // from the table of plane bits, and written once)
-    int64_t n_valid = 0, n_ge1 = 0, n_eq2 = 0;
-    for (std::size_t w = 0; w < nw; w++) {
-      const std::size_t i0 = w * 64;
-      const std::size_t i1 = std::min(n, i0 + 64);
-      uint64_t v = 0, a = 0, e = 0;
-      for (std::size_t i = i0; i < i1; i++) {
-        const uint64_t pb = planes_of_byte[p_col[rows[i]]];
-        const unsigned shift = static_cast<unsigned>(i - i0);
-        v |= (pb & 1) << shift;
-        a |= ((pb >> 1) & 1) << shift;
-        e |= (pb >> 2) << shift;
-        n_valid += pb & 1;
-        n_ge1 += (pb >> 1) & 1;
-        n_eq2 += pb >> 2;
-      }
-      valid[w] = v;
-      ge1[w] = a;
-      eq2[w] = e;
-    }
-    // over the genotyped individuals: g = (g >= 1) + (g == 2), and
-    // g^2 = (g >= 1) + 3 (g == 2)
-    lp.n_valid[l] = n_valid;
-    lp.sum[l] = n_ge1 + n_eq2;
-    lp.ssq[l] = n_ge1 + 3 * n_eq2;
+    ld_pack_locus(src, l0 + l, nw, lp.planes.data() + l * 3 * nw,
+                  lp.n_valid[l], lp.sum[l], lp.ssq[l]);
   }
   return lp;
 }
+
+// all the loci of colInd (see ld_source())
+static LdPlanes ld_pack(Environment BM, const IntegerVector& rowInd,
+                        const IntegerVector& colInd, int ncores) {
+  const LdSource src = ld_source(BM, rowInd, colInd);
+  return ld_pack(src, 0, src.cols.size(), ncores);
+}
+
+// The positions of the loci (bp), from an integer or a double vector of R
+// (read without a copy)
+struct LdPos {
+  const int* pi = nullptr;
+  const double* pd = nullptr;
+  double operator[](std::size_t l) const {
+    return pi ? static_cast<double>(pi[l]) : pd[l];
+  }
+  // the positions from locus l0 on
+  LdPos from(std::size_t l0) const {
+    LdPos p;
+    p.pi = pi ? pi + l0 : nullptr;
+    p.pd = pd ? pd + l0 : nullptr;
+    return p;
+  }
+};
 
 /******************************************************************************/
 
@@ -210,18 +298,21 @@ PW_ALWAYS_INLINE LdR2 ld_r2_body(const uint64_t* a, const uint64_t* b,
  *   and without the POPCNT instruction, see ld_clump_decide_popcnt() and
  *   ld_prune_popcnt()), so that each pair costs no function call.
  *
- * @param lp the packed loci (see ld_pack())
+ * @param lp the packed loci (see ld_pack(), or a ring buffer of them, see
+ *   ld_prune_cpp())
  * @param ka,kb the (0-based) indices of the two loci in lp
  * @param n the number of individuals
  * @return the r^2 (NaN if undefined) and the number of individuals
  *   genotyped at both loci
  */
-PW_ALWAYS_INLINE LdR2 ld_r2(const LdPlanes& lp, std::size_t ka,
+template <bool Ring>
+PW_ALWAYS_INLINE LdR2 ld_r2(const LdPlanesT<Ring>& lp, std::size_t ka,
                             std::size_t kb, int64_t n) {
-  const bool complete = lp.n_valid[ka] == n && lp.n_valid[kb] == n;
+  const std::size_t sa = lp.slot(ka), sb = lp.slot(kb);
+  const bool complete = lp.n_valid[sa] == n && lp.n_valid[sb] == n;
   return ld_r2_body(lp.locus(ka), lp.locus(kb), lp.nw, complete,
-                    lp.n_valid[ka], lp.sum[ka], lp.ssq[ka], lp.sum[kb],
-                    lp.ssq[kb]);
+                    lp.n_valid[sa], lp.sum[sa], lp.ssq[sa], lp.sum[sb],
+                    lp.ssq[sb]);
 }
 
 /**
@@ -282,7 +373,7 @@ List ld_r2_pairs_cpp(Environment BM,
  *
  * @details Locus j0 is compared with the loci of ind_to_check (the more
  *   important loci within its window that were not removed when they were
- *   listed, see ld_clump_cpp()); it is removed as soon as one of them is
+ *   listed, see ld_clump_locus()); it is removed as soon as one of them is
  *   kept and linked to it (see ld_linked()). Loci that are not decided yet
  *   (another thread is working on them) are waited for, and loci found to
  *   be removed are skipped, so that the result is that of the sequential
@@ -359,27 +450,150 @@ static bool ld_clump_decide_popcnt(int j0, std::vector<int>& ind_to_check,
 #endif
 
 /**
- * @brief Clumping of the loci of one chromosome, as bigsnpr's clumping_chr()
+ * @brief Whether the user interrupted R.
+ *
+ * @details R's check of interrupts, run as Rcpp::checkUserInterrupt() does
+ *   (so that it can not jump out of the calling code), but without throwing
+ *   an exception, which can not leave an OpenMP region. Only on R's thread
+ *   (the master thread of a parallel region started from it).
+ */
+static void ld_interrupt_fn(void*) {
+  R_CheckUserInterrupt();
+}
+static bool ld_interrupt_pending() {
+  return R_ToplevelExec(ld_interrupt_fn, nullptr) == FALSE;
+}
+
+/**
+ * @brief Called by every thread of a parallel region when it is done with
+ *   its share of a loop scheduled with nowait: R's thread then keeps
+ *   checking for a user interrupt, every 20 ms, until the other threads are
+ *   done, and raises stop_flag on one (so that a thread still working on a
+ *   long chromosome stops).
+ *
+ * @param on_r_thread whether this is R's thread
+ * @param n_done the number of threads done (shared, counted here)
+ * @param stop_flag raised on an interrupt
+ */
+static void ld_done_polling(bool on_r_thread, int* n_done, int* stop_flag) {
+  #pragma omp atomic
+  (*n_done)++;
+  if (!on_r_thread) return;
+#ifdef _OPENMP
+  const int team = omp_get_num_threads();
+#else
+  const int team = 1;
+#endif
+  for (;;) {
+    int d;
+    #pragma omp atomic read
+    d = *n_done;
+    if (d >= team) break;
+    if (ld_interrupt_pending()) {
+      #pragma omp atomic write
+      *stop_flag = 1;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+}
+
+/**
+ * @brief The decision of clumping on one locus of a chromosome (see
+ *   ld_clump_cpp()).
+ *
+ * @details The more important loci within the window of j0 that are not
+ *   removed (as bigsnpr's which_to_check()) are listed, and j0 is compared
+ *   with them (see ld_clump_decide_body()); the decision is written to
+ *   p_keep[j0]. All indices are within the chromosome.
+ *
+ * @param j0 the (0-based) locus to decide
+ * @param m the number of loci of the chromosome
+ * @param lp,n the packed loci of the chromosome and the number of
+ *   individuals
+ * @param p_rank the rank of importance of each locus (smaller is more
+ *   important)
+ * @param pos,size the positions of the loci (as doubles: the window scan
+ *   reads many of them for each locus), and the half width of the window
+ * @param thr,min_shared,remove_insufficient see ld_linked()
+ * @param p_keep the decisions (-1: not decided yet, 0: removed, 1: kept)
+ * @param ind_to_check a buffer for the loci to compare j0 with
+ * @param decide the decision on a locus, compiled for this CPU
+ */
+PW_ALWAYS_INLINE void ld_clump_locus(int j0, int m, const LdPlanes& lp,
+                                     int64_t n, const int* p_rank,
+                                     const double* pos, double size,
+                                     double thr, int min_shared,
+                                     bool remove_insufficient, int* p_keep,
+                                     std::vector<int>& ind_to_check,
+                                     LdClumpDecide decide) {
+  // the more important loci within the window that are not removed (as
+  // bigsnpr's which_to_check())
+  ind_to_check.clear();
+  const double pos_min = pos[j0] - size;
+  const double pos_max = pos[j0] + size;
+  bool not_min = true, not_max = true;
+  for (int d = 1; not_max || not_min; d++) {
+    if (not_max) {
+      const int j = j0 + d;
+      not_max = (j < m) && (pos[j] <= pos_max);
+      if (not_max && (p_rank[j0] > p_rank[j])) {
+        int kj;
+        #pragma omp atomic read
+        kj = p_keep[j];
+        if (kj != 0) ind_to_check.push_back(j);
+      }
+    }
+    if (not_min) {
+      const int j = j0 - d;
+      not_min = (j >= 0) && (pos[j] >= pos_min);
+      if (not_min && (p_rank[j0] > p_rank[j])) {
+        int kj;
+        #pragma omp atomic read
+        kj = p_keep[j];
+        if (kj != 0) ind_to_check.push_back(j);
+      }
+    }
+  }
+  // compare j0 with them
+  const bool keep_j0 = decide(j0, ind_to_check, lp, n, thr, min_shared,
+                              remove_insufficient, p_keep);
+  #pragma omp atomic write
+  p_keep[j0] = keep_j0;
+}
+
+/**
+ * @brief Clumping of each chromosome, as bigsnpr's clumping_chr()
  *   (src/clumping.cpp, GPL-3, Florian Prive), with r^2 over the individuals
  *   genotyped at both loci.
  *
- * @details The loci are visited in order of importance (ordInd, 1-based); a
- *   locus is kept unless it is linked (see ld_linked()) to a more important
- *   locus that is kept, within `size` of its position (pos; loci of colInd in
- *   increasing position). Loci are processed in parallel: a thread waits for
- *   the decision on a more important locus before using it, so that the
- *   result is that of the sequential algorithm (see ld_clump_decide_body()).
+ * @details Within each chromosome, the loci are visited in order of
+ *   importance (ordInd); a locus is kept unless it is linked (see
+ *   ld_linked()) to a more important locus that is kept, within `size` of
+ *   its position (pos; the loci of each chromosome in increasing position).
  *   Privé F, Aschard H, Ziyatdinov A, Blum MGB (2018) Efficient analysis of
  *   large-scale genome-wide data with two R packages: bigstatsr and bigsnpr.
  *   Bioinformatics 34:2781-2787.
  *
+ *   Large chromosomes are clumped one after the other, each with its loci
+ *   packed and visited in parallel: a thread waits for the decision on a
+ *   more important locus before using it, so that the result is that of the
+ *   sequential algorithm (see ld_clump_decide_body()). Many small
+ *   chromosomes (e.g. the contigs of RAD data) are clumped in parallel, each
+ *   on one thread, with its loci packed by that thread; a chromosome is
+ *   small if its packed loci take at most 4 MB (so that memory stays
+ *   bounded), and they are clumped this way if there are at least 4 per
+ *   thread (otherwise, as large ones). The loci kept are the same either
+ *   way.
+ *
  * @param BM the FBM.code256 of the genotypes (decoded through its code256)
  * @param rowInd the (1-based) rows of the individuals
- * @param colInd the (1-based) columns of the loci, in increasing position
- * @param ordInd the (1-based) indices into colInd, by decreasing importance
- * @param rankInd the rank of importance of each locus (1 is the most
- *   important)
- * @param pos the positions of the loci
+ * @param colInd the (1-based) columns of the loci, chromosome after
+ *   chromosome
+ * @param chrom_size the number of loci of each chromosome, consecutive in
+ *   colInd from the first locus to the last
+ * @param ordInd the (1-based) indices into colInd, chromosome after
+ *   chromosome, and within each chromosome by decreasing importance
+ * @param pos the positions of the loci (integer or double)
  * @param size the half width of the window, in the unit of pos
  * @param thr,min_shared,remove_insufficient see ld_linked()
  * @param ncores the number of OpenMP threads
@@ -389,32 +603,63 @@ static bool ld_clump_decide_popcnt(int j0, std::vector<int>& ind_to_check,
 IntegerVector ld_clump_cpp(Environment BM,
                            const IntegerVector& rowInd,
                            const IntegerVector& colInd,
+                           const IntegerVector& chrom_size,
                            const IntegerVector& ordInd,
-                           const IntegerVector& rankInd,
-                           const NumericVector& pos,
+                           SEXP pos,
                            double size,
                            double thr,
                            int min_shared,
                            bool remove_insufficient,
                            int ncores) {
   const int m = colInd.size();
-  if (ordInd.size() != m || rankInd.size() != m || pos.size() != m) {
-    Rcpp::stop("ordInd, rankInd and pos should have one value per locus.");
+  if (TYPEOF(pos) != INTSXP && TYPEOF(pos) != REALSXP) {
+    Rcpp::stop("pos should be a numeric vector.");
   }
-  // ordInd must be a permutation of 1..m, and rankInd its inverse
-  // (rankInd[ordInd[k]] = k, 1-based): out of bounds values would be read
-  // outside the vectors, and a locus listed twice or never, or ranks out of
-  // the order of ordInd, would leave threads waiting forever for a decision
-  // (NA fails both tests)
-  for (int k = 0; k < m; k++) {
-    const int o = ordInd[k];
-    if (o < 1 || o > m || rankInd[o - 1] != k + 1) {
-      Rcpp::stop("ordInd should be a permutation of the loci, and rankInd "
-                 "its inverse.");
+  if (ordInd.size() != m || Rf_xlength(pos) != m) {
+    Rcpp::stop("ordInd and pos should have one value per locus.");
+  }
+  // the chromosomes: consecutive ranges of loci, which cover them all
+  const int n_chrom = chrom_size.size();
+  std::vector<int> chrom_start(n_chrom + 1, 0);
+  for (int c = 0; c < n_chrom; c++) {
+    const int mc = chrom_size[c];
+    if (mc == NA_INTEGER || mc < 1 || mc > m - chrom_start[c]) {
+      Rcpp::stop("chrom_size should give the number of loci of each "
+                 "chromosome.");
+    }
+    chrom_start[c + 1] = chrom_start[c] + mc;
+  }
+  if (chrom_start[n_chrom] != m) {
+    Rcpp::stop("chrom_size should give the number of loci of each "
+               "chromosome.");
+  }
+  // ordInd must be a permutation of 1..m that keeps each chromosome in its
+  // range, and rank its inverse (rank[ordInd[k]] = k, 1-based): a locus
+  // listed twice or never, or out of its chromosome, would be read outside
+  // the vectors or leave threads waiting forever for a decision (NA fails
+  // these tests)
+  std::vector<int> rank(m, 0);
+  for (int c = 0; c < n_chrom; c++) {
+    for (int k = chrom_start[c]; k < chrom_start[c + 1]; k++) {
+      const int o = ordInd[k];
+      if (o <= chrom_start[c] || o > chrom_start[c + 1] || rank[o - 1] != 0) {
+        Rcpp::stop("ordInd should be a permutation of the loci of each "
+                   "chromosome.");
+      }
+      rank[o - 1] = k + 1;
     }
   }
-  LdPlanes lp = ld_pack(BM, rowInd, colInd, ncores);
+  if (m == 0) return IntegerVector(0);
+  if (ncores < 1) ncores = 1;
+  const LdSource src = ld_source(BM, rowInd, colInd);
   const int64_t n = rowInd.size();
+  const std::size_t nw = (src.n + 63) / 64;
+  LdPos lpos;
+  if (TYPEOF(pos) == INTSXP) {
+    lpos.pi = INTEGER(pos);
+  } else {
+    lpos.pd = REAL(pos);
+  }
   // the decision on a locus, compiled for this CPU
   LdClumpDecide decide = ld_clump_decide_generic;
 #ifdef PW_X86_POPCNT
@@ -422,79 +667,173 @@ IntegerVector ld_clump_cpp(Environment BM,
 #endif
   // -1: not decided yet, 0: removed, 1: kept
   std::vector<int> keep(m, -1);
-  int* p_keep = keep.data();
-  const int* p_rank = rankInd.begin();
-  const double* p_pos = pos.begin();
   const int* p_ord = ordInd.begin();
 
-  #pragma omp parallel num_threads(ncores)
-  {
-    std::vector<int> ind_to_check;
-    ind_to_check.reserve(m);
+  // the small chromosomes (packed loci of at most 4 MB, and at most 64 MB
+  // over the buffers of all the threads, each sized for the largest small
+  // chromosome), clumped in parallel if there are at least 4 per thread, and
+  // the others
+  const double small_bytes = std::min(4.0, 64.0 / ncores) * 1024 * 1024;
+  std::vector<int> small, large;
+  for (int c = 0; c < n_chrom; c++) {
+    const double bytes = 3.0 * nw * sizeof(uint64_t) * chrom_size[c];
+    if (bytes <= small_bytes) {
+      small.push_back(c);
+    } else {
+      large.push_back(c);
+    }
+  }
+  if (small.size() < 4 * static_cast<std::size_t>(ncores)) {
+    large.insert(large.end(), small.begin(), small.end());
+    small.clear();
+  }
 
-    #pragma omp for schedule(dynamic, 1)
-    for (int k = 0; k < m; k++) {
-      const int j0 = p_ord[k] - 1;
-      // the more important loci within the window that are not removed (as
-      // bigsnpr's which_to_check())
-      ind_to_check.clear();
-      const double pos_min = p_pos[j0] - size;
-      const double pos_max = p_pos[j0] + size;
-      bool not_min = true, not_max = true;
-      for (int d = 1; not_max || not_min; d++) {
-        if (not_max) {
-          const int j = j0 + d;
-          not_max = (j < m) && (p_pos[j] <= pos_max);
-          if (not_max && (p_rank[j0] > p_rank[j])) {
-            int kj;
-            #pragma omp atomic read
-            kj = p_keep[j];
-            if (kj != 0) ind_to_check.push_back(j);
-          }
+  // nothing is allocated in the parallel regions below (an exception can not
+  // leave an OpenMP region, and a thread that stopped would leave the others
+  // waiting for its decisions): each thread's buffers are allocated here
+  std::vector<std::vector<int>> to_check(ncores);
+
+  // large chromosomes, one after the other, each with all the threads
+  for (const int c : large) {
+    const int l0 = chrom_start[c], mc = chrom_size[c];
+    const LdPlanes lp = ld_pack(src, l0, mc, ncores);
+    // the positions of this chromosome, as doubles
+    std::vector<double> cpos(mc);
+    for (int l = 0; l < mc; l++) cpos[l] = lpos[l0 + l];
+    const int* c_rank = rank.data() + l0;
+    int* c_keep = keep.data() + l0;
+    // (a window holds fewer loci than the chromosome)
+    for (int th = 0; th < ncores; th++) to_check[th].reserve(mc);
+    #pragma omp parallel num_threads(ncores)
+    {
+#ifdef _OPENMP
+      std::vector<int>& ind_to_check = to_check[omp_get_thread_num()];
+#else
+      std::vector<int>& ind_to_check = to_check[0];
+#endif
+      #pragma omp for schedule(dynamic, 1)
+      for (int k = 0; k < mc; k++) {
+        const int j0 = p_ord[l0 + k] - 1 - l0;
+        ld_clump_locus(j0, mc, lp, n, c_rank, cpos.data(), size, thr,
+                       min_shared, remove_insufficient, c_keep, ind_to_check,
+                       decide);
+      }
+    }
+    Rcpp::checkUserInterrupt();
+  }
+
+  // small chromosomes, in parallel, each on one thread (its loci are visited
+  // in order of importance, so the decisions it needs are already taken);
+  // after every 16,384 loci it decides, R's thread checks for a user
+  // interrupt
+  int stop_flag = 0, n_threads_done = 0;
+  if (!small.empty()) {
+    // each thread's packed loci, positions (as doubles) and loci to check,
+    // for the largest small chromosome
+    std::size_t max_small = 0;
+    for (const int c : small) {
+      max_small = std::max(max_small, static_cast<std::size_t>(chrom_size[c]));
+    }
+    std::vector<LdPlanes> small_lp(ncores);
+    std::vector<std::vector<double>> small_pos(ncores);
+    for (int th = 0; th < ncores; th++) {
+      small_lp[th].nw = nw;
+      small_lp[th].planes.resize(max_small * 3 * nw);
+      small_lp[th].n_valid.resize(max_small);
+      small_lp[th].sum.resize(max_small);
+      small_lp[th].ssq.resize(max_small);
+      small_pos[th].resize(max_small);
+      to_check[th].reserve(max_small);
+    }
+    #pragma omp parallel num_threads(ncores)
+    {
+#ifdef _OPENMP
+      const int th = omp_get_thread_num();
+#else
+      const int th = 0;
+#endif
+      const bool on_r_thread = th == 0;
+      LdPlanes& lp = small_lp[th];
+      std::vector<double>& cpos = small_pos[th];
+      std::vector<int>& ind_to_check = to_check[th];
+      std::size_t n_decided = 0;
+      #pragma omp for schedule(dynamic, 1) nowait
+      for (std::size_t s = 0; s < small.size(); s++) {
+        int f;
+        #pragma omp atomic read
+        f = stop_flag;
+        if (f) continue;
+        const int c = small[s];
+        const int l0 = chrom_start[c], mc = chrom_size[c];
+        for (int l = 0; l < mc; l++) {
+          ld_pack_locus(src, l0 + l, nw, lp.planes.data() + l * 3 * nw,
+                        lp.n_valid[l], lp.sum[l], lp.ssq[l]);
+          cpos[l] = lpos[l0 + l];
         }
-        if (not_min) {
-          const int j = j0 - d;
-          not_min = (j >= 0) && (p_pos[j] >= pos_min);
-          if (not_min && (p_rank[j0] > p_rank[j])) {
-            int kj;
-            #pragma omp atomic read
-            kj = p_keep[j];
-            if (kj != 0) ind_to_check.push_back(j);
+        const int* c_rank = rank.data() + l0;
+        int* c_keep = keep.data() + l0;
+        for (int k = 0; k < mc; k++) {
+          const int j0 = p_ord[l0 + k] - 1 - l0;
+          ld_clump_locus(j0, mc, lp, n, c_rank, cpos.data(), size, thr,
+                         min_shared, remove_insufficient, c_keep,
+                         ind_to_check, decide);
+        }
+        n_decided += mc;
+        if (on_r_thread && n_decided >= 16384) {
+          n_decided = 0;
+          if (ld_interrupt_pending()) {
+            #pragma omp atomic write
+            stop_flag = 1;
           }
         }
       }
-      // compare j0 with them
-      const bool keep_j0 = decide(j0, ind_to_check, lp, n, thr, min_shared,
-                                  remove_insufficient, p_keep);
-      #pragma omp atomic write
-      p_keep[j0] = keep_j0;
+      ld_done_polling(on_r_thread, &n_threads_done, &stop_flag);
     }
   }
+  if (stop_flag) throw Rcpp::internal::InterruptedException();
+  // (R's thread may have decided few loci since its last check)
+  Rcpp::checkUserInterrupt();
   return IntegerVector(keep.begin(), keep.end());
 }
 
 /******************************************************************************/
 
 /**
- * @brief The window loop of PLINK 1.9's --indep-pairwise (pairwise mode),
- *   once the loci are packed: see ld_prune_cpp().
+ * @brief The window loop of PLINK 1.9's --indep-pairwise (pairwise mode) on
+ *   the loci of one chromosome: see ld_prune_cpp().
  *
- * @details Sequential; inlined into ld_prune_generic() and ld_prune_popcnt(),
- *   so that r^2 (ld_r2()) is inlined in its loops.
+ * @details Sequential; inlined into the functions that prune a chromosome
+ *   (ld_prune_full_*() and ld_prune_ring_*()), so that r^2 (ld_r2()) is
+ *   inlined in its loops. The loci are either all packed beforehand
+ *   (LdPlanes), or packed by enter() into a ring buffer as they enter the
+ *   window (LdRing).
  *
- * @param lp,n the packed loci and the number of individuals
+ * @param lp the packed loci (locus k of the chromosome in slot lp.slot(k))
+ * @param enter called with each locus as it enters the window, and the first
+ *   locus of the window, before the locus is used; returns false when the
+ *   ring buffer is too small for the window (pruning then stops)
+ * @param stop called once per move of the window; returns true to stop (on
+ *   a user interrupt)
+ * @param n the number of individuals
+ * @param m the number of loci of the chromosome
  * @param pos,window_size,window_kb,step,thr,maf,min_shared,
- *   remove_insufficient see ld_prune_cpp()
+ *   remove_insufficient see ld_prune_cpp() (pos and maf from the first locus
+ *   of the chromosome)
  * @param pruned set to 1 for the loci pruned (m values, all 0 on entry)
+ * @param live,start_arr the loci of the window, and the first locus that
+ *   each still has to be compared with (at least m + 1 values, or one more
+ *   than the slots of the ring buffer; all 0 on entry)
+ * @return 0 when done, 1 if stopped by stop(), 2 if stopped by enter()
  */
-PW_ALWAYS_INLINE void ld_prune_body(const LdPlanes& lp, int64_t n,
-                                    const NumericVector& pos,
-                                    int window_size, bool window_kb,
-                                    int step, double thr,
-                                    const NumericVector& maf,
-                                    int min_shared, bool remove_insufficient,
-                                    std::vector<char>& pruned) {
-  const std::size_t m = pruned.size();
+template <class Planes, class Enter, class Stop>
+PW_ALWAYS_INLINE int ld_prune_body(const Planes& lp, Enter& enter, Stop& stop,
+                                   int64_t n, std::size_t m,
+                                   const LdPos& pos, int window_size,
+                                   bool window_kb, int step, double thr,
+                                   const double* maf, int min_shared,
+                                   bool remove_insufficient, char* pruned,
+                                   std::vector<std::size_t>& live,
+                                   std::vector<std::size_t>& start_arr) {
   // PLINK's SMALL_EPSILON
   const double eps = 0.00000000000005684341886080801486968994140625;
   const double prune_thr = thr * (1 + eps);
@@ -502,7 +841,8 @@ PW_ALWAYS_INLINE void ld_prune_body(const LdPlanes& lp, int64_t n,
   // a locus with no variance over its genotyped individuals is pruned when it
   // is loaded (PLINK's ld_process_load())
   auto load = [&](std::size_t l) {
-    if (lp.n_valid[l] * lp.ssq[l] - lp.sum[l] * lp.sum[l] == 0) pruned[l] = 1;
+    const std::size_t s = lp.slot(l);
+    if (lp.n_valid[s] * lp.ssq[s] - lp.sum[s] * lp.sum[s] == 0) pruned[l] = 1;
   };
 
   // the first window (PLINK's ld_prune_start_chrom())
@@ -520,14 +860,18 @@ PW_ALWAYS_INLINE void ld_prune_body(const LdPlanes& lp, int64_t n,
     n_window = window_size;
   }
   // live: the loci of the window; start_arr[u]: the first locus (index on the
-  // chromosome) that live[u] still has to be compared with
-  std::vector<std::size_t> live(m + 1), start_arr(m + 1);
+  // chromosome) that live[u] still has to be compared with. Each locus is
+  // packed (enter()) as soon as it is in the window, before the next one is
+  // added, so that a ring buffer too small for the window is found before
+  // live overflows
   live[0] = window_start;
+  if (!enter(window_start, window_start)) return 2;
   std::size_t cur = 1;
   for (; cur < n_window; cur++) {
     if (window_end == m) break;
     start_arr[cur - 1] = window_end;
     live[cur] = window_end;
+    if (!enter(window_end, window_start)) return 2;
     window_end++;
   }
   start_arr[cur - 1] = window_end;
@@ -603,79 +947,249 @@ PW_ALWAYS_INLINE void ld_prune_body(const LdPlanes& lp, int64_t n,
       if (window_end == m) break;
       live[cur] = window_end;
       if (cur > prev_end) start_arr[cur - 1] = window_end;
+      if (!enter(window_end, window_start)) return 2;
       load(window_end);
       cur++;
       window_end++;
     }
     if (cur > prev_end) start_arr[cur - 1] = window_end;
-    Rcpp::checkUserInterrupt();
+    if (stop()) return 1;
   }
+  return 0;
 }
 
-// the window loop, without and with POPCNT (the same code, see
-// ld_prune_body()), chosen once per call of ld_prune_cpp()
-static void ld_prune_generic(const LdPlanes& lp, int64_t n,
-                             const NumericVector& pos, int window_size,
-                             bool window_kb, int step, double thr,
-                             const NumericVector& maf, int min_shared,
-                             bool remove_insufficient,
-                             std::vector<char>& pruned) {
-  ld_prune_body(lp, n, pos, window_size, window_kb, step, thr, maf,
-                min_shared, remove_insufficient, pruned);
+/******************************************************************************/
+
+// Pruning of a chromosome whose loci are all packed (lp), on R's thread and
+// outside any parallel region: user interrupts are checked at each move of
+// the window, as R errors (see ld_prune_body())
+PW_ALWAYS_INLINE int ld_prune_full_impl(const LdPlanes& lp, int64_t n,
+                                        std::size_t m, const LdPos& pos,
+                                        int window_size, bool window_kb,
+                                        int step, double thr,
+                                        const double* maf, int min_shared,
+                                        bool remove_insufficient,
+                                        char* pruned) {
+  std::vector<std::size_t> live(m + 1, 0), start_arr(m + 1, 0);
+  // (all the loci are already packed)
+  auto enter = [](std::size_t, std::size_t) { return true; };
+  auto stop = []() {
+    Rcpp::checkUserInterrupt();
+    return false;
+  };
+  return ld_prune_body(lp, enter, stop, n, m, pos, window_size, window_kb,
+                       step, thr, maf, min_shared, remove_insufficient,
+                       pruned, live, start_arr);
+}
+
+// the same, without and with POPCNT, chosen once per call of ld_prune_cpp()
+static int ld_prune_full_generic(const LdPlanes& lp, int64_t n, std::size_t m,
+                                 const LdPos& pos, int window_size,
+                                 bool window_kb, int step, double thr,
+                                 const double* maf, int min_shared,
+                                 bool remove_insufficient, char* pruned) {
+  return ld_prune_full_impl(lp, n, m, pos, window_size, window_kb, step, thr,
+                            maf, min_shared, remove_insufficient, pruned);
 }
 
 #ifdef PW_X86_POPCNT
 __attribute__((target("popcnt")))
-static void ld_prune_popcnt(const LdPlanes& lp, int64_t n,
-                            const NumericVector& pos, int window_size,
-                            bool window_kb, int step, double thr,
-                            const NumericVector& maf, int min_shared,
-                            bool remove_insufficient,
-                            std::vector<char>& pruned) {
-  ld_prune_body(lp, n, pos, window_size, window_kb, step, thr, maf,
-                min_shared, remove_insufficient, pruned);
+static int ld_prune_full_popcnt(const LdPlanes& lp, int64_t n, std::size_t m,
+                                const LdPos& pos, int window_size,
+                                bool window_kb, int step, double thr,
+                                const double* maf, int min_shared,
+                                bool remove_insufficient, char* pruned) {
+  return ld_prune_full_impl(lp, n, m, pos, window_size, window_kb, step, thr,
+                            maf, min_shared, remove_insufficient, pruned);
 }
 #endif
 
+/******************************************************************************/
+
 /**
- * @brief Pruning of the loci of one chromosome, as PLINK 1.9's
+ * @brief The number of slots of the ring buffer for pruning a chromosome.
+ *
+ * @details A power of two (so that the slot of a locus is a mask of its
+ *   index) larger than the most loci a window can span: window_size loci
+ *   (or step, if larger), or, with window_kb, the most loci within
+ *   window_size kb of a locus (as ld_prune_body() fills its windows); or,
+ *   if that power of two is not smaller than the chromosome, the number of
+ *   loci of the chromosome (each locus then has its own slot, see
+ *   ld_prune_ring_impl()).
+ *
+ * @param pos the positions of the loci of the chromosome
+ * @param m the number of loci of the chromosome (at least 1)
+ * @param window_size,window_kb,step see ld_prune_cpp()
+ * @return the number of slots
+ */
+static std::size_t ld_ring_slots(const LdPos& pos, std::size_t m,
+                                 int window_size, bool window_kb, int step) {
+  // (a window of loci moved by a larger step holds the step's loci)
+  std::size_t span = static_cast<std::size_t>(std::max(window_size, step));
+  if (window_kb) {
+    // (two pointers: e is the first locus beyond window_size kb of locus s)
+    const double kb = 1000.0 * window_size;
+    span = 1;
+    std::size_t e = 0;
+    for (std::size_t s = 0; s < m; s++) {
+      if (e < s + 1) e = s + 1;
+      while (e < m && pos[e] <= pos[s] + kb) e++;
+      span = std::max(span, e - s);
+    }
+  }
+  const std::size_t need = std::min(span + 1, m);
+  std::size_t slots = 1;
+  while (slots < need) slots <<= 1;
+  return std::min(slots, m);
+}
+
+// Pruning of a chromosome on one thread of a parallel region, packing its
+// loci into a ring buffer as they enter the window (see ld_prune_body()):
+// l0 is the first locus of the chromosome in src.cols, and slots its
+// number of slots (ld_prune_cpp() allocates the buffers of each thread
+// before the parallel region, for the largest number of slots, so that
+// nothing is allocated here: an exception can not leave an OpenMP region).
+// Every 64 moves of the window (counted across the chromosomes of the
+// thread, in n_moves), R's thread checks for a user interrupt and raises
+// stop_flag, and every thread stops when it is raised.
+PW_ALWAYS_INLINE int ld_prune_ring_impl(const LdSource& src, std::size_t l0,
+                                        std::size_t m, const LdPos& pos,
+                                        int window_size, bool window_kb,
+                                        int step, double thr,
+                                        const double* maf, int min_shared,
+                                        bool remove_insufficient,
+                                        char* pruned, std::size_t slots,
+                                        LdRing& ring,
+                                        std::vector<std::size_t>& live,
+                                        std::vector<std::size_t>& start_arr,
+                                        int& n_moves, bool on_r_thread,
+                                        int* stop_flag) {
+  // the slot of locus k: k & mask, with slots a power of two, or k itself
+  // when there are as many slots as loci
+  const std::size_t nw = ring.nw;
+  ring.mask = (slots == m) ? ~static_cast<std::size_t>(0) : slots - 1;
+  std::fill(live.begin(), live.begin() + slots + 1, 0);
+  std::fill(start_arr.begin(), start_arr.begin() + slots + 1, 0);
+  // pack locus l as it enters the window, unless it would overwrite a locus
+  // of the window (the window starts at locus ws)
+  auto enter = [&](std::size_t l, std::size_t ws) {
+    if (l - ws >= slots) return false;
+    const std::size_t s = l & ring.mask;
+    ld_pack_locus(src, l0 + l, nw, ring.planes.data() + s * 3 * nw,
+                  ring.n_valid[s], ring.sum[s], ring.ssq[s]);
+    return true;
+  };
+  auto stop = [&]() {
+    if (++n_moves < 64) return false;
+    n_moves = 0;
+    if (on_r_thread && ld_interrupt_pending()) {
+      #pragma omp atomic write
+      *stop_flag = 1;
+    }
+    int f;
+    #pragma omp atomic read
+    f = *stop_flag;
+    return f != 0;
+  };
+  return ld_prune_body(ring, enter, stop, static_cast<int64_t>(src.n), m,
+                       pos, window_size, window_kb, step, thr, maf,
+                       min_shared, remove_insufficient, pruned, live,
+                       start_arr);
+}
+
+// the same, without and with POPCNT, chosen once per call of ld_prune_cpp()
+static int ld_prune_ring_generic(const LdSource& src, std::size_t l0,
+                                 std::size_t m, const LdPos& pos,
+                                 int window_size, bool window_kb, int step,
+                                 double thr, const double* maf,
+                                 int min_shared, bool remove_insufficient,
+                                 char* pruned, std::size_t slots,
+                                 LdRing& ring, std::vector<std::size_t>& live,
+                                 std::vector<std::size_t>& start_arr,
+                                 int& n_moves, bool on_r_thread,
+                                 int* stop_flag) {
+  return ld_prune_ring_impl(src, l0, m, pos, window_size, window_kb, step,
+                            thr, maf, min_shared, remove_insufficient, pruned,
+                            slots, ring, live, start_arr, n_moves,
+                            on_r_thread, stop_flag);
+}
+
+#ifdef PW_X86_POPCNT
+__attribute__((target("popcnt")))
+static int ld_prune_ring_popcnt(const LdSource& src, std::size_t l0,
+                                std::size_t m, const LdPos& pos,
+                                int window_size, bool window_kb, int step,
+                                double thr, const double* maf,
+                                int min_shared, bool remove_insufficient,
+                                char* pruned, std::size_t slots,
+                                LdRing& ring, std::vector<std::size_t>& live,
+                                std::vector<std::size_t>& start_arr,
+                                int& n_moves, bool on_r_thread,
+                                int* stop_flag) {
+  return ld_prune_ring_impl(src, l0, m, pos, window_size, window_kb, step,
+                            thr, maf, min_shared, remove_insufficient, pruned,
+                            slots, ring, live, start_arr, n_moves,
+                            on_r_thread, stop_flag);
+}
+#endif
+
+/******************************************************************************/
+
+/**
+ * @brief Pruning of the loci of each chromosome, as PLINK 1.9's
  *   --indep-pairwise (ld_prune() in plink_ld.c, GPL-3, Christopher Chang,
  *   pairwise mode), with r^2 over the individuals genotyped at both loci.
  *
- * @details The loci of colInd are in increasing position (pos, in bp), all
- *   of them used (PLINK's marker_exclude is empty). The window holds
- *   `window_size` loci, or, with window_kb, the loci within window_size kb
- *   of its first locus; it moves by `step` loci. Within a window, each locus
- *   that is not pruned is compared, in order, with the following ones
- *   (skipping pairs already compared) until the first that is linked (see
- *   ld_linked(); PLINK's threshold is thr * (1 + 2^-44)); the one with the
- *   lower MAF (maf, from the genotyped individuals) is then pruned, the
- *   later one on a tie, and the comparisons move on to the next locus; the
- *   window is scanned again until no locus is pruned. Loci with no variance
- *   over their genotyped individuals are pruned when they enter a window, as
- *   in PLINK (a chromosome with a single locus keeps it). The bookkeeping of
- *   the window (live loci, the first locus that each still has to be
- *   compared with) follows PLINK's code (Chang et al. 2015,
- *   https://doi.org/10.1186/s13742-015-0047-8).
+ * @details Each chromosome is pruned on its own (as in PLINK), on one
+ *   thread. Within a chromosome, the loci of colInd are in increasing
+ *   position (pos, in bp), all of them used (PLINK's marker_exclude is
+ *   empty). The window holds `window_size` loci, or, with window_kb, the
+ *   loci within window_size kb of its first locus; it moves by `step` loci.
+ *   Within a window, each locus that is not pruned is compared, in order,
+ *   with the following ones (skipping pairs already compared) until the
+ *   first that is linked (see ld_linked(); PLINK's threshold is
+ *   thr * (1 + 2^-44)); the one with the lower MAF (maf, from the genotyped
+ *   individuals) is then pruned, the later one on a tie, and the comparisons
+ *   move on to the next locus; the window is scanned again until no locus
+ *   is pruned. Loci with no variance over their genotyped individuals are
+ *   pruned when they enter a window, as in PLINK (a chromosome with a
+ *   single locus keeps it). The bookkeeping of the window (live loci, the
+ *   first locus that each still has to be compared with) follows PLINK's
+ *   code (Chang et al. 2015, https://doi.org/10.1186/s13742-015-0047-8).
+ *
+ *   The chromosomes are pruned in parallel, from the largest, each on one
+ *   thread that packs its loci into a ring buffer as they enter the window
+ *   (so that the memory follows the size of the windows, not that of the
+ *   chromosomes); unless one chromosome holds so many of the loci that it is
+ *   faster to prune the chromosomes one after the other, packing all the
+ *   loci of each in parallel first (e.g. a single chromosome), or the
+ *   windows are so large that the buffers of all the threads would take
+ *   more memory than packing the largest chromosome (with 64 MB to spare).
+ *   The loci kept are the same either way.
  *
  * @param BM the FBM.code256 of the genotypes (decoded through its code256)
  * @param rowInd the (1-based) rows of the individuals
- * @param colInd the (1-based) columns of the loci, in increasing position
- * @param pos the positions of the loci (bp)
+ * @param colInd the (1-based) columns of the loci
+ * @param chrom_start,chrom_size the (0-based) first locus in colInd and the
+ *   number of loci of each chromosome (ranges that do not overlap, in
+ *   increasing order); loci in no chromosome are not kept
+ * @param pos the positions of the loci (bp; integer or double)
  * @param window_size the size of the window, in loci (or kb, see window_kb)
  * @param window_kb whether window_size is in kb
  * @param step the number of loci by which the window moves
  * @param thr the threshold of r^2
  * @param maf the minor allele frequency of each locus
  * @param min_shared,remove_insufficient see ld_linked()
- * @param ncores the number of OpenMP threads (to pack the loci)
+ * @param ncores the number of OpenMP threads
  * @return 1 for the loci kept, 0 for the others
  */
 // [[Rcpp::export]]
 IntegerVector ld_prune_cpp(Environment BM,
                            const IntegerVector& rowInd,
                            const IntegerVector& colInd,
-                           const NumericVector& pos,
+                           const IntegerVector& chrom_start,
+                           const IntegerVector& chrom_size,
+                           SEXP pos,
                            int window_size,
                            bool window_kb,
                            int step,
@@ -685,31 +1199,193 @@ IntegerVector ld_prune_cpp(Environment BM,
                            bool remove_insufficient,
                            int ncores) {
   const std::size_t m = colInd.size();
-  if (static_cast<std::size_t>(pos.size()) != m ||
+  if (TYPEOF(pos) != INTSXP && TYPEOF(pos) != REALSXP) {
+    Rcpp::stop("pos should be a numeric vector.");
+  }
+  if (static_cast<std::size_t>(Rf_xlength(pos)) != m ||
       static_cast<std::size_t>(maf.size()) != m) {
     Rcpp::stop("pos and maf should have one value per locus.");
   }
   if (window_size < 1 || step < 1) {
     Rcpp::stop("window_size and step should be positive.");
   }
-  if (m == 0) return IntegerVector(0);
-  LdPlanes lp = ld_pack(BM, rowInd, colInd, ncores);
-  const int64_t n = rowInd.size();
-  std::vector<char> pruned(m, 0);
-  // the window loop, compiled for this CPU
-#ifdef PW_X86_POPCNT
-  if (pw_cpu_has_popcnt()) {
-    ld_prune_popcnt(lp, n, pos, window_size, window_kb, step, thr, maf,
-                    min_shared, remove_insufficient, pruned);
-  } else {
-    ld_prune_generic(lp, n, pos, window_size, window_kb, step, thr, maf,
-                     min_shared, remove_insufficient, pruned);
+  // the chromosomes: ranges of loci that do not overlap (two threads must
+  // never prune the same locus)
+  const std::size_t n_chrom = chrom_start.size();
+  if (static_cast<std::size_t>(chrom_size.size()) != n_chrom) {
+    Rcpp::stop("chrom_start and chrom_size should have the same length.");
   }
-#else
-  ld_prune_generic(lp, n, pos, window_size, window_kb, step, thr, maf,
-                   min_shared, remove_insufficient, pruned);
-#endif
+  std::size_t m_max = 0, m_all = 0;
+  for (std::size_t c = 0; c < n_chrom; c++) {
+    const int c0 = chrom_start[c], mc = chrom_size[c];
+    const int prev_end = (c == 0) ? 0 : chrom_start[c - 1] + chrom_size[c - 1];
+    if (c0 == NA_INTEGER || mc == NA_INTEGER || mc < 1 || c0 < prev_end ||
+        static_cast<std::size_t>(c0) + mc > m) {
+      Rcpp::stop("the chromosomes should be increasing ranges of loci that "
+                 "do not overlap.");
+    }
+    m_max = std::max(m_max, static_cast<std::size_t>(mc));
+    m_all += mc;
+  }
   IntegerVector keep(m);
-  for (std::size_t l = 0; l < m; l++) keep[l] = !pruned[l];
+  if (m_all == 0) return keep;
+  if (ncores < 1) ncores = 1;
+  const LdSource src = ld_source(BM, rowInd, colInd);
+  const int64_t n = rowInd.size();
+  LdPos lpos;
+  if (TYPEOF(pos) == INTSXP) {
+    lpos.pi = INTEGER(pos);
+  } else {
+    lpos.pd = REAL(pos);
+  }
+  const double* p_maf = maf.begin();
+  const int* p_start = chrom_start.begin();
+  const int* p_size = chrom_size.begin();
+  std::vector<char> pruned(m, 0);
+  bool use_popcnt = false;
+#ifdef PW_X86_POPCNT
+  use_popcnt = pw_cpu_has_popcnt();
+#endif
+
+  // chromosomes in parallel or one after the other: packing takes about
+  // twice as long as the window loop (perf, HGDP650, windows of 50 loci), so
+  // with t threads the chromosomes take about 3 max(m_max, m_all / t) in
+  // parallel, and m_all (1 + 2 / t) one after the other
+  const double t = ncores;
+  bool by_chrom = 3.0 * std::max(static_cast<double>(m_max), m_all / t)
+    <= m_all * (1.0 + 2.0 / t);
+  // in parallel, each thread holds a ring buffer for the largest window: if
+  // the windows are so large (e.g. window_size of a whole chromosome) that
+  // the buffers of all the threads would take more memory than packing the
+  // largest chromosome (with 64 MB to spare), the chromosomes are pruned one
+  // after the other instead
+  const std::size_t nw = (src.n + 63) / 64;
+  std::vector<std::size_t> slots(n_chrom, 0);
+  std::size_t max_slots = 0;
+  if (by_chrom) {
+    for (std::size_t c = 0; c < n_chrom; c++) {
+      slots[c] = ld_ring_slots(lpos.from(p_start[c]), p_size[c], window_size,
+                               window_kb, step);
+      max_slots = std::max(max_slots, slots[c]);
+    }
+    // (per slot: its planes, its counts, and two values of the window)
+    const double slot_bytes = (3.0 * nw + 3.0 + 2.0) * 8.0;
+    const double rings = t * (max_slots + 1.0) * slot_bytes;
+    const double full = (m_max + 1.0) * slot_bytes;
+    by_chrom = rings <= std::max(full, 64.0 * 1024 * 1024);
+  }
+  if (by_chrom) {
+    // the chromosomes from the largest, so that the last ones are short
+    std::vector<std::size_t> order(n_chrom);
+    for (std::size_t c = 0; c < n_chrom; c++) order[c] = c;
+    std::stable_sort(order.begin(), order.end(),
+                     [&](std::size_t a, std::size_t b) {
+                       return p_size[a] > p_size[b];
+                     });
+    // the ring buffer and window of each thread, for the largest window,
+    // allocated here so that nothing is allocated in the parallel region
+    std::vector<LdRing> rings(ncores);
+    std::vector<std::vector<std::size_t>> lives(ncores), starts(ncores);
+    for (int th = 0; th < ncores; th++) {
+      rings[th].nw = nw;
+      rings[th].planes.resize(max_slots * 3 * nw);
+      rings[th].n_valid.resize(max_slots);
+      rings[th].sum.resize(max_slots);
+      rings[th].ssq.resize(max_slots);
+      lives[th].resize(max_slots + 1);
+      starts[th].resize(max_slots + 1);
+    }
+    int stop_flag = 0, overflow = 0, n_threads_done = 0;
+    #pragma omp parallel num_threads(ncores)
+    {
+#ifdef _OPENMP
+      const int th = omp_get_thread_num();
+#else
+      const int th = 0;
+#endif
+      const bool on_r_thread = th == 0;
+      // this thread's buffers, and its count of moves of the window
+      LdRing& ring = rings[th];
+      std::vector<std::size_t>& live = lives[th];
+      std::vector<std::size_t>& start_arr = starts[th];
+      int n_moves = 0;
+      #pragma omp for schedule(dynamic, 1) nowait
+      for (std::size_t k = 0; k < n_chrom; k++) {
+        int f;
+        #pragma omp atomic read
+        f = stop_flag;
+        if (f) continue;
+        const std::size_t c = order[k];
+        const std::size_t l0 = p_start[c], mc = p_size[c];
+        const LdPos cpos = lpos.from(l0);
+        int res;
+#ifdef PW_X86_POPCNT
+        if (use_popcnt) {
+          res = ld_prune_ring_popcnt(src, l0, mc, cpos, window_size,
+                                     window_kb, step, thr, p_maf + l0,
+                                     min_shared, remove_insufficient,
+                                     &pruned[l0], slots[c], ring, live,
+                                     start_arr, n_moves, on_r_thread,
+                                     &stop_flag);
+        } else {
+          res = ld_prune_ring_generic(src, l0, mc, cpos, window_size,
+                                      window_kb, step, thr, p_maf + l0,
+                                      min_shared, remove_insufficient,
+                                      &pruned[l0], slots[c], ring, live,
+                                      start_arr, n_moves, on_r_thread,
+                                      &stop_flag);
+        }
+#else
+        res = ld_prune_ring_generic(src, l0, mc, cpos, window_size,
+                                    window_kb, step, thr, p_maf + l0,
+                                    min_shared, remove_insufficient,
+                                    &pruned[l0], slots[c], ring, live,
+                                    start_arr, n_moves, on_r_thread,
+                                    &stop_flag);
+#endif
+        // (should never happen: see ld_ring_slots())
+        if (res == 2) {
+          #pragma omp atomic write
+          overflow = 1;
+          #pragma omp atomic write
+          stop_flag = 1;
+        }
+      }
+      ld_done_polling(on_r_thread, &n_threads_done, &stop_flag);
+    }
+    if (overflow) {
+      Rcpp::stop("internal error: a window of pruning outgrew its buffer.");
+    }
+    if (stop_flag) throw Rcpp::internal::InterruptedException();
+    // (R's thread may have had few moves of the window since its last check)
+    Rcpp::checkUserInterrupt();
+  } else {
+    // one chromosome after the other, packing all its loci in parallel
+    for (std::size_t c = 0; c < n_chrom; c++) {
+      const std::size_t l0 = p_start[c], mc = p_size[c];
+      const LdPlanes lp = ld_pack(src, l0, mc, ncores);
+      const LdPos cpos = lpos.from(l0);
+#ifdef PW_X86_POPCNT
+      if (use_popcnt) {
+        ld_prune_full_popcnt(lp, n, mc, cpos, window_size, window_kb, step,
+                             thr, p_maf + l0, min_shared, remove_insufficient,
+                             &pruned[l0]);
+      } else {
+        ld_prune_full_generic(lp, n, mc, cpos, window_size, window_kb, step,
+                              thr, p_maf + l0, min_shared,
+                              remove_insufficient, &pruned[l0]);
+      }
+#else
+      ld_prune_full_generic(lp, n, mc, cpos, window_size, window_kb, step,
+                            thr, p_maf + l0, min_shared, remove_insufficient,
+                            &pruned[l0]);
+#endif
+    }
+  }
+  // the loci of the chromosomes that were not pruned
+  for (std::size_t c = 0; c < n_chrom; c++) {
+    const std::size_t l0 = p_start[c], mc = p_size[c];
+    for (std::size_t l = l0; l < l0 + mc; l++) keep[l] = !pruned[l];
+  }
   return keep;
 }

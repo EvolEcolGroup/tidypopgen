@@ -40,14 +40,39 @@ Branch `ld_missing` (from `pca_missing_checks`), 19 Nov 2026, laptop.
   in non-model data, and dropping them silently would surprise. Documented
   under "Differences from PLINK" in `loci_ld_prune()`.
 
+- **Pruning in parallel over chromosomes** (29 Nov 2026; Andrea asked for
+  it, the design is Claude's). One C++ call for all the chromosomes,
+  pruned in parallel from the largest, each on one thread that packs its
+  loci into a small ring buffer as they enter the window (a power of two
+  larger than the most loci a window can span). Alternatives: packing each
+  chromosome whole on its thread (memory up to n_cores chromosomes packed,
+  e.g. 8 x 1.2 GB at 40M loci x 1,000 individuals), or parallelising the
+  window loop (PLINK's algorithm is sequential). When one chromosome holds
+  so many loci that packing it in parallel first is faster (a single
+  chromosome on several cores), the chromosomes are pruned one after the
+  other as before (cost model: packing takes about twice the window loop,
+  from perf on HGDP650).
+- **Clumping in one call** (29 Nov 2026; Andrea asked for "the same", the
+  design is Claude's). Clumping is already parallel within a chromosome
+  (5.5x on 8 threads on HGDP650), so large chromosomes keep that path;
+  the gain is in removing the R loop over chromosomes, which cost an R
+  call, a sort and two parallel regions per contig (RAD: 13M contigs).
+  Many small chromosomes (packed loci of at most 4 MB, at least 4 per
+  thread) are clumped in parallel, each on one thread. Not done: large
+  chromosomes in parallel, as clumping visits loci in order of importance
+  (jumping along the chromosome), so a ring buffer can not bound the memory.
+
 ## How it works (`src/ld_bitpacked.cpp`)
 
-- `ld_pack()`: each locus becomes three bit planes over the individuals (64
-  per word): genotyped, genotype >= 1, genotype == 2, plus its number of
-  genotyped individuals, sum and sum of squares. Decoding goes through
-  `code256`, so imputed genotypes are used only when set. A chromosome is
-  packed at once (3 bits per genotype; e.g. 1.2 GB for 3.2 million loci of
-  1,000 individuals), in parallel over loci.
+- `ld_pack_locus()`: a locus becomes three bit planes over the individuals
+  (64 per word): genotyped, genotype >= 1, genotype == 2, plus its number
+  of genotyped individuals, sum and sum of squares. Decoding goes through
+  `code256` (`ld_source()`, the part that uses R's API, done before any
+  parallel region), so imputed genotypes are used only when set.
+  `ld_pack()` packs a range of loci in parallel (3 bits per genotype; e.g.
+  1.2 GB for 3.2 million loci of 1,000 individuals). `LdPlanesT<Ring>`
+  holds the packed loci, all of them (`LdPlanes`) or a ring buffer
+  (`LdRing`, locus k in slot k & mask).
 - `ld_r2_body()`: for a pair, the counts over the individuals genotyped at
   both are popcounts of ANDs (genotype = (>=1) + (==2), square = (>=1) +
   3 (==2)): 4 popcounts per word when neither locus has missing genotypes
@@ -57,14 +82,25 @@ Branch `ld_missing` (from `pca_missing_checks`), 19 Nov 2026, laptop.
   loci visited in order of importance (`S`, MAF by default, `order(S,
   decreasing = TRUE)` as bigsnpr), each kept unless linked to a kept, more
   important locus within `size` (kb x 1000, or loci); threads wait on
-  undecided loci, so the result is that of the sequential algorithm.
+  undecided loci, so the result is that of the sequential algorithm. One
+  call for all the chromosomes: R gives the sizes of the chromosomes and
+  the order of importance of the loci of each (one radix sort by
+  chromosome, then decreasing `S`); large chromosomes are clumped one after
+  the other with all the threads, many small ones in parallel, each on one
+  thread (`ld_clump_locus()` is the decision on one locus, for both).
 - `ld_prune_cpp()`: the pairwise branch of PLINK's `ld_prune()`
   (`plink_ld.c`), with its window bookkeeping (`live_indices`, `start_arr`,
   the copy-back of the loci still in the window), its threshold
   `thr * (1 + 2^-44)`, and its tie rule (the earlier locus is pruned only if
   its MAF is below `(1 - 2^-44)` times the other's). One guard added: the
   copy-back loop checks `v < cur` before reading `live[v]` (PLINK reads stale
-  entries when no locus is left). Single-threaded, as PLINK.
+  entries when no locus is left). Each chromosome is pruned on one thread
+  (as PLINK prunes each on its own), the chromosomes in parallel, in one
+  call (`ld_prune_body()` is the window loop, a template for the ring
+  buffer and for all the loci packed). Interrupts inside the parallel
+  region are checked on R's thread with `R_ToplevelExec()` (as
+  `Rcpp::checkUserInterrupt()`, without its exception) and raised after
+  it.
 
 ## Validation
 
@@ -93,6 +129,18 @@ Branch `ld_missing` (from `pca_missing_checks`), 19 Nov 2026, laptop.
   complete and incomplete loci against `cor()`, the `min_shared` and window
   boundaries (checked against `plink1.9` and `bigsnpr::snp_clumping()`);
   each of the four mutants now fails.
+
+- Chromosomes in parallel (29 Nov 2026, laptop, -O2 builds): the loci
+  kept by pruning and clumping are identical to `dev` on HGDP650 (complete
+  and with 44% missing genotypes), on all the chromosomes, one, two, and
+  (clumping) cut into contigs of 2,000 and of 5 loci, over 8 settings of
+  pruning (windows in loci and in kb, `insufficient = "remove"`) and 5 of
+  clumping (size in kb and in loci, `S` and `exclude`,
+  `insufficient = "remove"`), on 1-4 threads: 256 and 152 comparisons, both
+  paths of each function. New tests: pruning with 1 and 2 cores against the
+  PLINK fixture (all chromosomes and chromosome 1 alone), and clumping of 97
+  contigs against `bigsnpr::snp_clumping()` (threshold 0.21, as one pair has
+  an r^2 of exactly 0.2, see the SGDP note above).
 
 ## Numbers
 
@@ -128,9 +176,63 @@ on laptopX1 (`run_ld.R`, `driver_clump.sh`, `driver_prune.sh`,
 `accuracy_clump.R`, `write_plink.R`), with the masked data of
 `bench_dapc/prepared_miss`.
 
+### Chromosomes in parallel (29 Nov 2026, branch `ld_prune_parallel`)
+
+manica01, P-cores (1 thread on core 2, more on cores 0-7), -O2 installs of
+`dev` (`8f51b9a2`) and of the branch (`60df9cc9` for pruning;
+`c1932dbb` and `a81a36f6` for clumping), `bench_driver.sh` (A B B A A B,
+one R process per run, warm page cache), medians of 3 in seconds; every
+output digest identical to `dev`. Windows `window_ldp.sh`, `window_ldc.sh`
+and a rerun of clumping; summaries and logs in
+`benchmarking/results_2026-11-29_ld/`.
+
+| data | function | threads | dev | branch | branch / dev |
+|---|---|---|---|---|---|
+| HGDP650 (22 chromosomes) | prune, 50 loci, step 5 | 1 / 2 / 4 / 8 | 1.18 / 0.73 / 0.52 / 0.42 | 1.16 / 0.59 / 0.31 / 0.17 | 0.98 / 0.80 / 0.59 / 0.41 |
+| HGDP650 | prune, 500 kb, step 1 | 1 / 2 / 4 / 8 | 1.89 / 1.44 / 1.19 / 1.08 | 1.82 / 0.91 / 0.48 / 0.26 | 0.97 / 0.63 / 0.40 / 0.24 |
+| HGDP650 | clump (`a81a36f6`) | 1 / 8 | 1.94 / 0.37 | 1.89 / 0.31 | 0.98 / 0.84 |
+| SGDP (50 x 20.8M, 25 chromosomes) | prune, 50 loci, step 5 | 1 / 2 / 4 / 8 | 5.26 / 4.55 / 4.18 / 4.02 | 4.66 / 2.52 / 1.46 / 0.92 | 0.89 / 0.55 / 0.35 / 0.23 |
+| SGDP | prune, 500 kb, step 1 | 8 | 57.1 | 7.75 | 0.14 |
+| SGDP | clump (`a81a36f6`) | 8 | 48.9 (48.2-49.6) | 50.0 (49.5-50.5) | 1.02 (ranges overlap) |
+
+- With one thread, pruning is 2-11% faster: each locus is packed as it
+  enters the window, while its bytes are in cache.
+- RAD (rad_seq article, 56 x 17.3M, 13M contigs of 1-5 loci), smoke runs
+  only (2 threads on loaded E-cores of manica01; too slow for a balanced
+  A/B): pruning 1,070 s with `dev` (8 GB of RSS: `split()` makes a list of
+  13M elements, then an R call per contig) against 16 s; clumping 1,379 s
+  with `dev` against 14.5 s (identical output digests). On the laptop, HGDP650 cut into 128k contigs of 5 loci:
+  clumping 19 -> 2.4 s on 1 thread, 27 -> 1.1 s on 4 (`dev` got slower
+  with more threads: two parallel regions per contig).
+- `c1932dbb` read the positions of the window scan of clumping through
+  `LdPos` (a branch and a conversion per read): SGDP clumping 8.6% slower
+  on 8 threads (49.4 -> 53.6 s), as SGDP's dense loci (about 7 per kb)
+  make the scan read thousands of positions per locus. `a81a36f6` copies
+  them into doubles, and the gap closed (1.02).
+- Peak memory of the call, HGDP650 with missing genotypes (VmHWM, laptop):
+  pruning +43 -> +15 MB; clumping +63 -> +60 MB, and +73 -> +42 MB in
+  contigs of 5 loci. The memory check (`benchmarking/memory_check/`)
+  passes in 1 GB with identical hashes.
+
 ## Open questions
 
 - Clumping packs a whole chromosome at once (3 bits per genotype): for very
   many individuals, a cache of packed blocks would bound the memory.
-- Pruning is single-threaded, as PLINK; chromosomes could run in parallel.
+- *Done (29 Nov 2026, branch `ld_prune_parallel`):* pruning runs the
+  chromosomes in parallel, and clumping takes all the chromosomes in one
+  call (see "Chromosomes in parallel" in Numbers).
+- `is_loci_table_ordered()`, run by both functions, takes 10.6 s of the 17 s
+  of pruning on RAD (13M contigs; 1 thread on an E-core of manica01):
+  `cast_chromosome_to_int()` casts every contig name (`grepl()`, `match()`)
+  to group names such as "chr1" and "1". *PR #256 (29 Nov 2026):* the
+  groups found in C++, and a check run by run: 4.85 -> 0.46 s on RAD
+  (manica01).
+- On data with millions of contigs, most of the rest is R's garbage
+  collector: the loci table holds about 30M strings (contig and locus
+  names), so each full collection takes seconds (`names_as_int` and
+  `chromosomes_as_int` avoid them).
+- Clumping HGDP650 with the refactored packing ran 0.7-4.3% slower than
+  `dev` on 1-8 threads (manica01, non-overlapping ranges), with the same
+  instructions per call (29.02 G against 29.07 G) and no badly placed loop;
+  SGDP on 8 threads was 3% faster. Unexplained; within the 5% bar.
 - `--indep-pairphase` and `--indep` (VIF) are not implemented.

@@ -56,8 +56,9 @@ fewer than \code{min_shared} individuals: \code{"keep"} (the default) both loci,
 or \code{"remove"} the one with the lower minor allele frequency, as if they
 were linked.}
 
-\item{n_cores}{number of cores to be used (to read the genotypes; the
-pruning itself runs on one core, as in PLINK).
+\item{n_cores}{number of cores to be used: chromosomes are pruned in
+parallel, each on one core (as PLINK prunes each chromosome on its
+own); the loci kept do not depend on \code{n_cores}.
 \code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{return_id}{boolean on whether the id of SNPs to keep should be

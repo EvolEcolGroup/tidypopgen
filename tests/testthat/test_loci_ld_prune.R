@@ -82,6 +82,44 @@ test_that("loci_ld_prune matches plink --indep-pairwise", {
   )
 })
 
+test_that("loci_ld_prune keeps PLINK's loci whatever n_cores", {
+  # the chromosomes are pruned in parallel, each packed as its window moves,
+  # or, when one holds most of the loci (as here with chromosome 1 alone and
+  # two cores), one after the other, each packed first; PLINK prunes each
+  # chromosome on its own, so pruning chromosome 1 alone keeps its loci of
+  # the .prune.in file
+  chr1_gt <- ld_gt %>% select_loci_if(loci_chromosomes(genotypes) == "1")
+  for (s in list(list("w20_s5_r02", 20, 5, 0.2, FALSE),
+                 list("w50kb_s1_r02", 50, 1, 0.2, TRUE))) {
+    plink_in <- readLines(file.path(plink_dir, paste0(s[[1]], ".prune.in")))
+    for (n_cores in 1:2) {
+      keep <- loci_ld_prune(ld_gt,
+        window_size = s[[2]], step_size = s[[3]], thr_r2 = s[[4]],
+        window_in_kb = s[[5]], n_cores = n_cores
+      )
+      expect_identical(loci_names(ld_gt)[keep], plink_in)
+      keep <- loci_ld_prune(chr1_gt,
+        window_size = s[[2]], step_size = s[[3]], thr_r2 = s[[4]],
+        window_in_kb = s[[5]], n_cores = n_cores
+      )
+      expect_identical(
+        loci_names(chr1_gt)[keep],
+        intersect(plink_in, loci_names(chr1_gt))
+      )
+    }
+  }
+  # a window larger than the chromosome: one slot per locus in the ring
+  # buffer (one core), or all the loci packed first (two cores)
+  expect_identical(
+    loci_ld_prune(chr1_gt,
+      window_size = 150, step_size = 10, thr_r2 = 0.2, n_cores = 1
+    ),
+    loci_ld_prune(chr1_gt,
+      window_size = 150, step_size = 10, thr_r2 = 0.2, n_cores = 2
+    )
+  )
+})
+
 test_that("r2 and pruning match PLINK with several words per locus", {
   # the individuals of the PLINK fixture stacked three times: each bit plane
   # of a locus then takes three 64-bit words (180 individuals, the last word
@@ -151,6 +189,48 @@ test_that("loci_ld_prune checks its parameters as PLINK does", {
     "and at most .Machine$integer.max",
     fixed = TRUE
   )
+})
+
+test_that("the C++ pruning checks its chromosomes and vectors", {
+  # (the chromosomes must be ranges of loci that do not overlap: two
+  # threads must never prune the same locus)
+  n_loci <- count_loci(ld_gt)
+  prune_cpp <- function(chrom_start = c(0L, 100L), chrom_size = c(100L, 100L),
+                        pos = show_loci(ld_gt)$position, maf = rep(0.3, n_loci),
+                        window_size = 10L) {
+    ld_prune_cpp(.gt_get_fbm(ld_gt), .gt_fbm_rows(ld_gt), .gt_fbm_cols(ld_gt),
+      chrom_start = chrom_start, chrom_size = chrom_size, pos = pos,
+      window_size = window_size, window_kb = FALSE, step = 1L, thr = 0.5,
+      maf = maf, min_shared = 2L, remove_insufficient = FALSE, ncores = 1L
+    )
+  }
+  # positions as doubles give the same loci as integers
+  expect_identical(
+    prune_cpp(pos = as.double(show_loci(ld_gt)$position)),
+    prune_cpp()
+  )
+  # loci in no chromosome are not kept
+  expect_identical(prune_cpp(chrom_start = 0L, chrom_size = 100L)[101:200],
+                   rep(0L, 100))
+  expect_error(prune_cpp(pos = as.character(1:n_loci)), "numeric vector")
+  expect_error(prune_cpp(maf = 0.3), "one value per locus")
+  expect_error(prune_cpp(window_size = 0L), "should be positive")
+  expect_error(prune_cpp(chrom_size = 100L), "same length")
+  expect_error(prune_cpp(chrom_start = c(0L, 50L)), "do not overlap")
+  expect_error(prune_cpp(chrom_size = c(100L, 101L)), "do not overlap")
+  expect_error(prune_cpp(chrom_size = c(100L, NA)), "do not overlap")
+  # a step larger than the window (refused by loci_ld_prune(), not by the
+  # C++ code): the ring buffer holds the step's loci, as all the loci packed
+  # first do
+  step_cpp <- function(ncores) {
+    ld_prune_cpp(.gt_get_fbm(ld_gt), .gt_fbm_rows(ld_gt), .gt_fbm_cols(ld_gt),
+      chrom_start = 0L, chrom_size = 100L,
+      pos = show_loci(ld_gt)$position, window_size = 2L, window_kb = FALSE,
+      step = 5L, thr = 0.5, maf = rep(0.3, n_loci), min_shared = 2L,
+      remove_insufficient = FALSE, ncores = ncores
+    )
+  }
+  expect_identical(step_cpp(1L), step_cpp(2L))
 })
 
 test_that("loci_ld_prune treats pairs with few shared individuals as asked", {

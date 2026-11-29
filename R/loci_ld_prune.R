@@ -51,8 +51,9 @@
 #'   fewer than `min_shared` individuals: `"keep"` (the default) both loci,
 #'   or `"remove"` the one with the lower minor allele frequency, as if they
 #'   were linked.
-#' @param n_cores number of cores to be used (to read the genotypes; the
-#'   pruning itself runs on one core, as in PLINK).
+#' @param n_cores number of cores to be used: chromosomes are pruned in
+#'   parallel, each on one core (as PLINK prunes each chromosome on its
+#'   own); the loci kept do not depend on `n_cores`.
 #'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param return_id boolean on whether the id of SNPs to keep should be
 #'   returned. It defaults to FALSE, which returns a vector of booleans (TRUE or
@@ -161,32 +162,33 @@ loci_ld_prune.vctrs_bigSNP <- function(
   loci <- show_loci(.x)
   # the minor allele frequencies, of the genotyped individuals
   maf <- loci_maf(.x, n_cores = n_cores)
-  # prune each chromosome (each in increasing position)
-  by_chrom <- split(seq_len(nrow(loci)), loci$chromosome)
-  keep_id <- lapply(by_chrom, function(idx) {
-    keep <- ld_prune_cpp(
-      BM = attr(.x, "fbm"),
-      rowInd = vctrs::vec_data(.x),
-      colInd = loci$big_index[idx],
-      pos = as.double(loci$position[idx]),
-      window_size = as.integer(window_size),
-      window_kb = window_in_kb,
-      step = as.integer(step_size),
-      thr = thr_r2,
-      maf = maf[idx],
-      min_shared = min_shared,
-      remove_insufficient = insufficient == "remove",
-      ncores = n_cores
-    )
-    idx[keep == 1]
-  })
-  to_keep_id <- sort(unlist(keep_id, use.names = FALSE))
+  # the chromosomes, as runs of adjacent loci (checked above), each in
+  # increasing position; loci with a missing chromosome are in none, so they
+  # are not kept
+  chrom_runs <- vctrs::vec_unrep(loci$chromosome)
+  chrom_end <- cumsum(chrom_runs$times)
+  has_chrom <- !is.na(chrom_runs$key)
+  # prune each chromosome, the chromosomes in parallel
+  keep <- ld_prune_cpp(
+    BM = attr(.x, "fbm"),
+    rowInd = vctrs::vec_data(.x),
+    colInd = loci$big_index,
+    chrom_start = (chrom_end - chrom_runs$times)[has_chrom],
+    chrom_size = chrom_runs$times[has_chrom],
+    pos = loci$position,
+    window_size = as.integer(window_size),
+    window_kb = window_in_kb,
+    step = as.integer(step_size),
+    thr = thr_r2,
+    maf = maf,
+    min_shared = min_shared,
+    remove_insufficient = insufficient == "remove",
+    ncores = n_cores
+  )
 
   if (return_id) {
-    to_keep_id
+    which(keep == 1L)
   } else {
-    keep_bool <- rep(FALSE, nrow(loci))
-    keep_bool[to_keep_id] <- TRUE
-    keep_bool
+    keep == 1L
   }
 }

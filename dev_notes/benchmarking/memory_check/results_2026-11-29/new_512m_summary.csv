@@ -1,0 +1,12 @@
+"step","peak_anon_mb","seconds","hash"
+"start",117,NA,NA
+"gen_tibble",430,53.81,"38be109640708d9a6139348a7515866f"
+"qc_report_indiv",342,16.29,"d4a41e48fe0253807b6f0db3db455186"
+"qc_report_loci",366,18.11,"ebe1e0fa955de538cd62228b5438198e"
+"select_loci_if",372,0.52,"4abe56a0d301d294ba7d0a54f590d9ba"
+"indiv_het_obs",377,18.23,"b152a96f870b35405b7ac5f79c2acfac"
+"pairwise_king",387,23.49,"ca1fe4d3343a855e41d3623115deb2e9"
+"pairwise_pop_fst",389,26.76,"d07cc57ff3fcc840cee77950e26bb700"
+"loci_ld_prune",398,34.24,"0604a10b33ad211d8602b92306a9b4c9"
+"loci_ld_clump",429,35.7,"99978d957d69981a649ac78c80c94ad8"
+"gt_pca",507,NA,NA
