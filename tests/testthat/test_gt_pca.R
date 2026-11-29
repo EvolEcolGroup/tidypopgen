@@ -727,6 +727,67 @@ test_that("engine 'auto' chooses from the BLAS library, without timing", {
   )
   expect_true(grm_use_blas("blas"))
   expect_false(grm_use_blas("internal"))
+  # the engine of the GRM: "auto" is "blas_single" when R's BLAS is OpenBLAS,
+  # and otherwise as above
+  expect_identical(
+    grm_engine("auto"),
+    if (grm_blas_single_available()) {
+      "blas_single"
+    } else if (grm_use_blas("auto")) {
+      "blas"
+    } else {
+      "internal"
+    }
+  )
+  expect_identical(grm_engine("blas"), "blas")
+  expect_identical(grm_engine("internal"), "internal")
+  expect_error(grm_engine("fast"), "should be one of")
+  # without the single-precision products of OpenBLAS, "auto" falls back, and
+  # asking for them is an error
+  local_mocked_bindings(grm_blas_single_available = function() FALSE)
+  expect_identical(
+    grm_engine("auto"), if (grm_use_blas("auto")) "blas" else "internal"
+  )
+  expect_error(grm_engine("blas_single"), "needs R to use OpenBLAS")
+  local_mocked_bindings(grm_blas_single_available = function() TRUE)
+  expect_identical(grm_engine("auto"), "blas_single")
+})
+
+test_that("engine 'blas_single' matches the others, whatever the cores", {
+  skip_if_not(grm_blas_single_available(), "R's BLAS is not OpenBLAS")
+  set.seed(9)
+  sim_gt <- gt_simulate_bn(
+    n_indiv = c(100, 100, 100), n_loci = 1500, fst = 0.1, missing = 0.1
+  )
+  freq <- loci_alt_freq(sim_gt)
+  grm <- function(engine, n_cores) {
+    # (two blocks of loci, and two sub-blocks of 1,024 loci in the first)
+    grm_plink_cpp(
+      BM = .gt_get_fbm(sim_gt), rowInd = .gt_fbm_rows(sim_gt),
+      colInd = show_loci(sim_gt)$big_index, center = 2 * freq,
+      scale = sqrt(2 * freq * (1 - freq)), block_size = 1200L,
+      ncores = n_cores, engine = engine
+    )
+  }
+  threads <- bigparallelr::get_blas_ncores()
+  grm_1 <- grm("blas_single", 1L)
+  grm_2 <- grm("blas_single", 2L)
+  # OpenBLAS's threads are restored after the products
+  expect_equal(bigparallelr::get_blas_ncores(), threads)
+  # each panel is computed by the same single-threaded product
+  expect_identical(grm_2, grm_1)
+  # double precision, and Eigen's single precision
+  expect_equal(grm_1, grm("blas", 2L), tolerance = 1e-6)
+  expect_equal(grm_1, grm("internal", 2L), tolerance = 1e-6)
+  # the engine is recorded in the PCA (of the two components of the three
+  # populations: the others have about the same eigenvalue, so they rotate
+  # with the smallest change of the GRM)
+  pca <- gt_pca(sim_gt, k = 2, n_cores = 2, engine = "blas_single")
+  expect_identical(pca$engine, "blas_single")
+  pca_blas <- gt_pca(sim_gt, k = 2, n_cores = 2, engine = "blas")
+  expect_identical(pca_blas$engine, "blas")
+  expect_equal(pca$d, pca_blas$d, tolerance = 1e-6)
+  expect_equal(abs(pca$u), abs(pca_blas$u), tolerance = 1e-6)
 })
 
 test_that("the BLAS uses at most n_cores threads, restored afterwards", {
@@ -971,14 +1032,17 @@ test_that("gt_pca matches PLINK 1.9 with very high missingness", {
   z[!is.finite(z)] <- 0 # missing genotypes and the monomorphic locus
   valid <- (!is.na(geno)) * 1
   grm_ref <- tcrossprod(z) / tcrossprod(valid)
-  # both engines of the matrix products: the BLAS (double precision), and
-  # Eigen (single precision products of up to 1,024 loci, summed in double)
-  for (use_blas in c(TRUE, FALSE)) {
+  # the engines of the matrix products: the BLAS (double precision), Eigen
+  # and OpenBLAS's sgemm, if R uses OpenBLAS (single precision products of up
+  # to 1,024 loci, summed in double)
+  engines <- c("blas", "internal")
+  if (grm_blas_single_available()) engines <- c(engines, "blas_single")
+  for (engine in engines) {
     grm <- grm_plink_cpp(
       BM = .gt_get_fbm(missing_gt), rowInd = .gt_fbm_rows(missing_gt),
       colInd = show_loci(missing_gt)$big_index, center = 2 * freq,
       scale = sqrt(2 * freq * (1 - freq)), block_size = 64, ncores = 2,
-      use_blas = use_blas
+      engine = engine
     )
     # the number of missing genotypes (for the attributes of gt_pca objects)
     expect_equal(attr(grm, "n_missing"), sum(is.na(geno)))
@@ -986,7 +1050,8 @@ test_that("gt_pca matches PLINK 1.9 with very high missingness", {
     expect_equal(attr(grm, "n_empty"), 0)
     attr(grm, "n_missing") <- NULL
     attr(grm, "n_empty") <- NULL
-    expect_equal(grm, grm_ref, tolerance = if (use_blas) 1e-12 else 1e-6)
+    tol <- if (engine == "blas") 1e-12 else 1e-6
+    expect_equal(grm, grm_ref, tolerance = tol)
   }
   plink_rel <- unname(as.matrix(read.table(paste0(fixture, ".rel"))))
   # PLINK writes 6 significant digits
@@ -1102,7 +1167,7 @@ test_that("gt_pca rejects pairs without shared loci and bad k", {
     BM = .gt_get_fbm(test_gt), rowInd = .gt_fbm_rows(test_gt),
     colInd = show_loci(test_gt)$big_index, center = 2 * freq,
     scale = sqrt(2 * freq * (1 - freq)), block_size = 2L, ncores = 1L,
-    use_blas = TRUE
+    engine = "blas"
   )
   early <- do.call(grm_plink_cpp, c(args, stop_empty = TRUE))
   expect_equal(dim(early), c(0, 0))
@@ -1387,7 +1452,12 @@ test_that("gt_pca accepts a custom scaling, as gt_pca_partialSVD does", {
   sim_gt <- gt_simulate_bn(n_indiv = c(15, 15), n_loci = 400, fst = 0.1)
   sim_gt <- select_loci_if(sim_gt, loci_maf(genotypes) > 0)
   for (scaling in list(bigstatsr::big_scale(), bigsnpr::snp_scaleAlpha(-0.5))) {
-    new_pca <- gt_pca(sim_gt, k = 3, fun_scaling = scaling, n_cores = 1)
+    # (in double precision, as gt_pca_partialSVD(): the components after
+    # the first have about the same eigenvalue, so they rotate with the
+    # smallest change of the GRM)
+    new_pca <- gt_pca(sim_gt,
+      k = 3, fun_scaling = scaling, n_cores = 1, engine = "blas"
+    )
     old_pca <- gt_pca_partialSVD(sim_gt, k = 3, fun_scaling = scaling)
     expect_equal(new_pca$d, old_pca$d, tolerance = 1e-6)
     expect_equal(new_pca$center, old_pca$center)

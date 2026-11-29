@@ -18,15 +18,164 @@
 // (Cholesky decompositions of small systems, in grm_loci_lsq_cpp())
 #include <Eigen/Cholesky>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <limits>
-// (omp_get_thread_num(), in grm_loadings_cpp())
+#include <memory>
+#include <string>
+// (omp_get_thread_num(), in grm_loadings_cpp() and grm_rank_update())
 #ifdef _OPENMP
 #include <omp.h>
+#endif
+// (dladdr(), dlopen() and dlsym(): the single-precision products of R's BLAS
+// library are looked up at run time, see grm_blas_single())
+#ifndef _WIN32
+#include <dlfcn.h>
+#define GRM_BLAS_LOOKUP 1
 #endif
 
 #ifndef FCONE
 #define FCONE
 #endif
+#ifndef FCLEN
+#define FCLEN
+#endif
+
+/******************************************************************************/
+
+// Single-precision products with R's BLAS library (engine "blas_single").
+//
+// R's interface to the BLAS (R_ext/BLAS.h) has only double-precision routines,
+// and R's reference BLAS (the default on Windows and in the CRAN builds for
+// macOS) has no single-precision ones. Optimised libraries have them, and
+// sgemm is about twice as fast as dsyrk (on an i9-13900, OpenBLAS 0.3.26: 159
+// and 79 GFLOPS on one core). grm_blas_single() looks for them at run time in
+// the library that provides R's dsyrk, so that they come from the same BLAS
+// as R's products, and nothing is linked or loaded beyond what R uses.
+//
+// They are used only with OpenBLAS (identified by openblas_get_config()), from
+// version 0.3.10, in its builds for threads (openblas_get_parallel() 1 for
+// pthreads, 2 for OpenMP): grm_rank_update() calls sgemm from several OpenMP
+// threads at once, each on its own panel of the GRM, with OpenBLAS's own
+// threads set to one (openblas_set_num_threads(), restored afterwards; see
+// GrmBlasThreads), as OpenBLAS advises for programs that call it from several
+// threads. Its versions 0.3.4 to 0.3.10 fixed races between such calls (0.3.4
+// also added the version to openblas_get_config()); its single-threaded
+// builds are only safe to call from several threads when built with
+// USE_LOCKING, which cannot be checked, so they are not used. Other libraries
+// (MKL, BLIS, Accelerate, FlexiBLAS) are not looked for, as their threads
+// would need to be controlled in other ways. Sharing the panels among the
+// package's own
+// threads, rather than one call on OpenBLAS's threads, was faster on the
+// i9-13900, whose performance and efficiency cores differ in speed: OpenBLAS
+// gives each of its threads an equal share of a product, so the slower cores
+// held up the others (17,468 individuals, blocks of 1,024 loci: one ssyrk on
+// OpenBLAS's threads, then added to the GRM, 694 GFLOPS on the 8 performance
+// cores and 655 on 23 threads; panels on the package's threads, 820 and 865;
+// dsyrk, 539 and 470). Each panel's product is then always computed by the
+// same single-threaded call, so the GRM is the same whatever the number of
+// cores. Not looked for on Windows (no dlfcn.h).
+
+// sgemm_ (Fortran interface, with the hidden lengths of its two character
+// arguments, as R's BLAS.h declares dgemm_)
+typedef void (*grm_sgemm_t)(const char*, const char*, const int*, const int*,
+                            const int*, const float*, const float*,
+                            const int*, const float*, const int*,
+                            const float*, float*, const int* FCLEN FCLEN);
+
+// The single-precision products of R's BLAS library, if usable (see above):
+// sgemm, and the functions that get and set OpenBLAS's number of threads.
+struct GrmBlasSingle {
+  grm_sgemm_t sgemm = nullptr;
+  int (*get_threads)() = nullptr;
+  void (*set_threads)(int) = nullptr;
+};
+
+// A pointer to a function from one to an object, and back (as dlsym() returns
+// and dladdr() takes them), without the cast between the two kinds of
+// pointers that ISO C++ leaves to the compiler
+template <class To, class From>
+static To grm_pointer_cast(From from) {
+  static_assert(sizeof(To) == sizeof(From), "pointers of different sizes");
+  To to;
+  std::memcpy(&to, &from, sizeof(To));
+  return to;
+}
+
+// Look for the single-precision products in the library that provides R's
+// dsyrk (see above); the result is empty when they cannot be used.
+static GrmBlasSingle grm_find_blas_single() {
+  GrmBlasSingle found;
+#ifdef GRM_BLAS_LOOKUP
+  // the library of R's dsyrk
+  Dl_info info;
+  void* dsyrk_address = grm_pointer_cast<void*>(&F77_NAME(dsyrk));
+  if (dladdr(dsyrk_address, &info) == 0 || info.dli_fname == nullptr) {
+    return found;
+  }
+  // (already loaded by R: RTLD_NOLOAD only gives a handle to it)
+  void* lib = dlopen(info.dli_fname, RTLD_LAZY | RTLD_NOLOAD);
+  if (lib == nullptr) return found;
+  // OpenBLAS, version 0.3.10 or later ("OpenBLAS 0.3.26 DYNAMIC_ARCH ...")
+  typedef char* (*config_t)();
+  config_t config =
+    grm_pointer_cast<config_t>(dlsym(lib, "openblas_get_config"));
+  int major = 0, minor = 0, patch = 0;
+  bool openblas = config != nullptr && config() != nullptr &&
+    std::sscanf(config(), "OpenBLAS %d.%d.%d", &major, &minor, &patch) == 3 &&
+    (major > 0 || minor > 3 || (minor == 3 && patch >= 10));
+  // a build for threads (pthreads, 1, or OpenMP, 2; not a single-threaded
+  // build, 0)
+  typedef int (*parallel_t)();
+  parallel_t parallel =
+    grm_pointer_cast<parallel_t>(dlsym(lib, "openblas_get_parallel"));
+  openblas = openblas && parallel != nullptr &&
+    (parallel() == 1 || parallel() == 2);
+  if (openblas) {
+    found.sgemm = grm_pointer_cast<grm_sgemm_t>(dlsym(lib, "sgemm_"));
+    found.get_threads = grm_pointer_cast<int (*)()>(
+      dlsym(lib, "openblas_get_num_threads"));
+    found.set_threads = grm_pointer_cast<void (*)(int)>(
+      dlsym(lib, "openblas_set_num_threads"));
+    if (found.sgemm == nullptr || found.get_threads == nullptr ||
+        found.set_threads == nullptr) {
+      found = GrmBlasSingle();
+    }
+  }
+  // (the library stays loaded: R uses it)
+  dlclose(lib);
+#endif
+  return found;
+}
+
+// The single-precision products, looked up once per session
+static const GrmBlasSingle& grm_blas_single() {
+  static const GrmBlasSingle found = grm_find_blas_single();
+  return found;
+}
+
+// Whether engine "blas_single" can be used (see above), for gt_pca() and
+// pairwise_grm()
+// [[Rcpp::export]]
+bool grm_blas_single_available() {
+  return grm_blas_single().sgemm != nullptr;
+}
+
+// OpenBLAS on one thread while this object exists, then on as many as before
+// (also when an interrupt or an error ends the products early)
+class GrmBlasThreads {
+public:
+  explicit GrmBlasThreads(const GrmBlasSingle& blas) : blas_(blas) {
+    old_ = blas_.get_threads();
+    if (old_ != 1) blas_.set_threads(1);
+  }
+  ~GrmBlasThreads() {
+    if (old_ != 1) blas_.set_threads(old_);
+  }
+private:
+  const GrmBlasSingle& blas_;
+  int old_;
+};
 
 /******************************************************************************/
 
@@ -122,30 +271,45 @@ static std::size_t grm_fill_block(double* Z, std::size_t n, std::size_t l0,
   return n_missing;
 }
 
-// G (n x n, lower triangle) += Z Z^T, with Z an n x nb block (column-major).
-// With use_blas, the BLAS that R uses (dsyrk): fastest with an optimised
-// BLAS (OpenBLAS, MKL, Accelerate), but slow with R's reference BLAS (the
-// default on Windows). Otherwise Eigen's own matrix product, in parallel over
-// panels of columns of the lower triangle, which needs no BLAS. Eigen uses
-// single precision, twice as fast as double, for sub-blocks of at most
-// GRM_FLOAT_LOCI loci, whose products are added to the double accumulator:
-// the relative error of the relationship matrix is then about 1e-7, well
-// below the 6 significant digits that PLINK writes. With the vector
-// instructions of every x86-64 CPU (SSE2), this runs at about the speed of
-// OpenBLAS in double precision, many times faster than the reference BLAS.
-// Each panel's product runs on the thread of its panel: without
-// EIGEN_DONT_PARALLELIZE (defined in src/Makevars), Eigen runs a large
+// The engines of the products of the GRM (see grm_rank_update())
+enum GrmEngine { GRM_INTERNAL, GRM_BLAS, GRM_BLAS_SINGLE };
+
+// G (n x n, lower triangle) += Z Z^T, with Z an n x nb block (column-major),
+// with one of three engines:
+// - GRM_BLAS: the BLAS that R uses (dsyrk), in double precision, on the
+//   BLAS's own threads: fastest with an optimised BLAS (OpenBLAS, MKL,
+//   Accelerate), but slow with R's reference BLAS (the default on Windows).
+// - GRM_INTERNAL: Eigen's own matrix product, which needs no BLAS.
+// - GRM_BLAS_SINGLE: the single-precision sgemm of R's BLAS library, when it
+//   is OpenBLAS (see grm_blas_single()).
+// The last two use single precision, twice as fast as double, for sub-blocks
+// of at most GRM_FLOAT_LOCI loci, whose products are added to the double
+// accumulator: the relative error of the relationship matrix is then about
+// 1e-7, well below the 6 significant digits that PLINK writes (on 16,161
+// individuals of the AADR, the PC scores differed from those of dsyrk by at
+// most 2e-6 of their standard deviation). They run in parallel over panels of
+// GRM_PANEL columns of the lower triangle (rows j0 to n - 1 of columns j0 to
+// j0 + w - 1), on the package's own threads, each panel's product on the
+// thread of its panel: Eigen's (with the vector instructions of every x86-64
+// CPU, SSE2, about the speed of OpenBLAS in double precision, many times
+// faster than the reference BLAS), or OpenBLAS's sgemm on one thread, into the
+// thread's own buffer of n x GRM_PANEL floats (panel_bufs, at least one per
+// thread, allocated by the caller), added to G by that thread.
+// Without EIGEN_DONT_PARALLELIZE (defined in src/Makevars), Eigen runs a large
 // product on threads of its own unless it is called from an active parallel
 // region, i.e. one of more than one thread, so with ncores = 1 it used more
 // cores than n_cores and summed the single-precision products in another
 // order (the GRM differed from that of ncores >= 2); and its number of
 // threads is shared by every package in the process (Eigen::setNbThreads()).
-// The products, and so the GRM, are the same whatever ncores.
+// With either single-precision engine, the products, and so the GRM, are the
+// same whatever ncores.
 static const std::size_t GRM_FLOAT_LOCI = 1024;
+static const std::size_t GRM_PANEL = 256;
 
 static void grm_rank_update(double* G, const double* Z, std::size_t n,
-                            std::size_t nb, bool use_blas, int ncores) {
-  if (use_blas) {
+                            std::size_t nb, GrmEngine engine, int ncores,
+                            std::vector<std::vector<float>>& panel_bufs) {
+  if (engine == GRM_BLAS) {
     int n_int = static_cast<int>(n);
     int nb_int = static_cast<int>(nb);
     double one = 1.0;
@@ -160,23 +324,49 @@ static void grm_rank_update(double* G, const double* Z, std::size_t n,
   // (at least one thread, as in grm_loadings_cpp(); only for OpenMP)
   const int n_threads = std::max(ncores, 1);
 #endif
-  // panels of 256 columns: rows j0 to n - 1 of columns j0 to j0 + w - 1;
   // later panels are shorter, so use a dynamic schedule
-  const Eigen::Index panel = 256;
+  const Eigen::Index panel = static_cast<Eigen::Index>(GRM_PANEL);
   const Eigen::Index n_panels = (n_e + panel - 1) / panel;
+  const GrmBlasSingle& blas = grm_blas_single();
   for (std::size_t s0 = 0; s0 < nb; s0 += GRM_FLOAT_LOCI) {
     const Eigen::Index ns =
       static_cast<Eigen::Index>(std::min(GRM_FLOAT_LOCI, nb - s0));
     // this sub-block of loci in single precision
     Eigen::MatrixXf zf = Eigen::Map<const Eigen::MatrixXd>(
       Z + s0 * n, n_e, ns).cast<float>();
+    const float* p_zf = zf.data();
     #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 1)
     for (Eigen::Index p = 0; p < n_panels; p++) {
       Eigen::Index j0 = p * panel;
       Eigen::Index w = std::min(panel, n_e - j0);
-      Eigen::MatrixXf prod =
-        zf.middleRows(j0, n_e - j0) * zf.middleRows(j0, w).transpose();
-      g.block(j0, j0, n_e - j0, w) += prod.cast<double>();
+      if (engine == GRM_BLAS_SINGLE) {
+        // rows j0 to n - 1 of the sub-block, times rows j0 to j0 + w - 1,
+        // transposed, into this thread's buffer (m x w)
+#ifdef _OPENMP
+        float* prod = panel_bufs[omp_get_thread_num()].data();
+#else
+        float* prod = panel_bufs[0].data();
+#endif
+        const int m_int = static_cast<int>(n_e - j0);
+        const int w_int = static_cast<int>(w);
+        const int ns_int = static_cast<int>(ns);
+        const int n_int = static_cast<int>(n_e);
+        const float one = 1.0f, zero = 0.0f;
+        blas.sgemm("N", "T", &m_int, &w_int, &ns_int, &one, p_zf + j0, &n_int,
+                   p_zf + j0, &n_int, &zero, prod, &m_int FCONE FCONE);
+        // added to columns j0 to j0 + w - 1 of G, from row j0
+        for (Eigen::Index c = 0; c < w; c++) {
+          double* g_col = G + (j0 + c) * n_e + j0;
+          const float* prod_col = prod + c * m_int;
+          for (int r = 0; r < m_int; r++) {
+            g_col[r] += prod_col[r];
+          }
+        }
+      } else {
+        Eigen::MatrixXf prod =
+          zf.middleRows(j0, n_e - j0) * zf.middleRows(j0, w).transpose();
+        g.block(j0, j0, n_e - j0, w) += prod.cast<double>();
+      }
     }
   }
 }
@@ -240,7 +430,10 @@ static std::size_t grm_count_missing(const unsigned char* p_mat,
 // 0 x 0 matrix with the attributes below (on the full AADR, 17,468
 // individuals, this saves 12 minutes of products before the error).
 // The numerator is accumulated over blocks of block_size loci (lower
-// triangle), with the BLAS or with Eigen (use_blas, see grm_rank_update()).
+// triangle), with one of the engines of grm_rank_update(): "blas" (dsyrk of
+// R's BLAS, double precision), "internal" (Eigen, single precision) or
+// "blas_single" (OpenBLAS's sgemm, single precision; an error if
+// grm_blas_single_available() is false).
 // center (2 p) and scale (sqrt(2 p (1 - p))) are given for the loci in colInd.
 // Returns the full symmetric n x n matrix; pairs with no locus valid in both
 // individuals are NaN (as in PLINK). The attribute "n_missing" gives the
@@ -254,7 +447,7 @@ NumericMatrix grm_plink_cpp(Environment BM,
                             const NumericVector& scale,
                             int block_size,
                             int ncores,
-                            bool use_blas,
+                            std::string engine,
                             bool stop_empty = false) {
   XPtr<FBM> xpBM = BM["address"];
   const unsigned char* p_mat =
@@ -263,6 +456,20 @@ NumericMatrix grm_plink_cpp(Environment BM,
   std::size_t n = rowInd.size();
   std::size_t m = colInd.size();
   if (block_size < 1) Rcpp::stop("block_size should be positive.");
+  // the engine of the products (see grm_rank_update())
+  GrmEngine grm_engine;
+  if (engine == "blas") {
+    grm_engine = GRM_BLAS;
+  } else if (engine == "internal") {
+    grm_engine = GRM_INTERNAL;
+  } else if (engine == "blas_single") {
+    if (!grm_blas_single_available()) {
+      Rcpp::stop("the single-precision products of R's BLAS are not available.");
+    }
+    grm_engine = GRM_BLAS_SINGLE;
+  } else {
+    Rcpp::stop("engine should be 'blas', 'internal' or 'blas_single'.");
+  }
   std::vector<std::size_t> rows, cols;
   grm_offsets(xpBM, rowInd, colInd, rows, cols);
   uint8_t geno_of_byte[256];
@@ -310,14 +517,31 @@ NumericMatrix grm_plink_cpp(Environment BM,
   double* p_G = G.begin();
   std::size_t bs = std::min<std::size_t>(block_size, std::max<std::size_t>(m, 1));
   std::vector<double> Z(n * bs);
+  // with "blas_single", a buffer of n x GRM_PANEL floats for the products of
+  // each thread (allocated here, so that running out of memory is an R
+  // error; one without OpenMP), and OpenBLAS on one thread during the
+  // products, as several threads call it at once (restored afterwards, also
+  // after an interrupt)
+  std::vector<std::vector<float>> panel_bufs;
+  std::unique_ptr<GrmBlasThreads> blas_threads;
+  if (grm_engine == GRM_BLAS_SINGLE) {
+#ifdef _OPENMP
+    const std::size_t n_bufs = static_cast<std::size_t>(n_threads);
+#else
+    const std::size_t n_bufs = 1;
+#endif
+    panel_bufs.assign(n_bufs, std::vector<float>(n * GRM_PANEL));
+    blas_threads.reset(new GrmBlasThreads(grm_blas_single()));
+  }
   for (std::size_t l0 = 0; l0 < m; l0 += bs) {
     std::size_t nb = std::min(bs, m - l0);
     // (the missing genotypes were counted above)
     grm_fill_block(Z.data(), n, l0, nb, p_mat, nrow_fbm, rows, cols, zlut,
                    geno_of_byte);
-    grm_rank_update(p_G, Z.data(), n, nb, use_blas, ncores);
+    grm_rank_update(p_G, Z.data(), n, nb, grm_engine, ncores, panel_bufs);
     Rcpp::checkUserInterrupt();
   }
+  blas_threads.reset();
 
   // divide, and copy the lower triangle into the upper one
   const double nan = std::numeric_limits<double>::quiet_NaN();

@@ -82,7 +82,7 @@ pairwise_grm <- function(
     grm <- grm_plink(x,
       center = scaling$center, scale = scaling$scale, n_cores = n_cores,
       block_size = grm_block_size(nrow(x)),
-      use_blas = grm_use_blas("auto")
+      engine = grm_engine("auto")
     )
     # the counts of missing genotypes and of pairs with no locus genotyped in
     # both (NaN in the matrix) are only used by gt_pca()

@@ -81,27 +81,45 @@
 #'   diagonal of the GRM are about twice those of diploids, which does not
 #'   change the relationships between individuals.
 #'
-#' @section Speed: With `method = "partial"`, the matrix products use either
-#'   the BLAS library that R uses (`engine = "blas"`), which is fastest when
-#'   it is an optimised one (OpenBLAS, MKL, Apple Accelerate), or the
-#'   vectorised products of the Eigen library in parallel on `n_cores`
-#'   (`engine = "internal"`), which do not depend on the BLAS and are many
-#'   times faster than R's reference BLAS (the default on Windows and in the
-#'   CRAN builds of R for macOS). The internal products are in single
-#'   precision for blocks of up to 1,024 loci, summed in double precision
-#'   (twice as fast; the relative error of the GRM is about 1e-7, well below
-#'   the 6 significant digits that PLINK writes). `engine = "auto"` uses the
-#'   BLAS when R uses a known optimised BLAS library (OpenBLAS, MKL, Apple
+#' @section Speed: With `method = "partial"`, the matrix products of the GRM
+#'   take most of the time (their cost grows with the square of the number
+#'   of individuals), and one of three engines runs them:
+#'   * `engine = "blas_single"`: the single-precision products of the BLAS
+#'     library that R uses, when it is OpenBLAS (version 0.3.10 or later,
+#'     built for threads, as in most Linux distributions; not on Windows). The
+#'     products of panels of the GRM are shared among `n_cores` threads, each
+#'     running OpenBLAS on one thread, so that cores of different speeds
+#'     (e.g. the performance and efficiency cores of recent Intel CPUs) are
+#'     all used, and the results are the same whatever the number of cores.
+#'   * `engine = "blas"`: the double-precision products of the BLAS library
+#'     that R uses, fastest when it is an optimised one (OpenBLAS, MKL, Apple
+#'     Accelerate), but slow with R's reference BLAS (the default on Windows
+#'     and in the CRAN builds of R for macOS).
+#'   * `engine = "internal"`: the vectorised single-precision products of the
+#'     Eigen library, on `n_cores` threads, which do not depend on the BLAS
+#'     and are many times faster than R's reference BLAS.
+#'
+#'   The single-precision engines compute blocks of up to 1,024 loci, summed
+#'   in double precision. They are about twice as fast as double precision,
+#'   and change the GRM by about 1e-7 (relative), well below the 6
+#'   significant digits that PLINK writes and far below the sampling noise of
+#'   the GRM: on 16,161 individuals of the AADR (1.2 million loci, 42% of the
+#'   genotypes missing), the scores of the first 10 components differed from
+#'   those of double precision by at most 2e-6 of their standard deviation.
+#'   `engine = "auto"` uses `"blas_single"` when it is available, otherwise
+#'   `"blas"` when R uses a known optimised BLAS library (OpenBLAS, MKL, Apple
 #'   Accelerate or vecLib, BLIS, ATLAS, Arm Performance Libraries, AMD AOCL,
-#'   or FlexiBLAS, as named by [base::extSoftVersion()]), and the internal
-#'   products otherwise: the choice depends only on the installation, so that
-#'   it, and the last digits of the results, are the same in every session.
+#'   or FlexiBLAS, as named by [base::extSoftVersion()]), and `"internal"`
+#'   otherwise: the choice depends only on the installation, so that it, and
+#'   the last digits of the results, are the same in every session. The
+#'   engine used is returned in the element `engine` of the result.
 #'   The number of loci genotyped in both individuals is counted on
-#'   bit-packed genotypes, as in PLINK. On a laptop with 4 cores and
-#'   OpenBLAS, 4,000 individuals and 100,000 loci with 45% missing genotypes
-#'   took 32 s (62 s with PLINK 1.9), and 1,000 individuals and 300,000
-#'   complete loci 7 s (8 s with PLINK, 11 s with the former
-#'   [gt_pca_partialSVD()]); with R's reference BLAS, 39 s and 12 s.
+#'   bit-packed genotypes, as in PLINK, before the products. On a laptop with
+#'   4 cores and OpenBLAS (`engine = "blas"`), 4,000 individuals and 100,000
+#'   loci with 45% missing genotypes took 32 s (62 s with PLINK 1.9), and
+#'   1,000 individuals and 300,000 complete loci 7 s (8 s with PLINK, 11 s
+#'   with the former [gt_pca_partialSVD()]); with R's reference BLAS
+#'   (`engine = "internal"`), 39 s and 12 s.
 #'
 #' @param x a `gen_tbl` object, with diploid (or pseudohaploid) genotypes
 #' @param k the number of principal components to compute. Default is `10`.
@@ -113,7 +131,8 @@
 #'   internal matrix products and compute the loadings of the loci (with
 #'   either engine; the results are the same whatever the number of cores);
 #'   the BLAS (`engine = "blas"`, and the eigenvectors) uses at most `n_cores`
-#'   threads during the call. With `"random"`, they run the
+#'   threads during the call (with `engine = "blas_single"`, one thread in
+#'   each of the `n_cores` threads). With `"random"`, they run the
 #'   matrix products of [bigstatsr::big_prodVec()] and
 #'   [bigstatsr::big_cprodVec()] (in one process); with other `fun_prod` or
 #'   `fun_cprod`, the parallel SVD of [bigstatsr::big_randomSVD()] runs on
@@ -126,7 +145,8 @@
 #'   (each block takes 8 bytes per individual and locus). By default, blocks
 #'   of about 128 MB (between 1,024 and 16,384 loci).
 #' @param engine for `"partial"`, the matrix products: `"auto"` (the
-#'   default), `"blas"` or `"internal"` (see Speed).
+#'   default), `"blas"` (double precision), `"blas_single"` or `"internal"`
+#'   (single precision; see Speed).
 #' @param tol for `"random"`, the precision parameter of [RSpectra::svds()].
 #'   Default is `1e-4`.
 #' @param verbose for `"random"`, should some progress be printed? Default is
@@ -153,6 +173,8 @@
 #' - `center`, the centering vector
 #' - `scale`, the scaling vector
 #' - `method`, `"partial"` or `"random"`
+#' - `engine`, with `"partial"`, the engine of the matrix products:
+#'   `"blas_single"`, `"blas"` or `"internal"` (see Speed)
 #' - `call`, the call to the function
 #' - `loci`, the loci used
 #' - `square_frobenius`, the total variance (with `total_var = TRUE`; with
@@ -204,7 +226,8 @@
 #' @family gt_pca_functions
 gt_pca <- function(x, k = 10, method = c("partial", "random"),
                    fun_scaling = NULL, n_cores = tidypopgen_cores(),
-                   block_size = NULL, engine = c("auto", "blas", "internal"),
+                   block_size = NULL,
+                   engine = c("auto", "blas", "blas_single", "internal"),
                    tol = 1e-4, verbose = FALSE,
                    fun_prod = bigstatsr::big_prodVec,
                    fun_cprod = bigstatsr::big_cprodVec,
@@ -263,7 +286,8 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
   local_blas_threads(n_cores)
   imputed <- gt_has_imputed(x) && gt_uses_imputed(x)
   if (is.null(block_size)) block_size <- grm_block_size(n_ind)
-  use_blas <- grm_use_blas(engine)
+  # the engine of the matrix products ("auto" resolved, see grm_engine())
+  engine <- grm_engine(engine)
   scaling <- pca_scaling(x, fun_scaling, n_cores)
   col_ind <- show_loci(x)$big_index
   m <- length(col_ind)
@@ -271,7 +295,7 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
   # counted before the matrix products, which then are not computed)
   grm <- grm_plink(x,
     center = scaling$center, scale = scaling$scale, n_cores = n_cores,
-    block_size = block_size, use_blas = use_blas, stop_empty = TRUE
+    block_size = block_size, engine = engine, stop_empty = TRUE
   )
   n_empty <- attr(grm, "n_empty")
   if (n_empty > 0) {
@@ -309,7 +333,8 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
   row_names(v) <- loci_names(x)
   this_pca <- list(
     d = d, u = u, v = v, center = scaling$center, scale = scaling$scale,
-    method = "partial", call = match.call(), loci = show_loci(x)
+    method = "partial", engine = engine, call = match.call(),
+    loci = show_loci(x)
   )
   if (total_var) this_pca$square_frobenius <- m * sum(diag(grm))
   class(this_pca) <- c("gt_pca", "big_SVD")
@@ -388,7 +413,7 @@ pca_scaling <- function(x, fun_scaling, n_cores) {
 # stop_empty = TRUE, those pairs are counted first, and if there are any, a
 # 0 x 0 matrix with the attributes is returned at once, without the matrix
 # products (see grm_plink_cpp()).
-grm_plink <- function(x, center, scale, n_cores, block_size, use_blas,
+grm_plink <- function(x, center, scale, n_cores, block_size, engine,
                       stop_empty = FALSE) {
   # the diploids of mixed-ploidy data keep the code256 of their FBM, which
   # decodes dosages above 2 (the callers have checked that the individuals
@@ -405,7 +430,7 @@ grm_plink <- function(x, center, scale, n_cores, block_size, use_blas,
   grm_plink_cpp(
     BM = .gt_get_fbm(x), rowInd = .gt_fbm_rows(x),
     colInd = show_loci(x)$big_index, center = center, scale = scale,
-    block_size = block_size, ncores = n_cores, use_blas = use_blas,
+    block_size = block_size, ncores = n_cores, engine = engine,
     stop_empty = stop_empty
   )
 }
@@ -565,6 +590,38 @@ grm_use_blas <- function(engine) {
   blas_is_optimised(
     normalizePath(extSoftVersion()[["BLAS"]], mustWork = FALSE)
   )
+}
+
+# The engine of the products of the PLINK relationship matrix of gt_pca() and
+# pairwise_grm(method = "plink") (see grm_rank_update() in
+# src/gt_grm_plink.cpp): "blas_single" (the single-precision products of R's
+# BLAS library, when it is OpenBLAS, see grm_blas_single_available()), "blas"
+# (its double-precision products) or "internal" (Eigen's single-precision
+# products). "auto" is "blas_single" if it is available, otherwise "blas"
+# when R uses an optimised BLAS library and "internal" otherwise (see
+# grm_use_blas()): the choice depends only on the installation.
+# @param engine "auto", "blas", "blas_single" or "internal"
+# @returns "blas", "blas_single" or "internal"; an error for "blas_single"
+#   when it is not available
+# @keywords internal
+# @noRd
+grm_engine <- function(engine) {
+  engine <- match.arg(engine, c("auto", "blas", "blas_single", "internal"))
+  if (engine == "auto") {
+    if (grm_blas_single_available()) {
+      return("blas_single")
+    }
+    return(if (grm_use_blas("auto")) "blas" else "internal")
+  }
+  if (engine == "blas_single" && !grm_blas_single_available()) {
+    stop(
+      "engine = \"blas_single\" needs R to use OpenBLAS (0.3.10 or later, ",
+      "built for threads) as its BLAS library, on Linux or macOS; R uses ",
+      extSoftVersion()[["BLAS"]], ". Use engine = \"blas\" or \"internal\"",
+      call. = FALSE
+    )
+  }
+  engine
 }
 
 # Whether the path of a BLAS library names an optimised BLAS: OpenBLAS, Intel

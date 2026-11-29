@@ -103,6 +103,11 @@
   millions of chromosomes or contigs (e.g. RAD loci), named or integer
 * `gt_pca()` stops before computing the relationship matrix, rather than
   after it, when some pairs of individuals have no locus genotyped in both
+* new `gt_pca(engine = "blas_single")` runs the matrix products in single
+  precision with OpenBLAS, about twice as fast as `"blas"`; `"auto"` uses it
+  when R uses OpenBLAS (also in `pairwise_grm(method = "plink")`), which
+  changes results from about the 7th significant digit
+* `gt_pca()` returns the engine of its matrix products as `engine`
 
 ## Bug fixes
 
