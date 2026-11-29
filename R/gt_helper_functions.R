@@ -444,6 +444,37 @@ check_n_cores <- function(n_cores) {
   as.integer(n_cores)
 }
 
+# Limit the threads of the BLAS that R uses to n_cores until `envir` exits,
+# so that its matrix products (e.g. dsyrk and dgemm in gt_pca() and
+# predict(), and eigen()) use no more cores than the function was given; a
+# BLAS already on at most n_cores threads is left as it is. The threads are
+# set with RhpcBLASctl (through bigparallelr), which knows OpenBLAS, Intel
+# MKL and FlexiBLAS; with other libraries (R's reference BLAS, on one thread;
+# Apple Accelerate, whose threads cannot be changed while R runs), it does
+# nothing. (With an OpenMP build of OpenBLAS, setting its threads also sets
+# the default number of OpenMP threads of the session, which is restored with
+# them; tidypopgen's OpenMP code always gives its number of threads.)
+# @param n_cores the number of cores the function uses (from check_n_cores())
+# @param envir the frame whose exit restores the BLAS threads
+# @returns the number of threads of the BLAS before, invisibly (NA if
+#   unknown)
+# @keywords internal
+# @noRd
+local_blas_threads <- function(n_cores, envir = parent.frame()) {
+  old <- tryCatch(bigparallelr::get_blas_ncores(), error = function(e) NA)
+  if (length(old) != 1 || is.na(old) || old <= n_cores) {
+    return(invisible(old))
+  }
+  bigparallelr::set_blas_ncores(n_cores)
+  # restore the threads when envir exits (add = TRUE keeps its own on.exit()
+  # code)
+  do.call(base::on.exit,
+    list(bquote(bigparallelr::set_blas_ncores(.(old))), add = TRUE),
+    envir = envir
+  )
+  invisible(old)
+}
+
 # The scaling of the SVDs of bigstatsr and bigsnpr (big_SVD(),
 # big_randomSVD() and snp_autoSVD()), computed once for all the loci of x and
 # then looked up, rather than computed by the SVD functions themselves:

@@ -112,8 +112,8 @@
 #'   genotypes, count the loci genotyped in both individuals, run the
 #'   internal matrix products and compute the loadings of the loci (with
 #'   either engine; the results are the same whatever the number of cores);
-#'   the BLAS uses its own threads (see the `RhpcBLASctl` package to set
-#'   them). With `"random"`, they run the
+#'   the BLAS (`engine = "blas"`, and the eigenvectors) uses at most `n_cores`
+#'   threads during the call. With `"random"`, they run the
 #'   matrix products of [bigstatsr::big_prodVec()] and
 #'   [bigstatsr::big_cprodVec()] (in one process); with other `fun_prod` or
 #'   `fun_cprod`, the parallel SVD of [bigstatsr::big_randomSVD()] runs on
@@ -257,6 +257,8 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
 
   # method "partial": the GRM, then its leading eigenvectors
   # (imputed genotypes are used only if x is set to use them)
+  # the BLAS (dsyrk, and eigen() or RSpectra) uses at most n_cores threads
+  local_blas_threads(n_cores)
   imputed <- gt_has_imputed(x) && gt_uses_imputed(x)
   if (is.null(block_size)) block_size <- grm_block_size(n_ind)
   use_blas <- grm_use_blas(engine)

@@ -26,7 +26,9 @@ the loci are compared in a single pass; with \code{method = "plink"}, blocks
 are chosen as in \code{\link[=gt_pca]{gt_pca()}}).}
 
 \item{n_cores}{number of cores to be used for the computation of the
-allele sharing matrix, it defaults to \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+allele sharing matrix, or of the relationship matrix with
+\code{method = "plink"} (when the BLAS also uses at most \code{n_cores} threads, see
+\code{\link[=gt_pca]{gt_pca()}}); it defaults to \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
 \code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{method}{the estimator: \code{"WG17"} (Weir and Goudet 2017, the default)

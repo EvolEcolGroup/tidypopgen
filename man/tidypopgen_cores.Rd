@@ -42,12 +42,15 @@ default to 1 (see their help).
 \code{n_cores} is the number of threads of tidypopgen's compiled code (with
 OpenMP), and the number of cores given to the functions of bigstatsr and
 bigsnpr that tidypopgen calls (some of which run separate R processes; see
-\code{\link[=gt_pca]{gt_pca()}}). It does not limit:
+\code{\link[=gt_pca]{gt_pca()}}). During \code{\link[=gt_pca]{gt_pca()}}, \code{\link[=pairwise_grm]{pairwise_grm()}} with \code{method = "plink"},
+\code{\link[=predict.gt_pca]{predict.gt_pca()}}, \code{\link[=gt_pcadapt]{gt_pcadapt()}} and \code{\link[=gt_dapc]{gt_dapc()}}, it also limits the
+threads of the BLAS library that R uses for matrix algebra (with OpenBLAS,
+Intel MKL or FlexiBLAS; Apple Accelerate's threads cannot be changed while
+R runs), which are restored afterwards. It does not limit:
 \itemize{
-\item the BLAS library that R uses for matrix algebra (e.g. in \code{\link[=gt_pca]{gt_pca()}} with
-an optimised BLAS such as OpenBLAS), which uses its own threads: set them
-with the \code{RhpcBLASctl} package, or the environment variable
-\code{OPENBLAS_NUM_THREADS} before starting R;
+\item the BLAS in other code (e.g. matrix products in your own scripts), which
+uses its own threads: set them with the \code{RhpcBLASctl} package, or the
+environment variable \code{OPENBLAS_NUM_THREADS} before starting R;
 \item the threads of \code{data.table}, used to read some text files (see
 \code{\link[data.table:setDTthreads]{data.table::setDTthreads()}}).
 }

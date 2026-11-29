@@ -62,7 +62,9 @@
 #' @param block_size number of loci read simultaneously (larger values will
 #' speed up computation, but require more memory); by default, blocks of about
 #' 128 MB.
-#' @param n_cores number of cores.
+#' @param n_cores the number of cores used to read and project the
+#'   genotypes, and the most threads of the BLAS during the call (the OADP
+#'   projection runs on one core).
 #'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param as_matrix logical, whether to return the result as a matrix (default)
 #'   or a tibble.
@@ -140,18 +142,15 @@ predict.gt_pca <- function(
   ),
   lsq_pcs = NULL,
   block_size = NULL,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   as_matrix = TRUE,
   ...
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  if (n_cores > 1) {
-    # Remove checking for two levels of parallelism
-    .old_opt <- getOption("bigstatsr.check.parallel.blas", TRUE)
-    options(bigstatsr.check.parallel.blas = FALSE)
-    on.exit(options(bigstatsr.check.parallel.blas = .old_opt), add = TRUE)
-  }
+  # the BLAS (dgemm of the projection, crossprod() and solve()) uses at most
+  # n_cores threads
+  local_blas_threads(n_cores)
 
   rlang::check_dots_empty()
   project_method <- match.arg(project_method)
@@ -263,7 +262,10 @@ predict.gt_pca <- function(
           proj$XV,
           proj$row_sums_sq,
           object$d,
-          ncores = n_cores
+          # on one process: with more, bigsnpr starts PSOCK workers, which
+          # took longer than the projection itself (on a laptop, 800
+          # individuals took 0.4 s on one process and 3.6 s on three)
+          ncores = 1
         )
       } else {
         # For each individual, we solve the least squares problem

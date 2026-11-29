@@ -70,6 +70,13 @@
 * new `tidypopgen_cores()` sets the number of cores that functions use by
   default for the rest of the session (the default of `n_cores`, until set
   `bigstatsr::nb_cores()`), and explains what `n_cores` controls
+* `n_cores` also limits the threads of the BLAS (e.g. OpenBLAS) during
+  `gt_pca()`, `pairwise_grm(method = "plink")`, `predict()` on a `gt_pca`,
+  `gt_pcadapt()` and `gt_dapc()`, which used all its threads whatever
+  `n_cores`
+* `predict()` on a `gt_pca` defaults to `n_cores = tidypopgen_cores()` (was
+  1); its OADP projection runs on one core (its parallel workers made it
+  slower)
 
 ## Bug fixes
 

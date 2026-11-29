@@ -30,7 +30,9 @@
 #'   the loci are compared in a single pass; with `method = "plink"`, blocks
 #'   are chosen as in [gt_pca()]).
 #' @param n_cores number of cores to be used for the computation of the
-#'   allele sharing matrix, it defaults to [tidypopgen_cores()].
+#'   allele sharing matrix, or of the relationship matrix with
+#'   `method = "plink"` (when the BLAS also uses at most `n_cores` threads, see
+#'   [gt_pca()]); it defaults to [tidypopgen_cores()].
 #'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param method the estimator: `"WG17"` (Weir and Goudet 2017, the default)
 #'   or `"plink"` (PLINK 1.9's variance-standardised matrix).
@@ -74,6 +76,8 @@ pairwise_grm <- function(
     if (!is.null(allele_sharing_mat)) {
       stop("'allele_sharing_mat' is only used with method = 'WG17'")
     }
+    # the BLAS (dsyrk) uses at most n_cores threads
+    local_blas_threads(n_cores)
     scaling <- pca_scaling(x, fun_scaling = NULL, n_cores = n_cores)
     grm <- grm_plink(x,
       center = scaling$center, scale = scaling$scale, n_cores = n_cores,

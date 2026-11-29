@@ -47,8 +47,8 @@ fraction is that of the genotypes without imputation, as given by
 Ignored with a PCA of complete or imputed genotypes.}
 
 \item{n_cores}{the number of cores used to estimate the loadings of the
-loci of a PCA with missing genotypes. Default is
-\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+loci of a PCA with missing genotypes, and the most threads of the BLAS
+during the call. Default is \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
 \code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{

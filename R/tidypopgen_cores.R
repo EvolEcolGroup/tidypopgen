@@ -25,11 +25,14 @@
 #' `n_cores` is the number of threads of tidypopgen's compiled code (with
 #' OpenMP), and the number of cores given to the functions of bigstatsr and
 #' bigsnpr that tidypopgen calls (some of which run separate R processes; see
-#' [gt_pca()]). It does not limit:
-#' * the BLAS library that R uses for matrix algebra (e.g. in [gt_pca()] with
-#'   an optimised BLAS such as OpenBLAS), which uses its own threads: set them
-#'   with the `RhpcBLASctl` package, or the environment variable
-#'   `OPENBLAS_NUM_THREADS` before starting R;
+#' [gt_pca()]). During [gt_pca()], [pairwise_grm()] with `method = "plink"`,
+#' [predict.gt_pca()], [gt_pcadapt()] and [gt_dapc()], it also limits the
+#' threads of the BLAS library that R uses for matrix algebra (with OpenBLAS,
+#' Intel MKL or FlexiBLAS; Apple Accelerate's threads cannot be changed while
+#' R runs), which are restored afterwards. It does not limit:
+#' * the BLAS in other code (e.g. matrix products in your own scripts), which
+#'   uses its own threads: set them with the `RhpcBLASctl` package, or the
+#'   environment variable `OPENBLAS_NUM_THREADS` before starting R;
 #' * the threads of `data.table`, used to read some text files (see
 #'   [data.table::setDTthreads()]).
 #'

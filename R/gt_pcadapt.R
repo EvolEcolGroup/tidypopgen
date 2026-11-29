@@ -35,7 +35,8 @@
 #' @param pca a [`gt_pca`] object, as returned by [gt_pca()], of the
 #'   individuals of `x` (see Details for missing genotypes).
 #' @param k Number of principal components to use in the analysis.
-#' @param n_cores Number of cores to use.
+#' @param n_cores Number of cores to use (also the most threads of the BLAS
+#'   during the call).
 #'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param max_missing the largest fraction of missing genotypes at a locus for
 #'   it to be tested (see Details); loci with more get `NA` statistics.
@@ -71,6 +72,8 @@
 gt_pcadapt <- function(x, pca, k, n_cores = 1, max_missing = 0.5) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
+  # the BLAS (in bigsnpr's robust distances) uses at most n_cores threads
+  local_blas_threads(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)

@@ -697,6 +697,44 @@ test_that("engine 'auto' chooses from the BLAS library, without timing", {
   expect_false(grm_use_blas("internal"))
 })
 
+test_that("the BLAS uses at most n_cores threads, restored afterwards", {
+  skip_if_not_installed("RhpcBLASctl")
+  # a BLAS whose threads can be set (not R's reference BLAS)
+  old_blas <- bigparallelr::set_blas_ncores(2)
+  withr::defer(bigparallelr::set_blas_ncores(old_blas))
+  skip_if(bigparallelr::get_blas_ncores() != 2, "BLAS threads cannot be set")
+  set.seed(7)
+  sim_gt <- gt_simulate_bn(n_indiv = c(10, 10), n_loci = 200, fst = 0.1)
+  sim_gt <- select_loci_if(sim_gt, loci_maf(genotypes) > 0)
+  # record the threads of the BLAS when the relationship matrix and the
+  # projection are computed
+  seen <- c()
+  grm_plink_orig <- grm_plink
+  pca_project_orig <- pca_project
+  local_mocked_bindings(
+    grm_plink = function(...) {
+      seen <<- c(seen, bigparallelr::get_blas_ncores())
+      grm_plink_orig(...)
+    },
+    pca_project = function(...) {
+      seen <<- c(seen, bigparallelr::get_blas_ncores())
+      pca_project_orig(...)
+    }
+  )
+  pca <- gt_pca(sim_gt, k = 2, engine = "blas", n_cores = 1)
+  projected <- predict(pca, new_data = sim_gt, n_cores = 1)
+  grm <- pairwise_grm(sim_gt, method = "plink", n_cores = 1)
+  expect_equal(seen, c(1, 1, 1))
+  # the threads are restored after each call
+  expect_equal(bigparallelr::get_blas_ncores(), 2)
+  # a BLAS on fewer threads than n_cores is left as it is
+  bigparallelr::set_blas_ncores(1)
+  seen <- c()
+  pca <- gt_pca(sim_gt, k = 2, engine = "blas", n_cores = 2)
+  expect_equal(seen, 1)
+  expect_equal(bigparallelr::get_blas_ncores(), 1)
+})
+
 test_that("the projection kernel counts values other than 0, 1, 2 as missing", {
   # bytes 0 to 2 decode to genotypes 0 to 2 and byte 3 to NA; bytes 4 and 5
   # decode to 3 and 0.5, which are not genotypes either: they are missing,
