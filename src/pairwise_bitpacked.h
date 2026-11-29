@@ -332,8 +332,8 @@ void pw_row_popcnt(std::size_t i, std::size_t j0, std::size_t j1,
 #endif
 
 // SIMD versions of the row kernel, for the statistics that have one (KING,
-// IBS with both corrections for missing genotypes, and allele sharing):
-// PwAvx2<Stat>::available says whether there is one
+// IBS with both corrections for missing genotypes, allele sharing, and the
+// valid loci of the GRM): PwAvx2<Stat>::available says whether there is one
 template <class Stat>
 struct PwAvx2 {
   static const bool available = false;
@@ -489,6 +489,22 @@ struct PwAvx2Ops<PwAlleleSharing> {
   }
 };
 
+// valid loci (see PwValid): the loci valid in both
+template <>
+struct PwAvx2Ops<PwValid> {
+  static const int N_ACC = 1;
+  static PW_AVX2_INLINE void add(const __m256i* bi, const __m256i* bj,
+                                 const __m256i& lut, const __m256i& low,
+                                 __m256i* acc) {
+    const __m256i valid = _mm256_and_si256(_mm256_loadu_si256(bi),
+                                           _mm256_loadu_si256(bj));
+    acc[0] = _mm256_add_epi8(acc[0], PW_POPCNT8_AVX2(valid));
+  }
+  static PW_ALWAYS_INLINE void store(const uint32_t* s, uint32_t* c) {
+    c[0] += s[0];
+  }
+};
+
 // The counts (see PwAvx2Ops) of individual i against individuals
 // j0 <= j < j1, 4 words at a time (layout blk = 4, see pw_word_offset(), with
 // ps words per plane); the byte counters cannot overflow, as a chunk has at
@@ -542,6 +558,16 @@ struct PwAvx2<PwAlleleSharing> {
                   std::size_t ps, const uint64_t* planes, uint32_t* cnt_i,
                   PwWeights) {
     pw_row_avx2<PwAlleleSharing>(i, j0, j1, ps, planes, cnt_i);
+  }
+};
+
+template <>
+struct PwAvx2<PwValid> {
+  static const bool available = true;
+  static void run(std::size_t i, std::size_t j0, std::size_t j1,
+                  std::size_t ps, const uint64_t* planes, uint32_t* cnt_i,
+                  PwWeights) {
+    pw_row_avx2<PwValid>(i, j0, j1, ps, planes, cnt_i);
   }
 };
 

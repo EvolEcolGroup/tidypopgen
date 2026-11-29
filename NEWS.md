@@ -251,6 +251,9 @@
 * `pairwise_ibs()` and `pairwise_allele_sharing()` compute their matrices in
   C++ from the counts of each pair, rather than through temporary FBMs of
   counts (IBS) or count matrices (allele sharing) divided in R
+* the count of the loci valid in both individuals of each pair, for the GRM
+  of `gt_pca()` and `pairwise_grm()` with missing genotypes, has an AVX2
+  kernel
 
 # tidypopgen 1.1.0
 
