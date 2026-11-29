@@ -33,9 +33,9 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 ## Next tasks
 
-### 1. **P2** [review] The PR of `grm_single_precision`, then the boxes of PR #253
+### 1. **P2** [review] PR #257 (`grm_single_precision`), then the boxes of PR #253
 
-- **Branch `grm_single_precision`** (from `dev` `28d374d9`, 1.1.0.9006;
+- **Branch `grm_single_precision`** (PR #257, from `dev` `28d374d9`, 1.1.0.9006;
   design, decisions and numbers in `gt_pca.md`, "Single precision with
   OpenBLAS, and the AADR"; scripts and results in `dev_notes/gt_pca/`):
   - `e922e07a` counts the loci genotyped in both individuals before the
