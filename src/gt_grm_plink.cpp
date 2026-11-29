@@ -156,8 +156,10 @@ static void grm_rank_update(double* G, const double* Z, std::size_t n,
   typedef Eigen::Map<Eigen::MatrixXd> MapMat;
   const Eigen::Index n_e = static_cast<Eigen::Index>(n);
   MapMat g(G, n_e, n_e);
-  // (at least one thread, as in grm_loadings_cpp())
+#ifdef _OPENMP
+  // (at least one thread, as in grm_loadings_cpp(); only for OpenMP)
   const int n_threads = std::max(ncores, 1);
+#endif
   // panels of 256 columns: rows j0 to n - 1 of columns j0 to j0 + w - 1;
   // later panels are shorter, so use a dynamic schedule
   const Eigen::Index panel = 256;
@@ -368,8 +370,10 @@ NumericMatrix grm_loadings_cpp(Environment BM,
     (static_cast<std::size_t>(block_size) + task - 1) / task, n_used);
   for (std::size_t t0 = 0; t0 < n_tasks; t0 += super_tasks) {
     const std::size_t nt = std::min(super_tasks, n_tasks - t0);
-    // (at most one thread per task of this super-block)
+#ifdef _OPENMP
+    // (at most one thread per task of this super-block; only for OpenMP)
     const int team = static_cast<int>(std::min(n_used, nt));
+#endif
     #pragma omp parallel num_threads(team)
     {
       // this thread's buffers
@@ -509,8 +513,10 @@ NumericMatrix grm_loci_lsq_cpp(Environment BM,
   int* p_n = n_genotyped.begin();
   // (NA_REAL is read once, outside the parallel loops)
   const double na = NA_REAL;
-  // (at least one thread, as in grm_loadings_cpp())
+#ifdef _OPENMP
+  // (at least one thread, as in grm_loadings_cpp(); only for OpenMP)
   const int n_threads = std::max(ncores, 1);
+#endif
   // the loci are processed in chunks, to check for user interrupts
   const std::size_t chunk = 16384;
   for (std::size_t l0 = 0; l0 < m; l0 += chunk) {

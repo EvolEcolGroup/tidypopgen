@@ -139,8 +139,10 @@ List pca_project_cpp(Environment BM,
     Rcpp::stop("V, center and scale should have one row or value per locus.");
   }
   if (block_size < 1) Rcpp::stop("block_size should be positive.");
-  // (at least one thread, as in grm_loadings_cpp())
+#ifdef _OPENMP
+  // (at least one thread, as in grm_loadings_cpp(); only for OpenMP)
   const int n_threads = std::max(ncores, 1);
+#endif
 
   // 0-based rows, columns and least squares components, checked
   const std::vector<std::size_t> rows = fbm_offsets(rowInd, nrow_fbm);
