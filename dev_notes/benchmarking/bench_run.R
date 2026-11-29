@@ -192,6 +192,11 @@ if (dataset != "files") {
       m <- utils::getS3method("indiv_missingness", "tbl_df", envir = asNamespace("tidypopgen"))
       if ("n_cores" %in% names(formals(m))) indiv_missingness(x, n_cores = nc) else indiv_missingness(x)
     },
+    # pruning with windows in kb (most of its time in the window loop)
+    loci_ld_prune_kb = function() loci_ld_prune(
+      x, window_size = 500, step_size = 1, window_in_kb = TRUE,
+      thr_r2 = 0.2, n_cores = nc
+    ),
     rbind_halves = function() {
       h <- floor(nrow(x) / 2)
       rbind(x[seq_len(h), ], x[(h + 1):nrow(x), ], quiet = TRUE,
