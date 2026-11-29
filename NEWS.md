@@ -105,6 +105,9 @@
   many missing genotypes (e.g. RAD loci)
 * `pairwise_ibs()`, `pairwise_allele_sharing()` and `indiv_inbreeding()` are
   faster on CPUs with AVX2, as `pairwise_king()` already was
+* `pairwise_king()`, `pairwise_ibs()`, `pairwise_allele_sharing()` and
+  `indiv_inbreeding()` use several cores better on data with few individuals
+  and many loci
 
 ## Bug fixes
 

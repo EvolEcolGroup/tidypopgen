@@ -221,6 +221,24 @@ test_that("the pairwise kernels are correct across chunks of 4096 loci", {
     snp_allele_sharing(test_fbm, n_cores = 2),
     0.5 * (1 + (centred %*% t(centred)) / n_both)
   )
+  # with several cores, few individuals are compared chunk by chunk, each
+  # thread with its own counts (one core: by tiles of pairs), also within
+  # groups (here, of 2 and 4 individuals)
+  by_cores <- lapply(1:2, function(n_cores) {
+    ibs <- snp_ibs(test_fbm, type = "raw_counts", n_cores = n_cores)
+    list(
+      king = snp_king(test_fbm, n_cores = n_cores),
+      ibs = ibs$ibs[], valid_n = ibs$valid_n[],
+      allele_sharing = snp_allele_sharing(test_fbm, n_cores = n_cores),
+      king_groups = tidypopgen:::king_counts_within_groups(test_fbm,
+        1:n_ind, 1:n_loci, c(2, 2, 6, 6, 6, 6), n_cores
+      ),
+      as_groups = tidypopgen:::as_counts_within_groups(test_fbm,
+        1:n_ind, 1:n_loci, c(2, 2, 6, 6, 6, 6), n_cores
+      )
+    )
+  })
+  expect_identical(by_cores[[1]], by_cores[[2]])
 })
 
 test_that("the pairwise kernels give the same results with and without AVX2", {

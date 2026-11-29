@@ -10,6 +10,10 @@
 #include <algorithm>
 #include <cstdlib>
 #include <limits>
+// (omp_get_thread_num(), in pw_bitpacked_counts())
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 /******************************************************************************/
 
@@ -696,9 +700,12 @@ inline uint64_t* pw_align64(uint64_t* p) {
  * @details The loci are processed in chunks (up to 4096 loci): the genotypes
  *   of a chunk are packed into bit planes (in parallel over words and blocks
  *   of individuals), then the counts of all pairs are updated with popcounts
- *   (in parallel over tiles of pairs). User interrupts are checked between
- *   chunks, so callers can pass all their loci in a single call (rather than
- *   a block at a time). Per pair counts are 32-bit: they can reach twice the
+ *   (in parallel over tiles of pairs); with few individuals (or few pairs
+ *   within groups) and several threads, each thread instead packs and
+ *   compares whole chunks into its own copy of the counts (see by_chunks
+ *   below). User interrupts are checked between chunks (or teams of
+ *   chunks), so callers can pass all their loci in a single call (rather
+ *   than a block at a time). Per pair counts are 32-bit: they can reach twice the
  *   number of loci (the sum of |g_i - g_j| of PwIbs), so at most 2^31 - 1
  *   loci can be used in one call; the weighted counts of PwIbsWeighted are
  *   bounded by the sum of the weights, which the caller keeps below 2^32.
@@ -846,10 +853,37 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   chunk_words =
     std::min<std::size_t>(64, std::max<std::size_t>(4, chunk_words));
   const std::size_t chunk_loci = chunk_words * 64;
+  const std::size_t n_chunks = (m + chunk_loci - 1) / chunk_loci;
   // planes, for each individual: chunk_words (rounded up to a multiple of 4
   // for the AVX2 layout) words of each of the N_PLANES planes (see
   // pw_word_offset())
   const std::size_t chunk_words_pad = (chunk_words + 3) / 4 * 4;
+  const std::size_t plane_words = n * chunk_words_pad * Stat::N_PLANES;
+  // the weight planes of a chunk (PwIbsWeighted only), in the layout of the
+  // genotype planes (with n_wbits planes)
+  const std::size_t wplane_words =
+    Stat::WEIGHTED ? chunk_words_pad * n_wbits : 0;
+
+  // Two ways of running in parallel:
+  // - by tiles (the default): the chunks one after the other, the genotypes
+  //   of each packed by all the threads (by words and blocks of
+  //   individuals), and its pairs then shared between the threads by tiles
+  //   (below);
+  // - by chunks: each thread packs and compares whole chunks on its own,
+  //   into its own copy of the counts, and the copies are summed at the end.
+  //   With few individuals, there are only one or a few tiles of pairs (a
+  //   single tile for up to 85 individuals with 3 planes), so the pairs of a
+  //   chunk were compared by a single thread, and all the threads waited for
+  //   each other at the barriers of each chunk (5,000 chunks for the 20.8M
+  //   loci of 50 individuals of SGDP). This is used with several threads
+  //   and chunks, when the counts and the planes of a thread fit in 512 KB
+  //   (up to ~150 individuals, or more within small groups).
+  const bool by_chunks = ncores > 1 && n_chunks > 1 &&
+    (counts.size() * 4 + (plane_words + wplane_words) * 8 <= 512 * 1024);
+  // the number of threads that need their own planes and counts
+  const std::size_t n_bufs = by_chunks ?
+    std::min<std::size_t>(ncores, n_chunks) : 1;
+
   // The planes start at a 64-byte boundary (a cache line): the planes of an
   // individual take a multiple of 128 bytes (blocks of 4 words of each
   // plane), so that the 32-byte loads of the AVX2 kernel then never straddle
@@ -857,15 +891,19 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   // its buffer fell decided the speed of KING: 11-32% of its loads were
   // split, costing up to 12% of its cycles, so that single-threaded KING
   // on AADR-DG took 83-102 s depending only on the build and the number of
-  // threads (manica01, November 2026). 8 extra words leave room to align.
-  std::vector<uint64_t> planes(n * chunk_words_pad * Stat::N_PLANES + 8);
+  // threads (manica01, November 2026). 8 extra words leave room to align;
+  // the planes of each thread (by chunks) start at multiples of 8 words
+  const std::size_t pl_stride = (plane_words + 7) / 8 * 8;
+  std::vector<uint64_t> planes(n_bufs * pl_stride + 8);
   uint64_t* p_planes = pw_align64(planes.data());
-  uint32_t* p_counts = counts.data();
-  // the weight planes of the chunk (PwIbsWeighted only), in the layout of the
-  // genotype planes (with n_wbits planes)
-  std::vector<uint64_t> wplanes(Stat::WEIGHTED ?
-                                  chunk_words_pad * n_wbits + 8 : 0);
+  const std::size_t wpl_stride = (wplane_words + 7) / 8 * 8;
+  std::vector<uint64_t> wplanes(Stat::WEIGHTED ? n_bufs * wpl_stride + 8 : 0);
   uint64_t* p_wplanes = Stat::WEIGHTED ? pw_align64(wplanes.data()) : nullptr;
+  uint32_t* p_counts = counts.data();
+  // the copies of the counts of the threads (by chunks), each starting on
+  // its own cache line (16 counts)
+  const std::size_t cnt_stride = (counts.size() + 15) / 16 * 16;
+  std::vector<uint32_t> thread_counts(by_chunks ? n_bufs * cnt_stride : 0, 0);
 
   // the pairs are visited by tiles of individuals: a unit of work is the
   // pairs (i, j) with i in tile ti and j in tile tj (ti <= tj, j >= i), so
@@ -909,150 +947,251 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   // the layout of the planes (see pw_word_offset())
   const std::size_t blk = use_avx2 ? 4 : 1;
 
-  // the chunks of loci, one after the other, each with its own team of
-  // threads (rather than one team for all chunks), so that user interrupts
-  // can be checked on the main thread between chunks; starting a team (the
-  // threads are kept by the OpenMP runtime) costs microseconds, against
-  // milliseconds for the work of a chunk
-  for (std::size_t l0 = 0; l0 < m; l0 += chunk_loci) {
-    const std::size_t n_loci = std::min(chunk_loci, m - l0);
-    const std::size_t n_words = (n_loci + 63) / 64;
-    // words per plane (a multiple of blk) and per individual
-    const std::size_t ps = (n_words + blk - 1) / blk * blk;
-    const std::size_t stride = ps * Stat::N_PLANES;
-    // whether a genotype of the chunk is missing (only tracked for
-    // PwIbsWeighted, as an int for the reduction below)
-    int any_missing = 0;
+  // The work on a chunk of n_loci loci starting at locus l0, with n_words
+  // words, ps words per plane (n_words rounded up to a multiple of blk) and
+  // stride = ps * N_PLANES words per individual, in four steps, shared by
+  // the two ways of running in parallel.
 
-    #pragma omp parallel num_threads(ncores)
-    {
-      // pack the genotypes of this chunk into bit planes, by words of 64
-      // loci and blocks of 64 individuals (in the order of the FBM); each
-      // word and block is a unit of work, and the blocks of a word follow
-      // one another, so that the 64 columns of a word are read from start
-      // to end (rather than jumping to other columns after 64 individuals)
-      std::size_t n_blocks = (n + 63) / 64;
-      #pragma omp for schedule(static) reduction(|:any_missing)
-      for (std::size_t unit = 0; unit < n_blocks * n_words; unit++) {
-        std::size_t i0 = (unit % n_blocks) * 64;
-        std::size_t w = unit / n_blocks;
-        std::size_t n_ind = std::min<std::size_t>(64, n - i0);
-        std::size_t n_bits = std::min<std::size_t>(64, n_loci - w * 64);
-        // the columns of the loci of this word (the loci past the end of the
-        // last word point at its first column, and are masked out)
-        const unsigned char* col_ptr[64];
-        for (std::size_t k = 0; k < 64; k++) {
-          std::size_t l = l0 + w * 64 + (k < n_bits ? k : 0);
-          col_ptr[k] = p_mat + static_cast<std::size_t>(p_col[l] - 1) *
-            nrow_fbm;
-        }
-        uint64_t loci_mask =
-          (n_bits == 64) ? ~0ull : ((1ull << n_bits) - 1);
-        // prefetch the bytes of the next block of individuals (the next
-        // unit of this thread) in these columns: the bytes of a block are
-        // fetched from memory column by column, a cache line from each of 64
-        // columns, which the hardware does not prefetch well; the first and
-        // last rows of the block cover it if its rows are consecutive. They
-        // are prefetched into L2 (locality 1), which allows more misses in
-        // flight than L1 (prefetching into L1, or two blocks ahead, was
-        // slower)
+  // 1. Pack the genotypes of word w (64 loci) of the chunk, for the block of
+  // 64 individuals starting at i0 (in the order of the FBM), into the planes
+  // p_pl; returns whether a genotype of the block is missing in this word
+  // (only tracked for PwIbsWeighted, false otherwise).
+  auto pack_unit = [&](std::size_t l0, std::size_t n_loci, std::size_t stride,
+                       std::size_t w, std::size_t i0, uint64_t* p_pl) {
+    std::size_t n_ind = std::min<std::size_t>(64, n - i0);
+    std::size_t n_bits = std::min<std::size_t>(64, n_loci - w * 64);
+    // the columns of the loci of this word (the loci past the end of the
+    // last word point at its first column, and are masked out)
+    const unsigned char* col_ptr[64];
+    for (std::size_t k = 0; k < 64; k++) {
+      std::size_t l = l0 + w * 64 + (k < n_bits ? k : 0);
+      col_ptr[k] = p_mat + static_cast<std::size_t>(p_col[l] - 1) *
+        nrow_fbm;
+    }
+    uint64_t loci_mask =
+      (n_bits == 64) ? ~0ull : ((1ull << n_bits) - 1);
+    // prefetch the bytes of the next block of individuals (the next unit
+    // of this thread) in these columns: the bytes of a block are fetched
+    // from memory column by column, a cache line from each of 64 columns,
+    // which the hardware does not prefetch well; the first and last rows of
+    // the block cover it if its rows are consecutive. They are prefetched
+    // into L2 (locality 1), which allows more misses in flight than L1
+    // (prefetching into L1, or two blocks ahead, was slower)
 #if defined(__GNUC__)
-        if (i0 + 64 < n) {
-          std::size_t r_first = rows[pack_order[i0 + 64]];
-          std::size_t r_last =
-            rows[pack_order[std::min<std::size_t>(i0 + 127, n - 1)]];
-          for (std::size_t k = 0; k < n_bits; k++) {
-            __builtin_prefetch(col_ptr[k] + r_first, 0, 1);
-            __builtin_prefetch(col_ptr[k] + r_last, 0, 1);
-          }
-        }
+    if (i0 + 64 < n) {
+      std::size_t r_first = rows[pack_order[i0 + 64]];
+      std::size_t r_last =
+        rows[pack_order[std::min<std::size_t>(i0 + 127, n - 1)]];
+      for (std::size_t k = 0; k < n_bits; k++) {
+        __builtin_prefetch(col_ptr[k] + r_first, 0, 1);
+        __builtin_prefetch(col_ptr[k] + r_last, 0, 1);
+      }
+    }
 #endif
-        // pack each individual of the block (and, for PwIbsWeighted, note
-        // whether any of its genotypes is missing: the bits of the valid
-        // plane of the loci of the word)
-        uint64_t missing = 0;
-        for (std::size_t ii = 0; ii < n_ind; ii++) {
-          std::size_t idx = pack_order[i0 + ii];
-          uint64_t* p_word = p_planes + idx * stride +
-            pw_word_offset<Stat>(w, 0, blk);
-          pw_pack_word<Stat>(col_ptr, rows[idx], spread, loci_mask, blk,
-                             p_word);
-          if (Stat::WEIGHTED) {
-            missing |= ~p_word[0] & loci_mask;
-          }
-        }
-        any_missing |= (missing != 0);
+    // pack each individual of the block (and, for PwIbsWeighted, note
+    // whether any of its genotypes is missing: the bits of the valid plane
+    // of the loci of the word)
+    uint64_t missing = 0;
+    for (std::size_t ii = 0; ii < n_ind; ii++) {
+      std::size_t idx = pack_order[i0 + ii];
+      uint64_t* p_word = p_pl + idx * stride +
+        pw_word_offset<Stat>(w, 0, blk);
+      pw_pack_word<Stat>(col_ptr, rows[idx], spread, loci_mask, blk,
+                         p_word);
+      if (Stat::WEIGHTED) {
+        missing |= ~p_word[0] & loci_mask;
       }
-      // (implicit barrier) the padding words of the last block are 0
-      if (ps > n_words) {
-        #pragma omp for schedule(static)
-        for (std::size_t idx = 0; idx < n; idx++) {
-          for (std::size_t w = n_words; w < ps; w++) {
-            for (int p = 0; p < Stat::N_PLANES; p++) {
-              p_planes[idx * stride + pw_word_offset<Stat>(w, p, blk)] = 0;
-            }
-          }
-        }
-      }
-      // the weight planes of the chunk (PwIbsWeighted), only if a genotype
-      // of the chunk is missing (any_missing is final after the barrier of
-      // the packing loop); padding words have no weight
-      if (Stat::WEIGHTED && any_missing) {
-        #pragma omp for schedule(static)
-        for (std::size_t w = 0; w < ps; w++) {
-          uint64_t wk[32] = {0};
-          if (w < n_words) {
-            const uint32_t* wl = p_wts + l0 + w * 64;
-            for (int b = 0; b < 64; b++) {
-              for (int k = 0; k < n_wbits; k++) {
-                wk[k] |= static_cast<uint64_t>((wl[b] >> k) & 1) << b;
-              }
-            }
-          }
-          for (int k = 0; k < n_wbits; k++) {
-            p_wplanes[(w / blk) * blk * n_wbits + blk * k + w % blk] = wk[k];
-          }
-        }
-      }
-      // (implicit barrier: all planes are ready)
-      const PwWeights wt = {(Stat::WEIGHTED && any_missing) ? p_wplanes :
-                              nullptr, n_wbits};
+    }
+    return missing != 0;
+  };
 
-      // visit all pairs (j >= i), tile by tile; tiles on the diagonal have
-      // half the pairs, so use a dynamic schedule
-      #pragma omp for schedule(dynamic, 1)
-      for (std::size_t u = 0; u < n_units; u++) {
-        std::size_t i0 = unit_ti[u] * tile;
-        std::size_t i1 = std::min(n, i0 + tile);
-        std::size_t j0 = unit_tj[u] * tile;
-        std::size_t j1 = std::min(n, j0 + tile);
-        for (std::size_t i = i0; i < i1; i++) {
-          std::size_t start = std::max(i, j0);
-          std::size_t end = std::min(pair_end[i], j1);
-          if (start >= end) {
-            continue;
-          }
-          uint32_t* cnt_i = p_counts + tri_start[i] * Stat::N_COUNTS;
-          if (use_avx2) {
-            PwAvx2<Stat>::run(i, start, end, ps, p_planes, cnt_i, wt);
-            continue;
-          }
-#ifdef PW_X86_POPCNT
-          if (use_popcnt) {
-            pw_row_popcnt<Stat>(i, start, end, n_words, p_planes, cnt_i,
-                                wt);
-          } else {
-            pw_row_generic<Stat>(i, start, end, n_words, p_planes, cnt_i,
-                                 wt);
-          }
-#else
-          pw_row_generic<Stat>(i, start, end, n_words, p_planes, cnt_i, wt);
-#endif
+  // 2. Set the padding words of the last block of individual idx to 0.
+  auto zero_padding = [&](std::size_t idx, std::size_t n_words,
+                          std::size_t ps, std::size_t stride,
+                          uint64_t* p_pl) {
+    for (std::size_t w = n_words; w < ps; w++) {
+      for (int p = 0; p < Stat::N_PLANES; p++) {
+        p_pl[idx * stride + pw_word_offset<Stat>(w, p, blk)] = 0;
+      }
+    }
+  };
+
+  // 3. The weight planes of word w (PwIbsWeighted, see PwWeights), into
+  // p_wpl; padding words (w >= n_words) have no weight.
+  auto weight_word = [&](std::size_t l0, std::size_t w, std::size_t n_words,
+                         uint64_t* p_wpl) {
+    uint64_t wk[32] = {0};
+    if (w < n_words) {
+      const uint32_t* wl = p_wts + l0 + w * 64;
+      for (int b = 0; b < 64; b++) {
+        for (int k = 0; k < n_wbits; k++) {
+          wk[k] |= static_cast<uint64_t>((wl[b] >> k) & 1) << b;
         }
       }
     }
-    // (end of the team: the planes can be overwritten by the next chunk)
-    Rcpp::checkUserInterrupt();
+    for (int k = 0; k < n_wbits; k++) {
+      p_wpl[(w / blk) * blk * n_wbits + blk * k + w % blk] = wk[k];
+    }
+  };
+
+  // 4. Add the counts of individual i against the individuals j with
+  // start <= j < end to cnt_i (the counts of pair (i, i)), with the kernel
+  // chosen above.
+  auto compare = [&](std::size_t i, std::size_t start, std::size_t end,
+                     std::size_t n_words, std::size_t ps,
+                     const uint64_t* p_pl, uint32_t* cnt_i,
+                     const PwWeights& wt) {
+    if (use_avx2) {
+      PwAvx2<Stat>::run(i, start, end, ps, p_pl, cnt_i, wt);
+      return;
+    }
+#ifdef PW_X86_POPCNT
+    if (use_popcnt) {
+      pw_row_popcnt<Stat>(i, start, end, n_words, p_pl, cnt_i, wt);
+    } else {
+      pw_row_generic<Stat>(i, start, end, n_words, p_pl, cnt_i, wt);
+    }
+#else
+    pw_row_generic<Stat>(i, start, end, n_words, p_pl, cnt_i, wt);
+#endif
+  };
+
+  if (!by_chunks) {
+    // By tiles: the chunks of loci, one after the other, each with its own
+    // team of threads (rather than one team for all chunks), so that user
+    // interrupts can be checked on the main thread between chunks; starting
+    // a team (the threads are kept by the OpenMP runtime) costs
+    // microseconds, against milliseconds for the work of a chunk
+    for (std::size_t l0 = 0; l0 < m; l0 += chunk_loci) {
+      const std::size_t n_loci = std::min(chunk_loci, m - l0);
+      const std::size_t n_words = (n_loci + 63) / 64;
+      // words per plane (a multiple of blk) and per individual
+      const std::size_t ps = (n_words + blk - 1) / blk * blk;
+      const std::size_t stride = ps * Stat::N_PLANES;
+      // whether a genotype of the chunk is missing (only tracked for
+      // PwIbsWeighted, as an int for the reduction below)
+      int any_missing = 0;
+
+      #pragma omp parallel num_threads(ncores)
+      {
+        // pack the genotypes of this chunk into bit planes, by words of 64
+        // loci and blocks of 64 individuals (in the order of the FBM); each
+        // word and block is a unit of work, and the blocks of a word follow
+        // one another, so that the 64 columns of a word are read from start
+        // to end (rather than jumping to other columns after 64
+        // individuals)
+        std::size_t n_blocks = (n + 63) / 64;
+        #pragma omp for schedule(static) reduction(|:any_missing)
+        for (std::size_t unit = 0; unit < n_blocks * n_words; unit++) {
+          any_missing |= pack_unit(l0, n_loci, stride, unit / n_blocks,
+                                   (unit % n_blocks) * 64, p_planes);
+        }
+        // (implicit barrier) the padding words of the last block are 0
+        if (ps > n_words) {
+          #pragma omp for schedule(static)
+          for (std::size_t idx = 0; idx < n; idx++) {
+            zero_padding(idx, n_words, ps, stride, p_planes);
+          }
+        }
+        // the weight planes of the chunk (PwIbsWeighted), only if a
+        // genotype of the chunk is missing (any_missing is final after the
+        // barrier of the packing loop)
+        if (Stat::WEIGHTED && any_missing) {
+          #pragma omp for schedule(static)
+          for (std::size_t w = 0; w < ps; w++) {
+            weight_word(l0, w, n_words, p_wplanes);
+          }
+        }
+        // (implicit barrier: all planes are ready)
+        const PwWeights wt = {(Stat::WEIGHTED && any_missing) ? p_wplanes :
+                                nullptr, n_wbits};
+
+        // visit all pairs (j >= i), tile by tile; tiles on the diagonal
+        // have half the pairs, so use a dynamic schedule
+        #pragma omp for schedule(dynamic, 1)
+        for (std::size_t u = 0; u < n_units; u++) {
+          std::size_t i0 = unit_ti[u] * tile;
+          std::size_t i1 = std::min(n, i0 + tile);
+          std::size_t j0 = unit_tj[u] * tile;
+          std::size_t j1 = std::min(n, j0 + tile);
+          for (std::size_t i = i0; i < i1; i++) {
+            std::size_t start = std::max(i, j0);
+            std::size_t end = std::min(pair_end[i], j1);
+            if (start < end) {
+              compare(i, start, end, n_words, ps, p_planes,
+                      p_counts + tri_start[i] * Stat::N_COUNTS, wt);
+            }
+          }
+        }
+      }
+      // (end of the team: the planes can be overwritten by the next chunk)
+      Rcpp::checkUserInterrupt();
+    }
+  } else {
+    // By chunks: teams of n_bufs threads take 16 chunks each (dynamically),
+    // and user interrupts are checked between teams
+    const std::size_t chunks_per_team = 16 * n_bufs;
+    uint32_t* p_thread_counts = thread_counts.data();
+    for (std::size_t c0 = 0; c0 < n_chunks; c0 += chunks_per_team) {
+      const std::size_t c1 = std::min(n_chunks, c0 + chunks_per_team);
+      #pragma omp parallel num_threads(n_bufs)
+      {
+        // the planes and counts of this thread
+        std::size_t t = 0;
+#ifdef _OPENMP
+        t = omp_get_thread_num();
+#endif
+        uint64_t* p_pl = p_planes + t * pl_stride;
+        uint64_t* p_wpl = Stat::WEIGHTED ? p_wplanes + t * wpl_stride :
+          nullptr;
+        uint32_t* p_cnt = p_thread_counts + t * cnt_stride;
+        #pragma omp for schedule(dynamic, 1)
+        for (std::size_t c = c0; c < c1; c++) {
+          const std::size_t l0 = c * chunk_loci;
+          const std::size_t n_loci = std::min(chunk_loci, m - l0);
+          const std::size_t n_words = (n_loci + 63) / 64;
+          const std::size_t ps = (n_words + blk - 1) / blk * blk;
+          const std::size_t stride = ps * Stat::N_PLANES;
+          // pack the chunk, word by word (and block by block within a
+          // word, as above)
+          bool any_missing = false;
+          for (std::size_t w = 0; w < n_words; w++) {
+            for (std::size_t i0 = 0; i0 < n; i0 += 64) {
+              any_missing |= pack_unit(l0, n_loci, stride, w, i0, p_pl);
+            }
+          }
+          if (ps > n_words) {
+            for (std::size_t idx = 0; idx < n; idx++) {
+              zero_padding(idx, n_words, ps, stride, p_pl);
+            }
+          }
+          if (Stat::WEIGHTED && any_missing) {
+            for (std::size_t w = 0; w < ps; w++) {
+              weight_word(l0, w, n_words, p_wpl);
+            }
+          }
+          const PwWeights wt = {(Stat::WEIGHTED && any_missing) ? p_wpl :
+                                  nullptr, n_wbits};
+          // all the pairs (the planes of all individuals fit in cache)
+          for (std::size_t i = 0; i < n; i++) {
+            compare(i, i, pair_end[i], n_words, ps, p_pl,
+                    p_cnt + tri_start[i] * Stat::N_COUNTS, wt);
+          }
+        }
+      }
+      Rcpp::checkUserInterrupt();
+    }
+    // the sums of the counts of the threads (exact integers, so their order
+    // does not matter)
+    const std::size_t n_counts = counts.size();
+    #pragma omp parallel for num_threads(n_bufs) schedule(static)
+    for (std::size_t k = 0; k < n_counts; k++) {
+      uint32_t sum = 0;
+      for (std::size_t t = 0; t < n_bufs; t++) {
+        sum += p_thread_counts[t * cnt_stride + k];
+      }
+      p_counts[k] = sum;
+    }
   }
 
   return counts;
