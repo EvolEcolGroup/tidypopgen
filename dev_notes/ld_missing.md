@@ -224,9 +224,9 @@ and a rerun of clumping; summaries and logs in
 - `is_loci_table_ordered()`, run by both functions, takes 10.6 s of the 17 s
   of pruning on RAD (13M contigs; 1 thread on an E-core of manica01):
   `cast_chromosome_to_int()` casts every contig name (`grepl()`, `match()`)
-  to group names such as "chr1" and "1". A C++ cast, or skipping it when no
-  two names can cast to the same integer, would remove most of it; `dev`
-  pays the same.
+  to group names such as "chr1" and "1". *PR #256 (29 Nov 2026):* the
+  groups found in C++, and a check run by run: 4.85 -> 0.46 s on RAD
+  (manica01).
 - On data with millions of contigs, most of the rest is R's garbage
   collector: the loci table holds about 30M strings (contig and locus
   names), so each full collection takes seconds (`names_as_int` and

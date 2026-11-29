@@ -21,7 +21,8 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `ld_prune_parallel` | `loci_ld_prune()` with the chromosomes in parallel, `loci_ld_clump()` in one call, the memory check (PR to open, 1.1.0.9004); see task 1 | `dev` at `8f51b9a2` | see task 1 | no |
+| `ld_prune_parallel` | `loci_ld_prune()` with the chromosomes in parallel, `loci_ld_clump()` in one call, the memory check (PR #255, 1.1.0.9004); see task 1 | `dev` at `8f51b9a2` | yes | no |
+| `loci_order_contigs` | `is_loci_table_ordered()` fast on millions of chromosomes (PR #256, 1.1.0.9004); see task 1 | `dev` at `8f51b9a2` | yes | no |
 | `thread_management` | thread management, merged by PR #254 (`8f51b9a2`): delete (task 7) | `dev` at `d72ba056` | yes | yes |
 | `codereview_cpp` | the code review of the C++ code; merged by PR #253 (`d72ba056`): delete (task 1) | `dev` at `29603e19` | yes | yes |
 | `cr_cpp_kernels`, `cr_cpp_pairwise`, `cr_cpp_readers`, `cr_cpp_ploidy_label`, `cr_cpp_indiv_threads` | the side branches of the review, all their commits in `dev` (cherry-picked with `-x` or fast-forwarded): delete (task 1) | `dev` / `codereview_cpp` | no | yes |
@@ -31,7 +32,7 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 ## Next tasks
 
-### 1. **P2** [review] The PR of `ld_prune_parallel`, then the boxes of PR #253
+### 1. **P2** [review] PRs #255 and #256, then the boxes of PR #253
 
 - **Branch `ld_prune_parallel`** (1.1.0.9004): `60df9cc9` prunes the
   chromosomes in parallel in one C++ call (ring buffer of packed loci per
@@ -45,10 +46,21 @@ History is in `progress.md`; designs are in the topic documents listed in
   identical to `dev` in 256 (pruning) and 152 (clumping) comparisons; lint
   clean; manica01 A/B windows in `benchmarking/results_2026-11-29_ld/`.
   CI on the PR to check.
+- **CodeRabbit's review of #255** (11 comments): addressed in `eb4e427d`
+  (buffers allocated before the parallel regions, interrupts polled across
+  chromosomes, ring memory bounded) and `87493950` (memory check and
+  benchmark scripts); summary comment on the PR.
+- **PR #256** (`loci_order_contigs`, from `dev`): the groups of chromosome
+  names in C++, and a check run by run when each level is its own
+  chromosome; RAD on manica01 4.85 -> 0.46 s (factor of names), 0.33 ->
+  0.27 s (integers); identical results; decided by Andrea to keep both
+  parts (29 Nov), as the second also helps integer chromosomes.
 - **To decide when reviewing:** squash or merge commit (no `[skip ci]`
-  commit in the branch).
-- **Open questions:** `is_loci_table_ordered()` costs 10.6 s on RAD's 13M
-  contigs (backlog). Codecov's patch target: the lines left uncovered are
+  commit in either branch); both PRs bump to 1.1.0.9004 and add NEWS
+  items, so the second to merge needs `dev` merged in and 1.1.0.9005.
+- **Open questions:** none for #255; on RAD, R's garbage collection with
+  30M strings (contig and locus names) remains (`chromosomes_as_int`,
+  `names_as_int`). Codecov's patch target: the lines left uncovered are
   the versions compiled without POPCNT (never run on CI's CPUs), an
   internal error that should not happen, and the mix of a chromosome
   over 4 MB with many small ones (too large for test data).
@@ -359,11 +371,6 @@ The job `vcf_merge_king` ran them on 20 Nov (results in `vcf_merge.md` and
 - The cost of `grm_loci_lsq_cpp()` grows with `n_pca^2` (memory and adds).
 - `loci_ld_clump()` packs a whole chromosome at once; a cache of packed
   blocks would bound the memory for very many individuals.
-- [claude] `is_loci_table_ordered()` on data with millions of contigs:
-  10.6 s of the 17 s of pruning RAD (13M contigs), in
-  `cast_chromosome_to_int()` (`grepl()` and `match()` over every contig
-  name, to group names such as "chr1" and "1"); a C++ cast, or skipping it
-  when no two names can cast to the same integer (`ld_missing.md`).
 - [claude] The memory check covers 22 chromosomes only: add a small dataset
   with many contigs (`dev`'s pruning held 8 GB on RAD), e.g. the RAD
   article's data subset (`benchmarking/memory_check/README.md`).
