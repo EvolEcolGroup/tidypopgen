@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9003</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9004</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -94,6 +94,10 @@
 <code><a href="../reference/gen_tibble.html">gen_tibble()</a></code>, <code><a href="../reference/gt_merge_vcfs.html">gt_merge_vcfs()</a></code>, <code><a href="../reference/gt_concat_vcfs.html">gt_concat_vcfs()</a></code>, <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code>, <code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code>, <code><a href="../reference/gt_impute_simple.html">gt_impute_simple()</a></code>, <code><a href="../reference/gt_impute_xgboost.html">gt_impute_xgboost()</a></code>, <code><a href="../reference/gt_pca_autoSVD.html">gt_pca_autoSVD()</a></code>, <code><a href="../reference/gt_pca_randomSVD.html">gt_pca_randomSVD()</a></code> and <code><a href="../reference/gt_pcadapt.html">gt_pcadapt()</a></code> default to <code>n_cores = tidypopgen_cores()</code> (was 1): 1.2 to 2.3 times faster on 3 cores of a laptop</li>
 <li>
 <code><a href="../reference/gt_snmf.html">gt_snmf()</a></code> gains <code>n_cores</code>, the threads of LEA’s sNMF (it always ran on one)</li>
+<li>
+<code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code> prunes the chromosomes in parallel (about twice as fast on 4 cores), usually with less memory</li>
+<li>
+<code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code> and <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code> are much faster on data with many small chromosomes or contigs (e.g. RAD loci), which they no longer process one at a time from R</li>
 <li>
 <code>gt_pca(method = "random")</code> and <code><a href="../reference/gt_pca_randomSVD.html">gt_pca_randomSVD()</a></code> keep bigstatsr’s check of two levels of parallelism when given <code>fun_prod</code> or <code>fun_cprod</code> on 3 cores or more, as their workers run these functions</li>
 </ul></div>

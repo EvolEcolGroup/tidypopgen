@@ -181,6 +181,14 @@
   faster on 3 cores of a laptop
 - [`gt_snmf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_snmf.md)
   gains `n_cores`, the threads of LEA’s sNMF (it always ran on one)
+- [`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
+  prunes the chromosomes in parallel (about twice as fast on 4 cores),
+  usually with less memory
+- [`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
+  and
+  [`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md)
+  are much faster on data with many small chromosomes or contigs
+  (e.g. RAD loci), which they no longer process one at a time from R
 - `gt_pca(method = "random")` and
   [`gt_pca_randomSVD()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca_randomSVD.md)
   keep bigstatsr’s check of two levels of parallelism when given

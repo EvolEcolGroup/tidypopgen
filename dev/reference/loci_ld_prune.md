@@ -93,8 +93,9 @@ loci_ld_prune(
 
 - n_cores:
 
-  number of cores to be used (to read the genotypes; the pruning itself
-  runs on one core, as in PLINK). `0` uses all the available cores (see
+  number of cores to be used: chromosomes are pruned in parallel, each
+  on one core (as PLINK prunes each chromosome on its own); the loci
+  kept do not depend on `n_cores`. `0` uses all the available cores (see
   [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - return_id:
