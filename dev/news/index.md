@@ -194,6 +194,13 @@
   keep bigstatsr’s check of two levels of parallelism when given
   `fun_prod` or `fun_cprod` on 3 cores or more, as their workers run
   these functions
+- [`is_loci_table_ordered()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/is_loci_table_ordered.md),
+  run by
+  [`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md),
+  [`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md),
+  [`gt_update_backingfile()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_update_backingfile.md)
+  and other functions, is much faster on data with millions of
+  chromosomes or contigs (e.g. RAD loci), named or integer
 
 ### Bug fixes
 

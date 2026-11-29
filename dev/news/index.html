@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9004</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9005</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -100,6 +100,8 @@
 <code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code> and <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code> are much faster on data with many small chromosomes or contigs (e.g. RAD loci), which they no longer process one at a time from R</li>
 <li>
 <code>gt_pca(method = "random")</code> and <code><a href="../reference/gt_pca_randomSVD.html">gt_pca_randomSVD()</a></code> keep bigstatsr’s check of two levels of parallelism when given <code>fun_prod</code> or <code>fun_cprod</code> on 3 cores or more, as their workers run these functions</li>
+<li>
+<code><a href="../reference/is_loci_table_ordered.html">is_loci_table_ordered()</a></code>, run by <code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code>, <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code>, <code><a href="../reference/gt_update_backingfile.html">gt_update_backingfile()</a></code> and other functions, is much faster on data with millions of chromosomes or contigs (e.g. RAD loci), named or integer</li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
