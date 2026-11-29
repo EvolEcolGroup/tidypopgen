@@ -87,15 +87,18 @@ else
 fi
 echo "$(date -Is) end: $(cat "$out_dir/result.txt")" >> "$out_dir/workflow.log"
 
-# the peak RssAnon of each step (MB), with its time
+# the peak RssAnon of each step (MB), with its time; a step shorter than the
+# sampling interval has no sample, and no peak
 Rscript -e '
 out <- commandArgs(trailingOnly = TRUE)[1]
 s <- utils::read.delim(file.path(out, "samples.tsv"))
 peak <- tapply(s$rss_anon_kb, s$step, max) / 1024
 steps <- utils::read.csv(file.path(out, "steps.csv"))
-res <- data.frame(step = names(peak), peak_anon_mb = round(as.numeric(peak)))
+order_steps <- unique(c("start", steps$step, s$step))
+res <- data.frame(step = order_steps)
+res$peak_anon_mb <- round(as.numeric(peak[res$step]))
 res <- merge(res, steps, all.x = TRUE, sort = FALSE)
-res <- res[order(match(res$step, unique(s$step))), ]
+res <- res[order(match(res$step, order_steps)), ]
 utils::write.csv(res, file.path(out, "summary.csv"), row.names = FALSE)
 print(res, row.names = FALSE)
 ' "$out_dir"

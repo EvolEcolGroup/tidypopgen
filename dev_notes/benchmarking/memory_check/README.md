@@ -50,6 +50,15 @@ but it reads the disk hard: do not run it during a timing window.
 |---|---|---|---|---|---|
 | 2026-11-29 | `dev` `8f51b9a2`; `ld_prune_parallel` `60df9cc9` | 1 GB | both passed | 570 / 553 MB (`gt_pca()`) | laptop; hashes identical; `loci_ld_prune()` 415 / 396 MB; `results_2026-11-29/` |
 | 2026-11-29 | `ld_prune_parallel` `60df9cc9` | 512 MB | killed in `gt_pca()` | 507 MB when killed | every earlier step passed, slowly (little page cache) |
+| 2026-11-29 | `ld_prune_parallel` `c1932dbb` (clumping in one call too) | 1 GB | passed | 557 MB (`gt_pca()`) | hashes identical to dev; `loci_ld_clump()` 438 MB sampled, but measured alone +60 MB against dev's +63 MB |
+
+**What it does not cover:** HGDP650 has 22 chromosomes, so the check can
+not see costs per chromosome. Data with millions of contigs (RAD: 13M
+contigs of 1-5 loci) behave differently: `loci_ld_prune()` of `dev` held
+8 GB of RSS there (a list of 13M elements and an R call per contig, 18 min
+per call), against 16 s with the chromosomes pruned in one C++ call
+(`ld_prune_parallel`). A second, small dataset with many contigs would
+cover it.
 
 The first runs hashed `loci_alt_freq()` of the grouped results (a tidy table
 of 51 populations), which raised the peak of the last steps to 947 MB; the
