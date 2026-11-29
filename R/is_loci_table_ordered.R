@@ -225,12 +225,29 @@ any_unsorted_by_chromosome <- function(x, chromosome) {
   if (!is.factor(chromosome)) {
     chromosome <- as.factor(chromosome)
   }
-  # cast the levels rather than each locus; levels with the same integer
+  # group the levels rather than each locus; levels with the same integer
   # chromosome get the same group (the index of the first of those levels),
   # and levels that cast to NA are grouped with the missing chromosomes
-  levels_int <- cast_chromosome_to_int(levels(chromosome))
-  level_group <- match(levels_int, levels_int, incomparables = NA)
-  unsorted_by_chromosome_cpp(x, chromosome, level_group)
+  unsorted_by_chromosome_cpp(x, chromosome,
+    chromosome_level_group(levels(chromosome))
+  )
+}
+
+# The group of each level of a factor of chromosomes: levels that are the same
+# chromosome once cast to integers (cast_chromosome_to_int()) share a group,
+# the index of the first of them, and levels that cast to NA have none. The
+# C++ code reads each name once (with millions of levels, e.g. the contigs of
+# RAD data, the regular expressions and hash of cast_chromosome_to_int() take
+# seconds); it leaves the rare cases it can not cast the same way (numeric
+# names beyond the integer range, stripped names with non-ASCII characters)
+# to cast_chromosome_to_int()
+chromosome_level_group <- function(chr_levels) {
+  level_group <- chromosome_level_group_cpp(chr_levels)
+  if (is.null(level_group)) {
+    levels_int <- cast_chromosome_to_int(chr_levels)
+    level_group <- match(levels_int, levels_int, incomparables = NA)
+  }
+  level_group
 }
 
 

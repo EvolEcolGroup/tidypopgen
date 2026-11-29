@@ -919,6 +919,60 @@ test_that("order checks in C++ match split() and is.unsorted()", {
   expect_true(any_unsorted_by_chromosome(pos, chr)[["ties"]])
   pos <- c(1L, 2L, 3L, 1L, 1L, 6L, 9L, 1L, 2L)
   expect_false(any_unsorted_by_chromosome(pos, chr)[["ties"]])
+  # each level its own chromosome (no two names cast to the same integer):
+  # each chromosome a single run of loci (checked run by run), or split in
+  # two runs (checked by the general loop), and integer chromosomes
+  chr_runs <- list(
+    factor(c("a", "a", "b", "c", "c", "c", NA, NA)),
+    factor(c("a", "a", "b", "c", "c", "a", NA, NA)),
+    factor(c("a", "a", "b", NA, "c", "c", NA, "b")),
+    c(3L, 3L, 1L, 2L, 2L, 2L, NA, NA),
+    c(3L, 3L, 1L, 2L, 2L, 3L, NA, NA)
+  )
+  positions <- list(
+    c(1L, 2L, 5L, 1L, 2L, 3L, 4L, 9L), # sorted
+    c(2L, 1L, 5L, 1L, 2L, 3L, 4L, 9L), # unsorted in the first chromosome
+    c(1L, 2L, 5L, 1L, 2L, 3L, 9L, 4L), # unsorted among missing chromosomes
+    c(1, 2, 5, 1, NA, 3, 4, 9), # NA in a group of three loci
+    c(1, 2, NA, 1, 2, 3, 4, 9) # NA in a group of one locus
+  )
+  for (this_chr in chr_runs) {
+    for (pos in positions) {
+      expect_identical(
+        any_unsorted_by_chromosome(pos, this_chr)[["unsorted"]],
+        ref_any_unsorted(pos, this_chr)
+      )
+    }
+  }
+  expect_true(any_unsorted_by_chromosome(
+    c(1L, 1L, 5L, 1L, 2L, 3L, 4L, 9L), chr_runs[[1]]
+  )[["ties"]])
+  expect_false(any_unsorted_by_chromosome(
+    c(1L, 2L, 2L, 2L, 3L, 4L, 4L, 5L), chr_runs[[1]]
+  )[["ties"]])
+  # the groups of levels, as cast_chromosome_to_int() gives them (prefixes in
+  # any case, leading zeros, a prefix alone, missing levels, non-ASCII names,
+  # numbers beyond the integer range)
+  ref_level_group <- function(chr_levels) {
+    levels_int <- suppressWarnings(cast_chromosome_to_int(chr_levels))
+    match(levels_int, levels_int, incomparables = NA)
+  }
+  level_sets <- list(
+    c("chr1", "1", "01", "Chr1", "CHROMOSOME_1", "chromosome1", "chr_1", "X",
+      "chrX", "x"),
+    c("chr", "chr_", "chromosome", "", "chrom1", "chromosome_", "c1", "C"),
+    c("SNP_1", "SNP_2", "contig_3", "scaffold_4"),
+    c("1", "2", "002", "10", "2147483647"),
+    c("chr\u00e9", "\u00e9", "1"),
+    c("2147483648", "1"),
+    c(NA, "1", "chr1")
+  )
+  for (chr_levels in level_sets) {
+    expect_identical(
+      suppressWarnings(chromosome_level_group(chr_levels)),
+      ref_level_group(chr_levels)
+    )
+  }
   # runs of chromosomes, with missing chromosomes counted as in rle()
   chr_list <- list(
     chr,

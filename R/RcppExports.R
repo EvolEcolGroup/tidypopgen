@@ -81,6 +81,10 @@ chromosomes_not_adjacent_cpp <- function(chromosome, n_levels) {
     .Call(`_tidypopgen_chromosomes_not_adjacent_cpp`, chromosome, n_levels)
 }
 
+chromosome_level_group_cpp <- function(levels) {
+    .Call(`_tidypopgen_chromosome_level_group_cpp`, levels)
+}
+
 loci_qc_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, hwe, midp, ncores, block_size = 100000L) {
     .Call(`_tidypopgen_loci_qc_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, hwe, midp, ncores, block_size)
 }
