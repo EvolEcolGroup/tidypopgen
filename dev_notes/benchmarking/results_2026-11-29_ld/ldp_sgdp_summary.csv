@@ -1,0 +1,5 @@
+"dataset","fn","threads","med_A","min_A","max_A","med_B","min_B","max_B","ratio_B_A","same_output","errors"
+"sgdp","loci_ld_prune",1,5.258,5.23,5.263,4.658,4.654,4.669,0.886,TRUE,""
+"sgdp","loci_ld_prune",2,4.553,4.534,4.559,2.524,2.524,2.525,0.554,TRUE,""
+"sgdp","loci_ld_prune",4,4.18,4.179,4.206,1.458,1.45,1.462,0.349,TRUE,""
+"sgdp","loci_ld_prune",8,4.018,4.016,4.16,0.923,0.920999999999999,0.924,0.23,TRUE,""

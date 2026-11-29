@@ -17,7 +17,7 @@ They were in `data-raw/dev_notes/` until 19 Nov 2026. Start with
 | File | What it is |
 |---|---|
 | `gt_pca.md` | `gt_pca()` and `predict()`: PCA and projection with missing genotypes as PLINK 1.9 and by least squares, the two engines (BLAS and Eigen), the timings against PLINK and `gt_pca_partialSVD()`; the analyses that need complete genotypes and the missing-genotype checks; DAPC and pcadapt on the PCA of missing genotypes (locus loadings by regression), with the HGDP650 benchmarks. |
-| `ld_missing.md` | `loci_ld_clump()` and `loci_ld_prune()` with missing genotypes (r^2 over the individuals genotyped at both loci, as PLINK): decisions, the bit-packed kernel, validation against PLINK and bigsnpr, HGDP650 numbers. |
+| `ld_missing.md` | `loci_ld_clump()` and `loci_ld_prune()` with missing genotypes (r^2 over the individuals genotyped at both loci, as PLINK): decisions, the bit-packed kernel, the chromosomes in parallel (one C++ call, ring buffer for pruning), validation against PLINK and bigsnpr, HGDP650, SGDP and RAD numbers. |
 
 ## Reviews
 
@@ -37,7 +37,7 @@ They were in `data-raw/dev_notes/` until 19 Nov 2026. Start with
 | File | What it is |
 |---|---|
 | `speed_review_2026-11.md` | The November 2026 speed work (`speed`, `speed_extra`, `roh`): each commit, its timings and the further ideas. |
-| `benchmarking.md` | How tidypopgen's compiled code is benchmarked: -O2 builds from `git archive`, the datasets (HGDP650, AADR-DG, SGDP, RAD, reader files), timing windows on manica01 (A B B A A B, pinned to the P-cores, output digests), instruction counts and hardware counters, code and data placement; the numbers of the C++ review. Scripts and every result in `benchmarking/`. |
+| `benchmarking.md` | How tidypopgen's compiled code is benchmarked: -O2 builds from `git archive`, the datasets (HGDP650, AADR-DG, SGDP, RAD, reader files), timing windows on manica01 (A B B A A B, pinned to the P-cores, output digests), instruction counts and hardware counters, code and data placement; the numbers of the C++ review; the memory check, a whole workflow on HGDP650 in 1 GB (`benchmarking/memory_check/`). Scripts and every result in `benchmarking/`. |
 | `thread_management.md` | How many threads a call uses (OpenMP, bigstatsr workers, the BLAS, xgboost): the audit of November 2026, the decisions (`tidypopgen_cores()`, `n_cores = 0`, the BLAS cap, which functions default to one core), and CPU/elapsed per function before and after, with the speed of 1 vs 3 cores (PR #254). Scripts and CSVs in `thread_management/`. |
 | `speed_accessors_guide.md` | A developer guide to the fast C++ accessors of the genotypes and how to write new kernels. |
 | `pairwise_bitpacked.md` | The bit-packed pairwise kernel (KING, IBS, allele sharing, GRM counts) and `pairwise_king()` within groups: packing, prefetch, the SIMD branch not merged, HGDP650 timings; how PLINK 2 computes KING, ranked ideas and their timings (AVX2: 2x on the full matrix; branch `king_plink_ideas`). Scripts and result tables in `pairwise_bitpacked/`. |

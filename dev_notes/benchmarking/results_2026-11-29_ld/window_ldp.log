@@ -1,0 +1,9 @@
+2026-11-29 16:00:35 load=0.79 5.67 14.25 start ldp_hgdp (~6 min)
+2026-11-29 16:04:17 end ldp_hgdp
+2026-11-29 16:04:17 load=1.25 3.30 11.47 start ldp_sgdp (~14 min)
+2026-11-29 16:09:46 end ldp_sgdp
+2026-11-29 16:09:46 load=1.21 1.72 8.29 start ldp_sgdp_kb (~7 min)
+2026-11-29 16:14:02 end ldp_sgdp_kb
+2026-11-29 16:14:02 load=1.58 1.60 6.66 start ldp_sgdp_clump (~9 min)
+2026-11-29 16:19:55 end ldp_sgdp_clump
+2026-11-29 16:19:55 window finished
