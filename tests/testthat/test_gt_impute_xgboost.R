@@ -180,3 +180,27 @@ test_that("append_error correct dimensions", {
   expect_true("imputed_errors" %in% names(attributes(missing_gt$genotypes)))
   expect_equal(dim(attr(missing_gt$genotypes, "imputed_errors")), c(2, 500))
 })
+
+test_that("xgboost runs on at most n_cores OpenMP threads by default", {
+  # xgboost 3 runs its predictions on OpenMP's default number of threads:
+  # during the call, the default is at most n_cores
+  RhpcBLASctl::omp_set_num_threads(2)
+  skip_if(RhpcBLASctl::omp_get_max_threads() != 2, "no OpenMP")
+  seen <- NULL
+  fast_impute <- bigsnpr::snp_fastImpute
+  local_mocked_bindings(
+    snp_fastImpute = function(...) {
+      seen <<- RhpcBLASctl::omp_get_max_threads()
+      fast_impute(...)
+    },
+    .package = "bigsnpr"
+  )
+  # (a fresh copy: earlier tests imputed missing_gt's backing file in place)
+  missing_copy <- gen_tibble(bed_file,
+    backingfile = tempfile("missing_copy_"), quiet = TRUE
+  )
+  imputed <- gt_impute_xgboost(missing_copy, seed = 1, n_cores = 1)
+  expect_identical(seen, 1L)
+  # and restored afterwards
+  expect_identical(RhpcBLASctl::omp_get_max_threads(), 2L)
+})

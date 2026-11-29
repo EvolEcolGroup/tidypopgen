@@ -91,6 +91,9 @@
 
 ## Bug fixes
 
+* `gt_impute_xgboost()`: fix xgboost (version 3) running parts of its work on
+  all the cores whatever `n_cores` (2.7 cores busy with `n_cores = 1` on a
+  4-core laptop, for about the same speed)
 * `rbind()`: fix wrong genotypes (e.g. missing genotypes read as dosages of 3)
   when the two `gen_tibble`s code their genotypes differently, as do the
   diploids of mixed-ploidy data and diploid data

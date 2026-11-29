@@ -53,6 +53,10 @@ gt_impute_xgboost <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
+  # xgboost (from version 3) runs parts of its work, such as its predictions,
+  # on OpenMP's default number of threads (all the cores) rather than on the
+  # threads that bigsnpr gives it: make that default n_cores during the call
+  local_omp_threads(n_cores)
   if (n_cores > 1) {
     # Remove checking for two levels of parallelism
     .old_opt <- getOption("bigstatsr.check.parallel.blas", TRUE)
@@ -138,4 +142,31 @@ gt_impute_xgboost <- function(
   # and this can be found here : ...”
   gt_set_imputed(x, set = FALSE)
   x
+}
+
+# Make OpenMP's default number of threads (omp_get_max_threads(), used by
+# code that does not give its number of threads, such as parts of xgboost)
+# at most n_cores until `envir` exits; a default already at most n_cores is
+# left as it is. tidypopgen's own OpenMP code always gives its number of
+# threads, so it is not affected. Set with RhpcBLASctl, which shares the
+# OpenMP runtime of the packages in the session (nothing is done without
+# OpenMP).
+# @param n_cores the number of cores the function uses (from check_n_cores())
+# @param envir the frame whose exit restores the default
+# @returns the default before, invisibly (NA if unknown)
+# @keywords internal
+# @noRd
+local_omp_threads <- function(n_cores, envir = parent.frame()) {
+  old <- tryCatch(RhpcBLASctl::omp_get_max_threads(), error = function(e) NA)
+  if (length(old) != 1 || is.na(old) || old <= n_cores) {
+    return(invisible(old))
+  }
+  RhpcBLASctl::omp_set_num_threads(n_cores)
+  # restore the default when envir exits (add = TRUE keeps its own on.exit()
+  # code)
+  do.call(base::on.exit,
+    list(bquote(RhpcBLASctl::omp_set_num_threads(.(old))), add = TRUE),
+    envir = envir
+  )
+  invisible(old)
 }
