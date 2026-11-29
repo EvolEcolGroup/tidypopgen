@@ -48,9 +48,10 @@ History is in `progress.md`; designs are in the topic documents listed in
 - **To decide when reviewing:** squash or merge commit (no `[skip ci]`
   commit in the branch).
 - **Open questions:** `is_loci_table_ordered()` costs 10.6 s on RAD's 13M
-  contigs (backlog); `dev`'s RAD clumping time (a smoke run was started on
-  manica01 at 17:08, `~/project_temp/claude/tidypopgen/ld_prune/smoke/`;
-  add it to `ld_missing.md`).
+  contigs (backlog). Codecov's patch target: the lines left uncovered are
+  the versions compiled without POPCNT (never run on CI's CPUs), an
+  internal error that should not happen, and the mix of a chromosome
+  over 4 MB with many small ones (too large for test data).
 
 - **State:** PR #253 merged into `dev` on 29 Nov (merge commit
   `d72ba056`; `dev` is 1.1.0.9002). The report,

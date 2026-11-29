@@ -200,8 +200,8 @@ and a rerun of clumping; summaries and logs in
 - RAD (rad_seq article, 56 x 17.3M, 13M contigs of 1-5 loci), smoke runs
   only (2 threads on loaded E-cores of manica01; too slow for a balanced
   A/B): pruning 1,070 s with `dev` (8 GB of RSS: `split()` makes a list of
-  13M elements, then an R call per contig) against 16 s; clumping 14.5 s
-  with the branch. On the laptop, HGDP650 cut into 128k contigs of 5 loci:
+  13M elements, then an R call per contig) against 16 s; clumping 1,379 s
+  with `dev` against 14.5 s (identical output digests). On the laptop, HGDP650 cut into 128k contigs of 5 loci:
   clumping 19 -> 2.4 s on 1 thread, 27 -> 1.1 s on 4 (`dev` got slower
   with more threads: two parallel regions per contig).
 - `c1932dbb` read the positions of the window scan of clumping through
