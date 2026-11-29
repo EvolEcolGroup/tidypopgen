@@ -88,6 +88,8 @@
   `gt_pca_autoSVD()`, `gt_pca_randomSVD()` and `gt_pcadapt()` default to
   `n_cores = tidypopgen_cores()` (was 1): 1.2 to 2.3 times faster on 3 cores
   of a laptop
+* `gt_snmf()` gains `n_cores`, the threads of LEA's sNMF (it always ran on
+  one)
 
 ## Bug fixes
 

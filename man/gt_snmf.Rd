@@ -16,7 +16,8 @@ gt_snmf(
   I,
   iterations = 200,
   ploidy = 2,
-  seed = -1
+  seed = -1,
+  n_cores = 1
 )
 }
 \arguments{
@@ -48,6 +49,10 @@ ranging between 0 and 1, to be used when entropy = TRUE}
 
 \item{seed}{the seed for the random number generator, either a vector of
 length \code{n_runs}, or -1 (the default) to use a random seed for each run}
+
+\item{n_cores}{the number of threads of LEA's sNMF (its argument \code{CPU}).
+Defaults to 1, as in \code{\link[LEA:snmf]{LEA::snmf()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 an object of class \code{gt_admix} consisting of a list with the following

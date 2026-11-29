@@ -20,8 +20,8 @@
 #' `tidypopgen.n_cores`, which can also be set directly (e.g. in an
 #' `.Rprofile`); `tidypopgen_cores(NULL)` goes back to
 #' [bigstatsr::nb_cores()]. A few functions run on one core unless given
-#' `n_cores` ([gt_admixture()], [gt_extract_f2()]), as they were not faster
-#' with more.
+#' `n_cores`: [gt_admixture()] and [gt_extract_f2()], which were not faster
+#' with more, and [gt_snmf()], as LEA does.
 #'
 #' `n_cores` is the number of threads of tidypopgen's compiled code (with
 #' OpenMP), and the number of cores given to the functions of bigstatsr and

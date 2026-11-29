@@ -37,8 +37,8 @@ the system (e.g. 3 on a laptop with 4 cores, or 1 in a process limited to
 \code{tidypopgen.n_cores}, which can also be set directly (e.g. in an
 \code{.Rprofile}); \code{tidypopgen_cores(NULL)} goes back to
 \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}. A few functions run on one core unless given
-\code{n_cores} (\code{\link[=gt_admixture]{gt_admixture()}}, \code{\link[=gt_extract_f2]{gt_extract_f2()}}), as they were not faster
-with more.
+\code{n_cores}: \code{\link[=gt_admixture]{gt_admixture()}} and \code{\link[=gt_extract_f2]{gt_extract_f2()}}, which were not faster
+with more, and \code{\link[=gt_snmf]{gt_snmf()}}, as LEA does.
 
 \code{n_cores} is the number of threads of tidypopgen's compiled code (with
 OpenMP), and the number of cores given to the functions of bigstatsr and
