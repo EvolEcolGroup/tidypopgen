@@ -102,7 +102,10 @@ If the
 is grouped, then the grouping variable is used to fill in the 'group'
 column (with several grouping variables, their values are pasted with
 ".", e.g. `pop1.F`). Otherwise, the 'group' column is filled with the
-same values as the 'id' column.
+same values as the 'id' column. Only diploid data can be used (polyploid
+and pseudohaploid data give an error), and only autosomal loci are
+analysed, as in
+[`windows_indiv_roh()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_indiv_roh.md).
 
 ## References
 

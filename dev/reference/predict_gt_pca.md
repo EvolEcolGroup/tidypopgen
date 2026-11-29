@@ -30,7 +30,8 @@ predict(
 
 - new_data:
 
-  a gen_tibble if scores are requested for a new dataset
+  a gen_tibble (of diploid or pseudohaploid individuals) if scores are
+  requested for a new dataset
 
 - project_method:
 
@@ -76,8 +77,12 @@ object.
 ## Details
 
 New individuals are projected on the loadings of the PCA, with their
-genotypes centred and scaled as those of the PCA. The methods differ in
-how they deal with missing genotypes:
+genotypes centred and scaled as those of the PCA. As for
+[`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md),
+they must be diploid or pseudohaploid (see
+[`gt_pseudohaploid()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pseudohaploid.md)):
+the scaling is that of diploid genotypes, so other ploidies give an
+error. The methods differ in how they deal with missing genotypes:
 
 - `"least_squares"` (the default): for each individual, the least
   squares fit of its standardised genotypes on the loadings of the loci

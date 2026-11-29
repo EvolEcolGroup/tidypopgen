@@ -40,6 +40,29 @@ show_ploidy(.x, ...)
 
 the ploidy (0 indicates mixed ploidy)
 
+## Details
+
+The ploidy is updated whenever individuals are dropped, however they are
+subset (e.g. with
+[`filter()`](https://dplyr.tidyverse.org/reference/filter.html),
+[`slice()`](https://dplyr.tidyverse.org/reference/slice.html), `[` or in
+grouped computations): a mixed ploidy (0) becomes the ploidy of the
+remaining individuals if they all share one (e.g. 2 for the diploids of
+a dataset with diploids and tetraploids, so that functions that need
+diploid data accept them), and pseudo-haploid data (-2) become diploid
+(2) once no pseudo-haploid individual remains. It is also updated when
+individuals are combined (e.g. with
+[`dplyr::bind_rows()`](https://dplyr.tidyverse.org/reference/bind_rows.html))
+or assigned (e.g. `x$genotypes[1:2] <- y$genotypes`), so that it
+describes all the individuals. Pseudo-haploid genotypes can not be put
+into genotypes that are not flagged as pseudo-haploid by functions that
+keep the flag of the latter (e.g.
+[`dplyr::rows_update()`](https://dplyr.tidyverse.org/reference/rows.html),
+or `x[i, ] <- y`), which would take them as haploids:
+[`dplyr::bind_rows()`](https://dplyr.tidyverse.org/reference/bind_rows.html),
+[`rbind()`](https://rdrr.io/r/base/cbind.html) and `[<-` on the
+genotypes column flag the result as pseudo-haploid.
+
 ## See also
 
 [`indiv_ploidy()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_ploidy.md)

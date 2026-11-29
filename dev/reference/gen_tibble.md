@@ -227,21 +227,23 @@ an object of the class `gen_tbl`.
   male; see
   [`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)).
   Individuals with such a genotype on the first variant get their ploidy
-  from their first informative genotype: the `cpp` parser looks for it
-  in the next 1,000 variants only (so that the search does not slow down
-  parsing), the `vcfR` parser in the whole file. Individuals with no
-  such genotype get the largest ploidy of the other individuals (or 2,
-  if no ploidy is known). Sex chromosomes named with numbers (e.g. 23)
-  are not recognised: if the first variant is on such a chromosome, the
-  parser may fail with 'Error: a genotype has more than max_ploidy
-  alleles...'; change the order of variants so that the first chromosome
-  is an autosome using a tool such as `vcftools`. Currently, only
-  biallelic SNPs are supported. A haploid genotype of an individual of
-  higher ploidy (e.g. the X chromosome of a diploid male) is stored as a
-  homozygote, as PLINK stores hemizygous genotypes: a reference allele
-  is coded as 0, and an alternative allele as the ploidy of the
-  individual (2 for a diploid). The phase of phased genotypes (e.g.
-  `0|1`) is ignored, unless `phased = TRUE` (see below).
+  from their first informative genotype: both parsers look for it in the
+  next 10,000 variants only, enough to skip, e.g., the mtDNA at the
+  start of a whole-genome *VCF*, without slowing down parsing by
+  searching the whole file. Individuals with no such genotype get the
+  largest ploidy of the other individuals (or 2, if no ploidy is known,
+  with a warning if their genotypes were haploid on sex chromosomes or
+  mtDNA, e.g. in a *VCF* of mtDNA only). Sex chromosomes named with
+  numbers (e.g. 23) are not recognised: if the first variant is on such
+  a chromosome, the parser may fail with 'Error: a genotype has more
+  than max_ploidy alleles...'; change the order of variants so that the
+  first chromosome is an autosome using a tool such as `vcftools`.
+  Currently, only biallelic SNPs are supported. A haploid genotype of an
+  individual of higher ploidy (e.g. the X chromosome of a diploid male)
+  is stored as a homozygote, as PLINK stores hemizygous genotypes: a
+  reference allele is coded as 0, and an alternative allele as the
+  ploidy of the individual (2 for a diploid). The phase of phased
+  genotypes (e.g. `0|1`) is ignored, unless `phased = TRUE` (see below).
 
 - *PLINK* files (.bed, .ped, or a bigSNP .rds): the individual
   information (from the .fam file, or the first six columns of the .ped

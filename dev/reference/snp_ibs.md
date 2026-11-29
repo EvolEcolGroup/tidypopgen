@@ -10,7 +10,7 @@ snp_ibs(
   ind.row = bigstatsr::rows_along(X),
   ind.col = bigstatsr::cols_along(X),
   type = c("proportion", "adjusted_counts", "raw_counts"),
-  block.size = bigstatsr::block_size(nrow(X)),
+  block.size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL
@@ -66,8 +66,8 @@ snp_ibs(
 
 - block.size:
 
-  maximum number of columns read at once. Genotypes are compared in a
-  compact bit-packed form, so this has little effect on memory use.
+  **\[deprecated\]** not used: all the loci are compared in a single
+  pass, in chunks chosen internally.
 
 - n_cores:
 
@@ -134,17 +134,6 @@ snp_ibs(X, ind.row = 1:5, ind.col = 1:5)
 #> [3,] 0.75 0.8333333 1.0000000 0.625 0.625
 #> [4,] 0.80 0.7500000 0.6250000 1.000 0.600
 #> [5,] 0.80 0.5000000 0.6250000 0.600 1.000
-
-# Adjust block.size
-snp_ibs(X, block.size = 2)
-#>           [,1] [,2]  [,3]      [,4]      [,5] [,6]  [,7]
-#> [1,] 1.0000000 0.80 0.700 0.8333333 0.7500000 0.60 0.700
-#> [2,] 0.8000000 1.00 0.750 0.8000000 0.5000000 0.50 0.500
-#> [3,] 0.7000000 0.75 1.000 0.6000000 0.7000000 0.75 0.625
-#> [4,] 0.8333333 0.80 0.600 1.0000000 0.5833333 0.70 0.500
-#> [5,] 0.7500000 0.50 0.700 0.5833333 1.0000000 0.60 0.500
-#> [6,] 0.6000000 0.50 0.750 0.7000000 0.6000000 1.00 0.750
-#> [7,] 0.7000000 0.50 0.625 0.5000000 0.5000000 0.75 1.000
 
 # Change type
 snp_ibs(X, type = "proportion")

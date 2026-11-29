@@ -21,7 +21,7 @@ matrix."><meta property="og:image" content="https://evolecolgroup.github.io/tidy
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -207,6 +207,13 @@ With <code>as_counts = TRUE</code>, the tibble has the columns <code>n_alt</code
 instead of <code>value</code>, each element of the list is the two-column matrix of
 its group, and "matrix" gives a list of two matrices, <code>n_alt</code> and
 <code>n_valid</code>.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>Frequencies are computed for data of any ploidy (diploid, pseudohaploid,
+polyploid or mixed-ploidy, grouped or not): each individual contributes as
+many alleles as its ploidy (see <code><a href="indiv_ploidy.html">indiv_ploidy()</a></code>), and pseudohaploids a
+single allele.</p>
     </div>
 
     <div class="section level2">

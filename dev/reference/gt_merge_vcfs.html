@@ -27,7 +27,7 @@ slower but needs no space beyond the merged gen_tibble."><meta property="og:imag
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -134,8 +134,8 @@ same REF but a different ALT allele: "drop" (the default) drops the site,
 <dt id="arg-ref-mismatch">ref_mismatch<a class="anchor" aria-label="anchor" href="#arg-ref-mismatch"></a></dt>
 <dd><p>what to do with loci at the same position that have a
 different REF allele: "error" (the default) stops with an error, "drop"
-drops the site, "swap" merges loci whose alleles are swapped, swapping
-their genotypes (see details).</p></dd>
+drops all the sites at that position, "swap" merges loci whose alleles
+are swapped, swapping their genotypes (see details).</p></dd>
 
 
 <dt id="arg-force-samples">force_samples<a class="anchor" aria-label="anchor" href="#arg-force-samples"></a></dt>
@@ -230,17 +230,29 @@ kept as separate loci at the same position (which needs <code>allow_duplicates =
 <li><p>loci with a different REF allele (e.g. A/C and C/A): the REF allele should
 be the base of the reference genome at that position, so <code>bcftools merge</code>
 stops with an error, as does this function by default (<code>ref_mismatch = "error"</code>, listing the first few mismatches). With <code>ref_mismatch = "drop"</code>
-such sites are dropped; with <code>ref_mismatch = "swap"</code>, loci whose alleles
-are swapped (A/C and C/A) are merged, swapping the genotypes of the later
-file (as <a href="rbind.gen_tbl.html">rbind()</a> does), and other mismatches are handled
-as with <code>alt_mismatch</code>. Swapping is needed e.g. for <em>VCF</em> files exported
-by PLINK 1.9, which by default set the REF allele to the major allele.</p></li>
+all the sites at a position with a REF mismatch are dropped (including
+those that <code>alt_mismatch = "split"</code> would keep apart, e.g. A/C and A/G
+when a third file has G/T), whatever the order of the files. Loci with a
+missing REF allele ('.' or '0', which <em>VCF</em> does not allow) are the
+exception: such a locus leaves the REF of its site missing, and a later
+locus whose alleles agree is merged with that site, filling in its REF
+without comparing it with the other sites at the position, so the sites
+kept, and whether a mismatch is found, can then depend on the order of
+the files. With <code>ref_mismatch = "swap"</code>, loci whose alleles are swapped
+(A/C and C/A) are merged, swapping the genotypes of the later file (as
+<a href="rbind.gen_tbl.html">rbind()</a> does), and other mismatches are handled as with
+<code>alt_mismatch</code>. Swapping is needed e.g. for <em>VCF</em> files exported by
+PLINK 1.9, which by default set the REF allele to the major allele.</p></li>
 </ul><p>Strands are not flipped (all <em>VCF</em> files are on the forward strand). Loci
 at the same position within a file are never merged with each other (as in
 <code>bcftools merge</code>); if a file has several loci at the same position (e.g. a
 multiallelic site split into biallelic records, as by <code>bcftools norm -m-</code>),
 each is merged with the site of the other files that has its alleles, if
-any, before the others are handled as above.</p>
+any, before the others are handled as above. This needs those loci to be
+next to each other in the file, as in a <em>VCF</em> sorted by position (e.g. by
+<code>bcftools sort</code>): loci at the same position that are apart in the file are
+handled one at a time, in the order of the file, so that which of them are
+merged or dropped can depend on that order.</p>
 <p>The merged <code>gen_tibble</code> has the samples of the first file, followed by those
 of the second file, and so on. By default (<code>variants = "intersection"</code>),
 it keeps the sites found in all files, as <a href="rbind.gen_tbl.html">rbind()</a> does;
@@ -261,8 +273,10 @@ stops, unless <code>force_samples = TRUE</code>, in which case the duplicated na
 prefixed by the index of their file, as <code>bcftools merge --force-samples</code>
 does (e.g. sample 'S3' of the second file becomes '2:S3').</p>
 <p>As in <code><a href="gen_tibble.html">gen_tibble()</a></code>, the ploidy of each individual is estimated from the
-first variants of its file. The individuals of different files can have
-different ploidies.</p>
+first variants of its file (with a warning for the individuals of a file
+whose ploidy is set to 2 because their genotypes are haploid on sex
+chromosomes or mtDNA, e.g. a file of mtDNA only). The individuals of
+different files can have different ploidies.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -295,12 +309,12 @@ from files of other formats).</p></div>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /home/runner/work/_temp/Library/tidypopgen/extdata/pop_a.vcf</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /home/runner/work/_temp/Library/tidypopgen/extdata/pop_b.vcf</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> gen_tibble saved to /tmp/Rtmpo1kR2l/merged_1f4d41b9d839.gt</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> using FBM RDS: /tmp/Rtmpo1kR2l/merged_1f4d41b9d839.rds</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> with FBM backing file: /tmp/Rtmpo1kR2l/merged_1f4d41b9d839.bk</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> gen_tibble saved to /tmp/RtmpOyW4Db/merged_1f674893c978.gt</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> using FBM RDS: /tmp/RtmpOyW4Db/merged_1f674893c978.rds</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> with FBM backing file: /tmp/RtmpOyW4Db/merged_1f674893c978.bk</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> make sure that you do NOT delete those files!</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> to reload the gen_tibble in another session, use:</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> gt_load('/tmp/Rtmpo1kR2l/merged_1f4d41b9d839.gt')</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> gt_load('/tmp/RtmpOyW4Db/merged_1f674893c978.gt')</span>
 <span class="r-in"><span><span class="va">merged_gt</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A gen_tibble: 8 loci</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble:     8 × 2</span></span>

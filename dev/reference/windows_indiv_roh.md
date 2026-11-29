@@ -179,11 +179,15 @@ including the features of its algorithm:
   missing genotypes; missing genotypes in a run are not limited.
 
 Genotypes are classified by their dosage (1 is heterozygous, 0 and 2 are
-homozygous). Unlike PLINK, all chromosomes are analysed: PLINK skips
-haploid chromosomes (e.g. Y and MT), and male X chromosomes. Remove them
-first (e.g. with
-[`select_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/select_loci.md))
-to get the same runs. PLINK has no runs of heterozygosity;
+homozygous), so only diploid data can be used: polyploid and
+pseudohaploid data give an error. Only autosomal loci (and
+pseudo-autosomal regions) are analysed: loci on X, Y and MT are left out
+(with a message), as PLINK skips haploid chromosomes (e.g. Y and MT) and
+male X chromosomes (see
+[`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md);
+declare a chromosome as an autosome with
+[`gt_set_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)
+to keep it). PLINK has no runs of heterozygosity;
 [`gt_roh_window()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_roh_window.md)
 (based on `detectRUNS`) can still find them. The loci must be sorted by
 chromosome and position (see

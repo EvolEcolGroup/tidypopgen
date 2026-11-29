@@ -55,12 +55,294 @@
   [`gt_set_imputed()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_set_imputed.md)
   (see
   [`?phased_encoding`](https://evolecolgroup.github.io/tidypopgen/dev/reference/phased_encoding.md))
+- [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
+  and
+  [`loci_maf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
+  no longer warn that they need a unit test on polyploid and
+  mixed-ploidy data (they now have one)
+- `block_size` of
+  [`pairwise_king()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_king.md),
+  [`pairwise_ibs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_ibs.md),
+  [`pairwise_dist()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_dist.md),
+  [`pairwise_grm()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_grm.md)
+  and
+  [`pairwise_allele_sharing()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_allele_sharing.md),
+  and `block.size` of
+  [`snp_king()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/snp_king.md),
+  [`snp_ibs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/snp_ibs.md)
+  and
+  [`snp_allele_sharing()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/snp_allele_sharing.md),
+  are deprecated (they are not used)
+- [`loci_pi()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_pi.md)
+  of a single individual (alone or as the only individual of a grouped
+  `gen_tibble`) is computed from its allele counts (e.g. 1 at the
+  heterozygous loci of a diploid), as for a group of one individual in
+  larger grouped data, rather than `NA` at every locus
+- the *VCF* readers look for the ploidy of individuals without an
+  informative genotype at the first variant in the next 10,000 variants,
+  with either parser of
+  [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
+  (`cpp` looked in 1,000, `vcfR` in the whole file)
+- `gt_pca(engine = "auto")` (also used by
+  `pairwise_grm(method = "plink")` and
+  [`predict()`](https://rspatial.github.io/terra/reference/predict.html))
+  uses the BLAS when R’s BLAS is an optimised library (e.g. OpenBLAS,
+  MKL, Accelerate) and the internal products otherwise, rather than
+  timing both, so its choice, and the last digits of the results, no
+  longer change between sessions
+- the ploidy of a `gen_tibble`
+  ([`show_ploidy()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/show_ploidy.md))
+  is updated by any subset of its individuals (`[`,
+  [`slice()`](https://dplyr.tidyverse.org/reference/slice.html), grouped
+  computations, …), not only by
+  [`filter()`](https://dplyr.tidyverse.org/reference/filter.html), and
+  when individuals are combined or assigned: functions that need diploid
+  data
+  (e.g. [`gt_extract_f2()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_extract_f2.md),
+  [`pairwise_king()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_king.md))
+  accept the diploids of mixed-ploidy data (a few, such as
+  `gt_pca(method = "partial")`, after
+  [`gt_update_backingfile()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_update_backingfile.md))
+- pseudohaploid genotypes can not be put into genotypes that are not
+  pseudohaploid by
+  [`dplyr::rows_update()`](https://dplyr.tidyverse.org/reference/rows.html),
+  `x[i, ] <- y` and other functions that would lose the pseudohaploid
+  flag; use
+  [`bind_rows()`](https://dplyr.tidyverse.org/reference/bind_rows.html),
+  [`rbind()`](https://rdrr.io/r/base/cbind.html) or `[<-` on the
+  genotypes column
+- [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
+  and
+  [`loci_maf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
+  work on grouped polyploid and mixed-ploidy `gen_tibble`s (they gave an
+  error)
+- [`gt_update_backingfile()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_update_backingfile.md)
+  and [`rbind()`](https://rdrr.io/r/base/cbind.html) store the diploids
+  of mixed-ploidy data as plain diploid data;
+  `gt_as_plink(type = "bed")`, `gt_pca(method = "partial")`,
+  `pairwise_grm(method = "plink")`,
+  [`gt_impute_simple()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_simple.md)
+  and
+  [`gt_impute_xgboost()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_xgboost.md)
+  ask for
+  [`gt_update_backingfile()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_update_backingfile.md)
+  on such diploids (they gave unclear errors)
+- [`indiv_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_het_obs.md)
+  and
+  [`indiv_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_missingness.md)
+  gain `n_cores` and count all the loci in one multi-threaded pass (they
+  used a single core)
 
 ### Bug fixes
 
+- [`rbind()`](https://rdrr.io/r/base/cbind.html): fix wrong genotypes
+  (e.g. missing genotypes read as dosages of 3) when the two
+  `gen_tibble`s code their genotypes differently, as do the diploids of
+  mixed-ploidy data and diploid data
+- [`rbind()`](https://rdrr.io/r/base/cbind.html) of imputed data:
+  imputed genotypes become missing, so that the merged data can be
+  imputed again (they could not when the first dataset used its imputed
+  values)
+- [`rbind()`](https://rdrr.io/r/base/cbind.html): fix the dosages of
+  data stored with
+  [`bigsnpr::CODE_DOSAGE`](https://privefl.github.io/bigsnpr/reference/snp_codes.html)
+  at loci whose alleles are swapped (they were not changed to 2 -
+  dosage)
+- [`indiv_ploidy()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_ploidy.md)
+  is `NA` for rows without an individual (e.g. added by a join), rather
+  than the ploidy of the other individuals
+- [`gt_impute_simple()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_simple.md)
+  and
+  [`gt_impute_xgboost()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_xgboost.md)
+  say that they need diploid or pseudohaploid data when given polyploid
+  or mixed-ploidy data (the error spoke of an incompatible `code256`)
+- [`gt_update_backingfile()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_update_backingfile.md)
+  gives a clear error for a `gen_tibble` without individuals or loci
+- [`indiv_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_het_obs.md)
+  and
+  [`indiv_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_missingness.md)
+  stop with “There are no loci” without loci (they failed in
+  `bigstatsr`)
 - `gt_as_plink(chromosomes_as_int = TRUE)`: fix the codes of X, Y, XY
   and MT, which now follow PLINK (23 to 26 in humans; MT was coded
   before X)
+- [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
+  and
+  [`loci_maf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md):
+  loci without valid alleles are `NA` (they were `NaN` for a single
+  individual, polyploids and grouped data)
+- [`indiv_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_het_obs.md)
+  and
+  [`pop_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_het_obs.md)
+  on polyploid data: fix non-integer dosages counted as heterozygous;
+  only integer dosages strictly between 0 and the ploidy are, as for
+  diploids
+- [`gt_extract_f2()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_extract_f2.md):
+  fix wrong allele frequencies on haploid (halved) and polyploid
+  (negative) data, which now give an error, as the function only works
+  on diploid and pseudohaploid data
+- [`windows_indiv_roh()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_indiv_roh.md):
+  fix spurious runs in polyploid and pseudohaploid data, which now give
+  an error
+- [`gt_roh_window()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_roh_window.md)
+  (deprecated): fix runs in polyploid and pseudohaploid data, which now
+  give an error too
+- `gt_to_aftable()` and
+  [`gt_extract_f2()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_extract_f2.md):
+  fix the error “‘dimnames’ applied to non-array” with a single group
+- [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md),
+  [`gt_merge_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_merge_vcfs.md)
+  and
+  [`gt_concat_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_concat_vcfs.md)
+  warn when they set the ploidy of individuals to 2 because their only
+  genotypes were haploid on sex chromosomes or mtDNA (e.g. a *VCF* of
+  mtDNA only)
+- [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md),
+  [`gt_merge_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_merge_vcfs.md),
+  [`gt_concat_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_concat_vcfs.md):
+  fix the error on unreadable genotypes, which now describes the first
+  bad line of the *VCF*
+- [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md),
+  [`gt_merge_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_merge_vcfs.md),
+  [`gt_concat_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_concat_vcfs.md):
+  fix compressed *VCF* files whose name does not end in .gz, which are
+  now recognised by their content
+- [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md),
+  [`gt_merge_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_merge_vcfs.md),
+  [`gt_concat_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_concat_vcfs.md):
+  a *VCF* line with more genotypes than samples, or a tab at its end, is
+  now an error (extra genotypes were ignored, and a tab on the first
+  line gave a confusing error)
+- `gt_merge_vcfs(ref_mismatch = "drop", alt_mismatch = "split")`: fix
+  sites kept at a position with a REF mismatch in some orders of the
+  files (e.g. A/G after A/C, then G/T); no site is kept at such a
+  position, whatever the order of the files, except with loci whose REF
+  allele is missing
+- [`gt_merge_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_merge_vcfs.md):
+  the REF of each record is compared with all the records at its
+  position, also of the same file, so the default
+  `ref_mismatch = "error"` now stops on mismatches that were merged
+  silently (e.g. A/C and G/T in one file, A/C in another), naming those
+  within a file as such
+- `gt_merge_vcfs(ref_mismatch = "drop")`: a position with a REF mismatch
+  and several records in a file (e.g. files with A/C, with A/G and A/T,
+  and with G/C) now keeps no site (with `alt_mismatch = "drop"`, A/G or
+  A/T was kept, depending on their order; with `"split"`, one or two
+  sites)
+- [`predict()`](https://rspatial.github.io/terra/reference/predict.html)
+  of a `gt_pca`: fix meaningless scores for haploid, polyploid and
+  mixed-ploidy `new_data`, which now give an error, as in
+  [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+  (only diploid and pseudohaploid data)
+- [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md),
+  `pairwise_grm(method = "plink")` and
+  [`predict()`](https://rspatial.github.io/terra/reference/predict.html)
+  with the internal products: fix `n_cores = 1`, which used several
+  cores and gave results slightly different from those of more cores (up
+  to about 4e-6 in the scores and loadings, and 1.4e-6 in the GRM,
+  relative to the largest value of each column); results are now the
+  same whatever `n_cores`
+- [`predict()`](https://rspatial.github.io/terra/reference/predict.html)
+  of a `gt_pca` and `gt_dapc(data = )`: fix the error “missing value
+  where TRUE/FALSE needed” with loci without an allele; a missing
+  alternate allele (e.g. of a locus monomorphic in the new data or in
+  the PCA) is compatible with any when the reference alleles agree, and
+  the error on alleles that differ names them
+
+### Internal changes
+
+- one helper, `allele_weights()`, gives the allele weights of each
+  individual (pseudohaploid, haploid, diploid or polyploid) to the C++
+  kernels
+- one helper, `class_ids()`, gives individuals that need different
+  lookup tables (e.g. different ploidies) their class in the C++ kernels
+- one C++ kernel, `gt_ind_hetero()`, counts heterozygous and missing
+  genotypes of individuals of any ploidy (`gt_ind_hetero_polyploid()` is
+  gone)
+- one C++ kernel, `gt_grouped_pi()`, computes pi for any ploidy, grouped
+  or not, replacing four kernels
+- one C++ kernel, `grouped_alt_freq_cpp()`, computes allele frequencies
+  for any ploidy, grouped or not, replacing three kernels
+- `grouped_missingness_cpp()` also counts missing genotypes for
+  ungrouped data (`missingness_cpp()` is gone)
+- the population statistics and pairwise Fst kernels share their loop
+  over blocks of loci and the lookup tables of the allele counts
+- the unused C++ functions `hwe_on_matrix()` and `SNPHWE2_R()` are
+  removed
+- the accessor of the C++ kernels checks for missing row and column
+  indices before converting them (which overflowed), and then their
+  bounds
+- doxygen documentation for the per-locus and per-individual C++ kernels
+- the bit-packed pairwise kernels check for user interrupts between
+  chunks of loci; without loci they stop with “There are no loci”
+- [`pairwise_king()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_king.md),
+  [`pairwise_ibs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_ibs.md),
+  [`pairwise_allele_sharing()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_allele_sharing.md),
+  [`pairwise_dist()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_dist.md)
+  and
+  [`indiv_inbreeding()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_inbreeding.md)
+  compare all the loci in one pass
+- [`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md)
+  and
+  [`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
+  inline r^2 in their loops
+- shared helpers for the pairwise and LD kernels: the scatter of pair
+  counts, FBM indices and genotype codes, and popcount
+- the loops of the pairwise kernels are aligned to 64 bytes (GCC)
+- [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
+  from a matrix checks the dosages in one pass, not two
+- [`predict.gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/predict_gt_pca.md)
+  tests for least squares once per locus
+- the unused internal `write_to_FBM()`, `CutBySize()` and `seq2()` are
+  removed
+- checks of the arguments of the C++ code of
+  [`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md),
+  [`rbind()`](https://rdrr.io/r/base/cbind.html) and
+  [`gt_update_backingfile()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_update_backingfile.md)
+- experiment (benchmark before keeping): LD packs genotypes without
+  branches
+- the C++ text writers (of
+  [`gt_as_plink()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_as_plink.md),
+  [`gt_as_vcf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_as_vcf.md),
+  [`gt_as_geno_lea()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_as_geno_lea.md))
+  check their indices and lookup tables
+- the readers of .bed and .geno files share their C++ code
+- the two C++ functions that write the genotypes of
+  [`gt_merge_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_merge_vcfs.md)
+  and
+  [`gt_concat_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_concat_vcfs.md)
+  share their checks
+- the VCF parser fills the names of loci with missing IDs, in memory and
+  in the locus sidecar, with a single function
+- the unphased and phased genotype parsers of the VCF reader share the
+  check of the FORMAT field
+- the C++ readers share small helpers (integers as text, the writer of
+  new files, the prefixes of chromosome names)
+- the readers of the sidecar files move through them with a shared
+  cursor
+- the C++ reader of the lines of VCF and .ped files is called
+  `LineReader`
+- the hash tables of the C++ code share their final mix, and the
+  conversion of alleles to R strings is written once
+- the C++ readers, writers and sidecar code have doxygen documentation
+- the projection kernel of
+  [`predict.gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/predict_gt_pca.md)
+  counts values other than 0, 1 and 2 as missing genotypes, as the GRM
+  of
+  [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+  and the pairwise kernels do
+- [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+  computes the loadings of the loci on `n_cores` threads (at most one
+  per 256 loci), with the same products (in double precision, without
+  the BLAS) whatever the number of cores and the engine
+- the package is compiled with `EIGEN_DONT_PARALLELIZE`: Eigen’s
+  products run only on the package’s own threads, so results do not
+  change when another package sets Eigen’s number of threads
+- the C++ kernels of the GRM, the loadings and the projection of
+  [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+  and of the locus regression of
+  [`gt_dapc()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_dapc.md)
+  run on one thread when given fewer than one core
 
 ## tidypopgen 1.1.0
 

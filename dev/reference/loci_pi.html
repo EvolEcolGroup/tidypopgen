@@ -9,7 +9,7 @@ missing values."><meta property="og:image" content="https://evolecolgroup.github
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -151,6 +151,14 @@ a number of allele copies equal to its ploidy.</p>
 <p>This corresponds to the unbiased gene diversity estimator of
 Nei and Roychoudhury (1974) and is applicable to diploid, polyploid
 mixed-ploidy, and pseudohaploid <code>gen_tibble</code> objects alike.</p>
+<p>Pi is computed from the allele counts however small the sample, so it is
+defined whenever there are at least two valid allele copies at a locus
+(\(n \ge 2\)), and <code>NA</code> otherwise (e.g. at a locus where the only
+valid genotype is that of a single haploid or pseudohaploid individual,
+or where all genotypes are missing). A single diploid individual thus has
+a pi of 1 at loci where it is heterozygous and 0 where it is homozygous,
+whether it is alone in an ungrouped <code><a href="gen_tibble.html">gen_tibble</a></code> or forms a group of
+its own in a grouped one.</p>
     </div>
 
     <div class="section level2">

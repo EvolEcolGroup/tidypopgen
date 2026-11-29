@@ -17,7 +17,7 @@ to be installed, and will be removed in a future version of tidypopgen."><meta p
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -161,7 +161,9 @@ lengthBps: size of the run)</p>
     <p>If the <code><a href="gen_tibble.html">gen_tibble</a></code> is grouped, then the grouping variable is
 used to fill in the 'group' column (with several grouping variables,
 their values are pasted with ".", e.g. <code>pop1.F</code>). Otherwise, the 'group'
-column is filled with the same values as the 'id' column.</p>
+column is filled with the same values as the 'id' column. Only diploid
+data can be used (polyploid and pseudohaploid data give an error), and
+only autosomal loci are analysed, as in <code><a href="windows_indiv_roh.html">windows_indiv_roh()</a></code>.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

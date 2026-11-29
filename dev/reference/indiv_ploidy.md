@@ -39,6 +39,7 @@ indiv_ploidy(.x, ...)
 
 a vector of ploidy, one per individuals in the
 [`gen_tibble`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
+(`NA` for rows without an individual, e.g. added by a join)
 
 ## Examples
 

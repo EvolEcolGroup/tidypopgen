@@ -15,7 +15,7 @@ neighbour-joining trees with the package `ape` (see the examples).
 pairwise_dist(x, ...)
 
 # S3 method for class 'tbl_df'
-pairwise_dist(x, as_matrix = FALSE, ...)
+pairwise_dist(x, as_matrix = FALSE, ..., block_size = lifecycle::deprecated())
 
 # S3 method for class 'vctrs_bigSNP'
 pairwise_dist(
@@ -23,7 +23,7 @@ pairwise_dist(
   as_matrix = FALSE,
   score = c("genotype", "nucleotide"),
   correction = c("log", "none", "jc"),
-  block_size = bigstatsr::block_size(length(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   ...
 )
@@ -47,6 +47,11 @@ pairwise_dist(
   boolean, determining whether the results should be a square
   symmetrical matrix (TRUE), or a tidied tibble (FALSE, the default)
 
+- block_size:
+
+  **\[deprecated\]** not used: all the loci are compared in a single
+  pass, in chunks chosen internally.
+
 - score:
 
   the scores of the pairs of genotypes: "genotype" (the default), 0 for
@@ -61,11 +66,6 @@ pairwise_dist(
   default), \\-\log(1 - d)\\; "none", d itself (the p-distance); or
   "jc", Jukes and Cantor's \\-3/4 \log(1 - 4d/3)\\, for d a divergence
   per nucleotide (`NA` for d of at least 0.75, with a warning).
-
-- block_size:
-
-  maximum number of loci read at once. Genotypes are compared in a
-  compact bit-packed form, so this has little effect on memory use.
 
 - n_cores:
 

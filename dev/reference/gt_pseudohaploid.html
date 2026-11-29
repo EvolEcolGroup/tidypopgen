@@ -5,13 +5,17 @@ individuals is updated, with pseudohaploids set to 1 and diploids set to 2.
 However, the dosages are not changed, meaning that pseudohaploids are still
 coded as 0 or 2. If the gen_tibble is already set to pseudohaploid, running
 gt_pseudohaploid will update the ploidy values again, if pseudohaploid
-individuals have been removed then ploidy is reset to 2."><meta property="og:description" content="If a gen_tibble includes pseudohaploid data, its ploidy is set to -2 to
+individuals have been removed then ploidy is reset to 2. Subsetting the
+individuals (e.g. with filter() or slice()) also resets the ploidy to 2
+once no pseudohaploid individual remains."><meta property="og:description" content="If a gen_tibble includes pseudohaploid data, its ploidy is set to -2 to
 indicate that some individuals are coded as pseudohaploids. The ploidy of the
 individuals is updated, with pseudohaploids set to 1 and diploids set to 2.
 However, the dosages are not changed, meaning that pseudohaploids are still
 coded as 0 or 2. If the gen_tibble is already set to pseudohaploid, running
 gt_pseudohaploid will update the ploidy values again, if pseudohaploid
-individuals have been removed then ploidy is reset to 2."><meta property="og:image" content="https://evolecolgroup.github.io/tidypopgen/logo.png"><meta name="robots" content="noindex"></head><body>
+individuals have been removed then ploidy is reset to 2. Subsetting the
+individuals (e.g. with filter() or slice()) also resets the ploidy to 2
+once no pseudohaploid individual remains."><meta property="og:image" content="https://evolecolgroup.github.io/tidypopgen/logo.png"><meta name="robots" content="noindex"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -19,7 +23,7 @@ individuals have been removed then ploidy is reset to 2."><meta property="og:ima
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -68,7 +72,9 @@ individuals is updated, with pseudohaploids set to 1 and diploids set to 2.
 However, the dosages are not changed, meaning that pseudohaploids are still
 coded as 0 or 2. If the <code>gen_tibble</code> is already set to pseudohaploid, running
 gt_pseudohaploid will update the ploidy values again, if pseudohaploid
-individuals have been removed then ploidy is reset to 2.</p>
+individuals have been removed then ploidy is reset to 2. Subsetting the
+individuals (e.g. with <code><a href="https://rdrr.io/r/stats/filter.html" class="external-link">filter()</a></code> or <code>slice()</code>) also resets the ploidy to 2
+once no pseudohaploid individual remains.</p>
     </div>
 
     <div class="section level2">

@@ -105,6 +105,20 @@ to remove them). If only one of them is phased, the phase of its
 genotypes is discarded (with a message), and the two datasets are merged
 as unphased data (swapping alleles as needed).
 
+The merged `gen_tibble` holds only observed genotypes: the imputed
+genotypes of either dataset (see
+[`gt_impute_simple()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_simple.md))
+become missing, whether or not it uses them (see
+[`gt_set_imputed()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_set_imputed.md)),
+and the merged data can be imputed again. Its genotypes are stored with
+the code of the backing matrix of the first `gen_tibble` (its
+`code256`), or with the code of diploid data if the first one uses the
+code of data of higher ploidy (as do the diploids of a dataset that also
+has tetraploids) or of imputed data. The genotypes of each dataset are
+translated where its code differs (e.g. for such diploids), so that
+every observed genotype keeps its value; a value that the merged code
+can not store gives an error.
+
 If the first `gen_tibble` is grouped, the merged `gen_tibble` is grouped
 by the same variables (as with
 [`dplyr::bind_rows()`](https://dplyr.tidyverse.org/reference/bind_rows.html));
@@ -156,12 +170,12 @@ merged_gt <- rbind(ref = example_gt, target = test_gt, flip_strand = TRUE)
 #> ( 0 were flipped to match the reference set)
 #> ( 4 are ambiguous, of which 4 were removed)
 #> 
-#> gen_tibble saved to /tmp/Rtmpo1kR2l/gt_merged_1f4d1c1c57ef.gt
-#> using FBM RDS: /tmp/Rtmpo1kR2l/gt_merged_1f4d1c1c57ef.rds
-#> with FBM backing file: /tmp/Rtmpo1kR2l/gt_merged_1f4d1c1c57ef.bk
+#> gen_tibble saved to /tmp/RtmpOyW4Db/gt_merged_1f672d1da2e4.gt
+#> using FBM RDS: /tmp/RtmpOyW4Db/gt_merged_1f672d1da2e4.rds
+#> with FBM backing file: /tmp/RtmpOyW4Db/gt_merged_1f672d1da2e4.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/Rtmpo1kR2l/gt_merged_1f4d1c1c57ef.gt')
+#> gt_load('/tmp/RtmpOyW4Db/gt_merged_1f672d1da2e4.gt')
 
 merged_gt
 #> # A gen_tibble: 2 loci

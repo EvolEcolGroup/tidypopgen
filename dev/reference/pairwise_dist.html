@@ -21,7 +21,7 @@ trees with the package ape (see the examples)."><meta property="og:image" conten
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -79,7 +79,7 @@ trees with the package <code>ape</code> (see the examples).</p>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pairwise_dist</span><span class="op">(</span><span class="va">x</span>, <span class="va">...</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'tbl_df'</span></span>
-<span><span class="fu">pairwise_dist</span><span class="op">(</span><span class="va">x</span>, as_matrix <span class="op">=</span> <span class="cn">FALSE</span>, <span class="va">...</span><span class="op">)</span></span>
+<span><span class="fu">pairwise_dist</span><span class="op">(</span><span class="va">x</span>, as_matrix <span class="op">=</span> <span class="cn">FALSE</span>, <span class="va">...</span>, block_size <span class="op">=</span> <span class="fu">lifecycle</span><span class="fu">::</span><span class="fu"><a href="https://lifecycle.r-lib.org/reference/deprecated.html" class="external-link">deprecated</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'vctrs_bigSNP'</span></span>
 <span><span class="fu">pairwise_dist</span><span class="op">(</span></span>
@@ -87,7 +87,7 @@ trees with the package <code>ape</code> (see the examples).</p>
 <span>  as_matrix <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  score <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"genotype"</span>, <span class="st">"nucleotide"</span><span class="op">)</span>,</span>
 <span>  correction <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"log"</span>, <span class="st">"none"</span>, <span class="st">"jc"</span><span class="op">)</span>,</span>
-<span>  block_size <span class="op">=</span> <span class="fu">bigstatsr</span><span class="fu">::</span><span class="fu"><a href="https://privefl.github.io/bigstatsr/reference/block_size.html" class="external-link">block_size</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  block_size <span class="op">=</span> <span class="fu">lifecycle</span><span class="fu">::</span><span class="fu"><a href="https://lifecycle.r-lib.org/reference/deprecated.html" class="external-link">deprecated</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  n_cores <span class="op">=</span> <span class="fu">bigstatsr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/bigparallelr/man/nb_cores.html" class="external-link">nb_cores</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
@@ -112,6 +112,11 @@ labelled with the names of the vector).</p></dd>
 symmetrical matrix (TRUE), or a tidied tibble (FALSE, the default)</p></dd>
 
 
+<dt id="arg-block-size">block_size<a class="anchor" aria-label="anchor" href="#arg-block-size"></a></dt>
+<dd><p><a href="https://lifecycle.r-lib.org/articles/stages.html#deprecated" class="external-link"><img src="figures/lifecycle-deprecated.svg" alt="[Deprecated]"></a> not used: all the
+loci are compared in a single pass, in chunks chosen internally.</p></dd>
+
+
 <dt id="arg-score">score<a class="anchor" aria-label="anchor" href="#arg-score"></a></dt>
 <dd><p>the scores of the pairs of genotypes: "genotype" (the
 default), 0 for the same genotype, 0.5 for a homozygote and a
@@ -126,12 +131,6 @@ heterozygote, 1 for opposite homozygotes; or "nucleotide", the same but
 (the p-distance); or "jc", Jukes and Cantor's \(-3/4 \log(1 -
 4d/3)\), for d a divergence per nucleotide (<code>NA</code> for
 d of at least 0.75, with a warning).</p></dd>
-
-
-<dt id="arg-block-size">block_size<a class="anchor" aria-label="anchor" href="#arg-block-size"></a></dt>
-<dd><p>maximum number of loci read at once. Genotypes are
-compared in a compact bit-packed form, so this has little effect on
-memory use.</p></dd>
 
 
 <dt id="arg-n-cores">n_cores<a class="anchor" aria-label="anchor" href="#arg-n-cores"></a></dt>

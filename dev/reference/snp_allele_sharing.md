@@ -14,7 +14,7 @@ snp_allele_sharing(
   X,
   ind.row = bigstatsr::rows_along(X),
   ind.col = bigstatsr::cols_along(X),
-  block.size = bigstatsr::block_size(nrow(X)),
+  block.size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores()
 )
 ```
@@ -42,8 +42,8 @@ snp_allele_sharing(
 
 - block.size:
 
-  maximum number of columns read at once. Genotypes are compared in a
-  compact bit-packed form, so this has little effect on memory use.
+  **\[deprecated\]** not used: all the loci are compared in a single
+  pass, in chunks chosen internally.
 
 - n_cores:
 
@@ -83,15 +83,4 @@ snp_allele_sharing(X, ind.row = 1:5, ind.col = 1:5)
 #> [3,] 0.625 0.8333333 0.8750000 0.625 0.625
 #> [4,] 0.600 0.7500000 0.6250000 0.800 0.400
 #> [5,] 0.600 0.5000000 0.6250000 0.400 0.800
-
-# Adjust block size
-snp_allele_sharing(X, block.size = 2)
-#>           [,1]  [,2]  [,3]      [,4]      [,5]  [,6]  [,7]
-#> [1,] 0.6666667 0.700 0.600 0.6666667 0.5833333 0.600 0.500
-#> [2,] 0.7000000 0.900 0.750 0.8000000 0.5000000 0.500 0.375
-#> [3,] 0.6000000 0.750 0.800 0.6000000 0.6000000 0.625 0.500
-#> [4,] 0.6666667 0.800 0.600 0.8333333 0.4166667 0.700 0.500
-#> [5,] 0.5833333 0.500 0.600 0.4166667 0.7500000 0.500 0.500
-#> [6,] 0.6000000 0.500 0.625 0.7000000 0.5000000 0.900 0.750
-#> [7,] 0.5000000 0.375 0.500 0.5000000 0.5000000 0.750 0.700
 ```

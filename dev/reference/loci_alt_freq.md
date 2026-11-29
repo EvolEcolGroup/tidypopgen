@@ -147,6 +147,14 @@ instead of `value`, each element of the list is the two-column matrix of
 its group, and "matrix" gives a list of two matrices, `n_alt` and
 `n_valid`.
 
+## Details
+
+Frequencies are computed for data of any ploidy (diploid, pseudohaploid,
+polyploid or mixed-ploidy, grouped or not): each individual contributes
+as many alleles as its ploidy (see
+[`indiv_ploidy()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_ploidy.md)),
+and pseudohaploids a single allele.
+
 ## Examples
 
 ``` r

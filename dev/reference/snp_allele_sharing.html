@@ -15,7 +15,7 @@ heterozygous. Matching is the average of these 0, 1/2 and 1s)"><meta property="o
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -71,7 +71,7 @@ heterozygous. Matching is the average of these 0, 1/2 and 1s)</p>
 <span>  <span class="va">X</span>,</span>
 <span>  ind.row <span class="op">=</span> <span class="fu">bigstatsr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/bigparallelr/man/seq-dim.html" class="external-link">rows_along</a></span><span class="op">(</span><span class="va">X</span><span class="op">)</span>,</span>
 <span>  ind.col <span class="op">=</span> <span class="fu">bigstatsr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/bigparallelr/man/seq-dim.html" class="external-link">cols_along</a></span><span class="op">(</span><span class="va">X</span><span class="op">)</span>,</span>
-<span>  block.size <span class="op">=</span> <span class="fu">bigstatsr</span><span class="fu">::</span><span class="fu"><a href="https://privefl.github.io/bigstatsr/reference/block_size.html" class="external-link">block_size</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">X</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  block.size <span class="op">=</span> <span class="fu">lifecycle</span><span class="fu">::</span><span class="fu"><a href="https://lifecycle.r-lib.org/reference/deprecated.html" class="external-link">deprecated</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  n_cores <span class="op">=</span> <span class="fu">bigstatsr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/bigparallelr/man/nb_cores.html" class="external-link">nb_cores</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -97,9 +97,8 @@ specified, all columns are used. Don't use negative indices.</p></dd>
 
 
 <dt id="arg-block-size">block.size<a class="anchor" aria-label="anchor" href="#arg-block-size"></a></dt>
-<dd><p>maximum number of columns read at once. Genotypes are
-compared in a compact bit-packed form, so this has little effect on
-memory use.</p></dd>
+<dd><p><a href="https://lifecycle.r-lib.org/articles/stages.html#deprecated" class="external-link"><img src="figures/lifecycle-deprecated.svg" alt="[Deprecated]"></a> not used: all the
+loci are compared in a single pass, in chunks chosen internally.</p></dd>
 
 
 <dt id="arg-n-cores">n_cores<a class="anchor" aria-label="anchor" href="#arg-n-cores"></a></dt>
@@ -139,17 +138,6 @@ memory use.</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [3,] 0.625 0.8333333 0.8750000 0.625 0.625</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [4,] 0.600 0.7500000 0.6250000 0.800 0.400</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [5,] 0.600 0.5000000 0.6250000 0.400 0.800</span>
-<span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># Adjust block size</span></span></span>
-<span class="r-in"><span><span class="fu">snp_allele_sharing</span><span class="op">(</span><span class="va">X</span>, block.size <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>           [,1]  [,2]  [,3]      [,4]      [,5]  [,6]  [,7]</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1,] 0.6666667 0.700 0.600 0.6666667 0.5833333 0.600 0.500</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [2,] 0.7000000 0.900 0.750 0.8000000 0.5000000 0.500 0.375</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [3,] 0.6000000 0.750 0.800 0.6000000 0.6000000 0.625 0.500</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [4,] 0.6666667 0.800 0.600 0.8333333 0.4166667 0.700 0.500</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [5,] 0.5833333 0.500 0.600 0.4166667 0.7500000 0.500 0.500</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [6,] 0.6000000 0.500 0.625 0.7000000 0.5000000 0.900 0.750</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [7,] 0.5000000 0.375 0.500 0.5000000 0.5000000 0.750 0.700</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

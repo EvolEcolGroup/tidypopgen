@@ -67,9 +67,9 @@ gt_merge_vcfs(
 - ref_mismatch:
 
   what to do with loci at the same position that have a different REF
-  allele: "error" (the default) stops with an error, "drop" drops the
-  site, "swap" merges loci whose alleles are swapped, swapping their
-  genotypes (see details).
+  allele: "error" (the default) stops with an error, "drop" drops all
+  the sites at that position, "swap" merges loci whose alleles are
+  swapped, swapping their genotypes (see details).
 
 - force_samples:
 
@@ -186,9 +186,17 @@ do not agree are handled as follows:
   should be the base of the reference genome at that position, so
   `bcftools merge` stops with an error, as does this function by default
   (`ref_mismatch = "error"`, listing the first few mismatches). With
-  `ref_mismatch = "drop"` such sites are dropped; with
-  `ref_mismatch = "swap"`, loci whose alleles are swapped (A/C and C/A)
-  are merged, swapping the genotypes of the later file (as
+  `ref_mismatch = "drop"` all the sites at a position with a REF
+  mismatch are dropped (including those that `alt_mismatch = "split"`
+  would keep apart, e.g. A/C and A/G when a third file has G/T),
+  whatever the order of the files. Loci with a missing REF allele ('.'
+  or '0', which *VCF* does not allow) are the exception: such a locus
+  leaves the REF of its site missing, and a later locus whose alleles
+  agree is merged with that site, filling in its REF without comparing
+  it with the other sites at the position, so the sites kept, and
+  whether a mismatch is found, can then depend on the order of the
+  files. With `ref_mismatch = "swap"`, loci whose alleles are swapped
+  (A/C and C/A) are merged, swapping the genotypes of the later file (as
   [rbind()](https://evolecolgroup.github.io/tidypopgen/dev/reference/rbind.gen_tbl.md)
   does), and other mismatches are handled as with `alt_mismatch`.
   Swapping is needed e.g. for *VCF* files exported by PLINK 1.9, which
@@ -200,6 +208,11 @@ Loci at the same position within a file are never merged with each other
 position (e.g. a multiallelic site split into biallelic records, as by
 `bcftools norm -m-`), each is merged with the site of the other files
 that has its alleles, if any, before the others are handled as above.
+This needs those loci to be next to each other in the file, as in a
+*VCF* sorted by position (e.g. by `bcftools sort`): loci at the same
+position that are apart in the file are handled one at a time, in the
+order of the file, so that which of them are merged or dropped can
+depend on that order.
 
 The merged `gen_tibble` has the samples of the first file, followed by
 those of the second file, and so on. By default
@@ -231,8 +244,10 @@ file becomes '2:S3').
 As in
 [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md),
 the ploidy of each individual is estimated from the first variants of
-its file. The individuals of different files can have different
-ploidies.
+its file (with a warning for the individuals of a file whose ploidy is
+set to 2 because their genotypes are haploid on sex chromosomes or
+mtDNA, e.g. a file of mtDNA only). The individuals of different files
+can have different ploidies.
 
 ## See also
 
@@ -267,12 +282,12 @@ merged_gt <- gt_merge_vcfs(c(vcf_a, vcf_b),
 #> reading the genotypes of /home/runner/work/_temp/Library/tidypopgen/extdata/pop_a.vcf
 #> reading the genotypes of /home/runner/work/_temp/Library/tidypopgen/extdata/pop_b.vcf
 #> 
-#> gen_tibble saved to /tmp/Rtmpo1kR2l/merged_1f4d41b9d839.gt
-#> using FBM RDS: /tmp/Rtmpo1kR2l/merged_1f4d41b9d839.rds
-#> with FBM backing file: /tmp/Rtmpo1kR2l/merged_1f4d41b9d839.bk
+#> gen_tibble saved to /tmp/RtmpOyW4Db/merged_1f674893c978.gt
+#> using FBM RDS: /tmp/RtmpOyW4Db/merged_1f674893c978.rds
+#> with FBM backing file: /tmp/RtmpOyW4Db/merged_1f674893c978.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/Rtmpo1kR2l/merged_1f4d41b9d839.gt')
+#> gt_load('/tmp/RtmpOyW4Db/merged_1f674893c978.gt')
 merged_gt
 #> # A gen_tibble: 8 loci
 #> # A tibble:     8 × 2

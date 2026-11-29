@@ -9,7 +9,7 @@ here the format"><meta property="og:image" content="https://evolecolgroup.github
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -265,11 +265,14 @@ the first variant. Genotypes that give no information on ploidy are
 skipped: missing genotypes ('.'), and haploid genotypes on chromosomes
 recognised as sex chromosomes or mtDNA (e.g. the X of a male; see
 <code><a href="gt_chromosome_types.html">gt_chromosome_types()</a></code>). Individuals with such a genotype on the first
-variant get their ploidy from their first informative genotype: the <code>cpp</code>
-parser looks for it in the next 1,000 variants only (so that the search
-does not slow down parsing), the <code>vcfR</code> parser in the whole file.
+variant get their ploidy from their first informative genotype: both
+parsers look for it in the next 10,000 variants only, enough to skip,
+e.g., the mtDNA at the start of a whole-genome <em>VCF</em>, without slowing
+down parsing by searching the whole file.
 Individuals with no such genotype get the largest ploidy of the other
-individuals (or 2, if no ploidy is known). Sex chromosomes named with
+individuals (or 2, if no ploidy is known, with a warning if their genotypes
+were haploid on sex chromosomes or mtDNA, e.g. in a <em>VCF</em> of mtDNA only).
+Sex chromosomes named with
 numbers (e.g. 23) are not recognised: if the first variant is on such a
 chromosome, the parser may fail with 'Error: a genotype has more than
 max_ploidy alleles...'; change the order of variants so that the first

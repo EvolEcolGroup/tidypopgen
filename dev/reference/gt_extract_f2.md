@@ -34,9 +34,9 @@ gt_extract_f2(
 - .x:
 
   a grouped
-  [`gen_tibble`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md),
-  with a group for each population. Empty groups (e.g. from
-  `group_by(.drop = FALSE)`) are dropped.
+  [`gen_tibble`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
+  of diploid or pseudohaploid data, with a group for each population.
+  Empty groups (e.g. from `group_by(.drop = FALSE)`) are dropped.
 
 - outdir:
 

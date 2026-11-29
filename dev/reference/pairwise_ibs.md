@@ -12,7 +12,7 @@ pairwise_ibs(
   x,
   as_matrix = FALSE,
   type = c("proportion", "adjusted_counts", "raw_counts"),
-  block_size = bigstatsr::block_size(nrow(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL,
@@ -24,7 +24,7 @@ pairwise_ibs(
   x,
   as_matrix = FALSE,
   type = c("proportion", "adjusted_counts", "raw_counts"),
-  block_size = bigstatsr::block_size(length(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL,
@@ -76,8 +76,8 @@ pairwise_ibs(
 
 - block_size:
 
-  maximum number of loci read at once. Genotypes are compared in a
-  compact bit-packed form, so this has little effect on memory use.
+  **\[deprecated\]** not used: all the loci are compared in a single
+  pass, in chunks chosen internally.
 
 - n_cores:
 
@@ -209,23 +209,6 @@ pairwise_ibs(example_gt, type = "proportion", as_matrix = TRUE)
 #> g 0.7000000 0.50 0.625 0.5000000 0.5000000 0.75 1.000
 #> attr(,"class")
 #> [1] "pairwise_matrix" "matrix"          "array"          
-
-# Adjust block_size
-pairwise_ibs(example_gt, block_size = 2)
-#> # A tibble: 21 × 3
-#>    item1 item2 value
-#>    <chr> <chr> <dbl>
-#>  1 a     b     0.8  
-#>  2 a     c     0.7  
-#>  3 a     d     0.833
-#>  4 a     e     0.75 
-#>  5 a     f     0.6  
-#>  6 a     g     0.7  
-#>  7 b     c     0.75 
-#>  8 b     d     0.8  
-#>  9 b     e     0.5  
-#> 10 b     f     0.5  
-#> # ℹ 11 more rows
 
 # Change type
 pairwise_ibs(example_gt, type = "adjusted_counts")

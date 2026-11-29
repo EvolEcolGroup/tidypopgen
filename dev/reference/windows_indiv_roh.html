@@ -13,7 +13,7 @@ are analysed in a single pass over the genotypes."><meta property="og:image" con
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -211,9 +211,12 @@ more than the number of windows that include the locus);</p></li>
 <li><p>runs are not trimmed, so they can start or end with heterozygous or
 missing genotypes; missing genotypes in a run are not limited.</p></li>
 </ul><p>Genotypes are classified by their dosage (1 is heterozygous, 0 and 2 are
-homozygous). Unlike PLINK, all chromosomes are analysed: PLINK skips
-haploid chromosomes (e.g. Y and MT), and male X chromosomes. Remove them
-first (e.g. with <code><a href="select_loci.html">select_loci()</a></code>) to get the same runs. PLINK has no
+homozygous), so only diploid data can be used: polyploid and
+pseudohaploid data give an error. Only autosomal loci (and
+pseudo-autosomal regions) are analysed: loci on X, Y and MT are left out
+(with a message), as PLINK skips haploid chromosomes (e.g. Y and MT) and
+male X chromosomes (see <code><a href="gt_chromosome_types.html">gt_chromosome_types()</a></code>; declare a chromosome as
+an autosome with <code><a href="gt_chromosome_types.html">gt_set_chromosome_types()</a></code> to keep it). PLINK has no
 runs of heterozygosity; <code><a href="gt_roh_window.html">gt_roh_window()</a></code> (based on <code>detectRUNS</code>) can
 still find them. The loci must be sorted by chromosome and position (see
 <code><a href="gt_order_loci.html">gt_order_loci()</a></code>).</p>

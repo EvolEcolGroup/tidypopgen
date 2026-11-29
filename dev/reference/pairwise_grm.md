@@ -9,7 +9,7 @@ of two estimators.
 pairwise_grm(
   x,
   allele_sharing_mat = NULL,
-  block_size = bigstatsr::block_size(nrow(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   method = c("WG17", "plink")
 )
@@ -31,8 +31,9 @@ pairwise_grm(
 
 - block_size:
 
-  the size of the blocks to use for the computation of the allele
-  sharing matrix (with `method = "plink"`, blocks are chosen as in
+  **\[deprecated\]** not used: the blocks of loci are chosen internally
+  (for the allele sharing matrix, all the loci are compared in a single
+  pass; with `method = "plink"`, blocks are chosen as in
   [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)).
 
 - n_cores:

@@ -19,7 +19,7 @@ algorithm of bigsnpr, which removes regions of long-range LD and outliers."><met
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -112,9 +112,11 @@ scaling function (see Scaling).</p></dd>
 
 <dt id="arg-n-cores">n_cores<a class="anchor" aria-label="anchor" href="#arg-n-cores"></a></dt>
 <dd><p>the number of cores. With <code>"partial"</code>, they read the
-genotypes, count the loci genotyped in both individuals and run the
-internal matrix products; the BLAS uses its own threads (see the
-<code>RhpcBLASctl</code> package to set them). With <code>"random"</code>, they run the
+genotypes, count the loci genotyped in both individuals, run the
+internal matrix products and compute the loadings of the loci (with
+either engine; the results are the same whatever the number of cores);
+the BLAS uses its own threads (see the <code>RhpcBLASctl</code> package to set
+them). With <code>"random"</code>, they run the
 matrix products of <code><a href="https://privefl.github.io/bigstatsr/reference/big_prodVec.html" class="external-link">bigstatsr::big_prodVec()</a></code> and
 <code><a href="https://privefl.github.io/bigstatsr/reference/big_cprodVec.html" class="external-link">bigstatsr::big_cprodVec()</a></code> (in one process); with other <code>fun_prod</code> or
 <code>fun_cprod</code>, the parallel SVD of <code><a href="https://privefl.github.io/bigstatsr/reference/big_randomSVD.html" class="external-link">bigstatsr::big_randomSVD()</a></code> runs on
@@ -278,14 +280,18 @@ times faster than R's reference BLAS (the default on Windows and in the
 CRAN builds of R for macOS). The internal products are in single
 precision for blocks of up to 1,024 loci, summed in double precision
 (twice as fast; the relative error of the GRM is about 1e-7, well below
-the 6 significant digits that PLINK writes). <code>engine = "auto"</code> times both
-on a small product, once per session, and uses the faster. The number of
-loci genotyped in both individuals is counted on bit-packed genotypes, as
-in PLINK. On a laptop with 4 cores and OpenBLAS, 4,000 individuals and
-100,000 loci with 45% missing genotypes took 32 s (62 s with PLINK 1.9),
-and 1,000 individuals and 300,000 complete loci 7 s (8 s with PLINK, 11 s
-with the former <code><a href="gt_pca_partialSVD.html">gt_pca_partialSVD()</a></code>); with R's reference BLAS, 39 s and
-12 s.</p>
+the 6 significant digits that PLINK writes). <code>engine = "auto"</code> uses the
+BLAS when R uses a known optimised BLAS library (OpenBLAS, MKL, Apple
+Accelerate or vecLib, BLIS, ATLAS, Arm Performance Libraries, AMD AOCL,
+or FlexiBLAS, as named by <code><a href="https://rdrr.io/r/base/extSoftVersion.html" class="external-link">base::extSoftVersion()</a></code>), and the internal
+products otherwise: the choice depends only on the installation, so that
+it, and the last digits of the results, are the same in every session.
+The number of loci genotyped in both individuals is counted on
+bit-packed genotypes, as in PLINK. On a laptop with 4 cores and
+OpenBLAS, 4,000 individuals and 100,000 loci with 45% missing genotypes
+took 32 s (62 s with PLINK 1.9), and 1,000 individuals and 300,000
+complete loci 7 s (8 s with PLINK, 11 s with the former
+<code><a href="gt_pca_partialSVD.html">gt_pca_partialSVD()</a></code>); with R's reference BLAS, 39 s and 12 s.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

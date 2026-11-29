@@ -105,6 +105,16 @@ This corresponds to the unbiased gene diversity estimator of Nei and
 Roychoudhury (1974) and is applicable to diploid, polyploid
 mixed-ploidy, and pseudohaploid `gen_tibble` objects alike.
 
+Pi is computed from the allele counts however small the sample, so it is
+defined whenever there are at least two valid allele copies at a locus
+(\\n \ge 2\\), and `NA` otherwise (e.g. at a locus where the only valid
+genotype is that of a single haploid or pseudohaploid individual, or
+where all genotypes are missing). A single diploid individual thus has a
+pi of 1 at loci where it is heterozygous and 0 where it is homozygous,
+whether it is alone in an ungrouped
+[`gen_tibble`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
+or forms a group of its own in a grouped one.
+
 ## Examples
 
 ``` r

@@ -7,7 +7,9 @@ diploids set to 2. However, the dosages are not changed, meaning that
 pseudohaploids are still coded as 0 or 2. If the `gen_tibble` is already
 set to pseudohaploid, running gt_pseudohaploid will update the ploidy
 values again, if pseudohaploid individuals have been removed then ploidy
-is reset to 2.
+is reset to 2. Subsetting the individuals (e.g. with
+[`filter()`](https://rdrr.io/r/stats/filter.html) or `slice()`) also
+resets the ploidy to 2 once no pseudohaploid individual remains.
 
 ## Usage
 

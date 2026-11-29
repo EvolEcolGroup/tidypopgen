@@ -6,13 +6,20 @@ genotypes in an individual).
 ## Usage
 
 ``` r
-indiv_missingness(.x, as_counts, block_size, ...)
+indiv_missingness(
+  .x,
+  as_counts,
+  block_size,
+  n_cores = bigstatsr::nb_cores(),
+  ...
+)
 
 # S3 method for class 'tbl_df'
 indiv_missingness(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
+  n_cores = bigstatsr::nb_cores(),
   ...
 )
 
@@ -21,6 +28,7 @@ indiv_missingness(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
+  n_cores = bigstatsr::nb_cores(),
   ...
 )
 
@@ -29,6 +37,7 @@ indiv_missingness(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(length(.x), 1),
+  n_cores = bigstatsr::nb_cores(),
   ...
 )
 ```
@@ -51,7 +60,14 @@ indiv_missingness(
 
 - block_size:
 
-  maximum number of loci read at once.
+  number of loci in each block of the computation (user interrupts are
+  checked between blocks). It is rounded down to a multiple of 4 loci
+  per thread, with at least 4 loci per thread.
+
+- n_cores:
+
+  number of cores to be used, it defaults to
+  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)
 
 - ...:
 

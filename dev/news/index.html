@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -63,11 +63,121 @@
 <li>
 <code><a href="../reference/gt_as_vcf.html">gt_as_vcf()</a></code> writes haploid genotypes for males on X and Y (females on Z and W) and for everyone on MT</li>
 <li>extended phased codes, whose bytes above 4 repeat the phased genotypes in blocks of five so that other packages can annotate haplotypes (e.g. with local ancestry), are recognised by <code><a href="../reference/is_phased.html">is_phased()</a></code>, decoded by <code><a href="../reference/show_haplotypes.html">show_haplotypes()</a></code> and <code><a href="../reference/gt_as_vcf.html">gt_as_vcf()</a></code>, kept with their <code>"ancestry_labels"</code> by <code><a href="../reference/gt_update_backingfile.html">gt_update_backingfile()</a></code> and by <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code> (when both datasets match), and refused by <code><a href="../reference/gt_set_imputed.html">gt_set_imputed()</a></code> (see <code><a href="../reference/phased_encoding.html">?phased_encoding</a></code>)</li>
+<li>
+<code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code> and <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code> no longer warn that they need a unit test on polyploid and mixed-ploidy data (they now have one)</li>
+<li>
+<code>block_size</code> of <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>, <code><a href="../reference/pairwise_ibs.html">pairwise_ibs()</a></code>, <code><a href="../reference/pairwise_dist.html">pairwise_dist()</a></code>, <code><a href="../reference/pairwise_grm.html">pairwise_grm()</a></code> and <code><a href="../reference/pairwise_allele_sharing.html">pairwise_allele_sharing()</a></code>, and <code>block.size</code> of <code><a href="../reference/snp_king.html">snp_king()</a></code>, <code><a href="../reference/snp_ibs.html">snp_ibs()</a></code> and <code><a href="../reference/snp_allele_sharing.html">snp_allele_sharing()</a></code>, are deprecated (they are not used)</li>
+<li>
+<code><a href="../reference/loci_pi.html">loci_pi()</a></code> of a single individual (alone or as the only individual of a grouped <code>gen_tibble</code>) is computed from its allele counts (e.g. 1 at the heterozygous loci of a diploid), as for a group of one individual in larger grouped data, rather than <code>NA</code> at every locus</li>
+<li>the <em>VCF</em> readers look for the ploidy of individuals without an informative genotype at the first variant in the next 10,000 variants, with either parser of <code><a href="../reference/gen_tibble.html">gen_tibble()</a></code> (<code>cpp</code> looked in 1,000, <code>vcfR</code> in the whole file)</li>
+<li>
+<code>gt_pca(engine = "auto")</code> (also used by <code>pairwise_grm(method = "plink")</code> and <code><a href="https://rspatial.github.io/terra/reference/predict.html" class="external-link">predict()</a></code>) uses the BLAS when R’s BLAS is an optimised library (e.g. OpenBLAS, MKL, Accelerate) and the internal products otherwise, rather than timing both, so its choice, and the last digits of the results, no longer change between sessions</li>
+<li>the ploidy of a <code>gen_tibble</code> (<code><a href="../reference/show_ploidy.html">show_ploidy()</a></code>) is updated by any subset of its individuals (<code>[</code>, <code><a href="https://dplyr.tidyverse.org/reference/slice.html" class="external-link">slice()</a></code>, grouped computations, …), not only by <code><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter()</a></code>, and when individuals are combined or assigned: functions that need diploid data (e.g. <code><a href="../reference/gt_extract_f2.html">gt_extract_f2()</a></code>, <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>) accept the diploids of mixed-ploidy data (a few, such as <code>gt_pca(method = "partial")</code>, after <code><a href="../reference/gt_update_backingfile.html">gt_update_backingfile()</a></code>)</li>
+<li>pseudohaploid genotypes can not be put into genotypes that are not pseudohaploid by <code><a href="https://dplyr.tidyverse.org/reference/rows.html" class="external-link">dplyr::rows_update()</a></code>, <code>x[i, ] &lt;- y</code> and other functions that would lose the pseudohaploid flag; use <code><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">bind_rows()</a></code>, <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code> or <code>[&lt;-</code> on the genotypes column</li>
+<li>
+<code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code> and <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code> work on grouped polyploid and mixed-ploidy <code>gen_tibble</code>s (they gave an error)</li>
+<li>
+<code><a href="../reference/gt_update_backingfile.html">gt_update_backingfile()</a></code> and <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code> store the diploids of mixed-ploidy data as plain diploid data; <code>gt_as_plink(type = "bed")</code>, <code>gt_pca(method = "partial")</code>, <code>pairwise_grm(method = "plink")</code>, <code><a href="../reference/gt_impute_simple.html">gt_impute_simple()</a></code> and <code><a href="../reference/gt_impute_xgboost.html">gt_impute_xgboost()</a></code> ask for <code><a href="../reference/gt_update_backingfile.html">gt_update_backingfile()</a></code> on such diploids (they gave unclear errors)</li>
+<li>
+<code><a href="../reference/indiv_het_obs.html">indiv_het_obs()</a></code> and <code><a href="../reference/indiv_missingness.html">indiv_missingness()</a></code> gain <code>n_cores</code> and count all the loci in one multi-threaded pass (they used a single core)</li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
 <ul><li>
+<code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code>: fix wrong genotypes (e.g. missing genotypes read as dosages of 3) when the two <code>gen_tibble</code>s code their genotypes differently, as do the diploids of mixed-ploidy data and diploid data</li>
+<li>
+<code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code> of imputed data: imputed genotypes become missing, so that the merged data can be imputed again (they could not when the first dataset used its imputed values)</li>
+<li>
+<code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code>: fix the dosages of data stored with <code><a href="https://privefl.github.io/bigsnpr/reference/snp_codes.html" class="external-link">bigsnpr::CODE_DOSAGE</a></code> at loci whose alleles are swapped (they were not changed to 2 - dosage)</li>
+<li>
+<code><a href="../reference/indiv_ploidy.html">indiv_ploidy()</a></code> is <code>NA</code> for rows without an individual (e.g. added by a join), rather than the ploidy of the other individuals</li>
+<li>
+<code><a href="../reference/gt_impute_simple.html">gt_impute_simple()</a></code> and <code><a href="../reference/gt_impute_xgboost.html">gt_impute_xgboost()</a></code> say that they need diploid or pseudohaploid data when given polyploid or mixed-ploidy data (the error spoke of an incompatible <code>code256</code>)</li>
+<li>
+<code><a href="../reference/gt_update_backingfile.html">gt_update_backingfile()</a></code> gives a clear error for a <code>gen_tibble</code> without individuals or loci</li>
+<li>
+<code><a href="../reference/indiv_het_obs.html">indiv_het_obs()</a></code> and <code><a href="../reference/indiv_missingness.html">indiv_missingness()</a></code> stop with “There are no loci” without loci (they failed in <code>bigstatsr</code>)</li>
+<li>
 <code>gt_as_plink(chromosomes_as_int = TRUE)</code>: fix the codes of X, Y, XY and MT, which now follow PLINK (23 to 26 in humans; MT was coded before X)</li>
+<li>
+<code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code> and <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code>: loci without valid alleles are <code>NA</code> (they were <code>NaN</code> for a single individual, polyploids and grouped data)</li>
+<li>
+<code><a href="../reference/indiv_het_obs.html">indiv_het_obs()</a></code> and <code><a href="../reference/pop_het_obs.html">pop_het_obs()</a></code> on polyploid data: fix non-integer dosages counted as heterozygous; only integer dosages strictly between 0 and the ploidy are, as for diploids</li>
+<li>
+<code><a href="../reference/gt_extract_f2.html">gt_extract_f2()</a></code>: fix wrong allele frequencies on haploid (halved) and polyploid (negative) data, which now give an error, as the function only works on diploid and pseudohaploid data</li>
+<li>
+<code><a href="../reference/windows_indiv_roh.html">windows_indiv_roh()</a></code>: fix spurious runs in polyploid and pseudohaploid data, which now give an error</li>
+<li>
+<code><a href="../reference/gt_roh_window.html">gt_roh_window()</a></code> (deprecated): fix runs in polyploid and pseudohaploid data, which now give an error too</li>
+<li>
+<code>gt_to_aftable()</code> and <code><a href="../reference/gt_extract_f2.html">gt_extract_f2()</a></code>: fix the error “‘dimnames’ applied to non-array” with a single group</li>
+<li>
+<code><a href="../reference/gen_tibble.html">gen_tibble()</a></code>, <code><a href="../reference/gt_merge_vcfs.html">gt_merge_vcfs()</a></code> and <code><a href="../reference/gt_concat_vcfs.html">gt_concat_vcfs()</a></code> warn when they set the ploidy of individuals to 2 because their only genotypes were haploid on sex chromosomes or mtDNA (e.g. a <em>VCF</em> of mtDNA only)</li>
+<li>
+<code><a href="../reference/gen_tibble.html">gen_tibble()</a></code>, <code><a href="../reference/gt_merge_vcfs.html">gt_merge_vcfs()</a></code>, <code><a href="../reference/gt_concat_vcfs.html">gt_concat_vcfs()</a></code>: fix the error on unreadable genotypes, which now describes the first bad line of the <em>VCF</em>
+</li>
+<li>
+<code><a href="../reference/gen_tibble.html">gen_tibble()</a></code>, <code><a href="../reference/gt_merge_vcfs.html">gt_merge_vcfs()</a></code>, <code><a href="../reference/gt_concat_vcfs.html">gt_concat_vcfs()</a></code>: fix compressed <em>VCF</em> files whose name does not end in .gz, which are now recognised by their content</li>
+<li>
+<code><a href="../reference/gen_tibble.html">gen_tibble()</a></code>, <code><a href="../reference/gt_merge_vcfs.html">gt_merge_vcfs()</a></code>, <code><a href="../reference/gt_concat_vcfs.html">gt_concat_vcfs()</a></code>: a <em>VCF</em> line with more genotypes than samples, or a tab at its end, is now an error (extra genotypes were ignored, and a tab on the first line gave a confusing error)</li>
+<li>
+<code>gt_merge_vcfs(ref_mismatch = "drop", alt_mismatch = "split")</code>: fix sites kept at a position with a REF mismatch in some orders of the files (e.g. A/G after A/C, then G/T); no site is kept at such a position, whatever the order of the files, except with loci whose REF allele is missing</li>
+<li>
+<code><a href="../reference/gt_merge_vcfs.html">gt_merge_vcfs()</a></code>: the REF of each record is compared with all the records at its position, also of the same file, so the default <code>ref_mismatch = "error"</code> now stops on mismatches that were merged silently (e.g. A/C and G/T in one file, A/C in another), naming those within a file as such</li>
+<li>
+<code>gt_merge_vcfs(ref_mismatch = "drop")</code>: a position with a REF mismatch and several records in a file (e.g. files with A/C, with A/G and A/T, and with G/C) now keeps no site (with <code>alt_mismatch = "drop"</code>, A/G or A/T was kept, depending on their order; with <code>"split"</code>, one or two sites)</li>
+<li>
+<code><a href="https://rspatial.github.io/terra/reference/predict.html" class="external-link">predict()</a></code> of a <code>gt_pca</code>: fix meaningless scores for haploid, polyploid and mixed-ploidy <code>new_data</code>, which now give an error, as in <code><a href="../reference/gt_pca.html">gt_pca()</a></code> (only diploid and pseudohaploid data)</li>
+<li>
+<code><a href="../reference/gt_pca.html">gt_pca()</a></code>, <code>pairwise_grm(method = "plink")</code> and <code><a href="https://rspatial.github.io/terra/reference/predict.html" class="external-link">predict()</a></code> with the internal products: fix <code>n_cores = 1</code>, which used several cores and gave results slightly different from those of more cores (up to about 4e-6 in the scores and loadings, and 1.4e-6 in the GRM, relative to the largest value of each column); results are now the same whatever <code>n_cores</code>
+</li>
+<li>
+<code><a href="https://rspatial.github.io/terra/reference/predict.html" class="external-link">predict()</a></code> of a <code>gt_pca</code> and <code>gt_dapc(data = )</code>: fix the error “missing value where TRUE/FALSE needed” with loci without an allele; a missing alternate allele (e.g. of a locus monomorphic in the new data or in the PCA) is compatible with any when the reference alleles agree, and the error on alleles that differ names them</li>
+</ul></div>
+<div class="section level3">
+<h3 id="internal-changes-development-version">Internal changes<a class="anchor" aria-label="anchor" href="#internal-changes-development-version"></a></h3>
+<ul><li>one helper, <code>allele_weights()</code>, gives the allele weights of each individual (pseudohaploid, haploid, diploid or polyploid) to the C++ kernels</li>
+<li>one helper, <code>class_ids()</code>, gives individuals that need different lookup tables (e.g. different ploidies) their class in the C++ kernels</li>
+<li>one C++ kernel, <code>gt_ind_hetero()</code>, counts heterozygous and missing genotypes of individuals of any ploidy (<code>gt_ind_hetero_polyploid()</code> is gone)</li>
+<li>one C++ kernel, <code>gt_grouped_pi()</code>, computes pi for any ploidy, grouped or not, replacing four kernels</li>
+<li>one C++ kernel, <code>grouped_alt_freq_cpp()</code>, computes allele frequencies for any ploidy, grouped or not, replacing three kernels</li>
+<li>
+<code>grouped_missingness_cpp()</code> also counts missing genotypes for ungrouped data (<code>missingness_cpp()</code> is gone)</li>
+<li>the population statistics and pairwise Fst kernels share their loop over blocks of loci and the lookup tables of the allele counts</li>
+<li>the unused C++ functions <code>hwe_on_matrix()</code> and <code>SNPHWE2_R()</code> are removed</li>
+<li>the accessor of the C++ kernels checks for missing row and column indices before converting them (which overflowed), and then their bounds</li>
+<li>doxygen documentation for the per-locus and per-individual C++ kernels</li>
+<li>the bit-packed pairwise kernels check for user interrupts between chunks of loci; without loci they stop with “There are no loci”</li>
+<li>
+<code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>, <code><a href="../reference/pairwise_ibs.html">pairwise_ibs()</a></code>, <code><a href="../reference/pairwise_allele_sharing.html">pairwise_allele_sharing()</a></code>, <code><a href="../reference/pairwise_dist.html">pairwise_dist()</a></code> and <code><a href="../reference/indiv_inbreeding.html">indiv_inbreeding()</a></code> compare all the loci in one pass</li>
+<li>
+<code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code> and <code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code> inline r^2 in their loops</li>
+<li>shared helpers for the pairwise and LD kernels: the scatter of pair counts, FBM indices and genotype codes, and popcount</li>
+<li>the loops of the pairwise kernels are aligned to 64 bytes (GCC)</li>
+<li>
+<code><a href="../reference/gen_tibble.html">gen_tibble()</a></code> from a matrix checks the dosages in one pass, not two</li>
+<li>
+<code><a href="../reference/predict_gt_pca.html">predict.gt_pca()</a></code> tests for least squares once per locus</li>
+<li>the unused internal <code>write_to_FBM()</code>, <code>CutBySize()</code> and <code>seq2()</code> are removed</li>
+<li>checks of the arguments of the C++ code of <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code>, <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code> and <code><a href="../reference/gt_update_backingfile.html">gt_update_backingfile()</a></code>
+</li>
+<li>experiment (benchmark before keeping): LD packs genotypes without branches</li>
+<li>the C++ text writers (of <code><a href="../reference/gt_as_plink.html">gt_as_plink()</a></code>, <code><a href="../reference/gt_as_vcf.html">gt_as_vcf()</a></code>, <code><a href="../reference/gt_as_geno_lea.html">gt_as_geno_lea()</a></code>) check their indices and lookup tables</li>
+<li>the readers of .bed and .geno files share their C++ code</li>
+<li>the two C++ functions that write the genotypes of <code><a href="../reference/gt_merge_vcfs.html">gt_merge_vcfs()</a></code> and <code><a href="../reference/gt_concat_vcfs.html">gt_concat_vcfs()</a></code> share their checks</li>
+<li>the VCF parser fills the names of loci with missing IDs, in memory and in the locus sidecar, with a single function</li>
+<li>the unphased and phased genotype parsers of the VCF reader share the check of the FORMAT field</li>
+<li>the C++ readers share small helpers (integers as text, the writer of new files, the prefixes of chromosome names)</li>
+<li>the readers of the sidecar files move through them with a shared cursor</li>
+<li>the C++ reader of the lines of VCF and .ped files is called <code>LineReader</code>
+</li>
+<li>the hash tables of the C++ code share their final mix, and the conversion of alleles to R strings is written once</li>
+<li>the C++ readers, writers and sidecar code have doxygen documentation</li>
+<li>the projection kernel of <code><a href="../reference/predict_gt_pca.html">predict.gt_pca()</a></code> counts values other than 0, 1 and 2 as missing genotypes, as the GRM of <code><a href="../reference/gt_pca.html">gt_pca()</a></code> and the pairwise kernels do</li>
+<li>
+<code><a href="../reference/gt_pca.html">gt_pca()</a></code> computes the loadings of the loci on <code>n_cores</code> threads (at most one per 256 loci), with the same products (in double precision, without the BLAS) whatever the number of cores and the engine</li>
+<li>the package is compiled with <code>EIGEN_DONT_PARALLELIZE</code>: Eigen’s products run only on the package’s own threads, so results do not change when another package sets Eigen’s number of threads</li>
+<li>the C++ kernels of the GRM, the loadings and the projection of <code><a href="../reference/gt_pca.html">gt_pca()</a></code> and of the locus regression of <code><a href="../reference/gt_dapc.html">gt_dapc()</a></code> run on one thread when given fewer than one core</li>
 </ul></div>
 </div>
     <div class="section level2">

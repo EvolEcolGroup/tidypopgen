@@ -21,7 +21,7 @@ for these individuals)."><meta property="og:image" content="https://evolecolgrou
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -102,6 +102,23 @@ or a <code><a href="gen_tibble.html">gen_tibble</a></code>.</p></dd>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>the ploidy (0 indicates mixed ploidy)</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>The ploidy is updated whenever individuals are dropped, however they are
+subset (e.g. with <code><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter()</a></code>, <code><a href="https://dplyr.tidyverse.org/reference/slice.html" class="external-link">slice()</a></code>, <code>[</code> or in grouped computations):
+a mixed ploidy (0) becomes the ploidy of the remaining individuals if they
+all share one (e.g. 2 for the diploids of a dataset with diploids and
+tetraploids, so that functions that need diploid data accept them), and
+pseudo-haploid data (-2) become diploid (2) once no pseudo-haploid
+individual remains. It is also updated when individuals are combined (e.g.
+with <code><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">dplyr::bind_rows()</a></code>) or assigned (e.g.
+<code>x$genotypes[1:2] &lt;- y$genotypes</code>), so that it describes all the
+individuals. Pseudo-haploid genotypes can not be put into genotypes that
+are not flagged as pseudo-haploid by functions that keep the flag of the
+latter (e.g. <code><a href="https://dplyr.tidyverse.org/reference/rows.html" class="external-link">dplyr::rows_update()</a></code>, or <code>x[i, ] &lt;- y</code>), which would take
+them as haploids: <code><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">dplyr::bind_rows()</a></code>, <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code> and <code>[&lt;-</code> on the
+genotypes column flag the result as pseudo-haploid.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

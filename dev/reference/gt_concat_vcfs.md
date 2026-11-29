@@ -144,8 +144,10 @@ the genotypes of an individual are all missing in the first variants are
 ignored for its ploidy (unless they all are). As in
 [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md),
 haploid genotypes on sex chromosomes and mtDNA do not set the ploidy
-(males are diploid in a file of the X chromosome), and haploid genotypes
-of diploid individuals are stored as homozygotes.
+(males are diploid in a file of the X chromosome; an individual with
+only such genotypes, in files where no individual has a known ploidy,
+gets ploidy 2 with a warning), and haploid genotypes of diploid
+individuals are stored as homozygotes.
 
 Unlike
 [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md),
@@ -178,18 +180,18 @@ concat_gt <- gt_concat_vcfs(c(vcf_chr1, vcf_chr2),
   names_as_int = FALSE,
   backingfile = tempfile("concat_")
 )
-#> reading the loci of /tmp/Rtmpo1kR2l/file1f4d705a378b.vcf
-#> reading the loci of /tmp/Rtmpo1kR2l/file1f4d4a1b18a8.vcf
+#> reading the loci of /tmp/RtmpOyW4Db/file1f67768b58a4.vcf
+#> reading the loci of /tmp/RtmpOyW4Db/file1f6732b357b6.vcf
 #> concatenating 2 VCF files with 7 samples: 6 loci (biallelic SNPs)
-#> reading the genotypes of /tmp/Rtmpo1kR2l/file1f4d705a378b.vcf
-#> reading the genotypes of /tmp/Rtmpo1kR2l/file1f4d4a1b18a8.vcf
+#> reading the genotypes of /tmp/RtmpOyW4Db/file1f67768b58a4.vcf
+#> reading the genotypes of /tmp/RtmpOyW4Db/file1f6732b357b6.vcf
 #> 
-#> gen_tibble saved to /tmp/Rtmpo1kR2l/concat_1f4d4c8019fa.gt
-#> using FBM RDS: /tmp/Rtmpo1kR2l/concat_1f4d4c8019fa.rds
-#> with FBM backing file: /tmp/Rtmpo1kR2l/concat_1f4d4c8019fa.bk
+#> gen_tibble saved to /tmp/RtmpOyW4Db/concat_1f6731798b61.gt
+#> using FBM RDS: /tmp/RtmpOyW4Db/concat_1f6731798b61.rds
+#> with FBM backing file: /tmp/RtmpOyW4Db/concat_1f6731798b61.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/Rtmpo1kR2l/concat_1f4d4c8019fa.gt')
+#> gt_load('/tmp/RtmpOyW4Db/concat_1f6731798b61.gt')
 concat_gt
 #> # A gen_tibble: 6 loci
 #> # A tibble:     7 × 2

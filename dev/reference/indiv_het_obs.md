@@ -12,16 +12,16 @@ individuals of differing ploidy can be mixed freely).
 ## Usage
 
 ``` r
-indiv_het_obs(.x, as_counts = FALSE, ...)
+indiv_het_obs(.x, as_counts = FALSE, n_cores = bigstatsr::nb_cores(), ...)
 
 # S3 method for class 'tbl_df'
-indiv_het_obs(.x, as_counts = FALSE, ...)
+indiv_het_obs(.x, as_counts = FALSE, n_cores = bigstatsr::nb_cores(), ...)
 
 # S3 method for class 'grouped_gen_tbl'
-indiv_het_obs(.x, as_counts = FALSE, ...)
+indiv_het_obs(.x, as_counts = FALSE, n_cores = bigstatsr::nb_cores(), ...)
 
 # S3 method for class 'vctrs_bigSNP'
-indiv_het_obs(.x, as_counts = FALSE, ...)
+indiv_het_obs(.x, as_counts = FALSE, n_cores = bigstatsr::nb_cores(), ...)
 ```
 
 ## Arguments
@@ -39,6 +39,11 @@ indiv_het_obs(.x, as_counts = FALSE, ...)
   logical, if `TRUE`, return a matrix with two columns: the number of
   heterozygotes and the number of missing values for each individual.
   These quantities can be useful to compute more complex quantities.
+
+- n_cores:
+
+  number of cores to be used, it defaults to
+  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)
 
 - ...:
 

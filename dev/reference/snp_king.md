@@ -10,7 +10,7 @@ snp_king(
   X,
   ind.row = bigstatsr::rows_along(X),
   ind.col = bigstatsr::cols_along(X),
-  block.size = bigstatsr::block_size(nrow(X)) * 4,
+  block.size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores()
 )
 ```
@@ -38,8 +38,8 @@ snp_king(
 
 - block.size:
 
-  maximum number of columns read at once. Genotypes are compared in a
-  compact bit-packed form, so this has little effect on memory use.
+  **\[deprecated\]** not used: all the loci are compared in a single
+  pass, in chunks chosen internally.
 
 - n_cores:
 
@@ -81,15 +81,4 @@ snp_king(X, ind.row = 1:5, ind.col = 1:5)
 #> [3,] 0.00  NaN  0.50 -0.25 -0.25
 #> [4,] 0.25  0.0 -0.25  0.50 -0.50
 #> [5,] 0.25 -1.0 -0.25 -0.50  0.50
-
-# Adjust block size
-snp_king(X, block.size = 2)
-#>        [,1]  [,2]   [,3]   [,4]   [,5]  [,6]   [,7]
-#> [1,]  0.500  0.00  0.125  0.250  0.250 -0.50  0.250
-#> [2,]  0.000  0.50    NaN  0.000 -1.250 -1.00 -1.000
-#> [3,]  0.125   NaN  0.500  0.000  0.125 -0.50 -0.750
-#> [4,]  0.250  0.00  0.000  0.500 -0.625 -0.25 -0.125
-#> [5,]  0.250 -1.25  0.125 -0.625  0.500 -1.00 -0.125
-#> [6,] -0.500 -1.00 -0.500 -0.250 -1.000  0.50    NaN
-#> [7,]  0.250 -1.00 -0.750 -0.125 -0.125   NaN  0.500
 ```

@@ -55,6 +55,17 @@ Matrix)
 
 ## Details
 
+If all the individuals are diploid (or pseudohaploid), the new backing
+matrix stores their genotypes with the code of diploid data
+([bigsnpr::CODE_012](https://privefl.github.io/bigsnpr/reference/snp_codes.html)),
+even if the current one uses the code of data of higher ploidy, as do
+the diploids of a dataset that also has polyploid individuals (e.g.
+selected with [`filter()`](https://rdrr.io/r/stats/filter.html)). This
+turns such a subset into a plain diploid dataset, as needed by e.g.
+[`gt_as_plink()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_as_plink.md)
+and
+[`gt_impute_simple()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_simple.md).
+
 This function does not check whether the positions of your genetic loci
 are sorted. To check this, and update the file backing matrix, use
 [`gt_order_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_order_loci.md).
@@ -70,11 +81,11 @@ example_gt <- load_example_gt("gen_tbl")
 gt_update_backingfile(example_gt)
 #> 
 #> gen_backing files updated, now
-#> using FBM RDS: /tmp/Rtmpo1kR2l/file1f4d12656cc4_v2.rds
-#> with FBM backing file: /tmp/Rtmpo1kR2l/file1f4d12656cc4_v2.bk
+#> using FBM RDS: /tmp/RtmpOyW4Db/file1f677102ddac_v2.rds
+#> with FBM backing file: /tmp/RtmpOyW4Db/file1f677102ddac_v2.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/Rtmpo1kR2l/file1f4d12656cc4_v2.gt')
+#> gt_load('/tmp/RtmpOyW4Db/file1f677102ddac_v2.gt')
 #> # A gen_tibble: 6 loci
 #> # A tibble:     7 × 3
 #>   id    population  genotypes
@@ -92,9 +103,9 @@ gt_update_backingfile(example_gt)
 example_gt <- example_gt %>% gt_update_backingfile()
 #> 
 #> gen_backing files updated, now
-#> using FBM RDS: /tmp/Rtmpo1kR2l/file1f4d12656cc4_v3.rds
-#> with FBM backing file: /tmp/Rtmpo1kR2l/file1f4d12656cc4_v3.bk
+#> using FBM RDS: /tmp/RtmpOyW4Db/file1f677102ddac_v3.rds
+#> with FBM backing file: /tmp/RtmpOyW4Db/file1f677102ddac_v3.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/Rtmpo1kR2l/file1f4d12656cc4_v3.gt')
+#> gt_load('/tmp/RtmpOyW4Db/file1f677102ddac_v3.gt')
 ```

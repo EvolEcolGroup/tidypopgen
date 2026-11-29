@@ -9,7 +9,7 @@ projecting new data."><meta property="og:image" content="https://evolecolgroup.g
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -80,7 +80,8 @@ projecting new data.</p>
 
 
 <dt id="arg-new-data">new_data<a class="anchor" aria-label="anchor" href="#arg-new-data"></a></dt>
-<dd><p>a gen_tibble if scores are requested for a new dataset</p></dd>
+<dd><p>a gen_tibble (of diploid or pseudohaploid individuals) if
+scores are requested for a new dataset</p></dd>
 
 
 <dt id="arg-project-method">project_method<a class="anchor" aria-label="anchor" href="#arg-project-method"></a></dt>
@@ -126,8 +127,10 @@ object.</p>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>New individuals are projected on the loadings of the PCA, with their
-genotypes centred and scaled as those of the PCA. The methods differ in how
-they deal with missing genotypes:</p><ul><li><p><code>"least_squares"</code> (the default): for each individual, the least squares
+genotypes centred and scaled as those of the PCA. As for <code><a href="gt_pca.html">gt_pca()</a></code>, they
+must be diploid or pseudohaploid (see <code><a href="gt_pseudohaploid.html">gt_pseudohaploid()</a></code>): the scaling
+is that of diploid genotypes, so other ploidies give an error. The methods
+differ in how they deal with missing genotypes:</p><ul><li><p><code>"least_squares"</code> (the default): for each individual, the least squares
 fit of its standardised genotypes on the loadings of the loci genotyped
 in that individual (as <code>lsqproject</code> in smartpca). Individuals with many
 missing genotypes are not shrunk towards the centre of the PCA. With

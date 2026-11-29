@@ -17,7 +17,7 @@ pairwise_allele_sharing(x, ...)
 pairwise_allele_sharing(
   x,
   as_matrix = FALSE,
-  block_size = bigstatsr::block_size(nrow(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   ...
 )
@@ -26,7 +26,7 @@ pairwise_allele_sharing(
 pairwise_allele_sharing(
   x,
   as_matrix = FALSE,
-  block_size = bigstatsr::block_size(length(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   ...
 )
@@ -52,8 +52,8 @@ pairwise_allele_sharing(
 
 - block_size:
 
-  maximum number of loci read at once. Genotypes are compared in a
-  compact bit-packed form, so this has little effect on memory use.
+  **\[deprecated\]** not used: all the loci are compared in a single
+  pass, in chunks chosen internally.
 
 - n_cores:
 
