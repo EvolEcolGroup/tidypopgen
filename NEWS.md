@@ -96,9 +96,10 @@
   the scores and loadings, and 1.4e-6 in the GRM, relative to the largest
   value of each column); results are now the same whatever `n_cores`
 * `predict()` of a `gt_pca` and `gt_dapc(data = )`: fix the error "missing
-  value where TRUE/FALSE needed" with loci without an allele (e.g. the
-  alternate allele of a monomorphic locus); a missing allele matches only a
-  missing allele
+  value where TRUE/FALSE needed" with loci without an allele; a missing
+  alternate allele (e.g. of a locus monomorphic in the new data or in the
+  PCA) is compatible with any when the reference alleles agree, and the
+  error on alleles that differ names them
 
 ## Internal changes
 

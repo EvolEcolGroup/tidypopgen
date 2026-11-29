@@ -318,10 +318,16 @@ predict.gt_pca <- function(
 }
 
 # The indices, in the loci of data, of the loci of the gt_pca object, after
-# checking that data has all of them, with the same alleles (for predict()
-# and for the loadings of gt_dapc()). A missing allele (e.g. the alternate
-# allele of a monomorphic locus) matches only a missing allele. `what` and
-# `pca_name` name data and the PCA in the errors.
+# checking that data has all of them, with compatible alleles (for predict()
+# and for the loadings of gt_dapc()). The reference alleles must be the same
+# (equal, or both missing); so must the alternate alleles, except that a
+# missing alternate allele on either side is compatible with any: the
+# readers turn the "0" or "." allele of a locus monomorphic in a dataset into
+# a missing allele, e.g. in new individuals with genotype 0 at every locus,
+# or in the reference individuals (whose scale of 0 gives the locus a
+# loading of 0). Swapped alleles are not matched. The error names the
+# alleles of the first loci that differ. `what` and `pca_name` name data and
+# the PCA in the errors.
 pca_match_loci <- function(object, data, what = "new_data",
                            pca_name = "object") {
   # (a single match() hashes the loci names once)
@@ -329,22 +335,37 @@ pca_match_loci <- function(object, data, what = "new_data",
   if (anyNA(loci_subset)) {
     stop("loci used in ", pca_name, " are not present in ", what)
   }
-  # the same allele in both, or missing in both (never NA)
-  same_allele <- function(a, b) {
-    (is.na(a) & is.na(b)) | (!is.na(a) & !is.na(b) & a == b)
-  }
   data_ref <- show_loci(data)$allele_ref[loci_subset]
   data_alt <- show_loci(data)$allele_alt[loci_subset]
-  if (
-    !all(
-      same_allele(data_ref, object$loci$allele_ref),
-      same_allele(data_alt, object$loci$allele_alt)
+  pca_ref <- object$loci$allele_ref
+  pca_alt <- object$loci$allele_alt
+  # the same reference allele, or missing in both (never NA)
+  same_ref <- (is.na(data_ref) & is.na(pca_ref)) |
+    (!is.na(data_ref) & !is.na(pca_ref) & data_ref == pca_ref)
+  # the same alternate allele, or missing in either (never NA)
+  same_alt <- is.na(data_alt) | is.na(pca_alt) | data_alt == pca_alt
+  bad <- which(!(same_ref & same_alt))
+  if (length(bad) > 0) {
+    # the alleles of the first 5 loci that differ, e.g. "A/T" ("<NA>" for a
+    # missing allele)
+    shown <- bad[seq_len(min(5, length(bad)))]
+    alleles <- function(ref, alt) {
+      paste0(
+        ifelse(is.na(ref), "<NA>", ref), "/", ifelse(is.na(alt), "<NA>", alt)
+      )
+    }
+    stop(
+      "ref and alt alleles differ between ", what, " and the data used to ",
+      "create the pca object, at ", length(bad),
+      if (length(bad) == 1) " locus: " else " loci: ",
+      paste0(
+        object$loci$name[shown], " (",
+        alleles(pca_ref[shown], pca_alt[shown]), " in ", pca_name, ", ",
+        alleles(data_ref[shown], data_alt[shown]), " in ", what, ")",
+        collapse = ", "
+      ),
+      if (length(bad) > length(shown)) ", ..." else ""
     )
-  ) {
-    stop(paste(
-      "ref and alt alleles differ between", what, "and the data",
-      "used to create the pca object"
-    ))
   }
   loci_subset
 }

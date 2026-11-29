@@ -54,18 +54,58 @@ test_that("fit_gt_pca_and_predict", {
   ))
 })
 
-test_that("predict() matches loci with missing alleles", {
+test_that("predict() matches loci with missing alternate alleles", {
   # locus rs3 of the example has no alternate allele
   example_gt <- load_example_gt("gen_tbl")
   expect_true(is.na(show_loci(example_gt)$allele_alt[3]))
   pca <- gt_pca(example_gt, k = 2, n_cores = 1)
-  expect_equal(dim(predict(pca, new_data = example_gt)), c(7, 2))
-  # a missing allele matches only a missing allele
-  edited_gt <- example_gt
-  show_loci(edited_gt)$allele_alt[3] <- "G"
+  example_proj <- predict(pca, new_data = example_gt)
+  expect_equal(dim(example_proj), c(7, 2))
+  # the alternate allele missing in the PCA (a locus monomorphic in the
+  # reference) and known in new_data: compatible
+  alt_gt <- example_gt
+  show_loci(alt_gt)$allele_alt[3] <- "G"
+  expect_identical(predict(pca, new_data = alt_gt), example_proj)
+  # the alternate allele known in the PCA and missing in new_data (a locus
+  # monomorphic, with genotype 0, in the new individuals): compatible
+  loci <- as.data.frame(show_loci(example_gt))[, c(
+    "name", "chromosome", "position", "genetic_dist", "allele_ref",
+    "allele_alt"
+  )]
+  loci$chromosome <- as.character(loci$chromosome)
+  geno <- rbind(c(0, 1, 0, 1, 2, 0), c(0, 2, 0, 0, 1, 1), c(0, 0, 0, 1, 1, 2))
+  meta <- data.frame(id = paste0("n", 1:3), population = "new")
+  known_gt <- gen_tibble(geno,
+    indiv_meta = meta, loci = loci,
+    backingfile = tempfile("known_alt_"), quiet = TRUE
+  )
+  loci$allele_alt[1] <- NA
+  missing_gt <- gen_tibble(geno,
+    indiv_meta = meta, loci = loci,
+    backingfile = tempfile("missing_alt_"), quiet = TRUE
+  )
+  expect_identical(
+    predict(pca, new_data = missing_gt), predict(pca, new_data = known_gt)
+  )
+  # different reference alleles, different known alternate alleles and
+  # swapped alleles are errors that name the alleles
+  ref_gt <- example_gt
+  show_loci(ref_gt)$allele_ref[2] <- "G"
   expect_error(
-    predict(pca, new_data = edited_gt),
-    "ref and alt alleles differ"
+    predict(pca, new_data = ref_gt),
+    "ref and alt alleles differ.*1 locus: rs2 \\(T/C in object, G/C in new_data"
+  )
+  show_loci(alt_gt)$allele_alt[1] <- "G"
+  expect_error(
+    predict(pca, new_data = alt_gt),
+    "rs1 \\(A/T in object, A/G in new_data"
+  )
+  swap_gt <- example_gt
+  show_loci(swap_gt)$allele_ref[1] <- "T"
+  show_loci(swap_gt)$allele_alt[1] <- "A"
+  expect_error(
+    predict(pca, new_data = swap_gt),
+    "rs1 \\(A/T in object, T/A in new_data"
   )
 })
 
