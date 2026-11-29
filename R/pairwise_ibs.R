@@ -78,9 +78,8 @@
 #'   `flat-missing`), it can exceed `2 * n_loci`, see Details.
 #'   - "raw_counts": the counts of identical alleles and of non-missing
 #'   alleles, from which the two other quantities are computed.
-#' @param block_size maximum number of loci read at once. Genotypes are
-#'   compared in a compact bit-packed form, so this has little effect on
-#'   memory use.
+#' @param block_size `r lifecycle::badge("deprecated")` not used: all the
+#'   loci are compared in a single pass, in chunks chosen internally.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [bigstatsr::nb_cores()]
 #' @param missing_correction the correction for missing genotypes, for
@@ -109,9 +108,6 @@
 #' # Alternatively, return a matrix
 #' pairwise_ibs(example_gt, type = "proportion", as_matrix = TRUE)
 #'
-#' # Adjust block_size
-#' pairwise_ibs(example_gt, block_size = 2)
-#'
 #' # Change type
 #' pairwise_ibs(example_gt, type = "adjusted_counts")
 #' pairwise_ibs(example_gt, type = "raw_counts")
@@ -135,12 +131,19 @@ pairwise_ibs.tbl_df <- function(
     "adjusted_counts",
     "raw_counts"
   ),
-  block_size = bigstatsr::block_size(nrow(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL,
   ...
 ) {
+  # block_size is deprecated (all the loci are compared in a single pass)
+  if (lifecycle::is_present(block_size)) {
+    lifecycle::deprecate_soft(
+      "1.2.0", "pairwise_ibs(block_size)",
+      details = "All the loci are compared in a single pass."
+    )
+  }
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
@@ -153,7 +156,6 @@ pairwise_ibs.tbl_df <- function(
     x$genotypes,
     as_matrix = TRUE,
     type = type,
-    block_size = block_size,
     n_cores = n_cores,
     missing_correction = missing_correction,
     allele_freqs = allele_freqs,
@@ -184,12 +186,19 @@ pairwise_ibs.vctrs_bigSNP <- function(
     "adjusted_counts",
     "raw_counts"
   ),
-  block_size = bigstatsr::block_size(length(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL,
   ...
 ) {
+  # block_size is deprecated (all the loci are compared in a single pass)
+  if (lifecycle::is_present(block_size)) {
+    lifecycle::deprecate_soft(
+      "1.2.0", "pairwise_ibs(block_size)",
+      details = "All the loci are compared in a single pass."
+    )
+  }
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
@@ -201,7 +210,6 @@ pairwise_ibs.vctrs_bigSNP <- function(
     ind.row = vctrs::vec_data(x),
     ind.col = show_loci(x)$big_index,
     type = type,
-    block.size = block_size,
     n_cores = n_cores,
     missing_correction = missing_correction,
     allele_freqs = allele_freqs

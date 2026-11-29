@@ -13,6 +13,7 @@
 #include <bigstatsr/BMCodeAcc.h>
 #include "loci_sidecar.h"
 #include "line_reader.h"
+#include "shared_helpers.h"
 
 using namespace Rcpp;
 using namespace std;
@@ -31,6 +32,21 @@ inline const char* skip_fields(const char* p, size_t n_fields) {
   return p;
 }
 
+/**
+ * @brief The number of variants after the first in which the ploidy of an
+ *   individual is looked for
+ * @details The ploidy of each individual comes from its genotype at the
+ *   first variant; individuals whose genotype there gives no information on
+ *   ploidy (missing, or haploid on a sex chromosome or mtDNA) get it from
+ *   their first informative genotype in the next ploidy_search_variants
+ *   variants (or else the largest ploidy of the other individuals, or 2).
+ *   10,000 variants, so that e.g. the mtDNA at the start of a whole-genome
+ *   VCF is skipped, while the search (during which the lines are read one
+ *   at a time) stays short. The vcfR parser uses the same window
+ *   (ploidy_search_variants in R/vcf_to_fbm_vcfR.R): change both together.
+ */
+const int ploidy_search_variants = 10000;
+
 // Function to get the ploidy of a genotype (the number of alleles before the
 // first ':' or tab), without splitting the line. A missing genotype "." gives
 // no information on ploidy, so it returns 0
@@ -48,51 +64,41 @@ inline int genotype_ploidy(const char* p) {
   return n_alleles;
 }
 
-// Function to tell whether a chromosome name (not null terminated) is that of
-// a sex chromosome or of the mitochondrial genome, on which males (or
-// females) are hemizygous, as recognised by tidypopgen (see
-// chromosome_name_type_index() in R): "X", "Y", "Z", "W", "MT", "M" or "0M",
-// in any case, after removing a prefix "chromosome_", "chr_", "chromosome"
-// or "chr" (in any case). Haploid genotypes on these chromosomes give no
-// information on the ploidy of an individual (e.g. the X of a male).
+/**
+ * @brief Tell whether a chromosome is a sex chromosome or the mitochondrial
+ *   genome
+ * @details These are the chromosomes on which males (or females) are
+ *   hemizygous, as recognised by tidypopgen (see
+ *   chromosome_name_type_index() in R): "X", "Y", "Z", "W", "MT", "M" or
+ *   "0M", in any case, after removing a prefix "chromosome_", "chr_",
+ *   "chromosome" or "chr" (in any case, see chromosome_prefix_length() in
+ *   loci_sidecar.h). Haploid genotypes on these chromosomes give no
+ *   information on the ploidy of an individual (e.g. the X of a male). The
+ *   name is compared in place, without a copy.
+ * @param name the name of the chromosome (not null terminated)
+ * @param len the length of the name
+ * @return whether it is a sex chromosome or mtDNA
+ */
 inline bool is_hemizygous_chromosome(const char* name, size_t len) {
-  // (the longest name is "chromosome_MT")
-  if (len > 13) {
-    return false;
+  // the name without its prefix
+  const size_t prefix = chromosome_prefix_length(name, len);
+  const char* s = name + prefix;
+  const size_t n = len - prefix;
+  if (n == 1) {
+    // X, Y, Z, W or M
+    const char c = (char) std::toupper((unsigned char) s[0]);
+    return (c == 'X') || (c == 'Y') || (c == 'Z') || (c == 'W') ||
+      (c == 'M');
   }
-  std::string upper(name, len);
-  for (size_t i = 0; i < len; i++) {
-    upper[i] = (char) std::toupper((unsigned char) upper[i]);
+  if (n == 2) {
+    // MT or 0M
+    const char c0 = (char) std::toupper((unsigned char) s[0]);
+    const char c1 = (char) std::toupper((unsigned char) s[1]);
+    return ((c0 == 'M') && (c1 == 'T')) || ((c0 == '0') && (c1 == 'M'));
   }
-  const char* prefixes[4] = {"CHROMOSOME_", "CHR_", "CHROMOSOME", "CHR"};
-  for (int k = 0; k < 4; k++) {
-    if (upper.compare(0, std::strlen(prefixes[k]), prefixes[k]) == 0) {
-      upper.erase(0, std::strlen(prefixes[k]));
-      break;
-    }
-  }
-  return (upper == "X") || (upper == "Y") || (upper == "Z") ||
-    (upper == "W") || (upper == "MT") || (upper == "M") || (upper == "0M");
+  return false;
 }
 
-
-// Function to convert a vector of characters into an R character vector,
-// reusing a single R string for each distinct character (rather than creating
-// a string for each element)
-inline CharacterVector chars_to_strings(const std::vector<char> &x) {
-  CharacterVector res(x.size());
-  // the R string of each of the 256 possible characters (created when first
-  // needed; each is protected by being stored in res)
-  std::vector<SEXP> char_strings(256, R_NilValue);
-  for (size_t i = 0; i < x.size(); i++) {
-    unsigned char c = x[i];
-    if (char_strings[c] == R_NilValue) {
-      char_strings[c] = Rf_mkCharLen(&x[i], 1);
-    }
-    SET_STRING_ELT(res, i, char_strings[c]);
-  }
-  return res;
-}
 
 // The names of the chromosomes, in order of appearance, with a hash table to
 // find the index of a name. The names are kept in a StringBuffer, and the
@@ -136,17 +142,15 @@ public:
 private:
   std::vector<int> slots; // the chromosome in each slot (-1 if empty)
   std::vector<uint32_t> hashes; // the hash of the name of each chromosome
-  // FNV-1a hash of a string, with the final mix of MurmurHash3 (so that all
-  // its bits, and so the slot, depend on all the characters)
+  // FNV-1a hash of a string, with the first round of the final mix of
+  // MurmurHash3 (mix64(), so that all its bits, and so the slot, depend on
+  // all the characters)
   static uint32_t hash(const char* s, size_t len) {
     uint64_t h = 14695981039346656037ULL;
     for (size_t i = 0; i < len; i++) {
       h = (h ^ (unsigned char) s[i]) * 1099511628211ULL;
     }
-    h ^= h >> 33;
-    h *= 0xff51afd7ed558ccdULL;
-    h ^= h >> 33;
-    return (uint32_t) h;
+    return (uint32_t) mix64<1>(h);
   }
   // double the size of the hash table, and put back the chromosomes
   void grow() {
@@ -162,8 +166,18 @@ private:
   }
 };
 
-// Function to split a string by multiple delimiters and return a vector of tokens
-inline std::vector<std::string> split_line(const std::string &s, const std::string &delimiters) {
+/**
+ * @brief Split a string by multiple delimiters into a vector of tokens
+ * @details Consecutive delimiters are a single separator, and delimiters at
+ *   the start or end of the string are ignored (so there are no empty
+ *   tokens), unlike skip_fields(), for which each tab starts a new field. It
+ *   is used for the header line with the sample names.
+ * @param s the string
+ * @param delimiters the characters that separate tokens
+ * @return the tokens
+ */
+inline std::vector<std::string> split_line(const std::string &s,
+                                           const std::string &delimiters) {
   std::vector<std::string> tokens;
   size_t start = s.find_first_not_of(delimiters), end = 0;
 
@@ -264,7 +278,13 @@ inline int32_t parse_position(const char* p, size_t len) {
   return position;
 }
 
-// the outcome of count_alt_alleles() and phased_genotype_bytes()
+// the outcome of count_alt_alleles() and phased_genotype_bytes(). Any value
+// other than GENOTYPES_OK is an error. The parallel loops over the lines of a
+// chunk reduce the statuses of the lines with max(), which only tells
+// whether the chunk has an error (GENOTYPES_OK must stay 0, below the
+// others); the error reported is then that of the first bad line, found by
+// parsing the lines again in order (stop_unphased_genotypes(),
+// stop_phased_genotypes()), so the order of the other codes does not matter
 enum GenotypeStatus {
   GENOTYPES_OK = 0,
   // the line has fewer genotypes than individuals
@@ -279,7 +299,10 @@ enum GenotypeStatus {
   UNPHASED_GENOTYPE = 4,
   // (phased genotypes only) a genotype is neither diploid nor haploid (e.g.
   // "0|1|1")
-  NOT_DIPLOID = 5
+  NOT_DIPLOID = 5,
+  // the line has more genotypes than individuals, or a tab after its last
+  // genotype (an empty field)
+  TOO_MANY_GENOTYPES = 6
 };
 
 // the provisional value of a haploid ALT allele, stored by
@@ -287,17 +310,48 @@ enum GenotypeStatus {
 // many alleles)
 const unsigned char haploid_alt_provisional = 254;
 
-/******************************************************************************
- * count the number of alternate alleles of each genotype of a line
- *
- * The genotypes start at the 10th field of the line (of length len), and the
- * genotype (GT) must be the first value of each field (as the VCF
- * specification requires, which we check in the FORMAT field). Each allele
- * of a biallelic SNP is a single character ('0', '1' or '.'), and alleles are
- * delimited by '/' or '|' (unphased or phased), so we jump from one allele to
- * the next, until we reach the end of the genotype section (':' or the end
- * of the field). A genotype with any missing allele is missing.
- *
+/**
+ * @brief Find the genotype of the first individual of a variant line
+ * @details The prologue shared by count_alt_alleles() and
+ *   phased_genotype_bytes(): it skips the 8 fields before FORMAT, checks that
+ *   FORMAT starts with GT (the genotype must be the first value of each
+ *   sample, as the VCF specification requires), and moves to the start of
+ *   the 10th field, the genotype of the first individual (NULL if the line
+ *   has no 10th field, which the callers report as too few genotypes). It
+ *   runs once per line (it is inlined in the parsers).
+ * @param line the line (a C string)
+ * @param line_end the end of the line (line + its length)
+ * @param p set to the start of the 10th field
+ * @return GENOTYPES_OK, or TOO_FEW_GENOTYPES if the line has no FORMAT, or
+ *   NO_GT_FORMAT if its FORMAT does not start with GT
+ */
+inline int first_genotype(const char* line, const char* line_end,
+                          const char* &p) {
+  // the FORMAT field (the 9th) must start with GT
+  p = skip_fields(line, 8);
+  if ((p == NULL) || (p >= line_end)) {
+    return TOO_FEW_GENOTYPES;
+  }
+  if ((p[0] != 'G') || (p[1] != 'T') ||
+      ((p[2] != ':') && (p[2] != '\t') && (p[2] != '\0'))) {
+    return NO_GT_FORMAT;
+  }
+  // the start of the 10th field
+  p = skip_fields(p, 1);
+  return GENOTYPES_OK;
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Count the number of alternate alleles of each genotype of a line
+ * @details The genotypes start at the 10th field of the line (of length len),
+ *   and the genotype (GT) must be the first value of each field (as the VCF
+ *   specification requires, which we check in the FORMAT field). Each allele
+ *   of a biallelic SNP is a single character ('0', '1' or '.'), and alleles
+ *   are delimited by '/' or '|' (unphased or phased), so we jump from one
+ *   allele to the next, until we reach the end of the genotype section (':' or
+ *   the end of the field). A genotype with any missing allele is missing.
  * @param line the line (a C string)
  * @param len the length of the line
  * @param alt_counts the array to store the counts of the n individuals
@@ -315,7 +369,9 @@ const unsigned char haploid_alt_provisional = 254;
  *   higher ploidy is stored as a homozygote (0 or its ploidy, as PLINK stores
  *   hemizygous genotypes), or, without ploidy, a haploid ALT allele is
  *   stored as haploid_alt_provisional (replaced once the ploidies are known)
- * @return a GenotypeStatus (GENOTYPES_OK if the genotypes are valid)
+ * @return a GenotypeStatus (GENOTYPES_OK if the genotypes are valid;
+ *   TOO_MANY_GENOTYPES if the line goes on after the genotype of the last
+ *   individual, with more fields or a tab at its end)
  */
 inline int count_alt_alleles(const char* line, size_t len,
                              unsigned char* alt_counts, size_t n,
@@ -326,17 +382,12 @@ inline int count_alt_alleles(const char* line, size_t len,
     return GENOTYPES_OK;
   }
   const char* line_end = line + len;
-  // the FORMAT field (the 9th) must start with GT
-  const char* p = skip_fields(line, 8);
-  if ((p == NULL) || (p >= line_end)) {
-    return TOO_FEW_GENOTYPES;
+  // the start of the genotypes (checking the FORMAT)
+  const char* p;
+  int format_status = first_genotype(line, line_end, p);
+  if (format_status != GENOTYPES_OK) {
+    return format_status;
   }
-  if ((p[0] != 'G') || (p[1] != 'T') ||
-      ((p[2] != ':') && (p[2] != '\t') && (p[2] != '\0'))) {
-    return NO_GT_FORMAT;
-  }
-  // the start of the 10th field
-  p = skip_fields(p, 1);
   bool invalid = false;
   for (size_t i = 0; i < n; i++) {
     if ((p == NULL) || (p > line_end)) {
@@ -385,18 +436,26 @@ inline int count_alt_alleles(const char* line, size_t len,
     // move to the next field
     p = field_end + 1;
   }
-  return invalid ? INVALID_GENOTYPE : GENOTYPES_OK;
+  if (invalid) {
+    return INVALID_GENOTYPE;
+  }
+  // the last genotype must end the line (p is then past the end of the
+  // line): otherwise there are more fields, or a tab at the end of the line
+  // (checked once per line, after the loop over the genotypes)
+  return (p <= line_end) ? TOO_MANY_GENOTYPES : GENOTYPES_OK;
 }
 
-/******************************************************************************
- * the phased bytes of the genotypes of a line
- *
- * As count_alt_alleles(), but for phased diploid genotypes (see
- * `?code_phased` in R): for each individual, this stores phased_lut[2 * a +
- * b] for a genotype a|b (with a and b equal to 0 for the reference allele
- * and 1 for the alternate allele), or missing_value if any of its alleles is
- * missing (e.g. ".|.", "0|."), or if it is a single missing allele (".").
- *
+/******************************************************************************/
+
+/**
+ * @brief The phased bytes of the genotypes of a line
+ * @details As count_alt_alleles(), but for phased diploid genotypes (see
+ *   `?code_phased` in R): for each individual, this stores phased_lut[2 * a +
+ *   b] for a genotype a|b (with a and b equal to 0 for the reference allele
+ *   and 1 for the alternate allele), or missing_value if any of its alleles is
+ *   missing (e.g. ".|.", "0|."), or if it is a single missing allele ("."). A
+ *   haploid genotype ('0' or '1', e.g. the X of a male) is stored as a
+ *   homozygote (0|0 or 1|1), as PLINK stores hemizygous genotypes.
  * @param line the line (a C string)
  * @param len the length of the line
  * @param bytes the array to store the bytes of the n individuals
@@ -405,11 +464,10 @@ inline int count_alt_alleles(const char* line, size_t len,
  * @param phased_lut the bytes of the genotypes 0|0, 0|1, 1|0 and 1|1
  * @param bad_indiv set to the (0-based) index of the individual whose
  *   genotype could not be read, if the status is not GENOTYPES_OK
- * A haploid genotype ('0' or '1', e.g. the X of a male) is stored as a
- * homozygote (0|0 or 1|1), as PLINK stores hemizygous genotypes.
  * @return a GenotypeStatus: any unphased genotype (with '/') is
- *   UNPHASED_GENOTYPE, and a genotype with valid alleles that is neither
- *   diploid nor haploid is NOT_DIPLOID
+ *   UNPHASED_GENOTYPE, a genotype with valid alleles that is neither
+ *   diploid nor haploid is NOT_DIPLOID, and a line that goes on after the
+ *   genotype of the last individual is TOO_MANY_GENOTYPES
  */
 inline int phased_genotype_bytes(const char* line, size_t len,
                                  unsigned char* bytes, size_t n,
@@ -421,17 +479,12 @@ inline int phased_genotype_bytes(const char* line, size_t len,
     return GENOTYPES_OK;
   }
   const char* line_end = line + len;
-  // the FORMAT field (the 9th) must start with GT
-  const char* p = skip_fields(line, 8);
-  if ((p == NULL) || (p >= line_end)) {
-    return TOO_FEW_GENOTYPES;
+  // the start of the genotypes (checking the FORMAT)
+  const char* p;
+  int format_status = first_genotype(line, line_end, p);
+  if (format_status != GENOTYPES_OK) {
+    return format_status;
   }
-  if ((p[0] != 'G') || (p[1] != 'T') ||
-      ((p[2] != ':') && (p[2] != '\t') && (p[2] != '\0'))) {
-    return NO_GT_FORMAT;
-  }
-  // the start of the 10th field
-  p = skip_fields(p, 1);
   for (size_t i = 0; i < n; i++) {
     bad_indiv = i;
     if ((p == NULL) || (p > line_end)) {
@@ -480,11 +533,16 @@ inline int phased_genotype_bytes(const char* line, size_t len,
     // move to the next field
     p = field_end + 1;
   }
-  return GENOTYPES_OK;
+  // the last genotype must end the line (as in count_alt_alleles())
+  return (p <= line_end) ? TOO_MANY_GENOTYPES : GENOTYPES_OK;
 }
 
-// Function to stop with the error of a GenotypeStatus (other than
-// GENOTYPES_OK), for the VCF `what` (e.g. "the VCF" or "the VCF <file>")
+/**
+ * @brief Stop with the error of a GenotypeStatus (other than GENOTYPES_OK)
+ * @param status the GenotypeStatus
+ * @param what the VCF named in the error (e.g. "the VCF" or "the VCF
+ *   <file>")
+ */
 inline void stop_genotype_status(int status, const std::string &what) {
   if (status == TOO_FEW_GENOTYPES) {
     stop("a variant line of " + what +
@@ -498,13 +556,64 @@ inline void stop_genotype_status(int status, const std::string &what) {
     stop("the FORMAT of a variant of " + what + " does not start with GT " +
          "(the genotype should be the first value of each sample)");
   }
+  if (status == TOO_MANY_GENOTYPES) {
+    stop("a variant line of " + what + " has more genotypes than " +
+         "individuals (or a tab at its end)");
+  }
 }
 
-// Function to stop with the error of the first phased genotype that could
-// not be read, among the lines `snp_lines` of a chunk (the lines are parsed in
-// parallel, so the first error of the file is found by parsing them again in
-// order, which is only done when there is an error), naming the individual
-// and the locus (chromosome:position), and the VCF `file` (if not "")
+/******************************************************************************/
+
+/**
+ * @brief Stop with the error of the first line of unphased genotypes that
+ *   could not be read
+ * @details The genotypes of the lines of a chunk are counted in parallel, and
+ *   the parallel loop only tells whether any line has an error (with a max
+ *   reduction of the GenotypeStatus of the lines, which would report the
+ *   largest status code of the chunk rather than its first error). So, once
+ *   there is an error, the lines are parsed again in order (as
+ *   stop_phased_genotypes() does for phased genotypes), and this stops with
+ *   the error of the first line that can not be read, as a serial reading
+ *   would. This is only done on the error path, so it costs nothing when the
+ *   genotypes are valid.
+ * @param line_start,line_len the lines of the chunk (start and length)
+ * @param snp_lines the lines of the chunk that are biallelic snps, in order
+ * @param n the number of individuals
+ * @param what the VCF named in the error ("the VCF" or "the VCF <file>")
+ */
+inline void stop_unphased_genotypes(const std::vector<char*> &line_start,
+                                    const std::vector<size_t> &line_len,
+                                    const std::vector<size_t> &snp_lines,
+                                    size_t n, const std::string &what) {
+  // (the counts, the missing value, the allele counted and the ploidies do
+  // not change the status of a line)
+  std::vector<unsigned char> counts(n);
+  size_t max_alleles = 0;
+  size_t min_alleles = SIZE_MAX;
+  for (size_t k = 0; k < snp_lines.size(); k++) {
+    size_t l = snp_lines[k];
+    int status = count_alt_alleles(line_start[l], line_len[l], counts.data(),
+                                   n, 0, '1', max_alleles, min_alleles, NULL);
+    if (status != GENOTYPES_OK) {
+      stop_genotype_status(status, what);
+    }
+  }
+}
+
+/**
+ * @brief Stop with the error of the first phased genotype that could not be
+ *   read
+ * @details The lines of a chunk are parsed in parallel, so the first error
+ *   of the file is found by parsing them again in order (which is only done
+ *   when there is an error); the error names the individual and the locus
+ *   (chromosome:position), and the VCF `file` (if not "").
+ * @param line_start,line_len the lines of the chunk (start and length)
+ * @param snp_lines the lines of the chunk that are biallelic snps, in order
+ * @param n the number of individuals
+ * @param phased_lut the bytes of the genotypes 0|0, 0|1, 1|0 and 1|1
+ * @param samples the names of the individuals
+ * @param file the VCF named in the error, or ""
+ */
 inline void stop_phased_genotypes(const std::vector<char*> &line_start,
                                   const std::vector<size_t> &line_len,
                                   const std::vector<size_t> &snp_lines,
@@ -537,6 +646,9 @@ inline void stop_phased_genotypes(const std::vector<char*> &line_start,
     if (status == TOO_FEW_GENOTYPES) {
       stop("the line of locus " + locus +
            " has fewer genotypes than individuals");
+    } else if (status == TOO_MANY_GENOTYPES) {
+      stop("the line of locus " + locus +
+           " has more genotypes than individuals (or a tab at its end)");
     } else if (status == UNPHASED_GENOTYPE) {
       stop("the genotype of " + where + " is unphased (with '/'): phased " +
            "genotypes need '|' between their alleles (use phased = FALSE " +
@@ -572,32 +684,56 @@ inline bool read_phased_lut(const IntegerVector &phased_lut,
 }
 
 
-// A writer that appends bytes to a new file, and removes the file if it is
-// destroyed before finish() (e.g. when an error stops the parsing)
-// Write the line of a biallelic snp to the locus sidecar (see
-// loci_sidecar.h): its key (its integer name, the index of the snp among the
-// biallelic snps of the file), its name, its chromosome and its position. The
-// name is its ID, or, for a missing ID ".", the chromosome and position (with
-// "NA" for a missing chromosome ".", as vcfR does), as vcf_to_bk() fills the
-// names it reads, so that the names are those that names_as_int = FALSE
-// gives
+/**
+ * @brief Append the name of a biallelic snp to a sink
+ * @details The name is the ID of the snp, or, for a missing ID ".", its
+ *   chromosome and position joined by "_" (e.g. "1_752566"), with "NA" for a
+ *   missing chromosome "." (as vcfR fills missing IDs). This is the only
+ *   place where the rule is written: the names kept in memory
+ *   (add_locus_name(), names_as_int = FALSE) and those of the locus sidecar
+ *   (write_locus_line(), names_as_int = TRUE) must agree, so that the
+ *   sidecar gives back the names that names_as_int = FALSE gives.
+ * @param sink a sink with add(const char*, size_t) and add_int(int64_t)
+ * @param field_start,field_len the start and length of the first fields of
+ *   the line of the snp (CHROM, POS and ID; see find_locus_meta())
+ * @param position the position of the snp
+ */
+template <class Sink>
+inline void append_locus_name(Sink &sink, const char* const* field_start,
+                              const size_t* field_len, int32_t position) {
+  if ((field_len[2] == 1) && (field_start[2][0] == '.')) {
+    // a missing ID: the chromosome (or "NA") and the position
+    if ((field_len[0] == 1) && (field_start[0][0] == '.')) {
+      sink.add("NA", 2);
+    } else {
+      sink.add(field_start[0], field_len[0]);
+    }
+    sink.add("_", 1);
+    sink.add_int(position);
+  } else {
+    sink.add(field_start[2], field_len[2]);
+  }
+}
+
+/**
+ * @brief Write the line of a biallelic snp to the locus sidecar
+ * @details The line (see loci_sidecar.h) holds its key (its integer name,
+ *   the index of the snp among the biallelic snps of the file), its name (as
+ *   given by append_locus_name()), its chromosome and its position.
+ * @param writer a SidecarWriter, or a StringSink (the lines of the snps
+ *   parsed by a thread)
+ * @param key the key of the snp
+ * @param field_start,field_len the start and length of the first fields of
+ *   the line of the snp (CHROM, POS and ID)
+ * @param position the position of the snp
+ */
 template <class Sink>
 inline void write_locus_line(Sink &writer, size_t key,
                              const char* const* field_start,
                              const size_t* field_len, int32_t position) {
   writer.add_int(key);
   writer.tab();
-  if ((field_len[2] == 1) && (field_start[2][0] == '.')) {
-    if ((field_len[0] == 1) && (field_start[0][0] == '.')) {
-      writer.add("NA", 2);
-    } else {
-      writer.add(field_start[0], field_len[0]);
-    }
-    writer.add("_", 1);
-    writer.add_int(position);
-  } else {
-    writer.add(field_start[2], field_len[2]);
-  }
+  append_locus_name(writer, field_start, field_len, position);
   writer.tab();
   writer.add(field_start[0], field_len[0]);
   writer.tab();
@@ -605,121 +741,131 @@ inline void write_locus_line(Sink &writer, size_t key,
   writer.end_line();
 }
 
-// A sink for write_locus_line() that appends to a string (the lines of the
-// locus sidecar of the loci parsed by a thread, see vcf_to_bk())
+/**
+ * @brief A sink for write_locus_line() that appends to a string
+ * @details It holds the lines of the locus sidecar of the loci parsed by a
+ *   thread (see vcf_to_bk()), which are then added to the sidecar in order.
+ */
 struct StringSink {
   std::string buffer;
   void add(const char* x, size_t len) { buffer.append(x, len); }
-  void add_int(int64_t x) {
-    char digits[24];
-    int n = 0;
-    uint64_t u = (x < 0) ? (uint64_t) (-(x + 1)) + 1 : (uint64_t) x;
-    do {
-      digits[n++] = '0' + (char) (u % 10);
-      u /= 10;
-    } while (u > 0);
-    if (x < 0) {
-      digits[n++] = '-';
-    }
-    // (the digits are in reverse order)
-    std::reverse(digits, digits + n);
-    buffer.append(digits, n);
-  }
+  void add_int(int64_t x) { append_int(buffer, x); }
   void tab() { buffer.push_back('\t'); }
   void end_line() { buffer.push_back('\n'); }
 };
 
-// The metadata of a biallelic snp found by a thread (see vcf_to_bk()): its
-// chromosome and ID (pointers into its line), position, alleles, and line
+/**
+ * @brief Add the name of a biallelic snp to the names read into memory
+ * @details The name (see append_locus_name()) is appended to the characters
+ *   of the StringBuffer, without a temporary string, and then ended as a new
+ *   string of the buffer.
+ * @param names the names of the loci (a StringBuffer)
+ * @param field_start,field_len the start and length of the first fields of
+ *   the line of the snp (CHROM, POS and ID)
+ * @param position the position of the snp
+ */
+inline void add_locus_name(StringBuffer &names,
+                           const char* const* field_start,
+                           const size_t* field_len, int32_t position) {
+  // (a sink for append_locus_name() that appends to the characters of the
+  // buffer)
+  struct NameSink {
+    std::string &chars;
+    void add(const char* x, size_t len) { chars.append(x, len); }
+    void add_int(int64_t x) { append_int(chars, x); }
+  };
+  NameSink sink = {names.chars};
+  append_locus_name(sink, field_start, field_len, position);
+  names.starts.push_back(names.chars.size());
+}
+
+/**
+ * @brief The metadata of a biallelic snp of a VCF
+ * @details Found by the serial phase or by a thread of vcf_to_bk(), which
+ *   adds it to the loci with add_snp(): its chromosome and ID are pointers
+ *   into its line (valid while the chunk of lines is), with its position,
+ *   its alleles and its line in the chunk.
+ */
 struct SnpMeta {
-  const char* field_start[3];
-  size_t field_len[3];
-  int32_t position;
-  char ref;
-  char alt;
-  size_t line;
+  const char* field_start[3]; // the start of CHROM, POS and ID in the line
+  size_t field_len[3]; // their lengths
+  int32_t position; // the position (POS)
+  char ref; // the REF allele
+  char alt; // the ALT allele
+  size_t line; // the line of the snp in the chunk
 };
 
-// The biallelic snps of a range of lines of a chunk, parsed by a thread, and
-// the first error (the line of an error, and its type: 1 for a line with
-// fewer than 5 fields, 2 for a position that is not a valid integer)
+/**
+ * @brief The biallelic snps of a range of lines of a chunk, parsed by a
+ *   thread of vcf_to_bk()
+ * @details With their lines of the locus sidecar (if one is written), and
+ *   the first error of the range: its line, and its type (1 for a line with
+ *   fewer than 5 fields, 2 for a position that is not a valid integer; 0 for
+ *   none).
+ */
 struct ParsedLines {
-  std::vector<SnpMeta> snps;
-  StringSink sidecar;
-  int error;
-  size_t error_line;
+  std::vector<SnpMeta> snps; // the biallelic snps, in order
+  StringSink sidecar; // their lines of the locus sidecar
+  int error; // the type of the first error (0 for none)
+  size_t error_line; // its line in the chunk
 };
 
-class BkWriter {
+/**
+ * @brief A writer that appends bytes to a new backing file
+ * @details The file is removed if the writer is destroyed before finish()
+ *   (e.g. when an error stops the parsing; see TempFileWriter in
+ *   loci_sidecar.h).
+ */
+class BkWriter : public TempFileWriter {
 public:
   explicit BkWriter(const std::string &filename)
-    : filename(filename), finished(false) {
-    fp = std::fopen(filename.c_str(), "wb");
-    if (fp == NULL) {
-      stop("could not create the backing file " + filename);
-    }
-  }
-  ~BkWriter() {
-    if (!finished) {
-      if (fp != NULL) {
-        std::fclose(fp);
-      }
-      std::remove(filename.c_str());
-    }
-  }
+    : TempFileWriter(filename, "the backing file ") {}
+  // append the bytes of x
   void write(const std::vector<unsigned char> &x) {
-    if ((x.size() > 0) &&
-        (std::fwrite(&x[0], 1, x.size(), fp) != x.size())) {
-      stop("error writing the backing file " + filename);
-    }
+    write_bytes(x.data(), x.size());
   }
-  void finish() {
-    if (std::fclose(fp) != 0) {
-      fp = NULL;
-      stop("error writing the backing file " + filename);
-    }
-    fp = NULL;
-    finished = true;
-  }
-
-private:
-  std::string filename;
-  std::FILE* fp;
-  bool finished;
+  // close the file, which keeps it
+  void finish() { close_file(); }
 };
 
-/******************************************************************************
- * Read a VCF into a loci table and a backing file of genotypes
+/******************************************************************************/
+
+/**
+ * @brief Read a VCF into a loci table and a backing file of genotypes
+ * @details This function reads the VCF once: it creates a loci table with the
+ *   information on the biallelic snps, finds the sample names and the ploidy
+ *   of each individual, and writes the number of alternate alleles of each
+ *   individual at each biallelic snp to the backing file of an FBM (one byte
+ *   per genotype, the genotypes of a locus one after the other, with
+ *   max_ploidy + 1 for missing genotypes).
  *
- * This function reads the VCF once: it creates a loci table with the
- * information on the biallelic snps, finds the sample names and the ploidy of
- * each individual, and writes the number of alternate alleles of each
- * individual at each biallelic snp to the backing file of an FBM (one byte
- * per genotype, the genotypes of a locus one after the other, with max_ploidy
- * + 1 for missing genotypes).
+ *   The ploidy of each individual is the number of alleles of its genotype in
+ *   the first variant; for individuals whose genotype is missing (".") there,
+ *   we use their first genotype that is not "." in the next 10,000 variants
+ *   (ploidy_search_variants; or else the largest ploidy of the other
+ *   individuals, or 2). Haploid genotypes on sex chromosomes and mtDNA (e.g.
+ *   the X of a male) count as missing here; individuals that only have
+ *   those, in a file where no individual has a known ploidy (e.g. a VCF of
+ *   mtDNA), are flagged in `ploidy_hemizygous`.
+ *   Until those ploidies are known, the genotypes are kept in memory, with
+ *   provisional values: 255 for missing genotypes (provisional_missing), and
+ *   254 for haploid ALT alleles (haploid_alt_provisional), whose dosage is the
+ *   ploidy of their individual; both are replaced once the ploidies are known.
  *
- * The ploidy of each individual is the number of alleles of its genotype in
- * the first variant; for individuals whose genotype is missing (".") there,
- * we use their first genotype that is not "." in the next 1000 variants (or
- * else the largest ploidy of the other individuals, or 2). Until those
- * ploidies are known, the genotypes are kept in memory, with 255 as a
- * provisional value for missing genotypes.
+ *   To limit memory use with many loci, chromosomes are returned as an integer
+ *   index (1-based) into a vector of chromosome names (in order of
+ *   appearance), alleles (a single character for biallelic snps) are stored as
+ *   characters, and locus names are only read if they are needed.
  *
- * To limit memory use with many loci, chromosomes are returned as an integer
- * index (1-based) into a vector of chromosome names (in order of appearance),
- * alleles (a single character for biallelic snps) are stored as characters,
- * and locus names are only read if they are needed.
+ *   The lines are read a chunk at a time: the metadata of the loci are read in
+ *   order, and the genotypes of the biallelic snps of a chunk are then counted
+ *   in parallel (with n_threads threads), as are the blocks of a BGZF file
+ *   decompressed.
  *
- * The lines are read a chunk at a time: the metadata of the loci are read in
- * order, and the genotypes of the biallelic snps of a chunk are then counted
- * in parallel (with n_threads threads), as are the blocks of a BGZF file
- * decompressed.
- *
- * With read_genotypes = false, only the loci, the samples and their ploidy
- * are read (no backing file is created): this is the first pass of
- * gt_merge_vcfs() and gt_concat_vcfs(), whose second pass
- * (vcf_merge_genotypes()) reads the genotypes.
- *
+ *   With read_genotypes = false, only the loci, the samples and their ploidy
+ *   are read (no backing file is created): this is the first pass of
+ *   gt_merge_vcfs() and gt_concat_vcfs(), whose second pass
+ *   (vcf_merge_genotypes()) reads the genotypes.
  * @param filename The name of the VCF file to parse
  * @param bk_file The name of the backing file to create (ignored if
  *   read_genotypes is false)
@@ -756,7 +902,10 @@ private:
  * @return a list with the loci table (`loci_tbl`), `chromosome_names`,
  *   `sample_names`, the `ploidy` of each individual, `ploidy_guessed`,
  *   whether its ploidy was guessed (its genotypes were all missing in the
- *   first variants), and the smallest number of alleles of a genotype that
+ *   first variants), `ploidy_hemizygous`, whether its ploidy was set to 2
+ *   because no individual had a known ploidy and its only genotypes in the
+ *   first variants were haploid on sex chromosomes or mtDNA (so that R can
+ *   warn about it), and the smallest number of alleles of a genotype that
  *   is not missing (`min_alleles`, NA if none) and the largest number of
  *   alleles of a genotype (`max_alleles`), if the genotypes were read
  *   (unphased)
@@ -774,7 +923,7 @@ List vcf_to_bk(std::string filename, std::string bk_file,
   // are we storing phased genotypes? (as bytes of phased_lut)
   unsigned char phased_bytes[4] = {0, 0, 0, 0};
   const bool phased = read_phased_lut(phased_lut, phased_bytes);
-  VcfLineReader reader(filename, n_threads);
+  LineReader reader(filename, n_threads);
   // the locus sidecar, written in order as the metadata of the loci are read
   std::unique_ptr<SidecarWriter> loci_writer;
   if (!loci_file.empty()) {
@@ -809,16 +958,22 @@ List vcf_to_bk(std::string filename, std::string bk_file,
   // guessed, because its genotypes were all missing in the first variants)
   std::vector<int> ploidy;
   std::vector<int> ploidy_guessed;
+  // whether each individual had a haploid genotype on a sex chromosome or
+  // mtDNA while its ploidy was unknown (which gives no information on its
+  // ploidy), and whether its ploidy was then set to 2 only because no
+  // individual had a known ploidy (e.g. a VCF of mtDNA, or of the Y)
+  std::vector<char> hemizygous_call;
+  std::vector<int> ploidy_hemizygous;
   std::vector<std::string> sample_names;
   std::string last_header_line; // the last line of the header has the samples
   bool first_variant = true;
 
   // individuals whose genotypes have all been missing (".") so far, and the
   // number of variants in which we still look for their ploidy (we only look
-  // in the first few variants, so that the search does not slow down
-  // parsing)
+  // in the first variants, see ploidy_search_variants, so that the search
+  // does not slow down parsing)
   std::vector<size_t> unknown_ploidy;
-  int ploidy_lines_left = 1000;
+  int ploidy_lines_left = ploidy_search_variants;
   // whether the ploidies are known (and so the value for missing genotypes)
   bool ploidy_known = false;
   const unsigned char provisional_missing = 255;
@@ -843,18 +998,24 @@ List vcf_to_bk(std::string filename, std::string bk_file,
   // far, and replace the provisional value for missing genotypes
   auto set_ploidy = [&]() {
     ploidy_guessed.assign(ploidy.size(), 0);
+    ploidy_hemizygous.assign(ploidy.size(), 0);
     if (!unknown_ploidy.empty()) {
       int default_ploidy = 0;
       for (size_t i = 0; i < ploidy.size(); ++i) {
         default_ploidy = std::max(default_ploidy, ploidy[i]);
       }
-      if (default_ploidy == 0) {
+      // (no individual has a known ploidy: those with haploid genotypes on
+      // sex chromosomes or mtDNA are flagged, as their ploidy of 2 is only a
+      // guess)
+      const bool no_ploidy_known = (default_ploidy == 0);
+      if (no_ploidy_known) {
         default_ploidy = 2;
       }
       for (size_t i = 0; i < ploidy.size(); ++i) {
         if (ploidy[i] == 0) {
           ploidy[i] = default_ploidy;
           ploidy_guessed[i] = 1;
+          ploidy_hemizygous[i] = no_ploidy_known && hemizygous_call[i];
         }
       }
       unknown_ploidy.clear();
@@ -891,6 +1052,27 @@ List vcf_to_bk(std::string filename, std::string bk_file,
   std::vector<size_t> snp_lines;
   // the snps parsed by each thread (see below)
   std::vector<ParsedLines> parts;
+  // add a biallelic snp to the loci metadata (in order), and its line to
+  // the lines whose genotypes are read
+  auto add_snp = [&](const SnpMeta &snp) {
+    // find the index of the chromosome (loci are usually sorted by
+    // chromosome, so we only need a lookup when the chromosome changes)
+    if ((this_chromosome < 0) ||
+        !chromosomes.is(this_chromosome, snp.field_start[0],
+                        snp.field_len[0])) {
+      this_chromosome = chromosomes.find_or_add(snp.field_start[0],
+                                                snp.field_len[0]);
+    }
+    chromosome_index.push_back(this_chromosome + 1);
+    physical_pos.push_back(snp.position);
+    if (read_names) {
+      add_locus_name(marker_id, snp.field_start, snp.field_len,
+                     snp.position);
+    }
+    allele1.push_back(snp.alt);
+    allele2.push_back(snp.ref);
+    snp_lines.push_back(snp.line);
+  };
   while (reader.next_chunk(line_start, line_len)) {
     snp_lines.clear();
     const size_t n_lines = line_start.size();
@@ -936,16 +1118,24 @@ List vcf_to_bk(std::string filename, std::string bk_file,
         const char* p = skip_fields(line, 9);
         while (p != NULL) {
           int this_ploidy = genotype_ploidy(p);
-          if (hemizygous_line && (this_ploidy == 1)) {
+          const bool hemizygous = hemizygous_line && (this_ploidy == 1);
+          if (hemizygous) {
             this_ploidy = 0;
           }
           if (this_ploidy == 0) {
             unknown_ploidy.push_back(ploidy.size());
           }
           ploidy.push_back(this_ploidy);
+          hemizygous_call.push_back(hemizygous);
           p = skip_fields(p, 1);
         }
         n_individuals = ploidy.size();
+        // a tab at the end of the line would be read as an extra (empty)
+        // genotype, and give the confusing error below
+        if ((n_individuals > 0) && (line[len - 1] == '\t')) {
+          stop("the first variant line of the VCF ends with a tab (an " +
+               std::string("empty genotype field)"));
+        }
         // each sample in the header needs a genotype (otherwise the error
         // would only come once the FBM is created, from its number of rows)
         if (n_individuals != sample_names.size()) {
@@ -976,6 +1166,7 @@ List vcf_to_bk(std::string filename, std::string bk_file,
           int this_ploidy = (p != NULL) ? genotype_ploidy(p) : 0;
           if (hemizygous_line && (this_ploidy == 1)) {
             this_ploidy = 0;
+            hemizygous_call[i] = 1;
           }
           if (this_ploidy > 0) {
             ploidy[i] = this_ploidy;
@@ -993,35 +1184,22 @@ List vcf_to_bk(std::string filename, std::string bk_file,
       // Check if the marker is biallelic SNP (REF and ALT allele are single
       // character); if yes, get the metadata and genotypes of this locus
       if (is_biallelic_snp(field_len)) {
-        // find the index of the chromosome (loci are usually sorted by
-        // chromosome, so we only need a lookup when the chromosome changes)
-        if ((this_chromosome < 0) ||
-            !chromosomes.is(this_chromosome, field_start[0], field_len[0])) {
-          this_chromosome = chromosomes.find_or_add(field_start[0],
-                                                    field_len[0]);
+        SnpMeta snp;
+        for (int f = 0; f < 3; f++) {
+          snp.field_start[f] = field_start[f];
+          snp.field_len[f] = field_len[f];
         }
-        chromosome_index.push_back(this_chromosome + 1);
-        physical_pos.push_back(parse_position(field_start[1], field_len[1]));
-        if (read_names) {
-          if ((field_len[2] == 1) && (field_start[2][0] == '.')) {
-            // a missing ID: the chromosome and position (as
-            // write_locus_line() writes it to the sidecar)
-            std::string filled = ((field_len[0] == 1) &&
-                                  (field_start[0][0] == '.')) ? "NA" :
-              std::string(field_start[0], field_len[0]);
-            filled += "_" + std::to_string(physical_pos.back());
-            marker_id.push_back(filled);
-          } else {
-            marker_id.push_back(field_start[2], field_len[2]);
-          }
-        }
+        snp.position = parse_position(field_start[1], field_len[1]);
+        snp.ref = field_start[3][0];
+        snp.alt = field_start[4][0];
+        snp.line = l;
+        add_snp(snp);
+        // (its line of the locus sidecar, keyed by its index among the
+        // biallelic snps)
         if (loci_writer) {
-          write_locus_line(*loci_writer, physical_pos.size(), field_start,
-                           field_len, physical_pos.back());
+          write_locus_line(*loci_writer, physical_pos.size(),
+                           snp.field_start, snp.field_len, snp.position);
         }
-        allele1.push_back(field_start[4][0]);
-        allele2.push_back(field_start[3][0]);
-        snp_lines.push_back(l);
       }
     }
     if (l < n_lines) {
@@ -1115,33 +1293,7 @@ List vcf_to_bk(std::string filename, std::string bk_file,
       for (int t = 0; t < n_parts; t++) {
         const ParsedLines &part = parts[t];
         for (size_t k = 0; k < part.snps.size(); k++) {
-          const SnpMeta &snp = part.snps[k];
-          // (loci are usually sorted by chromosome, so we only need a lookup
-          // when the chromosome changes)
-          if ((this_chromosome < 0) ||
-              !chromosomes.is(this_chromosome, snp.field_start[0],
-                              snp.field_len[0])) {
-            this_chromosome = chromosomes.find_or_add(snp.field_start[0],
-                                                      snp.field_len[0]);
-          }
-          chromosome_index.push_back(this_chromosome + 1);
-          physical_pos.push_back(snp.position);
-          if (read_names) {
-            if ((snp.field_len[2] == 1) && (snp.field_start[2][0] == '.')) {
-              // a missing ID: the chromosome and position (as
-              // write_locus_line() writes it to the sidecar)
-              std::string filled = ((snp.field_len[0] == 1) &&
-                                    (snp.field_start[0][0] == '.')) ? "NA" :
-                std::string(snp.field_start[0], snp.field_len[0]);
-              filled += "_" + std::to_string(snp.position);
-              marker_id.push_back(filled);
-            } else {
-              marker_id.push_back(snp.field_start[2], snp.field_len[2]);
-            }
-          }
-          allele1.push_back(snp.alt);
-          allele2.push_back(snp.ref);
-          snp_lines.push_back(snp.line);
+          add_snp(part.snps[k]);
         }
         if (loci_writer) {
           loci_writer->add_lines(part.sidecar.buffer);
@@ -1198,6 +1350,13 @@ List vcf_to_bk(std::string filename, std::string bk_file,
           n_individuals, this_missing, '1', chunk_max_alleles,
           chunk_min_alleles, this_ploidy);
         status = std::max(status, line_status);
+      }
+      // (the first error of the chunk, found by parsing its lines again)
+      if (status != GENOTYPES_OK) {
+        stop_unphased_genotypes(line_start, line_len, snp_lines,
+                                n_individuals,
+                                error_file.empty() ? "the VCF" :
+                                  "the VCF " + error_file);
       }
     }
     if (status != GENOTYPES_OK) {
@@ -1281,32 +1440,128 @@ List vcf_to_bk(std::string filename, std::string bk_file,
                        Named("ploidy") = ploidy,
                        Named("ploidy_guessed") = LogicalVector(
                          ploidy_guessed.begin(), ploidy_guessed.end()),
+                       Named("ploidy_hemizygous") = LogicalVector(
+                         ploidy_hemizygous.begin(), ploidy_hemizygous.end()),
                        Named("min_alleles") = (min_alleles == SIZE_MAX) ?
                          NA_INTEGER : (int) min_alleles,
                        Named("max_alleles") = (int) max_alleles));
 }
 
-/******************************************************************************
- * Write the genotypes of a VCF into the FBM of several merged VCFs
+/******************************************************************************/
+
+/**
+ * @brief The targets of the genotypes of a file in the FBM of several merged
+ *   files
+ * @details The rows and columns of the merged FBM where vcf_merge_genotypes()
+ *   and bk_merge_genotypes() write the genotypes of a file, with the alleles
+ *   to swap and the ploidy of its individuals, checked by
+ *   check_merge_targets() and copied into C++ vectors (so that the parallel
+ *   loops do not touch R objects).
+ */
+struct MergeTargets {
+  unsigned char* bm; // the raw bytes of the merged FBM (column-major)
+  size_t n_rows; // number of rows of the merged FBM
+  size_t n_cols; // number of columns of the merged FBM
+  size_t n_individuals; // number of individuals of the file
+  long n_snps; // number of biallelic snps of the file
+  bool any_swap; // whether `swap` was given (not empty)
+  bool reorder; // whether the rows are given by `row` (not row_offset)
+  std::vector<size_t> row_vec; // the row of each individual (with reorder)
+  std::vector<int> col_vec; // the column of each snp (-1 if not kept)
+  std::vector<char> swap_vec; // whether the alleles of each snp are swapped
+  std::vector<int> ploidy_vec; // the ploidy of each individual
+};
+
+/**
+ * @brief Check where the genotypes of a file go in the FBM of several merged
+ *   files
+ * @details The checks shared by vcf_merge_genotypes() and
+ *   bk_merge_genotypes(): the rows of the file (row_offset onwards, or
+ *   `row`) and the columns of its snps must be within the FBM, and `swap`
+ *   must be empty or have one value per snp.
+ * @param BM the merged FBM.code256
+ * @param row_offset the (0-based) row of the first individual of the file
+ *   (ignored if `row` is not empty)
+ * @param row the (0-based) row of each individual, or an empty vector
+ * @param col the (0-based) column of each biallelic snp (-1 or NA if not
+ *   kept)
+ * @param swap whether the alleles of each snp are swapped, or an empty vector
+ * @param ploidy the ploidy of each individual of the file
+ * @return the checked targets (see MergeTargets)
+ */
+inline MergeTargets check_merge_targets(Environment BM, int row_offset,
+                                        const IntegerVector& row,
+                                        const IntegerVector& col,
+                                        const LogicalVector& swap,
+                                        const IntegerVector& ploidy) {
+  MergeTargets t;
+  XPtr<FBM_RW> xp_bm = BM["address_rw"];
+  t.bm = static_cast<unsigned char*>(xp_bm->matrix());
+  t.n_rows = xp_bm->nrow();
+  t.n_cols = xp_bm->ncol();
+  t.n_individuals = ploidy.size();
+  t.n_snps = col.size();
+  t.any_swap = swap.size() > 0;
+  t.reorder = row.size() > 0;
+  // check that the rows and columns of this file are within the FBM
+  if (t.reorder) {
+    if ((size_t) row.size() != t.n_individuals) {
+      stop("'row' should have one value per individual");
+    }
+    t.row_vec.resize(t.n_individuals);
+    for (size_t i = 0; i < t.n_individuals; i++) {
+      if ((row[i] == NA_INTEGER) || (row[i] < 0) ||
+          ((size_t) row[i] >= t.n_rows)) {
+        stop("'row' is out of the bounds of the merged FBM");
+      }
+      t.row_vec[i] = row[i];
+    }
+  } else if ((row_offset < 0) ||
+             ((size_t) row_offset + t.n_individuals > t.n_rows)) {
+    stop("the merged FBM does not have enough rows for this file");
+  }
+  for (long k = 0; k < t.n_snps; k++) {
+    if ((col[k] != NA_INTEGER) && (col[k] >= 0) &&
+        ((size_t) col[k] >= t.n_cols)) {
+      stop("'col' is out of the bounds of the merged FBM");
+    }
+  }
+  if (t.any_swap && (swap.size() != t.n_snps)) {
+    stop("'swap' should have one value per biallelic snp");
+  }
+  // (copies, so that the parallel loops do not touch R objects)
+  t.col_vec.assign(col.begin(), col.end());
+  t.swap_vec.assign(t.n_snps, 0);
+  if (t.any_swap) {
+    for (long k = 0; k < t.n_snps; k++) {
+      t.swap_vec[k] = (swap[k] == TRUE);
+    }
+  }
+  t.ploidy_vec.assign(ploidy.begin(), ploidy.end());
+  return t;
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Write the genotypes of a VCF into the FBM of several merged VCFs
+ * @details This is the second pass of gt_merge_vcfs() and gt_concat_vcfs():
+ *   their first pass read the loci of each VCF (with vcf_to_bk(read_genotypes
+ *   = false)) and matched them across files, giving the column of the merged
+ *   FBM of each biallelic snp of this file. This function reads the VCF again,
+ *   and writes the number of alternate alleles of each of its individuals at
+ *   each of its biallelic snps that is kept straight into its column of the
+ *   merged FBM, in the rows of this file (row_offset onwards, or the rows
+ *   given by `row`). The FBM is column-major, so each snp is a contiguous
+ *   block of n_individuals bytes (unless the rows are given by `row`, in which
+ *   case the genotypes of a snp are counted in a buffer, then copied to their
+ *   rows); the snps of a chunk of lines go to different columns, so they are
+ *   written in parallel (with n_threads threads), as are the blocks of a BGZF
+ *   file decompressed.
  *
- * This is the second pass of gt_merge_vcfs() and gt_concat_vcfs(): their
- * first pass read the loci of each VCF (with vcf_to_bk(read_genotypes =
- * false)) and matched them across files, giving the column of the merged FBM
- * of each biallelic snp of this file. This function reads the VCF again, and
- * writes the number of alternate alleles of each of its individuals at each
- * of its biallelic snps that is kept straight into its column of the merged
- * FBM, in the rows of this file (row_offset onwards, or the rows given by
- * `row`). The FBM is column-major, so each snp is a contiguous block of
- * n_individuals bytes (unless the rows are given by `row`, in which case the
- * genotypes of a snp are counted in a buffer, then copied to their rows); the
- * snps of a chunk of lines go to different columns, so they are written in
- * parallel (with n_threads threads), as are the blocks of a BGZF file
- * decompressed.
- *
- * The snps are numbered as in the first pass (in the order of the file, with
- * the same test, is_biallelic_snp()), so the file must not change between
- * the two passes (we check that it has the same number of biallelic snps).
- *
+ *   The snps are numbered as in the first pass (in the order of the file, with
+ *   the same test, is_biallelic_snp()), so the file must not change between
+ *   the two passes (we check that it has the same number of biallelic snps).
  * @param filename The name of the VCF file to read
  * @param BM The merged FBM.code256 (with at least row_offset +
  *   length(ploidy) rows)
@@ -1355,42 +1610,20 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
     }
     samples = Rcpp::as<std::vector<std::string> >(sample_names);
   }
-  XPtr<FBM_RW> xp_bm = BM["address_rw"];
-  unsigned char* bm = static_cast<unsigned char*>(xp_bm->matrix());
-  size_t n_rows = xp_bm->nrow(); // number of rows of the merged FBM
-  size_t n_cols = xp_bm->ncol(); // number of columns of the merged FBM
-  size_t n_individuals = ploidy.size();
-  long n_snps = col.size();
-  bool any_swap = swap.size() > 0;
-  bool reorder = row.size() > 0;
-
-  // check that the rows and columns of this file are within the FBM
-  std::vector<size_t> row_vec;
-  if (reorder) {
-    if ((size_t) row.size() != n_individuals) {
-      stop("'row' should have one value per individual");
-    }
-    row_vec.resize(n_individuals);
-    for (size_t i = 0; i < n_individuals; i++) {
-      if ((row[i] == NA_INTEGER) || (row[i] < 0) ||
-          ((size_t) row[i] >= n_rows)) {
-        stop("'row' is out of the bounds of the merged FBM");
-      }
-      row_vec[i] = row[i];
-    }
-  } else if ((row_offset < 0) ||
-             ((size_t) row_offset + n_individuals > n_rows)) {
-    stop("the merged FBM does not have enough rows for this file");
-  }
-  for (long k = 0; k < n_snps; k++) {
-    if ((col[k] != NA_INTEGER) && (col[k] >= 0) &&
-        ((size_t) col[k] >= n_cols)) {
-      stop("'col' is out of the bounds of the merged FBM");
-    }
-  }
-  if (any_swap && (swap.size() != n_snps)) {
-    stop("'swap' should have one value per biallelic snp");
-  }
+  // check where the genotypes go in the merged FBM (see
+  // check_merge_targets()), and move the checked targets into local
+  // variables, which the parallel loop below uses as before
+  MergeTargets targets = check_merge_targets(BM, row_offset, row, col, swap,
+                                             ploidy);
+  unsigned char* bm = targets.bm;
+  size_t n_rows = targets.n_rows; // number of rows of the merged FBM
+  size_t n_individuals = targets.n_individuals;
+  long n_snps = targets.n_snps;
+  bool reorder = targets.reorder;
+  std::vector<size_t> row_vec = std::move(targets.row_vec);
+  std::vector<int> col_vec = std::move(targets.col_vec);
+  std::vector<char> swap_vec = std::move(targets.swap_vec);
+  std::vector<int> ploidy_vec = std::move(targets.ploidy_vec);
   if ((missing_value < 1) || (missing_value > 255)) {
     stop("'missing_value' should be between 1 and 255");
   }
@@ -1398,20 +1631,11 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
   // (as checked by vcf_to_bk())
   size_t max_ploidy = 0;
   for (size_t i = 0; i < n_individuals; i++) {
-    max_ploidy = std::max(max_ploidy, (size_t) ploidy[i]);
+    max_ploidy = std::max(max_ploidy, (size_t) ploidy_vec[i]);
   }
-  // (copies, so that the parallel loop does not touch R objects)
-  std::vector<int> col_vec(col.begin(), col.end());
-  std::vector<char> swap_vec(n_snps, 0);
-  if (any_swap) {
-    for (long k = 0; k < n_snps; k++) {
-      swap_vec[k] = (swap[k] == TRUE);
-    }
-  }
-  std::vector<int> ploidy_vec(ploidy.begin(), ploidy.end());
   const unsigned char missing = (unsigned char) missing_value;
 
-  VcfLineReader reader(filename, n_threads);
+  LineReader reader(filename, n_threads);
   std::vector<char*> line_start;
   std::vector<size_t> line_len;
   // the lines of a chunk that are biallelic snps kept in the merge, and the
@@ -1493,9 +1717,13 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
       }
     }
     if (status != GENOTYPES_OK) {
+      // (the first error of the chunk, found by parsing its lines again)
       if (phased) {
         stop_phased_genotypes(line_start, line_len, snp_lines, n_individuals,
                               phased_bytes, samples, filename);
+      } else {
+        stop_unphased_genotypes(line_start, line_len, snp_lines,
+                                n_individuals, "the VCF " + filename);
       }
       stop_genotype_status(status, "the VCF " + filename);
     }
@@ -1513,23 +1741,23 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
   }
 }
 
-/******************************************************************************
- * Copy the genotypes of a VCF, kept in a backing file, into the FBM of
- * several merged VCFs
+/******************************************************************************/
+
+/**
+ * @brief Copy the genotypes of a VCF, kept in a backing file, into the FBM of
+ *   several merged VCFs
+ * @details This is the second pass of gt_merge_vcfs() when its first pass kept
+ *   the genotypes of each VCF in a temporary backing file (as vcf_to_bk()
+ *   writes it, one byte per genotype, the genotypes of a biallelic snp one
+ *   after the other): as vcf_merge_genotypes(), but the genotypes of each snp
+ *   are copied from that file instead of being read again from the VCF. The
+ *   file is read a chunk of snps at a time, and the snps of a chunk (which go
+ *   to different columns of the merged FBM) are copied in parallel.
  *
- * This is the second pass of gt_merge_vcfs() when its first pass kept the
- * genotypes of each VCF in a temporary backing file (as vcf_to_bk() writes
- * it, one byte per genotype, the genotypes of a biallelic snp one after the
- * other): as vcf_merge_genotypes(), but the genotypes of each snp are copied
- * from that file instead of being read again from the VCF. The file is read a
- * chunk of snps at a time, and the snps of a chunk (which go to different
- * columns of the merged FBM) are copied in parallel.
- *
- * Swapped alleles are only possible when every genotype that is not missing
- * has as many alleles as the ploidy of its individual (which gt_merge_vcfs()
- * checks), so that the number of REF alleles is the ploidy minus the number
- * of ALT alleles.
- *
+ *   Swapped alleles are only possible when every genotype that is not missing
+ *   has as many alleles as the ploidy of its individual (which gt_merge_vcfs()
+ *   checks), so that the number of REF alleles is the ploidy minus the number
+ *   of ALT alleles.
  * @param cache_file The backing file with the genotypes of the VCF
  * @param BM,row_offset,row,col,swap,ploidy,missing_value,n_threads As in
  *   vcf_merge_genotypes()
@@ -1541,44 +1769,23 @@ void bk_merge_genotypes(std::string cache_file, Environment BM, int row_offset,
                         const LogicalVector& swap,
                         const IntegerVector& ploidy, int cache_missing,
                         int missing_value, int n_threads = 1) {
-  XPtr<FBM_RW> xp_bm = BM["address_rw"];
-  unsigned char* bm = static_cast<unsigned char*>(xp_bm->matrix());
-  size_t n_rows = xp_bm->nrow(); // number of rows of the merged FBM
-  size_t n_cols = xp_bm->ncol(); // number of columns of the merged FBM
-  size_t n_individuals = ploidy.size();
-  long n_snps = col.size();
-  bool any_swap = swap.size() > 0;
-  bool reorder = row.size() > 0;
   if (n_threads < 1) {
     stop("'n_threads' should be a positive integer");
   }
-  // check that the rows and columns of this file are within the FBM
-  std::vector<size_t> row_vec;
-  if (reorder) {
-    if ((size_t) row.size() != n_individuals) {
-      stop("'row' should have one value per individual");
-    }
-    row_vec.resize(n_individuals);
-    for (size_t i = 0; i < n_individuals; i++) {
-      if ((row[i] == NA_INTEGER) || (row[i] < 0) ||
-          ((size_t) row[i] >= n_rows)) {
-        stop("'row' is out of the bounds of the merged FBM");
-      }
-      row_vec[i] = row[i];
-    }
-  } else if ((row_offset < 0) ||
-             ((size_t) row_offset + n_individuals > n_rows)) {
-    stop("the merged FBM does not have enough rows for this file");
-  }
-  for (long k = 0; k < n_snps; k++) {
-    if ((col[k] != NA_INTEGER) && (col[k] >= 0) &&
-        ((size_t) col[k] >= n_cols)) {
-      stop("'col' is out of the bounds of the merged FBM");
-    }
-  }
-  if (any_swap && (swap.size() != n_snps)) {
-    stop("'swap' should have one value per biallelic snp");
-  }
+  // check where the genotypes go in the merged FBM (see
+  // check_merge_targets()), and move the checked targets into local
+  // variables, which the parallel loop below uses as before
+  MergeTargets targets = check_merge_targets(BM, row_offset, row, col, swap,
+                                             ploidy);
+  unsigned char* bm = targets.bm;
+  size_t n_rows = targets.n_rows; // number of rows of the merged FBM
+  size_t n_individuals = targets.n_individuals;
+  long n_snps = targets.n_snps;
+  bool reorder = targets.reorder;
+  std::vector<size_t> row_vec = std::move(targets.row_vec);
+  std::vector<int> col_vec = std::move(targets.col_vec);
+  std::vector<char> swap_vec = std::move(targets.swap_vec);
+  std::vector<int> ploidy_vec = std::move(targets.ploidy_vec);
   if ((missing_value < 1) || (missing_value > 255) || (cache_missing < 1) ||
       (cache_missing > 255)) {
     stop("'missing_value' and 'cache_missing' should be between 1 and 255");
@@ -1586,15 +1793,6 @@ void bk_merge_genotypes(std::string cache_file, Environment BM, int row_offset,
   if (n_individuals == 0) {
     return;
   }
-  // (copies, so that the parallel loop does not touch R objects)
-  std::vector<int> col_vec(col.begin(), col.end());
-  std::vector<char> swap_vec(n_snps, 0);
-  if (any_swap) {
-    for (long k = 0; k < n_snps; k++) {
-      swap_vec[k] = (swap[k] == TRUE);
-    }
-  }
-  std::vector<int> ploidy_vec(ploidy.begin(), ploidy.end());
   const unsigned char missing = (unsigned char) missing_value;
   const unsigned char c_missing = (unsigned char) cache_missing;
   // genotypes are copied as they are when the missing values are the same

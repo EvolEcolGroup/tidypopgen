@@ -311,26 +311,49 @@ private:
 
 /******************************************************************************/
 
-// Count the configurations of each spectrum in a single pass over the FBM.
-//
-// The number of called (n) and alternate (k) allele copies of each locus and
-// group are computed with alt_valid_counts(), as in
-// tajimas_d_window_sums_cpp(): every individual contributes as many allele
-// copies as its ploidy, and pseudohaploids half their 0/2 dosage. Each
-// element of spectra is an integer vector with the (0-based) groups of a
-// spectrum; min_n gives, for each group, the smallest number of called
-// allele copies for a locus to be counted (i.e. the projection). polarise is
-// either empty (the reference allele is ancestral, and k counts alternate
-// copies), or has a value for each locus: 0 if the reference allele is
-// ancestral, 1 if the alternate allele is ancestral (k then counts reference
-// copies), and -1 if the locus cannot be polarised (it is then dropped from
-// all spectra). block_ids is either empty (all loci are in a single block)
-// or gives the (0-based) block of each locus, between 0 and n_blocks - 1 (the
-// blocks of a block bootstrap): configurations are then counted separately in
-// each block. After each chunk of loci, the spectra are updated in parallel
-// (each spectrum by a single thread). Returns a list with the result of
-// SfsConfigCounter::result() for each spectrum.
-
+/**
+ * @brief Count the configurations of each spectrum in a single pass over the
+ *   FBM.
+ *
+ * @details The number of called (n) and alternate (k) allele copies of each
+ *   locus and
+ *   group are computed with alt_valid_counts(), as in
+ *   tajimas_d_window_sums_cpp(): every individual contributes as many allele
+ *   copies as its ploidy, and pseudohaploids half their 0/2 dosage. Each
+ *   element of spectra is an integer vector with the (0-based) groups of a
+ *   spectrum; min_n gives, for each group, the smallest number of called
+ *   allele copies for a locus to be counted (i.e. the projection). polarise is
+ *   either empty (the reference allele is ancestral, and k counts alternate
+ *   copies), or has a value for each locus: 0 if the reference allele is
+ *   ancestral, 1 if the alternate allele is ancestral (k then counts reference
+ *   copies), and -1 if the locus cannot be polarised (it is then dropped from
+ *   all spectra). block_ids is either empty (all loci are in a single block)
+ *   or gives the (0-based) block of each locus, between 0 and n_blocks - 1 (the
+ *   blocks of a block bootstrap): configurations are then counted separately in
+ *   each block. After each chunk of loci, the spectra are updated in parallel
+ *   (each spectrum by a single thread). Returns a list with the result of
+ *   SfsConfigCounter::result() for each spectrum.
+ *
+ *   References: Gutenkunst RN, Hernandez RD, Williamson SH, Bustamante CD
+ *   (2009) Inferring the joint demographic history of multiple populations
+ *   from multidimensional SNP frequency data. PLoS Genet 5:e1000695.
+ * @param BM the FBM.code256 of the genotypes
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param groupIds the (0-based) group of each individual
+ * @param ngroups the number of groups
+ * @param ploidy the ploidy of each individual
+ * @param is_pseudohaploid whether the dataset is flagged as pseudohaploid
+ * @param spectra the (0-based) groups of each spectrum
+ * @param min_n the smallest number of called allele copies of each group
+ * @param polarise empty, or the polarisation of each locus (0, 1 or -1)
+ * @param block_ids empty, or the (0-based) block of each locus
+ * @param n_blocks the number of blocks
+ * @param ncores the number of OpenMP threads
+ * @param block_size the number of loci in each chunk
+ * @return a list with the result of SfsConfigCounter::result() for each
+ *   spectrum
+ */
 // [[Rcpp::export]]
 List sfs_config_counts_cpp(Environment BM,
                            const IntegerVector& rowInd,
@@ -389,11 +412,11 @@ List sfs_config_counts_cpp(Environment BM,
 
   // pseudohaploid individuals contribute half their (0/2) dosage, and every
   // individual contributes as many allele copies as its ploidy
-  std::vector<double> weight(n), copies(n);
+  std::vector<double> weight, copies;
+  allele_weights(ploidy, is_pseudohaploid, weight, copies);
+  // the largest number of allele copies in each group
   std::vector<int> group_max(ngroups, 0);
   for (size_t i = 0; i < n; i++) {
-    weight[i] = (is_pseudohaploid && ploidy[i] == 1) ? 0.5 : 1;
-    copies[i] = ploidy[i];
     group_max[group_ids[i]] += (int) ploidy[i];
   }
 

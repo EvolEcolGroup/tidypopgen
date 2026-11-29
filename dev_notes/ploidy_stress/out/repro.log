@@ -1,0 +1,72 @@
+######## lib
+tidypopgen from /media/andrea/annex/tmp/claude/tidypopgen_stress/lib 
+
+1. label -2 ; indiv_ploidy 2 2 1 1 
+rows_update(): label 0 (want -2); indiv_ploidy 1 2 
+loci_alt_freq: 0.667 0.333 1 0.667 0.667 1.333 
+  want (i3 counts one allele, half its 0/2 dosage): 0.333 0.333 0.667 0.667 0.333 1 
+indiv_het_obs (want an error for pseudohaploid data):
+[1] 0.0000000 0.3333333
+x[i, ] <- y: label 0 (want -2)
+vec_assign(): label 0 (want -2)
+[<- method, for comparison: label -2 
+its pseudohaploid alone: label 1 (want -2); loci_alt_freq 2 0 2 0 2 2 (frequencies of 2)
+bind_rows() with the other pseudohaploid:
+  Error: Can't combine `..1$genotypes` <vctrs_bigSNP> and `..2$genotypes` <vctrs_bigSNP>. 
+rows_upsert():
+  Error: Can't convert `y$genotypes` <vctrs_bigSNP> to match type of `x$genotypes` <vctrs_bigSNP>. 
+
+2. diploids of mixed data: label 2 
+  Error: the PLINK relationship matrix needs genotypes 0, 1 and 2, not dosages 
+after gt_update_backingfile():
+[1] 5 2
+
+3. predict() on tetraploids (label 4 ):
+       .PC1       .PC2
+t1 1.856016 -2.7576604
+t2 1.186897 -0.4266643
+t3 1.002429 -0.1915034
+predict() on mixed data (label 0 ):
+         .PC1       .PC2
+m1 -0.3526419 -1.1519264
+m2  1.0340844  0.6736500
+m3  1.1604899  1.7679885
+m4  1.3576299  1.4859279
+m5  0.3676805  1.9054671
+m6  0.7552393 -1.5735953
+m7  2.0513602 -0.8487131
+######## lib_base
+tidypopgen from /media/andrea/annex/tmp/claude/tidypopgen_stress/lib_base 
+
+1. label -2 ; indiv_ploidy 2 2 1 1 
+rows_update(): label -2 (want -2); indiv_ploidy 1 2 
+loci_alt_freq: 0.333 0.333 0.667 0.667 0.333 1 
+  want (i3 counts one allele, half its 0/2 dosage): 0.333 0.333 0.667 0.667 0.333 1 
+indiv_het_obs (want an error for pseudohaploid data):
+  Error: this function does not support pseudohaploid data; if you think all pseudohaploid individuals have been already removed, rerun gt_pseudohaploid() on your tibble 
+x[i, ] <- y: label -2 (want -2)
+vec_assign(): label -2 (want -2)
+[<- method, for comparison: label -2 
+its pseudohaploid alone: label -2 (want -2); loci_alt_freq 1 0 1 0 1 1 (frequencies of 2)
+bind_rows() with the other pseudohaploid:
+rows_upsert():
+
+2. diploids of mixed data: label 2 
+  Error: the PLINK relationship matrix needs genotypes 0, 1 and 2, not dosages 
+after gt_update_backingfile():
+  Error: the PLINK relationship matrix needs genotypes 0, 1 and 2, not dosages 
+
+3. predict() on tetraploids (label 4 ):
+       .PC1       .PC2
+t1 1.856016 -2.7576604
+t2 1.186897 -0.4266643
+t3 1.002429 -0.1915034
+predict() on mixed data (label 0 ):
+         .PC1       .PC2
+m1 -0.3526419 -1.1519264
+m2  1.0340844  0.6736500
+m3  1.1604899  1.7679885
+m4  1.3576299  1.4859279
+m5  0.3676805  1.9054671
+m6  0.7552393 -1.5735953
+m7  2.0513602 -0.8487131

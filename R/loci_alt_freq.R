@@ -9,6 +9,11 @@
 #' grouped `gen_tibble` objects. These can return a tidied tibble, a list, or a
 #' matrix.
 #'
+#' Frequencies are computed for data of any ploidy (diploid, pseudohaploid,
+#' polyploid or mixed-ploidy, grouped or not): each individual contributes as
+#' many alleles as its ploidy (see [indiv_ploidy()]), and pseudohaploids a
+#' single allele.
+#'
 #' @param .x a vector of class `vctrs_bigSNP` (usually the `genotypes` column of
 #'   a [`gen_tibble`] object), or a [`gen_tibble`].
 #' @param .col the column to be used when a tibble (or grouped tibble is passed
@@ -139,21 +144,40 @@ loci_alt_freq.vctrs_bigSNP <- function(
   ...
 ) {
   rlang::check_dots_empty()
-  # if we have diploid
-  if (is_diploid_only(.x) || is_pseudohaploid(.x)) {
-    ploidy <- indiv_ploidy(.x)
-    loci_alt_freq_dip_pseudo(.x,
-      n_cores = n_cores, block_size = block_size,
-      ploidy = ploidy,
-      is_pseudohaploid = is_pseudohaploid(.x),
-      as_counts = as_counts
-    )
-  } else {
-    loci_alt_freq_polyploid(.x,
-      as_counts = as_counts,
-      n_cores = n_cores, block_size = block_size, ...
-    )
+  # rows (individuals) that we want to use
+  rows_to_keep <- vctrs::vec_data(.x)
+  # no individuals (e.g. an empty group in group_map()): no valid alleles
+  # (returned before block_size, which is not defined for no individuals,
+  # is evaluated)
+  if (length(rows_to_keep) == 0) {
+    return(.alt_freq_no_indiv(.x, as_counts))
   }
+  # the cpp code reads the FBM directly (in blocks of block_size loci, using
+  # openMP for parallelisation), with all individuals in a single group, and
+  # returns a single column of frequencies (NA for loci without valid
+  # alleles), or the counts of alternate and valid alleles; each individual
+  # contributes as many alleles as its ploidy (and pseudohaploids half their
+  # 0/2 dosage). This also works for a single individual.
+  freq <- grouped_alt_freq_cpp(
+    BM = .gt_get_fbm(.x),
+    rowInd = rows_to_keep,
+    colInd = attr(.x, "loci")$big_index,
+    groupIds = integer(length(rows_to_keep)),
+    ngroups = 1L,
+    ploidy = indiv_ploidy(.x),
+    is_pseudohaploid = is_pseudohaploid(.x),
+    ncores = n_cores,
+    as_counts = as_counts,
+    block_size = block_size,
+    freq_only = TRUE
+  )
+  if (as_counts) {
+    colnames(freq) <- c("n_alt", "n_valid")
+  } else {
+    # a vector rather than a one-column matrix
+    dim(freq) <- NULL
+  }
+  freq
 }
 
 #' @export
@@ -177,45 +201,39 @@ loci_alt_freq.grouped_gen_tbl <- function(
 
   rlang::check_dots_empty()
   type <- match.arg(type)
-  if (is_diploid_only(.x) || is_pseudohaploid(.x)) {
-    # number of groups (used to define dimensions of objects)
-    n_groups <- dplyr::n_groups(.x)
+  # number of groups (used to define dimensions of objects)
+  n_groups <- dplyr::n_groups(.x)
 
-    freq_mat <- grouped_alt_freq_dip_pseudo(
-      .x,
-      as_counts = as_counts,
-      n_cores = n_cores,
-      block_size = block_size
-    )
+  # any ploidy (diploid, pseudohaploid, polyploid or mixed): each individual
+  # contributes as many alleles as its ploidy (see grouped_alt_freq())
+  freq_mat <- grouped_alt_freq(
+    .x,
+    as_counts = as_counts,
+    n_cores = n_cores,
+    block_size = block_size
+  )
 
-    groups <- .group_info(.x)
-    if (as_counts) {
-      # the alternate allele counts are in the first n_groups columns, and the
-      # valid allele counts in the next n_groups (drop = FALSE keeps them as
-      # matrices with a single group)
-      return(format_grouped_counts(
-        n_alt = freq_mat[, seq_len(n_groups), drop = FALSE],
-        n_valid = freq_mat[, n_groups + seq_len(n_groups), drop = FALSE],
-        groups = groups,
-        loci_names = loci_names(.x),
-        type = type
-      ))
-    }
-
-    freq_mat <- format_grouped_output(
-      out_mat = freq_mat,
-      group_ids = groups$labels,
+  groups <- .group_info(.x)
+  if (as_counts) {
+    # the alternate allele counts are in the first n_groups columns, and the
+    # valid allele counts in the next n_groups (drop = FALSE keeps them as
+    # matrices with a single group)
+    return(format_grouped_counts(
+      n_alt = freq_mat[, seq_len(n_groups), drop = FALSE],
+      n_valid = freq_mat[, n_groups + seq_len(n_groups), drop = FALSE],
+      groups = groups,
       loci_names = loci_names(.x),
-      type = type,
-      group_keys = groups$keys
-    )
-  } else {
-    # the polyploid case
-    stop(
-      "loci_alt_freq for polyploid is not directly implemented yet,",
-      "use group_map(.x, .f = ~ loci_alt_freq(.x)) for polyploid cases"
-    )
+      type = type
+    ))
   }
+
+  freq_mat <- format_grouped_output(
+    out_mat = freq_mat,
+    group_ids = groups$labels,
+    loci_names = loci_names(.x),
+    type = type,
+    group_keys = groups$keys
+  )
   return(freq_mat)
 }
 
@@ -286,118 +304,28 @@ loci_maf.grouped_gen_tbl <- function(
 
   rlang::check_dots_empty()
   type <- match.arg(type)
-  if (is_diploid_only(.x) || is_pseudohaploid(.x)) {
-    # matrix of frequencies (loci x groups), without names
-    freq_mat <- grouped_alt_freq_dip_pseudo(
-      .x,
-      as_counts = FALSE,
-      n_cores = n_cores,
-      block_size = block_size
-    )
-    # fold the frequencies above 0.5 (which() skips missing values, and only
-    # stores the indices of the values to fold)
-    to_fold <- which(freq_mat > 0.5)
-    freq_mat[to_fold] <- 1 - freq_mat[to_fold]
-
-    groups <- .group_info(.x)
-    freq_mat <- format_grouped_output(
-      out_mat = freq_mat,
-      group_ids = groups$labels,
-      loci_names = loci_names(.x),
-      type = type,
-      group_keys = groups$keys
-    )
-    return(freq_mat)
-  } else {
-    # the polyploid case
-    stop(
-      "loci_maf for polyploid is not directly implemented yet, use",
-      "group_map(.x, .f = ~ loci_maf(.x))"
-    )
-  }
-}
-
-# function to estimate frequencies for each group (diploid and pseudohaploid
-# data): it returns a plain matrix with one row per locus and one column per
-# group of frequencies or, if as_counts = TRUE, with the alternate allele
-# counts in the first n_groups columns and the valid allele counts in the
-# next n_groups columns
-grouped_alt_freq_dip_pseudo <- function(.x,
-                                        as_counts = FALSE,
-                                        n_cores,
-                                        block_size) {
-  # the cpp code reads the FBM directly, in blocks of block_size loci, and
-  # fills a single matrix (rather than binding the matrices from each
-  # block); openMP uses multiple cores in the cpp code. If we want
-  # frequencies, it only returns them (freq_only = TRUE)
-  grouped_alt_freq_dip_pseudo_cpp(
-    BM = .gt_get_fbm(.x),
-    rowInd = .gt_fbm_rows(.x),
-    colInd = .gt_fbm_cols(.x),
-    groupIds = dplyr::group_indices(.x) - 1L,
-    ngroups = dplyr::n_groups(.x),
-    ploidy = indiv_ploidy(.x),
-    ncores = n_cores,
-    as_counts = as_counts,
-    block_size = block_size,
-    freq_only = TRUE
+  # matrix of frequencies (loci x groups), without names, for any ploidy
+  # (see grouped_alt_freq())
+  freq_mat <- grouped_alt_freq(
+    .x,
+    as_counts = FALSE,
+    n_cores = n_cores,
+    block_size = block_size
   )
-}
+  # fold the frequencies above 0.5 (which() skips missing values, and only
+  # stores the indices of the values to fold)
+  to_fold <- which(freq_mat > 0.5)
+  freq_mat[to_fold] <- 1 - freq_mat[to_fold]
 
-# function to estimate frequencies for diploid
-loci_alt_freq_dip_pseudo <- function(.x,
-                                     as_counts = FALSE,
-                                     ploidy,
-                                     is_pseudohaploid,
-                                     n_cores,
-                                     block_size) {
-  # get the FBM
-  geno_fbm <- .gt_get_fbm(.x)
-  # rows (individuals) that we want to use
-  rows_to_keep <- vctrs::vec_data(.x)
-  # no individuals (e.g. an empty group in group_map()): no valid alleles
-  if (length(rows_to_keep) == 0) {
-    return(.alt_freq_no_indiv(.x, as_counts))
-  }
-  # as long as we have more than one individual
-  if (length(rows_to_keep) > 1) {
-    # the cpp code reads the FBM directly (in blocks of block_size loci, using
-    # openMP for parallelisation) and returns either the vector of
-    # frequencies, or a matrix with the counts of alternate and valid alleles
-    freq <- alt_freq_dip_pseudo_cpp(
-      BM = geno_fbm,
-      rowInd = rows_to_keep,
-      colInd = attr(.x, "loci")$big_index,
-      ploidy = ploidy,
-      ncores = n_cores,
-      as_counts = as_counts,
-      block_size = block_size
-    )
-    return(freq)
-  } else {
-    # if we have a single individual, create a matrix with two columns
-    # counts and ploidy (i.e. number of copies), with no valid alleles (and
-    # thus no alternate alleles) for missing genotypes, as in the cpp code
-    geno <- geno_fbm[rows_to_keep, attr(.x, "loci")$big_index]
-    freq <- cbind(
-      n_alt = ifelse(is.na(geno), 0, geno),
-      n_valid = ifelse(is.na(geno), 0, ploidy)
-    )
-    # if this individual is pseudohaploid, get the right counts by dividing by 2
-    if (ploidy == 1) {
-      freq[, 1] <- freq[, 1] / 2
-    }
-    # if we are returning frequency, compute it for this individual
-    if (!as_counts) {
-      freq[, 1] <- freq[, 1] / freq[, 2]
-    }
-  }
-  if (!as_counts) {
-    # just return the first column with the frequency
-    return(freq[, 1])
-  } else {
-    return(freq)
-  }
+  groups <- .group_info(.x)
+  freq_mat <- format_grouped_output(
+    out_mat = freq_mat,
+    group_ids = groups$labels,
+    loci_names = loci_names(.x),
+    type = type,
+    group_keys = groups$keys
+  )
+  return(freq_mat)
 }
 
 # The output of loci_alt_freq() when there are no individuals (e.g. an empty
@@ -412,54 +340,34 @@ loci_alt_freq_dip_pseudo <- function(.x,
   }
 }
 
-loci_alt_freq_polyploid <- function(.x, as_counts = FALSE, n_cores,
-                                    block_size, ...) {
-  warning(paste(
-    "this function still needs a proper unit test!!!",
-    "It assumes alleles are the unit of observation"
-  ))
-  # get the FBM
-  geno_fbm <- .gt_get_fbm(.x)
-  # rows (individuals) that we want to use
-  rows_to_keep <- vctrs::vec_data(.x)
-  # no individuals (e.g. an empty group in group_map()): no valid alleles
-  if (length(rows_to_keep) == 0) {
-    return(.alt_freq_no_indiv(.x, as_counts))
-  }
-  # as long as we have more than one individual
-  ploidy_by_indiv <- indiv_ploidy(.x)
-  if (length(rows_to_keep) > 1) {
-    # counts of alternate and valid alleles, accounting for missing values
-    # (the cpp code reads the FBM directly, in blocks of block_size loci,
-    # using openMP for parallelisation)
-    counts <- alt_freq_polyploid_cpp(
-      BM = geno_fbm,
-      rowInd = rows_to_keep,
-      colInd = attr(.x, "loci")$big_index,
-      ploidy = ploidy_by_indiv,
-      ncores = n_cores,
-      as_counts = as_counts,
-      block_size = block_size
-    )
-    # if we only want frequencies, the cpp code returned them directly
-    if (!as_counts) {
-      return(counts)
-    }
-  } else {
-    # if we have a single individual (ploidy_by_indiv is already restricted
-    # to the individuals in .x, so it has length 1); missing genotypes have
-    # no valid alleles
-    geno <- geno_fbm[rows_to_keep, attr(.x, "loci")$big_index]
-    counts <- cbind(
-      n_alt = ifelse(is.na(geno), 0, geno),
-      n_valid = ifelse(is.na(geno), 0, ploidy_by_indiv)
-    )
-  }
-  if (as_counts) {
-    return(counts)
-  }
-  # now get frequency (unname, as a single locus would keep the column name)
-  unname(counts[, 1] / counts[, 2])
+# function to estimate frequencies for each group: it returns a plain matrix
+# with one row per locus and one column per group of frequencies or, if
+# as_counts = TRUE, with the alternate allele counts in the first n_groups
+# columns and the valid allele counts in the next n_groups columns. It works
+# for any ploidy, as loci_alt_freq.vctrs_bigSNP(): each individual contributes
+# as many alleles as its ploidy (indiv_ploidy(), so groups can mix ploidies),
+# and pseudohaploids half their 0/2 dosage
+grouped_alt_freq <- function(.x,
+                             as_counts = FALSE,
+                             n_cores,
+                             block_size) {
+  # the cpp code reads the FBM directly, in blocks of block_size loci, and
+  # fills a single matrix (rather than binding the matrices from each
+  # block); openMP uses multiple cores in the cpp code. If we want
+  # frequencies, it only returns them (freq_only = TRUE)
+  grouped_alt_freq_cpp(
+    BM = .gt_get_fbm(.x),
+    rowInd = .gt_fbm_rows(.x),
+    colInd = .gt_fbm_cols(.x),
+    groupIds = dplyr::group_indices(.x) - 1L,
+    ngroups = dplyr::n_groups(.x),
+    ploidy = indiv_ploidy(.x),
+    is_pseudohaploid = is_pseudohaploid(.x),
+    ncores = n_cores,
+    as_counts = as_counts,
+    block_size = block_size,
+    freq_only = TRUE
+  )
 }
 
 #' Function to format the matrix for grouped operations

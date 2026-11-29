@@ -1,0 +1,10 @@
+2026-11-29 08:27:56 installing lib_indiv
+2026-11-29 08:29:09 load=0.96 1.53 1.98 start diag_maf
+2026-11-29 08:29:50 end diag_maf
+2026-11-29 08:30:05 load=0.89 1.42 1.92 start ind_hgdp
+2026-11-29 08:32:45 end ind_hgdp
+2026-11-29 08:32:45 load=0.52 1.04 1.69 start ind_aadr_dg
+2026-11-29 08:36:32 end ind_aadr_dg
+2026-11-29 08:36:32 load=0.65 0.82 1.45 start ind_sgdp
+2026-11-29 08:41:16 end ind_sgdp
+2026-11-29 08:41:16 window finished

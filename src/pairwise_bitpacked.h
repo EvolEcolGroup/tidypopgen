@@ -4,10 +4,12 @@
 /******************************************************************************/
 
 #include <bigstatsr/BMAcc.h>
+#include "fbm_geno_codes.h"
 #include <vector>
 #include <cstdint>
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
 
 /******************************************************************************/
 
@@ -42,15 +44,11 @@
 
 /******************************************************************************/
 
-// Hardware popcount: the default x86-64 target used to compile R packages does
-// not include the POPCNT instruction (so __builtin_popcountll would call a
-// slow software routine); on x86 we therefore compile a second version of the
-// inner loop for CPUs with POPCNT (virtually all of them), and choose between
-// the two at run time. On other architectures (e.g. arm64) the builtin
-// already maps to a fast instruction.
-#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__))
-#define PW_X86_POPCNT 1
-#endif
+// Hardware popcount (PW_X86_POPCNT, PW_ALWAYS_INLINE, pw_popcount() and
+// pw_cpu_has_popcnt()): on x86, the inner loop is compiled a second time for
+// CPUs with POPCNT (virtually all of them), chosen at run time (see
+// popcount.h, shared with ld_bitpacked.cpp)
+#include "popcount.h"
 
 // AVX2 (x86-64 only): KING counts for 4 words at a time, with a vectorised
 // popcount (a lookup of each half byte with vpshufb, Mula, Kurz and Lemire
@@ -61,16 +59,6 @@
 #define PW_X86_AVX2 1
 #include <immintrin.h>
 #endif
-
-#if defined(__GNUC__)
-#define PW_ALWAYS_INLINE inline __attribute__((always_inline))
-#else
-#define PW_ALWAYS_INLINE inline
-#endif
-
-PW_ALWAYS_INLINE uint32_t pw_popcount(uint64_t x) {
-  return static_cast<uint32_t>(__builtin_popcountll(x));
-}
 
 /******************************************************************************/
 
@@ -124,27 +112,33 @@ struct PwIbsWeighted {
   }
 };
 
-// Add the counts of word w; only PwIbsWeighted uses the weights of the loci
-// of the chunk, wts (the other statistics ignore them). The offset of the
-// weights of word w is only computed here, as wts is nullptr for the other
-// statistics, and an offset added to a null pointer is undefined behaviour
-// (even if the result is never used)
+/**
+ * @brief Add the counts of word w (64 loci) of individuals i and j.
+ *
+ * @details Only PwIbsWeighted uses the weights of the loci of the chunk, wts
+ *   (the other statistics ignore them, see the specialisation below). The
+ *   offset of the weights of word w is only computed for it, as wts is
+ *   nullptr for the other statistics, and an offset added to a null pointer
+ *   is undefined behaviour (even if the result is never used). (A function
+ *   template, as `if constexpr` would need C++17.)
+ *
+ * @param wi,wj the N_PLANES words of individuals i and j
+ * @param c the counts of the pair
+ * @param wts the weights of the loci of the chunk (PwIbsWeighted only)
+ * @param w the index of the word in the chunk
+ */
 template <class Stat>
-struct PwAdd {
-  static PW_ALWAYS_INLINE void run(const uint64_t* wi, const uint64_t* wj,
-                                   uint32_t* c, const uint32_t*,
-                                   std::size_t) {
-    Stat::add(wi, wj, c);
-  }
-};
+PW_ALWAYS_INLINE void pw_add(const uint64_t* wi, const uint64_t* wj,
+                             uint32_t* c, const uint32_t*, std::size_t) {
+  Stat::add(wi, wj, c);
+}
 template <>
-struct PwAdd<PwIbsWeighted> {
-  static PW_ALWAYS_INLINE void run(const uint64_t* wi, const uint64_t* wj,
-                                   uint32_t* c, const uint32_t* wts,
-                                   std::size_t w) {
-    PwIbsWeighted::add(wi, wj, c, wts + w * 64);
-  }
-};
+PW_ALWAYS_INLINE void pw_add<PwIbsWeighted>(const uint64_t* wi,
+                                            const uint64_t* wj, uint32_t* c,
+                                            const uint32_t* wts,
+                                            std::size_t w) {
+  PwIbsWeighted::add(wi, wj, c, wts + w * 64);
+}
 
 // KING: planes are valid, heterozygous (g == 1), homozygous reference (g == 0)
 // and homozygous alternate (g == 2); counts are the number of loci at which
@@ -232,9 +226,11 @@ PW_ALWAYS_INLINE void pw_row_body(std::size_t i, std::size_t j0,
   for (std::size_t j = j0; j < j1; j++) {
     const uint64_t* pj = planes + j * stride;
     uint32_t c[Stat::N_COUNTS] = {0};
+    // two words per iteration (see PW_ALIGN_LOOPS below for why)
+#pragma GCC unroll 2
     for (std::size_t w = 0; w < n_words; w++) {
-      PwAdd<Stat>::run(pi + w * Stat::N_PLANES, pj + w * Stat::N_PLANES, c,
-                       wts, w);
+      pw_add<Stat>(pi + w * Stat::N_PLANES, pj + w * Stat::N_PLANES, c, wts,
+                   w);
     }
     uint32_t* cnt_ij = cnt_i + (j - i) * Stat::N_COUNTS;
     for (int k = 0; k < Stat::N_COUNTS; k++) {
@@ -243,8 +239,45 @@ PW_ALWAYS_INLINE void pw_row_body(std::size_t i, std::size_t j0,
   }
 }
 
+// The loops of the row kernels are aligned to 64 bytes (a cache line) with
+// GCC. Their machine code does not depend on the alignment, but their speed
+// does: the loop over the words of a pair of PwIbs (66 bytes) ran 20% faster
+// or slower depending only on where the linker happened to place it with
+// respect to 32 and 64 byte boundaries, which moved whenever other code of
+// the package changed (one build was 9-18% slower than dev on an i9-13900
+// and 19% faster on an i7-10510U, with the same instructions; on the
+// i7-10510U, half of the micro-operations of the slow placement came from
+// the legacy decoders rather than the decoded micro-operation cache).
+// Aligning the loops makes their placement deterministic. The optimize
+// attribute only adds this option (the instructions are the same, with
+// padding before the loops); clang and other compilers do not support it
+// and keep their default alignment.
+//
+// Aligned at the start of a line, the 66-byte loop of PwIbs still ran 7-12%
+// slower than dev on the i9-13900 at one thread: its closing compare and
+// branch (bytes 61-65) straddled the 64-byte line, so the two were not
+// fused into one micro-operation (Intel cores fuse them only within a
+// line), and the pair also crossed a 32-byte boundary, which the microcode
+// fix of the JCC erratum penalises on Skylake-family cores such as the
+// i7-10510U. Dev's loop happened to start 48 bytes into a line on the
+// i9-13900 (fast there) and 32 bytes in on the i7-10510U (slow there). The
+// word loop of pw_row_body() is therefore unrolled twice (#pragma GCC
+// unroll 2, ignored by other compilers): with GCC 13 at -O2, the loops of
+// PwIbs (121 bytes), allele sharing, KING and the valid counts then end well
+// inside a 32-byte window, and the loop control runs once per two words
+// (9% fewer instructions for PwIbs). PwIbsWeighted is not unrolled (its
+// inner while loop prevents it). dev_notes/benchmarking/loop_layout.py
+// lists the loops of a build and flags those whose closing branch is badly
+// placed: check it after changing these kernels.
+#if defined(__GNUC__) && !defined(__clang__)
+#define PW_ALIGN_LOOPS __attribute__((optimize("align-loops=64")))
+#else
+#define PW_ALIGN_LOOPS
+#endif
+
 // generic version (software popcount on x86 without POPCNT)
 template <class Stat>
+PW_ALIGN_LOOPS
 void pw_row_generic(std::size_t i, std::size_t j0, std::size_t j1,
                     std::size_t n_words, const uint64_t* planes,
                     uint32_t* cnt_i, const uint32_t* wts) {
@@ -254,7 +287,7 @@ void pw_row_generic(std::size_t i, std::size_t j0, std::size_t j1,
 #ifdef PW_X86_POPCNT
 // the same code, compiled to use the POPCNT instruction
 template <class Stat>
-__attribute__((target("popcnt")))
+__attribute__((target("popcnt"))) PW_ALIGN_LOOPS
 void pw_row_popcnt(std::size_t i, std::size_t j0, std::size_t j1,
                    std::size_t n_words, const uint64_t* planes,
                    uint32_t* cnt_i, const uint32_t* wts) {
@@ -406,18 +439,51 @@ PW_ALWAYS_INLINE void pw_pack_word(const unsigned char* const* col_ptr,
 
 /******************************************************************************/
 
-// Accumulate the counts of statistic Stat for all pairs of the selected
-// individuals (rowInd) over the selected loci (colInd).
-// Returns the counts for the packed lower triangle (pairs (j, i) with j >= i,
-// column-major), N_COUNTS consecutive values per pair; tri_start[i] is the
-// index of pair (i, i).
-// If row_end is not empty, only the pairs within groups of consecutive
-// individuals are counted: row_end[i] is the (0-based, exclusive) end of the
-// group of individual i in rowInd, and individual i is only paired with
-// individuals j with i <= j < row_end[i] (so the packed triangles of the
-// groups follow one another).
-// locus_wts (only for PwIbsWeighted) holds one integer weight per selected
-// locus (colInd).
+/**
+ * @brief The first 64-byte boundary at or after p.
+ *
+ * @details Used to start the planes of the pairwise kernels on a cache line
+ *   (see pw_bitpacked_counts()); the caller allocates 8 extra words, so that
+ *   the aligned buffer stays inside the allocation.
+ * @param p a pointer to an array of 64-bit words (8-byte aligned)
+ * @return p rounded up to a multiple of 64 bytes
+ */
+inline uint64_t* pw_align64(uint64_t* p) {
+  const std::uintptr_t a = reinterpret_cast<std::uintptr_t>(p);
+  const std::uintptr_t mask = 63;
+  return reinterpret_cast<uint64_t*>((a + mask) & ~mask);
+}
+
+/**
+ * @brief Counts of a pairwise statistic for all pairs of individuals, over
+ *   all the selected loci.
+ *
+ * @details The loci are processed in chunks (up to 4096 loci): the genotypes
+ *   of a chunk are packed into bit planes (in parallel over words and blocks
+ *   of individuals), then the counts of all pairs are updated with popcounts
+ *   (in parallel over tiles of pairs). User interrupts are checked between
+ *   chunks, so callers can pass all their loci in a single call (rather than
+ *   a block at a time). Per pair counts are 32-bit: they can reach twice the
+ *   number of loci (the sum of |g_i - g_j| of PwIbs), so at most 2^31 - 1
+ *   loci can be used in one call; the weighted counts of PwIbsWeighted are
+ *   bounded by the sum of the weights, which the caller keeps below 2^32.
+ *
+ * @param BM the FBM.code256 (an R environment), decoded through its code256
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param tri_start filled with the index of pair (i, i) in the result, for
+ *   each individual i
+ * @param ncores the number of OpenMP threads
+ * @param row_end if not empty, only the pairs within groups of consecutive
+ *   individuals are counted: row_end[i] is the (0-based, exclusive) end of
+ *   the group of individual i in rowInd, and individual i is only paired with
+ *   individuals j with i <= j < row_end[i] (so the packed triangles of the
+ *   groups follow one another)
+ * @param locus_wts (only for PwIbsWeighted) one integer weight per locus of
+ *   colInd
+ * @return the counts for the packed lower triangle (pairs (j, i) with
+ *   j >= i, column-major), N_COUNTS consecutive values per pair
+ */
 template <class Stat>
 std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
                                           const IntegerVector& rowInd,
@@ -440,21 +506,21 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
 
   std::size_t n = rowInd.size(); // number of individuals
   std::size_t m = colInd.size(); // number of loci
+  // the 32-bit counts of each pair can reach 2 m (see above)
+  if (m > std::numeric_limits<uint32_t>::max() / 2) {
+    Rcpp::stop("Too many loci for one call (at most 2^31 - 1).");
+  }
+  // (the callers that read blocks of loci in R stopped without loci)
+  if (m == 0) {
+    Rcpp::stop("There are no loci (colInd is empty).");
+  }
 
-  // 0-based offsets of rows and columns, checking the indices
-  std::vector<std::size_t> rows(n), cols(m);
-  for (std::size_t i = 0; i < n; i++) {
-    if (rowInd[i] < 1 || static_cast<std::size_t>(rowInd[i]) > nrow_fbm) {
-      Rcpp::stop("Subscript out of bounds.");
-    }
-    rows[i] = rowInd[i] - 1;
-  }
-  for (std::size_t j = 0; j < m; j++) {
-    if (colInd[j] < 1 || static_cast<std::size_t>(colInd[j]) > ncol_fbm) {
-      Rcpp::stop("Subscript out of bounds.");
-    }
-    cols[j] = colInd[j] - 1;
-  }
+  // checked 0-based rows of the individuals; the columns of the loci are
+  // checked, and read from colInd itself (all the loci are used in one call,
+  // so a copy as offsets would take 8 bytes per locus)
+  std::vector<std::size_t> rows = fbm_offsets(rowInd, nrow_fbm);
+  fbm_check_indices(colInd, ncol_fbm);
+  const int* p_col = colInd.begin();
 
   // the end of the pairs of each individual (all individuals, or the end of
   // its group)
@@ -494,19 +560,17 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   }
   const uint32_t* p_wts = wts_padded.empty() ? nullptr : wts_padded.data();
 
-  // planes for each possible raw byte, decoded through the code256 of the
-  // FBM (NA, and values other than 0, 1 and 2, are missing)
-  NumericVector code256 = BM["code256"];
-  if (code256.size() != 256) {
-    Rcpp::stop("The FBM should have a code256 of 256 values.");
-  }
+  // planes for each possible raw byte, from its genotype decoded through the
+  // code256 of the FBM (NA, and values other than 0, 1 and 2, are missing,
+  // see fbm_geno_classes())
+  uint8_t geno_of_byte[256];
+  fbm_geno_classes(BM, geno_of_byte);
   // (spread table: plane p of the genotype at bit 16 * p, see pw_pack_word())
   static_assert(Stat::N_PLANES <= 4, "At most 4 planes can be packed.");
   uint64_t spread[256];
   for (int b = 0; b < 256; b++) {
-    double g = code256[b];
-    uint64_t bits = (g == 0 || g == 1 || g == 2) ?
-      Stat::planes(static_cast<int>(g)) : 0;
+    uint64_t bits = (geno_of_byte[b] != FBM_GENO_MISSING) ?
+      Stat::planes(geno_of_byte[b]) : 0;
     spread[b] = 0;
     for (int p = 0; p < Stat::N_PLANES; p++) {
       spread[b] |= ((bits >> p) & 1) << (16 * p);
@@ -541,8 +605,16 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   // for the AVX2 layout) words of each of the N_PLANES planes (see
   // pw_word_offset())
   const std::size_t chunk_words_pad = (chunk_words + 3) / 4 * 4;
-  std::vector<uint64_t> planes(n * chunk_words_pad * Stat::N_PLANES);
-  uint64_t* p_planes = planes.data();
+  // The planes start at a 64-byte boundary (a cache line): the planes of an
+  // individual take a multiple of 128 bytes (blocks of 4 words of each
+  // plane), so that the 32-byte loads of the AVX2 kernel then never straddle
+  // two cache lines. A std::vector is only aligned to 16 bytes, and where
+  // its buffer fell decided the speed of KING: 11-32% of its loads were
+  // split, costing up to 12% of its cycles, so that single-threaded KING
+  // on AADR-DG took 83-102 s depending only on the build and the number of
+  // threads (manica01, November 2026). 8 extra words leave room to align.
+  std::vector<uint64_t> planes(n * chunk_words_pad * Stat::N_PLANES + 8);
+  uint64_t* p_planes = pw_align64(planes.data());
   uint32_t* p_counts = counts.data();
 
   // the pairs are visited by tiles of individuals: a unit of work is the
@@ -571,7 +643,7 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   // use the hardware popcount when available
   bool use_popcnt = false;
 #ifdef PW_X86_POPCNT
-  use_popcnt = __builtin_cpu_supports("popcnt");
+  use_popcnt = pw_cpu_has_popcnt();
 #else
   // not used without x86 (avoids an unused-variable warning with -Wall)
   (void) use_popcnt;
@@ -587,15 +659,22 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   // the layout of the planes (see pw_word_offset())
   const std::size_t blk = use_avx2 ? 4 : 1;
 
-  #pragma omp parallel num_threads(ncores)
-  {
-    for (std::size_t l0 = 0; l0 < m; l0 += chunk_loci) {
-      std::size_t n_loci = std::min(chunk_loci, m - l0);
-      std::size_t n_words = (n_loci + 63) / 64;
-      // words per plane (a multiple of blk) and per individual
-      std::size_t ps = (n_words + blk - 1) / blk * blk;
-      std::size_t stride = ps * Stat::N_PLANES;
+  // the chunks of loci, one after the other, each with its own team of
+  // threads (rather than one team for all chunks), so that user interrupts
+  // can be checked on the main thread between chunks; starting a team (the
+  // threads are kept by the OpenMP runtime) costs microseconds, against
+  // milliseconds for the work of a chunk
+  for (std::size_t l0 = 0; l0 < m; l0 += chunk_loci) {
+    const std::size_t n_loci = std::min(chunk_loci, m - l0);
+    const std::size_t n_words = (n_loci + 63) / 64;
+    // words per plane (a multiple of blk) and per individual
+    const std::size_t ps = (n_words + blk - 1) / blk * blk;
+    const std::size_t stride = ps * Stat::N_PLANES;
+    // the weights of the loci of the chunk (PwIbsWeighted only)
+    const uint32_t* wts_chunk = p_wts ? p_wts + l0 : nullptr;
 
+    #pragma omp parallel num_threads(ncores)
+    {
       // pack the genotypes of this chunk into bit planes, by words of 64
       // loci and blocks of 64 individuals (in the order of the FBM); each
       // word and block is a unit of work, and the blocks of a word follow
@@ -613,7 +692,8 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
         const unsigned char* col_ptr[64];
         for (std::size_t k = 0; k < 64; k++) {
           std::size_t l = l0 + w * 64 + (k < n_bits ? k : 0);
-          col_ptr[k] = p_mat + cols[l] * nrow_fbm;
+          col_ptr[k] = p_mat + static_cast<std::size_t>(p_col[l] - 1) *
+            nrow_fbm;
         }
         uint64_t loci_mask =
           (n_bits == 64) ? ~0ull : ((1ull << n_bits) - 1);
@@ -659,7 +739,6 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
 
       // visit all pairs (j >= i), tile by tile; tiles on the diagonal have
       // half the pairs, so use a dynamic schedule
-      const uint32_t* wts_chunk = p_wts ? p_wts + l0 : nullptr;
       #pragma omp for schedule(dynamic, 1)
       for (std::size_t u = 0; u < n_units; u++) {
         std::size_t i0 = unit_ti[u] * tile;
@@ -691,11 +770,66 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
 #endif
         }
       }
-      // (implicit barrier: the planes can be overwritten by the next chunk)
     }
+    // (end of the team: the planes can be overwritten by the next chunk)
+    Rcpp::checkUserInterrupt();
   }
 
   return counts;
+}
+
+/**
+ * @brief Visit the pairs of the packed lower triangle returned by
+ *   pw_bitpacked_counts(), to fill symmetric n x n outputs.
+ *
+ * @details For each pair (i, j) with i <= j, calls f(c, ij, ji), with c the
+ *   Stat::N_COUNTS counts of the pair, and ij = j + i * n and ji = i + j * n
+ *   the positions of elements (j, i) and (i, j) of a column-major n x n
+ *   matrix (the same element when i == j). The callers write the value of
+ *   the pair at both positions (or, for accumulators, add it at ij and, if
+ *   ij != ji, at ji). f is inlined (a lambda passed by value).
+ *
+ * @param counts,tri_start the counts and the start of each column of the
+ *   packed lower triangle (see pw_bitpacked_counts(), without row_end)
+ * @param n the number of individuals
+ * @param f the function called for each pair
+ */
+template <class Stat, class F>
+inline void pw_scatter(const std::vector<uint32_t>& counts,
+                       const std::vector<std::size_t>& tri_start,
+                       std::size_t n, F f) {
+  for (std::size_t i = 0; i < n; i++) {
+    const uint32_t* c_i = counts.data() + tri_start[i] * Stat::N_COUNTS;
+    for (std::size_t j = i; j < n; j++) {
+      f(c_i + (j - i) * Stat::N_COUNTS, j + i * n, i + j * n);
+    }
+  }
+}
+
+/**
+ * @brief The row_end argument of pw_bitpacked_counts() for pairs within
+ *   groups, from the groupEnd argument given from R.
+ *
+ * @details groupEnd gives, for each individual (in rowInd, ordered by group),
+ *   the 1-based inclusive position of the last individual of its group,
+ *   which is the 0-based exclusive end that pw_bitpacked_counts() takes (and
+ *   checks: each end must be after the individual, and at most n; NA and
+ *   negative values become huge and fail that check).
+ *
+ * @param groupEnd the 1-based inclusive ends of the groups
+ * @param n the number of individuals
+ * @return the 0-based exclusive ends
+ */
+inline std::vector<std::size_t> pw_row_end(const IntegerVector& groupEnd,
+                                           std::size_t n) {
+  if (static_cast<std::size_t>(groupEnd.size()) != n) {
+    Rcpp::stop("groupEnd should have one value per individual.");
+  }
+  std::vector<std::size_t> row_end(n);
+  for (std::size_t i = 0; i < n; i++) {
+    row_end[i] = groupEnd[i];
+  }
+  return row_end;
 }
 
 // get a pointer to the data of a double FBM (as used for the accumulators)

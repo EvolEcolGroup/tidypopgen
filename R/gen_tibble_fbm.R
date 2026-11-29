@@ -182,13 +182,16 @@ validate_indiv_meta <- function(indiv_meta) {
 #' Create an FBM object from data.frames
 #'
 #' This function expects the indiv_meta and loci to have the correct columns
-#' @param genotypes a genotype matrix
+#' @param genotypes a genotype matrix, whose dosages have already been checked
+#'  (non-negative integers, or NA, no larger than the ploidy of their
+#'  individual, as gen_tibble.matrix() does with check_dosage_matrix_cpp());
+#'  they are not checked again here
 #' @param backingfile the path, including the file name without extension, for
 #'  backing files used to store the data (they will be given a .bk and .RDS
 #'  automatically). If NULL, a temporary file will be created (but note that R
 #'  will delete it at the end of the session!)
-#' @param ploidy the ploidy of the samples (either a single value, or
-#'  a vector of values for mixed ploidy).
+#' @param max_ploidy the largest ploidy of the samples (the code256 of the FBM
+#'  decodes 0 to max_ploidy, and missing genotypes are max_ploidy + 1)
 #' @returns a FBM object
 #' @keywords internal
 #' @noRd
@@ -205,18 +208,9 @@ gt_write_fbm_from_dfs <- function(
   code256 <- rep(NA_real_, 256)
   code256[1:(max_ploidy + 1)] <- seq(0, max_ploidy)
 
-  # ensure max_ploidy is appropriate for the data
-  dosage_check <- check_dosage_matrix_cpp(genotypes,
-    ploidy = as.numeric(max_ploidy),
-    check_integer = FALSE
-  )
-  if (dosage_check == 2) {
-    stop(
-      "max ploidy is set to ",
-      max_ploidy,
-      " but genotypes contains indviduals with greater ploidy"
-    )
-  }
+  # (the dosages were checked against the ploidy of each individual, which
+  # is at most max_ploidy, by the only caller, gen_tibble.matrix(): a second
+  # pass over the matrix is not needed)
 
   # equivalent to bigGeno in bigstatsr
   big_geno <- bigstatsr::FBM.code256(

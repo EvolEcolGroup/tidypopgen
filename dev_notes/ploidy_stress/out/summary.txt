@@ -1,0 +1,31 @@
+Ploidy stress test of tidypopgen, branch cr_cpp_ploidy_label at 5830490e
+(baseline ef0e99b6), 28 November 2026.
+
+Random runs: run_a (300 sequences, 2308 operations), run_b (1500 sequences,
+11793 operations), 11 datasets, checks after every operation.
+Targeted: targeted.R, targeted2.R, targeted3.R, na_rows.R, high_code.R.
+Repros: repro.R (branch and baseline in repro.log), repro_filter.R,
+repro_rbind_imp.R.
+
+Failures (most severe first):
+1. Pseudohaploids assigned into the diploids of pseudohaploid data (label 2)
+   by vctrs::vec_assign() (rows_update(), rows_upsert(), x[i, ] <- y,
+   vec_assign()) or combined with a diploid prototype (vec_c(.ptype=),
+   vec_rbind(.ptype=), list_unchop(ptype=), if_else(ptype=)): label 0, or 1
+   when only pseudohaploids remain, instead of -2. Frequencies (grouped or
+   not, as_counts, maf) count their 0/2 dosages as haploid dosages (up to 2),
+   indiv_het_obs() is not refused; later combinations with -2 pieces fail;
+   rows_upsert() fails. Regression: at ef0e99b6 `[` kept -2, and after
+   filter() the cast was refused.
+2. predict.gt_pca() projects polyploid, haploid and mixed-ploidy new_data
+   without error (also at ef0e99b6).
+3. gt_pca(method = "partial") and pairwise_grm(method = "plink") refuse the
+   diploids (and pseudohaploid diploids) of mixed-ploidy data with "the PLINK
+   relationship matrix needs genotypes 0, 1 and 2, not dosages", though NEWS
+   says gt_pca() accepts them; they work after gt_update_backingfile() (at
+   ef0e99b6 not even then).
+4. Minor: NA genotype rows (joins): analyses refuse with low-level errors;
+   indiv_ploidy() gives the label (2) to the NA row.
+5. Outside ploidy (pre-existing): rbind() with an imputed reference in use
+   gives CODE_IMPUTE_PRED without the "imputed" attribute: the merged data can
+   not be imputed again (also after gt_update_backingfile()).

@@ -65,6 +65,11 @@ gt_as_plink <- function(
   stopifnot_dip_pseudo(x)
 
   type <- match.arg(type)
+  # the bed writer needs the code256 of diploid data (the ped and raw writers
+  # decode the genotypes through the code256, whatever it is)
+  if (type == "bed") {
+    stopifnot_diploid_code256(x)
+  }
 
   if (is.null(file)) {
     fbm_obj <- attr(x$genotypes, "fbm")

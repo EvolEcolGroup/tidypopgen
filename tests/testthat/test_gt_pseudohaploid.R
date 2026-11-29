@@ -331,6 +331,112 @@ test_that("gt_pseudohaploid updates ploidy after dropping pseudohploids", {
   expect_equal(round(indiv_het_obs(test_gt), 1), c(0.2, 0.5, 0.3, 0.5))
 })
 
+test_that("any subset without pseudohaploids is diploid", {
+  test_gt_pseudo <- gt_pseudohaploid(test_gt)
+  # the diploids (a, c, e, g), by `[`, slice() and vctrs::vec_slice()
+  dip_rows <- c(1, 3, 5, 7)
+  dip_gt <- test_gt_pseudo[dip_rows, ]
+  expect_equal(show_ploidy(dip_gt), 2)
+  expect_equal(show_ploidy(dplyr::slice(test_gt_pseudo, dip_rows)), 2)
+  expect_equal(
+    show_ploidy(vctrs::vec_slice(test_gt_pseudo$genotypes, dip_rows)),
+    2
+  )
+  expect_no_error(indiv_het_obs(dip_gt))
+  # a subset with a pseudohaploid (b) is still pseudohaploid
+  pseudo_gt <- test_gt_pseudo[1:2, ]
+  expect_equal(show_ploidy(pseudo_gt), -2)
+  expect_error(indiv_het_obs(pseudo_gt), "does not support pseudohaploid")
+  # and so is their combination
+  expect_equal(show_ploidy(dplyr::bind_rows(dip_gt, pseudo_gt[2, ])), -2)
+  expect_equal(show_ploidy(dplyr::rows_append(pseudo_gt[2, ], dip_gt)), -2)
+  expect_equal(
+    show_ploidy(rbind(dip_gt, pseudo_gt[2, ],
+      quiet = TRUE, backingfile = tempfile()
+    )),
+    -2
+  )
+  # assigning diploids over the pseudohaploids (b, d, f) leaves diploid data
+  over_gt <- test_gt_pseudo
+  over_gt$genotypes[c(2, 4, 6)] <- over_gt$genotypes[c(1, 3, 5)]
+  expect_equal(show_ploidy(over_gt), 2)
+  # pseudohaploids can not be cast to the type of diploid genotypes (whose
+  # label would be kept, and the pseudohaploids taken as haploids)
+  pseudo_row <- pseudo_gt[2, c("id", "genotypes")]
+  pseudo_row$id <- "a"
+  expect_error(
+    dplyr::rows_update(dip_gt, pseudo_row, by = "id"),
+    "pseudohaploid genotypes can not be cast"
+  )
+  expect_error(
+    dplyr::rows_append(dip_gt, pseudo_gt[2, ]),
+    "pseudohaploid genotypes can not be cast"
+  )
+  dip_copy <- dip_gt
+  expect_error(
+    dip_copy[1, ] <- pseudo_gt[2, ],
+    "pseudohaploid genotypes can not be cast"
+  )
+  expect_error(
+    vctrs::vec_assign(dip_gt$genotypes, 1, pseudo_gt$genotypes[2]),
+    "pseudohaploid genotypes can not be cast"
+  )
+  expect_error(
+    vctrs::vec_c(pseudo_gt$genotypes, .ptype = dip_gt$genotypes[0]),
+    "pseudohaploid genotypes can not be cast"
+  )
+  # (pseudohaploid genotypes without individuals add no pseudohaploid)
+  expect_equal(show_ploidy(dplyr::rows_append(dip_gt, pseudo_gt[0, ])), 2)
+  expect_equal(
+    show_ploidy(dplyr::rows_append(dip_gt, pseudo_gt[c(NA, NA), ])),
+    2
+  )
+  # the error suggests another order when the last pseudohaploid is updated
+  # away before an insert (rows_upsert() into pseudohaploid data)
+  upsert_y <- test_gt_pseudo[c(3, 4), c("id", "population", "genotypes")]
+  upsert_y$id <- c("b", "new")
+  expect_error(
+    dplyr::rows_upsert(pseudo_gt, upsert_y, by = "id"),
+    "rows_insert\\(\\) before dplyr::rows_update\\(\\)"
+  )
+  upserted <- dplyr::rows_upsert(
+    dplyr::rows_insert(pseudo_gt, upsert_y[2, ], by = "id"),
+    upsert_y[1, ],
+    by = "id"
+  )
+  expect_equal(show_ploidy(upserted), -2)
+  # missing genotypes over the pseudohaploids (b, d, f) leave diploid data,
+  # and over a diploid leave pseudohaploid data
+  na_gt <- test_gt_pseudo
+  na_gt$genotypes[c(2, 4, 6)] <- NA
+  expect_equal(show_ploidy(na_gt), 2)
+  na_gt <- test_gt_pseudo
+  na_gt$genotypes[1] <- NA
+  expect_equal(show_ploidy(na_gt), -2)
+  # but a pseudohaploid assigned among diploids with `[<-` gives
+  # pseudohaploid data
+  dip_gt$genotypes[1] <- test_gt_pseudo$genotypes[2]
+  expect_equal(show_ploidy(dip_gt), -2)
+})
+
+test_that("gt_pseudohaploid tests individuals again as diploids", {
+  test_gt_pseudo <- gt_pseudohaploid(test_gt)
+  # reprocessing resets the label and the ploidy of the individuals to
+  # diploid while they are tested again (so that the label describes them)
+  seen <- NULL
+  local_mocked_bindings(identify_pseudohaploids = function(x, n_test) {
+    seen <<- list(
+      label = show_ploidy(x),
+      ploidy = attr(x$genotypes, "fbm_ploidy")[vctrs::vec_data(x$genotypes)]
+    )
+    rep(2, nrow(x))
+  })
+  test_gt_pseudo <- gt_pseudohaploid(test_gt_pseudo)
+  expect_equal(seen$label, 2)
+  expect_equal(seen$ploidy, rep(2, 7))
+  expect_equal(show_ploidy(test_gt_pseudo), 2)
+})
+
 test_that("gt_pseudohaploid keeps ploidy of individuals not in the tibble", {
   test_gt_pseudo <- gt_pseudohaploid(test_gt)
   sub_gt <- test_gt_pseudo %>% filter(id %in% c("a", "c"))

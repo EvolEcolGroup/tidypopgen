@@ -1,0 +1,16 @@
+## lib
+label after x$genotypes[1] <- NA: 0 
+label after dropping that row: 0 
+pairwise_ibs: this function only works on diploid data 
+haploids: label after genotypes[[1]] <- NA: 0 
+gt_update_backingfile() of an empty gen_tibble: Error when mapping file:
+  Invalid argument.
+ 
+## lib_old
+label after x$genotypes[1] <- NA: 2 
+label after dropping that row: 2 
+pairwise_ibs: 5 5 
+haploids: label after genotypes[[1]] <- NA: 1 
+gt_update_backingfile() of an empty gen_tibble: Error when mapping file:
+  Invalid argument.
+ 

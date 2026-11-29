@@ -1,0 +1,81 @@
+PASS  label of the diploids of pseudohaploid data is 2 
+PASS  rows_update(): pseudohaploids into the diploids of pseudohaploid data: refused 
+PASS  tibble [<-: x[i, ] <- pseudohaploid rows: refused 
+PASS  vctrs::vec_assign() of pseudohaploids into the diploids' column: refused 
+PASS  genotypes[i] <- pseudohaploids ([<- method) 
+PASS  genotypes[[i]] <- a pseudohaploid ([[<- method) 
+PASS  dplyr::rows_upsert(): pseudohaploids into diploids: refused 
+FAIL  rows_append(pseudohaploids first, diploids) and the reverse 
+    TRUE 
+PASS  rows_update()/rows_append() of diploids into pseudohaploid data (accepted) 
+PASS  diploids of mix24: label 2, checks 
+PASS  gt_pca(method = 'partial') on the diploids of mixed data: clear error 
+PASS  gt_pca(method = 'random') on the diploids of mixed data (after imputation) 
+PASS  pairwise_king() on the diploids of mixed data 
+PASS  pairwise_grm() on the diploids of mixed data 
+PASS  loci_hwe() on the diploids of mixed data 
+PASS  indiv_inbreeding() on the diploids of mixed data 
+PASS  loci_ld_clump() on the diploids of mixed data 
+! 'blgsize' is >= 100 and interpreted as base pair distance!! 'blgsize' is >= 100 and interpreted as base pair distance!PASS  gt_extract_f2() on the diploids of mixed data (grouped) 
+PASS  gt_extract_f2() refuses mixed data 
+PASS  gt_as_plink() on the diploids of mixed data: clear error 
+PASS  gt_as_vcf() on the diploids of mixed data 
+PASS  gt_as_genlight() on the diploids of mixed data 
+PASS  gt_as_hierfstat()/gt_as_geno_lea() on the diploids of mixed data 
+PASS  gt_update_backingfile() on the diploids of mixed data, then plink/impute 
+PASS  gt_impute_simple() on the diploids of mixed data: clear error 
+PASS  predict() refuses tetraploid new_data 
+PASS  predict() refuses mixed new_data 
+PASS  predict() on the diploids of mixed data (should be accepted) 
+PASS  rbind(diploids of mix24, dip) 
+PASS  rbind(dip, diploids of mix236) 
+PASS  rbind(imputed dip in use, diploids of mix24): observed genotypes only, CODE_012 
+FAIL  gt_pseudohaploid() on the diploids of mix124: label and checks 
+    pseudohaploids found: 0 label 2 
+PASS  rbind(pseudohaploid diploids of mix124, dip) 
+PASS  rbind(dip, pseudohaploid diploids of mix124) 
+PASS  rbind() refuses the haploids of mix124 
+PASS  haploids of mix124: label 1 and checks 
+PASS  empty subset keeps the label: dip 
+PASS  empty subset keeps the label: pseudo 
+PASS  empty subset keeps the label: trip 
+PASS  empty subset keeps the label: tetra 
+PASS  empty subset keeps the label: mix24 
+PASS  empty subset keeps the label: mix124 
+PASS  empty subset keeps the label: mix236 
+PASS  empty subset keeps the label: allmiss 
+PASS  empty subset keeps the label: mix24ps 
+PASS  empty subset keeps the label: imputed 
+PASS  empty subset keeps the label: imp_pseudo 
+PASS  bind_rows(empty mix24, its diploids) 
+PASS  bind_rows(diploids of mix24, empty tetraploids of mix24) 
+FAIL  genotypes[1] <- NA keeps the label of the others: dip 
+    LABEL: 0 expected 2
+    LABEL [[: 0 expected 2
+    ERROR pairwise_ibs: this function only works on diploid data 
+PASS  genotypes[1] <- NA keeps the label of the others: pseudo 
+FAIL  genotypes[1] <- NA keeps the label of the others: trip 
+    LABEL: 0 expected 3
+    LABEL [[: 0 expected 3 
+FAIL  genotypes[1] <- NA keeps the label of the others: tetra 
+    LABEL: 0 expected 4
+    LABEL [[: 0 expected 4 
+PASS  genotypes[1] <- NA keeps the label of the others: mix24 
+PASS  genotypes[1] <- NA keeps the label of the others: mix124 
+PASS  genotypes[1] <- NA keeps the label of the others: mix236 
+PASS  genotypes[1] <- NA keeps the label of the others: allmiss 
+PASS  genotypes[1] <- NA keeps the label of the others: mix24ps 
+FAIL  genotypes[1] <- NA keeps the label of the others: imputed 
+    LABEL: 0 expected 2
+    LABEL [[: 0 expected 2
+    ERROR pairwise_ibs: this function only works on diploid data 
+PASS  genotypes[1] <- NA keeps the label of the others: imp_pseudo 
+PASS  genotypes[1] <- NA keeps the label of the others 
+PASS  genotypes <- NA everywhere but one diploid 
+PASS  as.list() then vec_c() of the elements (pseudohaploid data) 
+PASS  as.list() then vec_c() of the elements (mix236) 
+PASS  rep(), rev(), unique() and c() of the column 
+PASS  dplyr::coalesce() of a column with NA rows 
+PASS  dplyr::case_when() combining two subsets 
+Using autosomal loci only: 12 loci on X are left out (see ?gt_chromosome_types)
+PASS  gt_pseudohaploid() with declared chromosome types (chr 2 as X) 

@@ -4,6 +4,52 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-11-29 (laptopX1, manica01): review follow-ups, PR of `codereview_cpp`
+
+- **Done (Andrea's requests after the wrap-up, 37 commits):** PCA and
+  projection (16): `predict()` refuses non-diploid data; `engine = "auto"`
+  from R's BLAS library; results identical for any `n_cores`. Ploidy (17,
+  from `cr_cpp_ploidy_label`): label refreshed on every subset and
+  assignment; grouped polyploid frequencies; `rbind()` translates `code256`
+  and drops imputed values; pseudohaploid casts refused; `a16cddfa` fixed a
+  copy that made `loci_maf()` 11-24% slower on SGDP. `indiv_het_obs()` and
+  `indiv_missingness()` take `n_cores` (4, `cr_cpp_indiv_threads`).
+- **Checks:** a verifier per round; a ploidy stress test against an oracle
+  (`ploidy_stress/`); final windows on manica01 against `dev` (`wf_*`,
+  `wt_*`): within noise, `indiv_*` 3.5-7x faster with 4 threads, but up to
+  8% slower with one thread on AADR-DG (same instructions, more cycles;
+  decision pending); full suite 6,621 expectations, 0 failures.
+- **Decisions (Andrea):** engine from the BLAS library; label refresh
+  everywhere; `rbind()` translates bytes, imputed values missing;
+  pseudohaploid casts are errors; parallel `indiv_*`; PR once `loci_maf()`
+  was fixed. Merged `dev` (`e6ab15a9`), version 1.1.0.9002, pushed, PR
+  into `dev`.
+- **Notes changed:** `code_review_2026-11_cpp.md`, `benchmarking.md` and
+  `benchmarking/`, `ploidy_stress/` (new), `handover.md`, `summary.md`.
+
+## 2026-11-28 (laptopX1, manica01): code review of the C++ code (`codereview_cpp`)
+
+- **Done:** review of the whole of `src/` on `dev` `29603e19`: diploid,
+  polyploid and pseudohaploid paths unified where it costs nothing on the
+  diploid path; 81 commits on the local branch `codereview_cpp` (not
+  pushed), report `code_review_2026-11_cpp.md`. Every benchmarked function
+  equal to `dev` or faster on manica01 (KING 7-26%, IBS 5-13%, LD 1.4-2.3x;
+  per-locus, grouped and readers within noise); R CMD check, 6,425 tests and
+  lint clean.
+- **Found by benchmarking:** the unified per-locus kernels looped over
+  groups for ungrouped data (fixed with single-group paths); IBS was slower
+  only from where its loop's closing branch fell (fixed by unrolling the
+  word loop); KING swung by build from split loads (fixed by a
+  64-byte-aligned planes buffer).
+- **Decisions (Andrea):** behaviour changes and speed-ups approved;
+  `block_size` soft-deprecated; `loci_pi()` from counts everywhere; ploidy
+  searched in 10,000 variants by both parsers; `gt_merge_vcfs()` REF
+  mismatches independent of file order; B2 left as is; large-n pairwise
+  speed-ups deferred (claude_jobs#5).
+- **Notes changed:** `code_review_2026-11_cpp.md`, `benchmarking.md` and
+  `benchmarking/` (new), `README.md`, `handover.md`, `summary.md`,
+  `.claude/CLAUDE.md`.
+
 ## 2026-11-28 (laptopX1): #250 merged, attribute stress test, version-bump check
 
 - **Done:** stress test of `ancestry_labels` (#245) and `chr_types`

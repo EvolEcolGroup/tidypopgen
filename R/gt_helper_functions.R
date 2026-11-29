@@ -70,6 +70,23 @@ stopifnot_diploid <- function(x) {
   }
 }
 
+# stop if the backing matrix of x stores genotypes with the code256 of data
+# of higher ploidy than diploid (e.g. the diploids of mixed-ploidy data keep
+# the code256 of the FBM they come from), for the functions that need the
+# code256 of diploid data; gt_update_backingfile() writes diploid
+# individuals to a new backing matrix with that code (only use it after
+# checking that the individuals are diploid or pseudohaploid)
+stopifnot_diploid_code256 <- function(x) {
+  if (any(.gt_get_fbm(x)$code256 > 2, na.rm = TRUE)) {
+    stop(
+      "the genotypes of these diploid individuals are stored with the code ",
+      "of data of higher ploidy (as when they are selected from mixed-ploidy ",
+      "data): use gt_update_backingfile() to store them as diploid data first",
+      call. = FALSE
+    )
+  }
+}
+
 # stop if not diploid or pseudohaploid
 stopifnot_dip_pseudo <- function(x) {
   if (inherits(x, "tbl_df")) {
@@ -99,44 +116,87 @@ is_pseudohaploid <- function(x) {
   }
 }
 
-# refresh a gen_tibble's top-level ploidy label after some individuals have
-# been dropped (e.g. by filter()), which does not update it automatically.
-# Only two cases can safely be inferred purely from which individuals
-# remain:
+# refresh the top-level ploidy label of a genotypes column (a vctrs_bigSNP)
+# from the individuals that it holds. vec_restore.vctrs_bigSNP() calls it
+# whenever vctrs rebuilds the column from a subset of its individuals, so
+# every way of dropping individuals refreshes the label: `[`, filter(),
+# slice(), group_split(), the subsets of grouped computations,
+# vctrs::vec_slice() of the column, and the package functions that use them.
+# It is also called after individuals are combined or assigned (vctrs
+# rebuilds the combination with the label of all the individuals, see
+# .gt_common_ploidy(), and the `[<-` and `[[<-` methods for vctrs_bigSNP set
+# such a label before calling it). The label is refined from the ploidy of
+# the individuals held (their "fbm_ploidy"):
 # - pseudohaploid (-2): reset to diploid (2) if no pseudohaploid
 #   individuals remain (pseudohaploid is a data-quality flag, not a
 #   ploidy value, so it is only ever reset to 2, never to whatever
 #   fbm_ploidy the remaining individuals happen to have)
 # - mixed ploidy (0): reset to that single ploidy if the remaining
 #   individuals now all happen to share the same one
-# any other ploidy value is a definite single ploidy (diploid or
-# polyploid) that dropping individuals cannot make stale, so it is left
-# untouched.
-.gt_refresh_ploidy <- function(out) {
-  remaining_ploidy <-
-    attr(out$genotypes, "fbm_ploidy")[vctrs::vec_data(out$genotypes)]
+# - a single ploidy (diploid or polyploid) is kept while it describes all
+#   the individuals held, as it always does after a subset; if individuals
+#   of another ploidy were assigned to the column with vctrs::vec_assign()
+#   (e.g. by dplyr::rows_update(), or by `x[i, ] <- y` on a gen_tibble),
+#   which rebuilds the column with the label of the column assigned to, the
+#   label is computed as for mixed ploidy (0). Pseudohaploids can not be
+#   assigned in this way to genotypes that are not pseudohaploid (see
+#   vec_cast.vctrs_bigSNP.vctrs_bigSNP()), so individuals of ploidy 1 added
+#   to diploids are haploids, and 0 is right.
+# With no individuals left (e.g. the prototypes of vctrs, which have no
+# rows), the label is left untouched. For an FBM whose rows all have the same
+# ploidy ("fbm_ploidy_single", see .gt_set_fbm_ploidy()), the label can not
+# be stale, and nothing is done (the standard diploid case costs nothing);
+# otherwise, the cost is one lookup per individual held (no pass over the
+# genotypes).
+.gt_refresh_ploidy <- function(x) {
+  # a single-ploidy FBM (computed here for objects without the flag, which
+  # gt_load() adds to objects saved before it existed)
+  single <- attr(x, "fbm_ploidy_single")
+  if (is.null(single)) {
+    single <- .gt_is_single_ploidy(attr(x, "fbm_ploidy"))
+  }
+  if (isTRUE(single)) {
+    return(x)
+  }
+  ploidy <- attr(x, "ploidy")
+  # a missing label is left as it is
+  if (length(ploidy) != 1) {
+    return(x)
+  }
+  # the ploidy of each individual held: fbm_ploidy covers all the rows of
+  # the FBM, and the data of the column are the rows it holds (unclass()
+  # gives them without the S3 dispatch of vctrs::vec_data())
+  remaining_ploidy <- attr(x, "fbm_ploidy")[unclass(x)]
+  # missing rows (NA, e.g. added by a join) are not individuals
+  remaining_ploidy <- remaining_ploidy[!is.na(remaining_ploidy)]
   if (length(remaining_ploidy) == 0) {
-    return(out)
+    return(x)
   }
-  if (is_pseudohaploid(out)) {
+  if (ploidy == -2) {
+    # pseudohaploid: diploid once no pseudohaploid individual remains
     if (min(remaining_ploidy) == 2) {
-      attr(out$genotypes, "ploidy") <- 2
+      attr(x, "ploidy") <- 2
     }
-  } else if (attr(out$genotypes, "ploidy") == 0) {
-    if (length(unique(remaining_ploidy)) == 1) {
-      attr(out$genotypes, "ploidy") <- remaining_ploidy[1]
+  } else if (ploidy == 0 || any(remaining_ploidy != ploidy)) {
+    # mixed, or a single ploidy that no longer describes all the
+    # individuals: the single ploidy shared by all the remaining individuals,
+    # or mixed
+    unique_ploidy <- unique(remaining_ploidy)
+    new_ploidy <- if (length(unique_ploidy) == 1) unique_ploidy else 0
+    if (new_ploidy != ploidy) {
+      attr(x, "ploidy") <- new_ploidy
     }
   }
-  out
+  x
 }
 
 # stop if the gen_tibble is flagged as containing pseudohaploid data
 # (heterozygosity is undefined when only one allele was observed). Trusts
 # the ploidy label rather than inspecting which individuals are currently
-# selected: filter() refreshes the label where it safely can (see
-# .gt_refresh_ploidy()), but e.g. dropping only some pseudohaploid
-# individuals, or subsetting some other way, will not, so rerun
-# gt_pseudohaploid() if this keeps erroring unexpectedly.
+# selected: any subset of individuals resets the label to diploid once no
+# pseudohaploid individual remains (see .gt_refresh_ploidy()), so the label
+# is only -2 while some individuals are still flagged as pseudohaploid
+# (rerun gt_pseudohaploid() to test them again).
 stopifnot_no_pseudohaploid <- function(x) {
   if (is_pseudohaploid(x)) {
     stop(
@@ -286,8 +346,9 @@ any_missing_genotypes <- function(x, loci = NULL, max_genotypes = Inf,
     cols <- cols[unique(round(seq(1, length(cols), length.out = n_sample)))]
   }
   # count the missing genotypes at each locus
-  n_na <- missingness_cpp(
-    BM = .gt_get_fbm(x), rowInd = rows, colInd = cols, ncores = n_cores
+  n_na <- .loci_n_missing(
+    .gt_get_fbm(x),
+    rows = rows, cols = cols, n_cores = n_cores
   )
   any(n_na > 0)
 }

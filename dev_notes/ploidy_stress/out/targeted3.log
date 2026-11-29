@@ -1,0 +1,84 @@
+FAIL  vec_c(pseudohaploids, .ptype = the diploids' column) 
+    LABEL: 1 expected -2
+    LABEL [[: 1 expected -2
+    FREQ: loci_alt_freq differs from the oracle
+    FREQ: loci_alt_freq(as_counts) differs from the oracle
+    FREQ: loci_maf differs from the oracle
+    FREQ: grouped loci_alt_freq differs from the oracle
+    FREQ: grouped loci_alt_freq(as_counts) differs from the oracle
+    FREQ: grouped loci_maf differs from the oracle
+    GUARD indiv_het_obs: pseudohaploid data not refused 
+FAIL  vec_rbind(diploids, pseudohaploids, .ptype = diploids) 
+    LABEL: 0 expected -2
+    LABEL [[: 1 expected -2
+    FREQ: loci_alt_freq differs from the oracle
+    FREQ: loci_alt_freq(as_counts) differs from the oracle
+    FREQ: loci_maf differs from the oracle
+    FREQ: grouped loci_alt_freq differs from the oracle
+    FREQ: grouped loci_alt_freq(as_counts) differs from the oracle
+    FREQ: grouped loci_maf differs from the oracle
+    GUARD indiv_het_obs: pseudohaploid data not refused 
+FAIL  list_unchop(list(pseudohaploids), ptype = the diploids' column) 
+    LABEL: 1 expected -2
+    LABEL [[: 1 expected -2
+    FREQ: loci_alt_freq differs from the oracle
+    FREQ: loci_alt_freq(as_counts) differs from the oracle
+    FREQ: loci_maf differs from the oracle
+    FREQ: grouped loci_alt_freq differs from the oracle
+    FREQ: grouped loci_alt_freq(as_counts) differs from the oracle
+    FREQ: grouped loci_maf differs from the oracle
+    GUARD indiv_het_obs: pseudohaploid data not refused 
+FAIL  if_else(..., ptype = the diploids' column) 
+    LABEL: 0 expected -2
+    LABEL [[: 1 expected -2
+    FREQ: loci_alt_freq differs from the oracle
+    FREQ: loci_alt_freq(as_counts) differs from the oracle
+    FREQ: loci_maf differs from the oracle
+    FREQ: grouped loci_alt_freq differs from the oracle
+    FREQ: grouped loci_alt_freq(as_counts) differs from the oracle
+    FREQ: grouped loci_maf differs from the oracle
+    GUARD indiv_het_obs: pseudohaploid data not refused 
+PASS  rows_insert()/rows_append() of pseudohaploids into the diploids 
+PASS  tidyr::fill() of NA rows in the diploids of mix24 
+PASS  qc_report_loci() on dip (label 2 ) 
+PASS  qc_report_indiv() on dip (label 2 ) 
+PASS  pairwise_grm(method = 'plink') on dip (label 2 ) 
+PASS  loci_hwe()/pop_het_exp() on dip (label 2 ) 
+PASS  gt_as_genind() on dip (label 2 ) 
+PASS  qc_report_loci() on pseudo (label -2 ) 
+PASS  qc_report_indiv() on pseudo (label -2 ) 
+PASS  pairwise_grm(method = 'plink') on pseudo (label -2 ) 
+PASS  loci_hwe()/pop_het_exp() on pseudo (label -2 ) 
+PASS  gt_as_genind() on pseudo (label -2 ) 
+PASS  qc_report_loci() on dip_of_pseudo (label 2 ) 
+PASS  qc_report_indiv() on dip_of_pseudo (label 2 ) 
+PASS  pairwise_grm(method = 'plink') on dip_of_pseudo (label 2 ) 
+PASS  loci_hwe()/pop_het_exp() on dip_of_pseudo (label 2 ) 
+PASS  gt_as_genind() on dip_of_pseudo (label 2 ) 
+PASS  qc_report_loci() on tetra (label 4 ) 
+PASS  qc_report_indiv() on tetra (label 4 ) 
+PASS  pairwise_grm(method = 'plink') on tetra (label 4 ) 
+PASS  loci_hwe()/pop_het_exp() on tetra (label 4 ) 
+PASS  gt_as_genind() on tetra (label 4 ) 
+PASS  qc_report_loci() on mix24 (label 0 ) 
+PASS  qc_report_indiv() on mix24 (label 0 ) 
+PASS  pairwise_grm(method = 'plink') on mix24 (label 0 ) 
+PASS  loci_hwe()/pop_het_exp() on mix24 (label 0 ) 
+PASS  gt_as_genind() on mix24 (label 0 ) 
+PASS  qc_report_loci() on dip_of_mix24 (label 2 ) 
+PASS  qc_report_indiv() on dip_of_mix24 (label 2 ) 
+FAIL  pairwise_grm(method = 'plink') on dip_of_mix24 (label 2 ) 
+    the PLINK relationship matrix needs genotypes 0, 1 and 2, not dosages 
+PASS  loci_hwe()/pop_het_exp() on dip_of_mix24 (label 2 ) 
+PASS  gt_as_genind() on dip_of_mix24 (label 2 ) 
+PASS  qc_report_loci() on hap_of_mix124 (label 1 ) 
+PASS  qc_report_indiv() on hap_of_mix124 (label 1 ) 
+PASS  pairwise_grm(method = 'plink') on hap_of_mix124 (label 1 ) 
+PASS  loci_hwe()/pop_het_exp() on hap_of_mix124 (label 1 ) 
+PASS  gt_as_genind() on hap_of_mix124 (label 1 ) 
+FAIL  rbind(imputed in use, dip): code256, imputed flag, and gt_impute_simple() after 
+    merged code256 is CODE_IMPUTE_PRED: TRUE ; gt_has_imputed: FALSE
+    missing genotypes in the merged data: 26
+    gt_impute_simple(): object x is already imputed, but attr(x, 'imputed') is null 
+FAIL  rbind(imputed not in use, dip): hidden imputed bytes 
+    bytes in the merged FBM: 0,1,2,3,4,5,6 ; gt_has_imputed: FALSE 

@@ -1,0 +1,2 @@
+"dataset","fn","threads","med_A","min_A","max_A","med_B","min_B","max_B","ratio_B_A","same_output","errors"
+"aadr_dg","pairwise_king",1,102.167,102.142,102.221,95.23,95.16,95.231,0.932,TRUE,""

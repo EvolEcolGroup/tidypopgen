@@ -13,9 +13,8 @@
 #'   specified, all rows are used. Don't use negative indices.
 #' @param ind.col An optional vector of the column indices that are used. If not
 #'   specified, all columns are used. Don't use negative indices.
-#' @param block.size maximum number of columns read at once. Genotypes are
-#'   compared in a compact bit-packed form, so this has little effect on
-#'   memory use.
+#' @param block.size `r lifecycle::badge("deprecated")` not used: all the
+#'   loci are compared in a single pass, in chunks chosen internally.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [bigstatsr::nb_cores()]
 #' @returns a matrix of allele sharing between all pairs of individuals
@@ -30,17 +29,21 @@
 #' # Compute for individuals 1 to 5
 #' snp_allele_sharing(X, ind.row = 1:5, ind.col = 1:5)
 #'
-#' # Adjust block size
-#' snp_allele_sharing(X, block.size = 2)
-#'
 snp_allele_sharing <- function(
   X, # nolint start
   ind.row = bigstatsr::rows_along(X),
   ind.col = bigstatsr::cols_along(X),
-  block.size = bigstatsr::block_size(nrow(X)),
+  block.size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores()
 ) {
   # nolint end
+  # block.size is deprecated (all the loci are compared in a single pass)
+  if (lifecycle::is_present(block.size)) {
+    lifecycle::deprecate_soft(
+      "1.2.0", "snp_allele_sharing(block.size)",
+      details = "All the loci are compared in a single pass."
+    )
+  }
 
   n <- length(ind.row)
   # no individuals (e.g. an empty group in group_map()): an empty matrix, as
@@ -48,7 +51,7 @@ snp_allele_sharing <- function(
   if (n == 0) {
     return(matrix(numeric(0), 0, 0))
   }
-  counts <- .allele_sharing_counts(X, ind.row, ind.col, block.size, n_cores)
+  counts <- .allele_sharing_counts(X, ind.row, ind.col, n_cores)
   # The allele sharing matrix is:
   # Mij <- 1/2 * (1+1/tcrossprod(na) * tcrossprod(dos-1)) #nolint
   # where dos is a dosage matrix (with missing values replaced by 1) and
@@ -63,40 +66,9 @@ snp_allele_sharing <- function(
 # their centred dosages (dosage - 1), and `denom`, the number of loci
 # genotyped in both (square matrices, in the order of `ind.row`, which must
 # not be empty). Allele sharing is `0.5 * (1 + num / denom)`; used by
-# snp_allele_sharing() and pairwise_dist().
-.allele_sharing_counts <- function(X, ind.row, ind.col, block.size, n_cores) { # nolint
-  n <- length(ind.row)
-  # both FBMs are temporary (the result is a list of matrices): make them in a
-  # private directory, deleted on exit, so that their names cannot clash with
-  # other .bk files (see with_private_fbm_dir())
-  local_private_fbm_dir()
-  # FBM matrix to store the tcrossproduct of (dos-1)
-  dos_tcross <- bigstatsr::FBM(n, n, init = 0)
-  # FBM matrix to store tcrossproduct of NA matrix
-  # (0 is NA, 1 is a valid genotype)
-  na_tcross <- bigstatsr::FBM(n, n, init = 0)
-  m <- length(ind.col)
-
-  intervals <- CutBySize(m, block.size)
-
-  # for each block of loci, genotypes are packed into bits and compared
-  # with popcounts in C++ (see src/pairwise_bitpacked.h), so no dense
-  # copy of the block is needed
-  for (j in bigstatsr::rows_along(intervals)) {
-    ind <- seq2(intervals[j, ]) # this iteration indices
-    ind.col.ind <- ind.col[ind] # subset given indices by the iteration indices #nolint
-    increment_as_counts(
-      dos_tcross,
-      na_tcross,
-      X,
-      ind.row,
-      ind.col.ind,
-      ncores = n_cores
-    )
-  }
-  # (drop = FALSE keeps a 1 x 1 matrix for a single individual)
-  list(
-    num = dos_tcross[, , drop = FALSE],
-    denom = na_tcross[, , drop = FALSE]
-  )
+# snp_allele_sharing() and pairwise_dist(). The genotypes of all the loci are
+# packed into bits and compared with popcounts in C++, in a single pass (see
+# src/pairwise_bitpacked.h and as_counts_cpp() in src/snp_as.cpp).
+.allele_sharing_counts <- function(X, ind.row, ind.col, n_cores) { # nolint
+  as_counts_cpp(X, ind.row, ind.col, ncores = n_cores)
 }

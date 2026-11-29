@@ -30,9 +30,11 @@ gt_pca(
 scaling function (see Scaling).}
 
 \item{n_cores}{the number of cores. With \code{"partial"}, they read the
-genotypes, count the loci genotyped in both individuals and run the
-internal matrix products; the BLAS uses its own threads (see the
-\code{RhpcBLASctl} package to set them). With \code{"random"}, they run the
+genotypes, count the loci genotyped in both individuals, run the
+internal matrix products and compute the loadings of the loci (with
+either engine; the results are the same whatever the number of cores);
+the BLAS uses its own threads (see the \code{RhpcBLASctl} package to set
+them). With \code{"random"}, they run the
 matrix products of \code{\link[bigstatsr:big_prodVec]{bigstatsr::big_prodVec()}} and
 \code{\link[bigstatsr:big_cprodVec]{bigstatsr::big_cprodVec()}} (in one process); with other \code{fun_prod} or
 \code{fun_cprod}, the parallel SVD of \code{\link[bigstatsr:big_randomSVD]{bigstatsr::big_randomSVD()}} runs on
@@ -201,14 +203,18 @@ times faster than R's reference BLAS (the default on Windows and in the
 CRAN builds of R for macOS). The internal products are in single
 precision for blocks of up to 1,024 loci, summed in double precision
 (twice as fast; the relative error of the GRM is about 1e-7, well below
-the 6 significant digits that PLINK writes). \code{engine = "auto"} times both
-on a small product, once per session, and uses the faster. The number of
-loci genotyped in both individuals is counted on bit-packed genotypes, as
-in PLINK. On a laptop with 4 cores and OpenBLAS, 4,000 individuals and
-100,000 loci with 45\% missing genotypes took 32 s (62 s with PLINK 1.9),
-and 1,000 individuals and 300,000 complete loci 7 s (8 s with PLINK, 11 s
-with the former \code{\link[=gt_pca_partialSVD]{gt_pca_partialSVD()}}); with R's reference BLAS, 39 s and
-12 s.
+the 6 significant digits that PLINK writes). \code{engine = "auto"} uses the
+BLAS when R uses a known optimised BLAS library (OpenBLAS, MKL, Apple
+Accelerate or vecLib, BLIS, ATLAS, Arm Performance Libraries, AMD AOCL,
+or FlexiBLAS, as named by \code{\link[base:extSoftVersion]{base::extSoftVersion()}}), and the internal
+products otherwise: the choice depends only on the installation, so that
+it, and the last digits of the results, are the same in every session.
+The number of loci genotyped in both individuals is counted on
+bit-packed genotypes, as in PLINK. On a laptop with 4 cores and
+OpenBLAS, 4,000 individuals and 100,000 loci with 45\% missing genotypes
+took 32 s (62 s with PLINK 1.9), and 1,000 individuals and 300,000
+complete loci 7 s (8 s with PLINK, 11 s with the former
+\code{\link[=gt_pca_partialSVD]{gt_pca_partialSVD()}}); with R's reference BLAS, 39 s and 12 s.
 }
 
 \examples{

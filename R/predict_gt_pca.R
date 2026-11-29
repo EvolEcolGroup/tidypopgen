@@ -4,8 +4,10 @@
 #' projecting new data.
 #'
 #' New individuals are projected on the loadings of the PCA, with their
-#' genotypes centred and scaled as those of the PCA. The methods differ in how
-#' they deal with missing genotypes:
+#' genotypes centred and scaled as those of the PCA. As for [gt_pca()], they
+#' must be diploid or pseudohaploid (see [gt_pseudohaploid()]): the scaling
+#' is that of diploid genotypes, so other ploidies give an error. The methods
+#' differ in how they deal with missing genotypes:
 #'
 #' * `"least_squares"` (the default): for each individual, the least squares
 #'   fit of its standardised genotypes on the loadings of the loci genotyped
@@ -47,7 +49,8 @@
 #' had a larger error with those of all the individuals, as PLINK does.
 #'
 #' @param object the [`gt_pca`] object
-#' @param new_data a gen_tibble if scores are requested for a new dataset
+#' @param new_data a gen_tibble (of diploid or pseudohaploid individuals) if
+#'   scores are requested for a new dataset
 #' @param project_method the projection method: `"least_squares"` (the
 #'   default, as done by smartpca), `"simple"`, `"plink"` (as PLINK 1.9),
 #'   `"OADP"` (Online Augmentation, Decomposition, and Procrustes projection)
@@ -160,6 +163,11 @@ predict.gt_pca <- function(
     if (!inherits(new_data, "gen_tbl")) {
       stop("new_data should be a gen_tibble")
     }
+    # only diploid or pseudohaploid individuals, as in gt_pca(): the centre
+    # and scale of the PCA (2 p and sqrt(2 p (1 - p))) are those of diploid
+    # genotypes, so other dosages (e.g. 3 and 4 in tetraploids) would give
+    # meaningless scores
+    stopifnot_dip_pseudo(new_data)
     # the FBMs of the projections are temporary (the result is a matrix or a
     # tibble): make them in a private directory, deleted on exit, so that
     # their names cannot clash with other .bk files (see
@@ -310,9 +318,16 @@ predict.gt_pca <- function(
 }
 
 # The indices, in the loci of data, of the loci of the gt_pca object, after
-# checking that data has all of them, with the same alleles (for predict()
-# and for the loadings of gt_dapc()). `what` and `pca_name` name data and the
-# PCA in the errors.
+# checking that data has all of them, with compatible alleles (for predict()
+# and for the loadings of gt_dapc()). The reference alleles must be the same
+# (equal, or both missing); so must the alternate alleles, except that a
+# missing alternate allele on either side is compatible with any: the
+# readers turn the "0" or "." allele of a locus monomorphic in a dataset into
+# a missing allele, e.g. in new individuals with genotype 0 at every locus,
+# or in the reference individuals (whose scale of 0 gives the locus a
+# loading of 0). Swapped alleles are not matched. The error names the
+# alleles of the first loci that differ. `what` and `pca_name` name data and
+# the PCA in the errors.
 pca_match_loci <- function(object, data, what = "new_data",
                            pca_name = "object") {
   # (a single match() hashes the loci names once)
@@ -320,16 +335,37 @@ pca_match_loci <- function(object, data, what = "new_data",
   if (anyNA(loci_subset)) {
     stop("loci used in ", pca_name, " are not present in ", what)
   }
-  if (
-    !all(
-      all(show_loci(data)$allele_ref[loci_subset] == object$loci$allele_ref),
-      all(show_loci(data)$allele_alt[loci_subset] == object$loci$allele_alt)
+  data_ref <- show_loci(data)$allele_ref[loci_subset]
+  data_alt <- show_loci(data)$allele_alt[loci_subset]
+  pca_ref <- object$loci$allele_ref
+  pca_alt <- object$loci$allele_alt
+  # the same reference allele, or missing in both (never NA)
+  same_ref <- (is.na(data_ref) & is.na(pca_ref)) |
+    (!is.na(data_ref) & !is.na(pca_ref) & data_ref == pca_ref)
+  # the same alternate allele, or missing in either (never NA)
+  same_alt <- is.na(data_alt) | is.na(pca_alt) | data_alt == pca_alt
+  bad <- which(!(same_ref & same_alt))
+  if (length(bad) > 0) {
+    # the alleles of the first 5 loci that differ, e.g. "A/T" ("<NA>" for a
+    # missing allele)
+    shown <- bad[seq_len(min(5, length(bad)))]
+    alleles <- function(ref, alt) {
+      paste0(
+        ifelse(is.na(ref), "<NA>", ref), "/", ifelse(is.na(alt), "<NA>", alt)
+      )
+    }
+    stop(
+      "ref and alt alleles differ between ", what, " and the data used to ",
+      "create the pca object, at ", length(bad),
+      if (length(bad) == 1) " locus: " else " loci: ",
+      paste0(
+        object$loci$name[shown], " (",
+        alleles(pca_ref[shown], pca_alt[shown]), " in ", pca_name, ", ",
+        alleles(data_ref[shown], data_alt[shown]), " in ", what, ")",
+        collapse = ", "
+      ),
+      if (length(bad) > length(shown)) ", ..." else ""
     )
-  ) {
-    stop(paste(
-      "ref and alt alleles differ between", what, "and the data",
-      "used to create the pca object"
-    ))
   }
   loci_subset
 }
@@ -354,7 +390,7 @@ pca_project <- function(object, new_data, loci_subset, lsq_pcs, block_size,
     V = v,
     lsq_pcs = as.integer(lsq_pcs),
     block_size = block_size,
-    use_blas = grm_use_blas("auto", n_cores),
+    use_blas = grm_use_blas("auto"),
     ncores = n_cores
   )
 }

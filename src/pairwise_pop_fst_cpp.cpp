@@ -135,19 +135,40 @@ inline void fst_pairs(const IntegerMatrix& pairwise_combn, size_t ngroups,
 }
 
 /******************************************************************************/
-// Compute the numerator and denominator of pairwise Fst for all pairs of
-// groups, in a single pass over the FBM.
-//
-// Loci are processed in blocks of `block_size` loci: for each block, we first
-// summarise the genotypes of each group (in parallel over loci), and then
-// compute the numerator and denominator of Fst for every pair of groups (in
-// parallel over pairs). For each pair, consume(k, j0, nb, num, den) is then
-// called with the numerators and denominators of the nb loci of the block
-// (starting at locus j0); as each pair is handled by a single thread, and
-// blocks are processed in order, consume() sees the loci of each pair in
-// order, so sums accumulated by it do not depend on the number of cores or
-// on the block size. Memory use is limited to the block summaries, as we
-// never store the full loci x groups summaries.
+
+/**
+ * @brief Numerators and denominators of pairwise Fst for all pairs of
+ *   groups, in a single pass over the FBM.
+ *
+ * @details Loci are processed in blocks of `block_size` loci: for each
+ *   block, we first summarise the genotypes of each group (in parallel over
+ *   loci, with GroupedSummariesDipPseudo::block_sums()), storing the
+ *   frequencies, the number of valid alleles and the within-group term of
+ *   each group, and then compute the numerator and denominator of Fst for
+ *   every pair of groups (in parallel over pairs), with the method's
+ *   formula (Hudson: Bhatia et al. 2013; Nei87: Nei 1987, as
+ *   hierfstat::pairwise.neifst(); WC84: Weir & Cockerham 1984, as
+ *   hierfstat::pairwise.WCfst()). For each pair, consume(k, j0, nb, num,
+ *   den) is then called with the numerators and denominators of the nb loci
+ *   of the block (starting at locus j0); as each pair is handled by a single
+ *   thread, and blocks are processed in order, consume() sees the loci of
+ *   each pair in order, so sums accumulated by it do not depend on the
+ *   number of cores or on the block size. Memory use is limited to the block
+ *   summaries, as we never store the full loci x groups summaries.
+ *
+ *   References: Bhatia G, Patterson N, Sankararaman S, Price AL (2013)
+ *   Estimating and interpreting FST: the impact of rare variants. Genome
+ *   Res 23:1514-1521. Nei M (1987) Molecular Evolutionary Genetics. Weir BS,
+ *   Cockerham CC (1984) Estimating F-statistics for the analysis of
+ *   population structure. Evolution 38:1358-1370.
+ * @param summ the summaries of the genotypes by group
+ * @param pop1,pop2 the (0-based) groups of each pair
+ * @param method_id the method (see fst_method_id())
+ * @param block_size the number of loci in each block
+ * @param ncores the number of OpenMP threads
+ * @param consume callback consume(k, j0, nb, num, den) for pair k and the
+ *   nb loci of a block starting at locus j0
+ */
 template <class Consumer>
 void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
                          const std::vector<int>& pop1,
@@ -172,54 +193,29 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
     // number of loci in this block
     size_t nb = std::min(bs, m - j0);
 
-    // summarise each locus in the block by group
-#pragma omp parallel num_threads(ncores)
-{
-    // per-thread buffers for the sums of each group, for one or four loci
-    std::vector<double> alt_sum(ngroups), n_alleles(ngroups), het2(ngroups);
-    std::vector<uint64_t> summ_buffer(summ.buffer_size());
-    std::vector<double> alt_sum4(4 * ngroups), n_alleles4(4 * ngroups),
-      het24(4 * ngroups);
-    std::vector<uint64_t> summ_buffer4(summ.buffer_size4());
-    // store the summaries of locus j0 + jj, from the sums of its groups
-    auto store = [&](size_t jj, const double* alt_sum,
-                     const double* n_alleles, const double* het2) {
-      for (size_t g = 0; g < ngroups; g++) {
-        size_t k = g * bs + jj;
-        double freq_alt = alt_sum[g] / n_alleles[g];
-        double freq_ref = 1 - freq_alt;
-        b_freq_alt[k] = freq_alt;
-        b_freq_ref[k] = freq_ref;
-        b_n[k] = n_alleles[g];
-        if (method_id == 0) {
-          // for Hudson, we store the within population term
-          // (freq_alt * freq_ref) / (n - 1) instead of het_obs (which is
-          // not needed), so that it is computed once per group
-          b_het[k] = (freq_alt * freq_ref) / (n_alleles[g] - 1);
-        } else {
-          b_het[k] = het2[g] / n_alleles[g];
+    // summarise each locus in the block by group (in parallel), and store
+    // the summaries of locus j0 + jj from the sums of its groups
+    summ.block_sums(j0, nb, ncores, [&]() {
+      return [&](size_t jj, const double* alt_sum, const double* n_alleles,
+                 const double* het2) {
+        for (size_t g = 0; g < ngroups; g++) {
+          size_t k = g * bs + jj;
+          double freq_alt = alt_sum[g] / n_alleles[g];
+          double freq_ref = 1 - freq_alt;
+          b_freq_alt[k] = freq_alt;
+          b_freq_ref[k] = freq_ref;
+          b_n[k] = n_alleles[g];
+          if (method_id == 0) {
+            // for Hudson, we store the within population term
+            // (freq_alt * freq_ref) / (n - 1) instead of het_obs (which is
+            // not needed), so that it is computed once per group
+            b_het[k] = (freq_alt * freq_ref) / (n_alleles[g] - 1);
+          } else {
+            b_het[k] = het2[g] / n_alleles[g];
+          }
         }
-      }
-    };
-    // loci are summed four at a time, and the last (up to three) loci of the
-    // block one at a time
-    size_t n_quads = nb / 4;
-#pragma omp for
-    for (size_t q = 0; q < n_quads; q++) {
-      summ.loci4(j0 + 4 * q, alt_sum4.data(), n_alleles4.data(),
-                 het24.data(), summ_buffer4.data());
-      for (size_t u = 0; u < 4; u++) {
-        store(4 * q + u, &alt_sum4[u * ngroups], &n_alleles4[u * ngroups],
-              &het24[u * ngroups]);
-      }
-    }
-#pragma omp for
-    for (size_t jj = 4 * n_quads; jj < nb; jj++) {
-      summ.locus(j0 + jj, alt_sum.data(), n_alleles.data(), het2.data(),
-                 summ_buffer.data());
-      store(jj, alt_sum.data(), n_alleles.data(), het2.data());
-    }
-}
+      };
+    });
 
     // now compute fst for each pair of groups; each pair is handled by a
     // single thread

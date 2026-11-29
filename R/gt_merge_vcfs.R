@@ -31,18 +31,30 @@
 #'   be the base of the reference genome at that position, so `bcftools merge`
 #'   stops with an error, as does this function by default (`ref_mismatch =
 #'   "error"`, listing the first few mismatches). With `ref_mismatch = "drop"`
-#'   such sites are dropped; with `ref_mismatch = "swap"`, loci whose alleles
-#'   are swapped (A/C and C/A) are merged, swapping the genotypes of the later
-#'   file (as [rbind()][rbind.gen_tbl] does), and other mismatches are handled
-#'   as with `alt_mismatch`. Swapping is needed e.g. for *VCF* files exported
-#'   by PLINK 1.9, which by default set the REF allele to the major allele.
+#'   all the sites at a position with a REF mismatch are dropped (including
+#'   those that `alt_mismatch = "split"` would keep apart, e.g. A/C and A/G
+#'   when a third file has G/T), whatever the order of the files. Loci with a
+#'   missing REF allele ('.' or '0', which *VCF* does not allow) are the
+#'   exception: such a locus leaves the REF of its site missing, and a later
+#'   locus whose alleles agree is merged with that site, filling in its REF
+#'   without comparing it with the other sites at the position, so the sites
+#'   kept, and whether a mismatch is found, can then depend on the order of
+#'   the files. With `ref_mismatch = "swap"`, loci whose alleles are swapped
+#'   (A/C and C/A) are merged, swapping the genotypes of the later file (as
+#'   [rbind()][rbind.gen_tbl] does), and other mismatches are handled as with
+#'   `alt_mismatch`. Swapping is needed e.g. for *VCF* files exported by
+#'   PLINK 1.9, which by default set the REF allele to the major allele.
 #'
 #' Strands are not flipped (all *VCF* files are on the forward strand). Loci
 #' at the same position within a file are never merged with each other (as in
 #' `bcftools merge`); if a file has several loci at the same position (e.g. a
 #' multiallelic site split into biallelic records, as by `bcftools norm -m-`),
 #' each is merged with the site of the other files that has its alleles, if
-#' any, before the others are handled as above.
+#' any, before the others are handled as above. This needs those loci to be
+#' next to each other in the file, as in a *VCF* sorted by position (e.g. by
+#' `bcftools sort`): loci at the same position that are apart in the file are
+#' handled one at a time, in the order of the file, so that which of them are
+#' merged or dropped can depend on that order.
 #'
 #' The merged `gen_tibble` has the samples of the first file, followed by those
 #' of the second file, and so on. By default (`variants = "intersection"`),
@@ -67,8 +79,10 @@
 #' does (e.g. sample 'S3' of the second file becomes '2:S3').
 #'
 #' As in [gen_tibble()], the ploidy of each individual is estimated from the
-#' first variants of its file. The individuals of different files can have
-#' different ploidies.
+#' first variants of its file (with a warning for the individuals of a file
+#' whose ploidy is set to 2 because their genotypes are haploid on sex
+#' chromosomes or mtDNA, e.g. a file of mtDNA only). The individuals of
+#' different files can have different ploidies.
 #'
 #' @param files a character vector with the paths to two or more *VCF* files
 #'   (.vcf or .vcf.gz, which are read faster if compressed with `bgzip`).
@@ -83,8 +97,8 @@
 #'   "split" keeps them as separate loci (see details).
 #' @param ref_mismatch what to do with loci at the same position that have a
 #'   different REF allele: "error" (the default) stops with an error, "drop"
-#'   drops the site, "swap" merges loci whose alleles are swapped, swapping
-#'   their genotypes (see details).
+#'   drops all the sites at that position, "swap" merges loci whose alleles
+#'   are swapped, swapping their genotypes (see details).
 #' @param force_samples boolean: whether to allow the same sample name in
 #'   different files, prefixing the duplicated names by the index of their file
 #'   (see details). Defaults to FALSE.
@@ -231,6 +245,10 @@ gt_merge_vcfs <- function(
   site_names <- vector("list", n_files)
   # chromosomes get codes shared by all files, in order of first appearance
   chromosome_names <- character(0)
+  # the individuals whose ploidy was set to 2 because no individual of their
+  # file had a known ploidy and their genotypes were haploid on sex
+  # chromosomes or mtDNA (e.g. a file of mtDNA only; see gen_tibble())
+  n_hemizygous <- 0
   for (f in seq_len(n_files)) {
     scan <- scan_vcf_file(files[f], names_as_int, n_cores, quiet,
       loci_file = if (names_as_int) sidecars$scan else "",
@@ -239,6 +257,7 @@ gt_merge_vcfs <- function(
     )
     sample_names[[f]] <- scan$sample_names
     file_ploidy[[f]] <- scan$ploidy
+    n_hemizygous <- n_hemizygous + sum(scan$ploidy_hemizygous)
     if (length(cache_files) > 0) {
       cache_missing[f] <- max(scan$ploidy) + 1L
       # the genotypes of swapped loci are the number of REF alleles, which
@@ -278,6 +297,9 @@ gt_merge_vcfs <- function(
     n_sites <- n_sites + length(new_loci)
     rm(scan, new_loci)
   }
+  # (the samples of each file are only in that file, so each file gives the
+  # ploidy of its own samples, as in gen_tibble())
+  warn_hemizygous_ploidy(n_hemizygous)
   sites <- merge_sites_result(merged_sites)
   if (sites$ref_mismatch$n > 0) {
     stop_ref_mismatch(sites, chromosome_names, files)
@@ -451,27 +473,51 @@ merge_vcfs_sample_names <- function(sample_names, force_samples = FALSE) {
 }
 
 # stop because the REF alleles of loci at the same position differ between
-# files, listing the first few (the alleles of a site may come from several
-# files, e.g. a missing ALT filled in by a later file, so they are described
-# as those of the earlier files)
+# files (or within a file), listing the first few (the alleles of a site may
+# come from several files, e.g. a missing ALT filled in by a later file, so
+# they are described as those of the earlier files). A mismatch between a
+# locus and a site first found in the same file (e.g. the records A/C and G/T
+# at a position of a file) is described as a mismatch within that file
 stop_ref_mismatch <- function(sites, chromosome_names, files) {
   mm <- sites$ref_mismatch
   alleles <- function(ref, alt) {
     paste0(ifelse(is.na(ref), ".", ref), "/", ifelse(is.na(alt), ".", alt))
   }
+  # whether each mismatch listed is within a file (the locus comes from the
+  # file in which the site was first found)
+  within_file <- sites$first_file[mm$site] == mm$file
   examples <- vapply(seq_along(mm$site), function(i) {
     s <- mm$site[i]
-    paste0(
-      chromosome_names[sites$chromosome[s]], ":", sites$position[s], " (",
-      alleles(mm$site_ref[i], mm$site_alt[i]), " in the earlier files, ",
-      "first in ", basename(files[sites$first_file[s]]), "; ",
-      alleles(mm$locus_ref[i], mm$locus_alt[i]), " in ",
-      basename(files[mm$file[i]]), ")"
+    where <- paste0(
+      chromosome_names[sites$chromosome[s]], ":", sites$position[s], " ("
     )
+    if (within_file[i]) {
+      # both alleles of the same file
+      paste0(
+        where, alleles(mm$site_ref[i], mm$site_alt[i]), " and ",
+        alleles(mm$locus_ref[i], mm$locus_alt[i]), " in ",
+        basename(files[mm$file[i]]), ")"
+      )
+    } else {
+      paste0(
+        where, alleles(mm$site_ref[i], mm$site_alt[i]),
+        " in the earlier files, first in ",
+        basename(files[sites$first_file[s]]), "; ",
+        alleles(mm$locus_ref[i], mm$locus_alt[i]), " in ",
+        basename(files[mm$file[i]]), ")"
+      )
+    }
   }, character(1))
+  # (the mismatches beyond those listed are not described, so they are
+  # assumed to be of the same kinds)
+  between <- if (any(within_file)) {
+    "between files or within a file"
+  } else {
+    "between files"
+  }
   stop(
     "the REF alleles of ", format(mm$n, big.mark = ","), " loci differ ",
-    "between files (REF/ALT shown), e.g. ",
+    between, " (REF/ALT shown), e.g. ",
     paste(examples, collapse = "; "),
     ". Use ref_mismatch = 'swap' to merge loci with swapped alleles, or ",
     "ref_mismatch = 'drop' to drop these loci.",

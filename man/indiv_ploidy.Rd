@@ -23,6 +23,7 @@ indiv_ploidy(.x, ...)
 }
 \value{
 a vector of ploidy, one per individuals in the \code{\link{gen_tibble}}
+(\code{NA} for rows without an individual, e.g. added by a join)
 }
 \description{
 Returns the ploidy for each individual. On a grouped \code{\link{gen_tibble}}, the

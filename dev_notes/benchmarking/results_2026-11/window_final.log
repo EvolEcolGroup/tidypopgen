@@ -1,0 +1,17 @@
+2026-11-29 07:28:36 load=0.94 1.06 0.65 start fin_hgdp_locus
+2026-11-29 07:30:17 end fin_hgdp_locus
+2026-11-29 07:30:17 load=0.79 0.95 0.65 start fin_hgdp_pairwise
+2026-11-29 07:36:43 end fin_hgdp_pairwise
+2026-11-29 07:36:43 load=2.25 1.53 0.98 start fin_hgdp_extra
+2026-11-29 07:40:52 end fin_hgdp_extra
+2026-11-29 07:40:52 load=1.58 1.43 1.06 start fin_hgdp_grouped
+2026-11-29 07:48:53 end fin_hgdp_grouped
+2026-11-29 07:48:53 load=1.17 1.24 1.10 start fin_aadrdg_locus
+2026-11-29 07:51:57 end fin_aadrdg_locus
+2026-11-29 07:51:57 load=1.12 1.13 1.07 start fin_sgdp_locus
+2026-11-29 07:55:51 end fin_sgdp_locus
+2026-11-29 07:55:51 load=0.95 1.00 1.02 start fin_aadrdg_pca
+2026-11-29 08:13:46 end fin_aadrdg_pca
+2026-11-29 08:13:46 load=3.67 3.85 3.06 start fin_readers
+2026-11-29 08:27:39 end fin_readers
+2026-11-29 08:27:39 window finished

@@ -54,6 +54,61 @@ test_that("fit_gt_pca_and_predict", {
   ))
 })
 
+test_that("predict() matches loci with missing alternate alleles", {
+  # locus rs3 of the example has no alternate allele
+  example_gt <- load_example_gt("gen_tbl")
+  expect_true(is.na(show_loci(example_gt)$allele_alt[3]))
+  pca <- gt_pca(example_gt, k = 2, n_cores = 1)
+  example_proj <- predict(pca, new_data = example_gt)
+  expect_equal(dim(example_proj), c(7, 2))
+  # the alternate allele missing in the PCA (a locus monomorphic in the
+  # reference) and known in new_data: compatible
+  alt_gt <- example_gt
+  show_loci(alt_gt)$allele_alt[3] <- "G"
+  expect_identical(predict(pca, new_data = alt_gt), example_proj)
+  # the alternate allele known in the PCA and missing in new_data (a locus
+  # monomorphic, with genotype 0, in the new individuals): compatible
+  loci <- as.data.frame(show_loci(example_gt))[, c(
+    "name", "chromosome", "position", "genetic_dist", "allele_ref",
+    "allele_alt"
+  )]
+  loci$chromosome <- as.character(loci$chromosome)
+  geno <- rbind(c(0, 1, 0, 1, 2, 0), c(0, 2, 0, 0, 1, 1), c(0, 0, 0, 1, 1, 2))
+  meta <- data.frame(id = paste0("n", 1:3), population = "new")
+  known_gt <- gen_tibble(geno,
+    indiv_meta = meta, loci = loci,
+    backingfile = tempfile("known_alt_"), quiet = TRUE
+  )
+  loci$allele_alt[1] <- NA
+  missing_gt <- gen_tibble(geno,
+    indiv_meta = meta, loci = loci,
+    backingfile = tempfile("missing_alt_"), quiet = TRUE
+  )
+  expect_identical(
+    predict(pca, new_data = missing_gt), predict(pca, new_data = known_gt)
+  )
+  # different reference alleles, different known alternate alleles and
+  # swapped alleles are errors that name the alleles
+  ref_gt <- example_gt
+  show_loci(ref_gt)$allele_ref[2] <- "G"
+  expect_error(
+    predict(pca, new_data = ref_gt),
+    "ref and alt alleles differ.*1 locus: rs2 \\(T/C in object, G/C in new_data"
+  )
+  show_loci(alt_gt)$allele_alt[1] <- "G"
+  expect_error(
+    predict(pca, new_data = alt_gt),
+    "rs1 \\(A/T in object, A/G in new_data"
+  )
+  swap_gt <- example_gt
+  show_loci(swap_gt)$allele_ref[1] <- "T"
+  show_loci(swap_gt)$allele_alt[1] <- "A"
+  expect_error(
+    predict(pca, new_data = swap_gt),
+    "rs1 \\(A/T in object, T/A in new_data"
+  )
+})
+
 test_that("adjusting roll_size fixes gt_pca_autoSVD problem ", {
   # the genotypes are random: without a seed, the first gt_pca_autoSVD()
   # call occasionally failed with the roll_size error
@@ -544,6 +599,174 @@ test_that("the randomised SVDs use at most n_cores cores", {
   )
 })
 
+test_that("the loadings of gt_pca are the same whatever the number of cores", {
+  set.seed(8)
+  sim_gt <- gt_simulate_bn(
+    n_indiv = c(15, 15), n_loci = 600, fst = 0.1, missing = 0.1
+  )
+  # (the loadings are computed in tasks of 256 loci: 3 tasks, the last of 88
+  # loci, in 2 super-blocks with block_size = 300; the GRM with the BLAS, so
+  # that u and d do not depend on n_cores either)
+  pca_1 <- gt_pca(sim_gt, k = 3, n_cores = 1, block_size = 300, engine = "blas")
+  pca_2 <- gt_pca(sim_gt, k = 3, n_cores = 2, block_size = 300, engine = "blas")
+  expect_identical(pca_2$u, pca_1$u)
+  expect_identical(pca_2$v, pca_1$v)
+  # fewer tasks than cores (200 loci, one task: one thread)
+  sub_gt <- select_loci(sim_gt, 1:200)
+  expect_identical(
+    gt_pca(sub_gt, k = 3, n_cores = 2, engine = "blas")$v,
+    gt_pca(sub_gt, k = 3, n_cores = 1, engine = "blas")$v
+  )
+  # Z^T u / d, with missing genotypes (and monomorphic loci) as 0
+  geno <- show_genotypes(sim_gt)
+  z <- sweep(sweep(geno, 2, pca_1$center), 2, pca_1$scale, "/")
+  z[!is.finite(z)] <- 0
+  expect_equal(unclass(pca_1$v), sweep(crossprod(z, pca_1$u), 2, pca_1$d, "/"),
+    tolerance = 1e-12, ignore_attr = TRUE
+  )
+})
+
+test_that("the internal engine gives the same results whatever the cores", {
+  # (with n_cores = 1, Eigen ran the products of the GRM and of the
+  # projection on threads of its own, which summed them in another order:
+  # the results differed from those of n_cores = 2)
+  set.seed(9)
+  sim_gt <- gt_simulate_bn(
+    n_indiv = c(15, 15), n_loci = 600, fst = 0.1, missing = 0.1
+  )
+  pca_1 <- gt_pca(sim_gt, k = 8, n_cores = 1, engine = "internal")
+  pca_2 <- gt_pca(sim_gt, k = 8, n_cores = 2, engine = "internal")
+  expect_identical(pca_2$d, pca_1$d)
+  expect_identical(pca_2$u, pca_1$u)
+  expect_identical(pca_2$v, pca_1$v)
+  # the projection kernel with Eigen (as predict() without an optimised
+  # BLAS), with products large enough for Eigen to have split them (at least
+  # 8 columns: the 8 components, and the 10 products of the loadings of 4
+  # components for least squares; all the loci in one block)
+  project <- function(n_cores) {
+    pca_project_cpp(
+      BM = .gt_get_fbm(sim_gt), rowInd = .gt_fbm_rows(sim_gt),
+      colInd = show_loci(sim_gt)$big_index, center = pca_1$center,
+      scale = pca_1$scale, V = unclass(pca_1$v), lsq_pcs = 1:4,
+      block_size = 600L, use_blas = FALSE, ncores = n_cores
+    )
+  }
+  expect_identical(project(2L), project(1L))
+})
+
+test_that("engine 'auto' chooses from the BLAS library, without timing", {
+  # optimised BLAS libraries, as extSoftVersion() names them (symbolic links
+  # resolved): OpenBLAS, MKL, vecLib and Accelerate (macOS), BLIS
+  expect_true(blas_is_optimised(
+    "/usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3"
+  ))
+  expect_true(blas_is_optimised("/opt/intel/oneapi/mkl/lib/libmkl_rt.so.2"))
+  expect_true(blas_is_optimised(
+    "/Library/Frameworks/R.framework/Resources/lib/libRblas.vecLib.dylib"
+  ))
+  expect_true(blas_is_optimised(paste0(
+    "/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/",
+    "vecLib.framework/Versions/A/libBLAS.dylib"
+  )))
+  expect_true(blas_is_optimised("/usr/lib/x86_64-linux-gnu/libblis.so.4"))
+  expect_true(blas_is_optimised("/usr/lib/x86_64-linux-gnu/atlas/libblas.so.3"))
+  expect_true(blas_is_optimised(
+    "/usr/lib/x86_64-linux-gnu/blis-openmp/libblas.so.3"
+  ))
+  # R's reference BLAS, Debian's reference BLAS, an empty path, and R's
+  # reference BLAS under folders whose names contain one of the names
+  expect_false(blas_is_optimised("/usr/lib/R/lib/libRblas.so"))
+  expect_false(blas_is_optimised("/usr/lib/x86_64-linux-gnu/blas/libblas.so.3"))
+  expect_false(blas_is_optimised(""))
+  for (home in c(
+    "/home/me/publish", "/home/mklein", "/home/blisset",
+    "/cvmfs/atlas.cern.ch/sw", "/scratch/aoclab", "/home/me/accelerate",
+    "/home/me/veclib_tests"
+  )) {
+    expect_false(blas_is_optimised(file.path(home, "R/lib/libRblas.so")))
+  }
+  # "auto" uses the BLAS when R's is optimised; "blas" and "internal" are
+  # kept as they are
+  expect_identical(
+    grm_use_blas("auto"),
+    blas_is_optimised(normalizePath(extSoftVersion()[["BLAS"]],
+      mustWork = FALSE
+    ))
+  )
+  expect_true(grm_use_blas("blas"))
+  expect_false(grm_use_blas("internal"))
+})
+
+test_that("the projection kernel counts values other than 0, 1, 2 as missing", {
+  # bytes 0 to 2 decode to genotypes 0 to 2 and byte 3 to NA; bytes 4 and 5
+  # decode to 3 and 0.5, which are not genotypes either: they are missing,
+  # as in the GRM of gt_pca() and the pairwise kernels (fbm_geno_classes())
+  code <- c(0, 1, 2, NA, 3, 0.5, rep(NA, 250))
+  # 4 individuals x 3 loci: individual 4 has byte 4 at the first locus,
+  # individual 2 byte 5 at the second and byte 3 at the third
+  bytes <- c(0, 1, 2, 4, 2, 5, 1, 0, 1, 3, 0, 2)
+  odd_fbm <- bigstatsr::FBM.code256(4, 3,
+    code = code, init = bytes, backingfile = tempfile()
+  )
+  # the same genotypes, with bytes 4 and 5 replaced by the missing byte 3
+  na_fbm <- bigstatsr::FBM.code256(4, 3,
+    code = code, init = replace(bytes, bytes > 3, 3), backingfile = tempfile()
+  )
+  v <- matrix(c(0.5, -0.2, 0.1, 0.3, 0.4, -0.6), 3, 2)
+  project <- function(fbm, use_blas) {
+    pca_project_cpp(
+      BM = fbm, rowInd = 1:4, colInd = 1:3, center = c(0.8, 1, 1.2),
+      scale = c(0.7, 0.8, 0.9), V = v, lsq_pcs = 1:2, block_size = 2L,
+      use_blas = use_blas, ncores = 1L
+    )
+  }
+  for (use_blas in c(TRUE, FALSE)) {
+    odd_proj <- project(odd_fbm, use_blas)
+    expect_identical(odd_proj$n_missing, c(0, 2, 0, 1))
+    expect_identical(odd_proj, project(na_fbm, use_blas))
+  }
+})
+
+test_that("predict() projects only diploid or pseudohaploid new data", {
+  set.seed(6)
+  m <- 100
+  loci <- data.frame(
+    name = paste0("rs", 1:m), chromosome = 1L, position = 1:m,
+    genetic_dist = 0, allele_ref = "A", allele_alt = "T"
+  )
+  freq <- runif(m, 0.1, 0.9)
+  # a PCA of 20 diploids
+  ref_gt <- gen_tibble(
+    x = matrix(rbinom(20 * m, 2, rep(freq, each = 20)), 20, m),
+    indiv_meta = data.frame(id = paste0("d", 1:20), population = "a"),
+    loci = loci, backingfile = tempfile("dip_pred_"), quiet = TRUE
+  )
+  pca <- gt_pca(ref_gt, k = 2, n_cores = 1)
+  # tetraploids (dosages 0 to 4) are refused by every method, as by gt_pca():
+  # the centre and scale of the PCA are those of diploid genotypes
+  tetra_gt <- gen_tibble(
+    x = matrix(rbinom(4 * m, 4, rep(freq, each = 4)), 4, m),
+    indiv_meta = data.frame(id = paste0("t", 1:4), population = "b"),
+    loci = loci, ploidy = 4, backingfile = tempfile("tetra_pred_"),
+    quiet = TRUE
+  )
+  for (method in c("least_squares", "simple", "plink", "OADP", "none")) {
+    expect_error(
+      predict(pca, new_data = tetra_gt, project_method = method),
+      "only works on diploid or pseudohaploid data"
+    )
+  }
+  # pseudohaploids (coded 0 or 2) are projected
+  pseudo_gt <- gen_tibble(
+    x = 2 * matrix(rbinom(5 * m, 1, rep(freq, each = 5)), 5, m),
+    indiv_meta = data.frame(id = paste0("p", 1:5), population = "c"),
+    loci = loci, backingfile = tempfile("pseudo_pred_"), quiet = TRUE
+  )
+  pseudo_gt <- gt_pseudohaploid(pseudo_gt, test_n_loci = m)
+  expect_equal(show_ploidy(pseudo_gt), -2)
+  expect_equal(dim(predict(pca, new_data = pseudo_gt)), c(5, 2))
+})
+
 # The tests below require more than 2 cores, so we skip on CRAN
 skip_on_cran()
 
@@ -771,7 +994,7 @@ test_that("gt_pca matches gt_pca_partialSVD on complete data", {
   complete_gt <- select_loci(complete_gt, which(freq > 0 & freq < 1))
   svd_pca <- gt_pca_partialSVD(complete_gt, k = 4)
   # both engines explicitly: "auto" picks the internal engine with R's
-  # reference BLAS (Windows, macOS) or when it times faster, and its single
+  # reference BLAS (Windows, macOS) or an unknown BLAS, and its single
   # precision products differ by about 1e-7
   for (engine in c("blas", "internal")) {
     tol <- if (engine == "blas") 1e-8 else 1e-6
@@ -1227,4 +1450,34 @@ test_that("gt_pca works with pseudohaploids, coded as homozygous diploids", {
   gt_set_imputed(missing_gt, set = FALSE)
   expect_equal(pca_auto$center, pca_explicit$center)
   expect_equal(pca_auto$d, pca_explicit$d)
+})
+
+test_that("gt_pca asks to update the code of diploids of mixed data", {
+  set.seed(2)
+  ploidy <- c(2, 2, 2, 2, 2, 4, 4)
+  geno <- t(sapply(ploidy, function(p) stats::rbinom(6, p, 0.5)))
+  mixed_gt <- gen_tibble(
+    x = geno,
+    indiv_meta = data.frame(id = paste0("m", 1:7), population = "a"),
+    loci = data.frame(
+      name = paste0("rs", 1:6), chromosome = 1L, position = (1:6) * 1000L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "C"
+    ),
+    ploidy = ploidy, backingfile = tempfile(), quiet = TRUE
+  )
+  # the diploids keep the code256 of the mixed data (0 to 4)
+  dip_gt <- mixed_gt %>% filter(indiv_ploidy(genotypes) == 2)
+  expect_error(
+    gt_pca(dip_gt, k = 2, n_cores = 1),
+    "use gt_update_backingfile"
+  )
+  expect_error(
+    pairwise_grm(dip_gt, method = "plink", n_cores = 1),
+    "use gt_update_backingfile"
+  )
+  # stored as diploid data, they work
+  dip_gt <- gt_update_backingfile(dip_gt,
+    backingfile = tempfile(), quiet = TRUE
+  )
+  expect_equal(dim(gt_pca(dip_gt, k = 2, n_cores = 1)$u), c(5, 2))
 })

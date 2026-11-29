@@ -4,7 +4,15 @@
 // the R headers are included
 #define USE_FC_LEN_T
 #include <bigstatsr/BMAcc.h>
+#include "fbm_geno_codes.h"
 #include <R_ext/BLAS.h>
+// Eigen's products must run on the thread that calls them, inside the
+// package's own OpenMP regions, so that results do not depend on the number
+// of cores: src/Makevars defines EIGEN_DONT_PARALLELIZE (see
+// grm_rank_update() in gt_grm_plink.cpp)
+#ifndef EIGEN_DONT_PARALLELIZE
+#error "EIGEN_DONT_PARALLELIZE should be defined (see src/Makevars)"
+#endif
 // Eigen (from RcppEigen) provides matrix products that do not depend on the
 // BLAS that R uses (see gt_grm_plink.cpp)
 #include <Eigen/Core>
@@ -17,28 +25,91 @@
 
 /******************************************************************************/
 
-// Projection of individuals on the loadings V of a gt_pca, for
-// predict.gt_pca().
-//
-// For each individual, it computes over the loci of colInd:
-// - XV: the product of the centred and scaled genotypes (missing genotypes
-//   set to 0) by the loadings V (n x K);
-// - the sum of squares of the scaled genotypes (for OADP);
-// - the number of missing genotypes (for the "plink" projection, which
-//   divides XV by the fraction of loci genotyped);
-// - if lsq_pcs (1-based columns of V) is not empty, the sum of v_l v_l' over
-//   the loci l missing in that individual, with v_l row l of V[, lsq_pcs]
-//   (n x K2^2, as vectorised K2 x K2 matrices): what has to be removed from
-//   crossprod(V[, lsq_pcs]) to obtain the crossproduct over the loci
-//   genotyped in that individual, for the least squares projection.
-//
-// Rather than visiting each genotype in turn, the loci are processed in
-// blocks: the standardised genotypes Z (n x nb) and the indicators of missing
-// genotypes M (n x nb) of a block are decoded, and XV += Z V_block and
-// Miss += M W_block are matrix products, with W_block (nb x K2(K2+1)/2) the
-// products of the loadings of each locus. The products use the BLAS
-// (use_blas) or Eigen, as for gt_pca(). V has one row per locus of colInd,
-// with center and scale (from the gt_pca object).
+/**
+ * @brief Decode the genotypes of one locus for pca_project_cpp().
+ *
+ * @details For each individual i: z[i], the centred and scaled genotype (0
+ *   if missing); the square of z[i] added to row_sums_sq[i]; 1 added to
+ *   n_missing[i] if the genotype is missing; and, only with WITH_MI (for the
+ *   least squares projection), mi[i], the indicator of a missing genotype.
+ *   WITH_MI is a template parameter, so that the test is not repeated for
+ *   each genotype.
+ *
+ * @param p_col the raw bytes of the locus (its column of the FBM)
+ * @param rows the 0-based rows of the n individuals
+ * @param n the number of individuals
+ * @param geno_of_byte the genotype of each raw byte: 0, 1 or 2, or
+ *   FBM_GENO_MISSING (see fbm_geno_classes())
+ * @param c,inv_s the centre of the locus and the inverse of its scale (0
+ *   for loci without a scale)
+ * @param z,row_sums_sq,n_missing,mi see above (mi is not used without
+ *   WITH_MI)
+ */
+template <bool WITH_MI>
+inline void pca_decode_locus(const unsigned char* p_col,
+                             const std::size_t* rows, std::size_t n,
+                             const uint8_t* geno_of_byte,
+                             double c, double inv_s, double* z,
+                             double* row_sums_sq, double* n_missing,
+                             double* mi) {
+  for (std::size_t i = 0; i < n; i++) {
+    const uint8_t g = geno_of_byte[p_col[rows[i]]];
+    const bool is_missing = (g == FBM_GENO_MISSING);
+    // (g is 0, 1 or 2 when not missing, as a double exactly its decoded
+    // value)
+    const double v = is_missing ? 0.0 : (g - c) * inv_s;
+    z[i] = v;
+    row_sums_sq[i] += v * v;
+    n_missing[i] += is_missing;
+    if (WITH_MI) mi[i] = is_missing;
+  }
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Projection of individuals on the loadings V of a gt_pca, for
+ *   predict.gt_pca().
+ *
+ * @details For each individual, over the loci of colInd:
+ *   - XV: the product of the centred and scaled genotypes (missing
+ *     genotypes set to 0) by the loadings V (n x K);
+ *   - the sum of squares of the scaled genotypes (for OADP);
+ *   - the number of missing genotypes (for the "plink" projection, which
+ *     divides XV by the fraction of loci genotyped);
+ *   - if lsq_pcs (1-based columns of V) is not empty, the sum of v_l v_l'
+ *     over the loci l missing in that individual, with v_l row l of
+ *     V[, lsq_pcs] (n x K2^2, as vectorised K2 x K2 matrices): what has to
+ *     be removed from crossprod(V[, lsq_pcs]) to obtain the crossproduct over
+ *     the loci genotyped in that individual, for the least squares
+ *     projection.
+ *
+ *   Rather than visiting each genotype in turn, the loci are processed in
+ *   blocks: the standardised genotypes Z (n x nb) and the indicators of
+ *   missing genotypes M (n x nb) of a block are decoded (see
+ *   pca_decode_locus()), and XV += Z V_block and Miss += M W_block are
+ *   matrix products, with W_block (nb x K2(K2+1)/2) the products of the
+ *   loadings of each locus. The products use the BLAS (use_blas) or Eigen,
+ *   the two engines of gt_pca(); predict() chooses as gt_pca(engine =
+ *   "auto") does (grm_use_blas("auto")). See Zhang, Dey and Lee (2020),
+ *   Fast and robust ancestry prediction using principal component
+ *   analysis, Bioinformatics 36:3439-3446, for OADP.
+ *
+ * @param BM the FBM.code256 of the genotypes, decoded through its code256:
+ *   bytes that decode to anything other than 0, 1 or 2 (NA, or other
+ *   dosages) are missing, as in the GRM of gt_pca() (see fbm_geno_classes())
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param center,scale the centre and scale of each locus (from the gt_pca)
+ * @param V the loadings, one row per locus of colInd
+ * @param lsq_pcs the (1-based) columns of V for the least squares
+ *   projection (empty for none)
+ * @param block_size the number of loci decoded at a time
+ * @param use_blas whether to use the BLAS (otherwise Eigen)
+ * @param ncores the number of OpenMP threads (Eigen only; each product runs
+ *   on one of them; one if below 1)
+ * @return a list with XV, row_sums_sq, n_missing and miss (see above)
+ */
 // [[Rcpp::export]]
 List pca_project_cpp(Environment BM,
                      const IntegerVector& rowInd,
@@ -68,39 +139,23 @@ List pca_project_cpp(Environment BM,
     Rcpp::stop("V, center and scale should have one row or value per locus.");
   }
   if (block_size < 1) Rcpp::stop("block_size should be positive.");
+#ifdef _OPENMP
+  // (at least one thread, as in grm_loadings_cpp(); only for OpenMP)
+  const int n_threads = std::max(ncores, 1);
+#endif
 
   // 0-based rows, columns and least squares components, checked
-  std::vector<std::size_t> rows(n), cols(m), pcs(K2);
-  for (std::size_t i = 0; i < n; i++) {
-    if (rowInd[i] < 1 || static_cast<std::size_t>(rowInd[i]) > nrow_fbm) {
-      Rcpp::stop("Subscript out of bounds.");
-    }
-    rows[i] = rowInd[i] - 1;
-  }
-  for (std::size_t l = 0; l < m; l++) {
-    if (colInd[l] < 1 || static_cast<std::size_t>(colInd[l]) > ncol_fbm) {
-      Rcpp::stop("Subscript out of bounds.");
-    }
-    cols[l] = colInd[l] - 1;
-  }
-  for (std::size_t k = 0; k < K2; k++) {
-    if (lsq_pcs[k] < 1 || static_cast<std::size_t>(lsq_pcs[k]) > K) {
-      Rcpp::stop("lsq_pcs out of bounds.");
-    }
-    pcs[k] = lsq_pcs[k] - 1;
-  }
+  const std::vector<std::size_t> rows = fbm_offsets(rowInd, nrow_fbm);
+  const std::vector<std::size_t> cols = fbm_offsets(colInd, ncol_fbm);
+  const std::vector<std::size_t> pcs =
+    fbm_offsets(lsq_pcs, K, "lsq_pcs out of bounds.");
 
-  // decoded value of each raw byte (NA, or anything below -1, is missing)
-  NumericVector code256 = BM["code256"];
-  if (code256.size() != 256) {
-    Rcpp::stop("The FBM should have a code256 of 256 values.");
-  }
-  double code[256];
-  bool missing_byte[256];
-  for (int b = 0; b < 256; b++) {
-    code[b] = code256[b];
-    missing_byte[b] = !(code[b] > -1);
-  }
+  // the genotype of each raw byte, decoded through the code256: 0, 1 or 2,
+  // and missing for any other decoded value (NA, or another dosage), with
+  // the rule of the GRM of gt_pca() (grm_z_lut()) and of the pairwise
+  // kernels (see fbm_geno_classes())
+  uint8_t geno_of_byte[256];
+  fbm_geno_classes(BM, geno_of_byte);
 
   const double* p_V = V.begin();
   const std::size_t bs =
@@ -124,15 +179,15 @@ List pca_project_cpp(Environment BM,
       const double c = center[l];
       const double inv_s = scaled ? 1.0 / scale[l] : 0.0;
       double* z = &Z[s * n];
-      double* mi = (K2 > 0) ? &Mi[s * n] : nullptr;
-      for (std::size_t i = 0; i < n; i++) {
-        const unsigned char byte = p_col[rows[i]];
-        const bool is_missing = missing_byte[byte];
-        const double v = is_missing ? 0.0 : (code[byte] - c) * inv_s;
-        z[i] = v;
-        row_sums_sq[i] += v * v;
-        n_missing[i] += is_missing;
-        if (mi) mi[i] = is_missing;
+      // (the indicators of missing genotypes only for least squares)
+      if (K2 > 0) {
+        pca_decode_locus<true>(p_col, rows.data(), n, geno_of_byte, c,
+                               inv_s, z, row_sums_sq.data(),
+                               n_missing.data(), &Mi[s * n]);
+      } else {
+        pca_decode_locus<false>(p_col, rows.data(), n, geno_of_byte, c,
+                                inv_s, z, row_sums_sq.data(),
+                                n_missing.data(), nullptr);
       }
       // the loadings of this locus, and the products of those for lsq
       for (std::size_t k = 0; k < K; k++) Vb[s + k * nb] = p_V[l + k * m];
@@ -172,7 +227,9 @@ List pca_project_cpp(Environment BM,
       // in parallel over blocks of individuals (rows)
       const Eigen::Index chunk = 256;
       const Eigen::Index n_chunks = (n_e + chunk - 1) / chunk;
-      #pragma omp parallel for num_threads(ncores) schedule(dynamic, 1)
+      // (each product on the thread of its block of individuals: Eigen does
+      // not use threads of its own, see the top of this file)
+      #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 1)
       for (Eigen::Index c = 0; c < n_chunks; c++) {
         Eigen::Index i0 = c * chunk;
         Eigen::Index ni = std::min(chunk, n_e - i0);

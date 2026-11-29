@@ -6,6 +6,14 @@
 #' created (and, if the names of the loci are integers, a new locus sidecar
 #' with their original names, see [gt_lookup_loci()]).
 #'
+#' If all the individuals are diploid (or pseudohaploid), the new backing
+#' matrix stores their genotypes with the code of diploid data
+#' ([bigsnpr::CODE_012]), even if the current one uses the code of data of
+#' higher ploidy, as do the diploids of a dataset that also has polyploid
+#' individuals (e.g. selected with `filter()`). This turns such a subset into
+#' a plain diploid dataset, as needed by e.g. [gt_as_plink()] and
+#' [gt_impute_simple()].
+#'
 #' This function does not check whether the positions of your genetic loci are
 #' sorted. To check this, and update the file backing matrix, use
 #' `gt_order_loci()`. Tests for this function are in
@@ -42,6 +50,16 @@ gt_update_backingfile <- function(
   rm_unsorted_dist = TRUE,
   quiet = FALSE
 ) {
+  # a backing file needs at least one individual and one locus (bigstatsr
+  # would otherwise fail to map an empty file)
+  if (nrow(.x) == 0) {
+    stop("there are no individuals to write to a new backing file",
+      call. = FALSE
+    )
+  }
+  if (count_loci(.x) == 0) {
+    stop("there are no loci to write to a new backing file", call. = FALSE)
+  }
   # if the backingfile is null, create a name based on the current backing file
   if (is.null(backingfile)) {
     backingfile <- change_duplicated_file_name(gt_get_file_names(.x)[2])
@@ -63,6 +81,17 @@ gt_update_backingfile <- function(
 
   # get the 256 code
   original_256code <- attr(.x$genotypes, "fbm")$code256
+  # individuals that are all diploid (or pseudohaploid, whose dosages are 0
+  # or 2) but stored with the code256 of data of higher ploidy (as are the
+  # diploids of mixed-ploidy data, which keep the code256 of their FBM) get
+  # the code256 of diploid data, so that the new backing file is that of a
+  # plain diploid dataset; the bytes are translated by the copy below (see
+  # code256_translation_lut())
+  new_256code <- original_256code
+  if (abs(show_ploidy(.x)) == 2 && any(original_256code > 2, na.rm = TRUE)) {
+    new_256code <- bigsnpr::CODE_012
+  }
+  copy_lut <- code256_translation_lut(original_256code, new_256code)
   original_imputation_code <- attr(.x$genotypes, "imputed")
   # and the declared types of chromosomes (see gt_set_chromosome_types())
   original_chr_types <- attr(.x$genotypes, "chr_types")
@@ -76,7 +105,7 @@ gt_update_backingfile <- function(
   new_bk_matrix <- bigstatsr::FBM.code256(
     nrow = length(.gt_fbm_rows(.x)),
     ncol = length(.gt_fbm_cols(.x)),
-    code = original_256code,
+    code = new_256code,
     backingfile = backingfile,
     init = NULL,
     create_bk = TRUE
@@ -84,12 +113,13 @@ gt_update_backingfile <- function(
 
   # now copy the raw values of the genotypes (so that imputed values are kept)
   # in chunks of loci; the copy is done in C++, so the genotypes are never
-  # decoded into R
+  # decoded into R (the bytes are copied as they are, unless the code256
+  # changes)
   fbm_rows <- .gt_fbm_rows(.x)
   fbm_cols <- .gt_fbm_cols(.x)
   for (i in seq_along(chunks_vec[-1])) {
     this_chunk <- seq(chunks_vec[i] + 1, chunks_vec[i + 1])
-    gt_copy_fbm(
+    bad_byte <- gt_copy_fbm(
       BM_from = .gt_get_fbm(.x),
       BM_to = new_bk_matrix,
       rowInd = fbm_rows,
@@ -97,9 +127,18 @@ gt_update_backingfile <- function(
       col_offset = chunks_vec[i],
       row_offset = 0,
       swap = logical(0),
-      swap_lut = 0:255,
-      copy_lut = 0:255
+      swap_lut = copy_lut,
+      copy_lut = copy_lut
     )
+    # a dosage above 2 in individuals flagged as diploid: the new backing file
+    # is not complete, and is removed once the FBM is dropped and unmapped
+    # (see remove_fbm_files())
+    if (bad_byte >= 0) {
+      new_bk <- new_bk_matrix$backingfile
+      rm(new_bk_matrix)
+      remove_fbm_files(new_bk)
+      stop_untranslatable_genotype(bad_byte, original_256code, "this")
+    }
   }
   # with integer loci names (or chromosomes), the sidecars of the new backing
   # file have the original names of the loci (or chromosomes) that are kept

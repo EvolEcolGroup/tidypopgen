@@ -3,23 +3,29 @@
 using namespace Rcpp;
 
 /******************************************************************************/
-// Sums of the non-missing values in each window, for each column of x.
-//
-// This replaces runner::sum_run() and runner::mean_run() (with na_rm = TRUE)
-// in windows_stats_generic(): the windows are defined once (see
-// .window_definitions()), and each window is then summed directly, which is
-// much faster than finding the loci of each window with runner (especially
-// when windows are defined in bp), and works on many columns at once.
-//
-// x: a matrix with loci as rows (in the order of the loci table)
-// loci: the 1-based indices of the loci (rows of x), ordered by chromosome
-// lo, hi: window w includes loci[lo[w]], ..., loci[hi[w] - 1] (0-based)
-// long_double: should sums be accumulated in long double (as R's sum()),
-//   rather than in double (as runner::sum_run())?
-// Returns a list with two matrices with one row per window and one column per
-// column of x: `sum`, the sum of the non-missing values (accumulated in the
-// order of the loci), and `n`, the number of non-missing values.
 
+/**
+ * @brief Sums of the non-missing values in each window, for each column.
+ *
+ * @details This replaces runner::sum_run() and runner::mean_run() (with
+ *   na_rm = TRUE) in windows_stats_generic(), and sums the statistics of the
+ *   blocks of the jackknife: the windows are defined once (see
+ *   .window_definitions()), and each window is then summed directly, which
+ *   is much faster than finding the loci of each window with runner
+ *   (especially when windows are defined in bp), and works on many columns
+ *   at once. Values are added in the order of the loci, so the sums are the
+ *   same as those of runner (in double) or of R's sum() (in long double).
+ * @param x a matrix with loci as rows (in the order of the loci table)
+ * @param loci the 1-based indices of the loci (rows of x), ordered by
+ *   chromosome
+ * @param lo,hi window w includes loci[lo[w]], ..., loci[hi[w] - 1]
+ *   (0-based positions in loci)
+ * @param long_double should sums be accumulated in long double (as R's
+ *   sum()), rather than in double (as runner::sum_run())?
+ * @return a list with two matrices with one row per window and one column
+ *   per column of x: `sum`, the sum of the non-missing values, and `n`, the
+ *   number of non-missing values
+ */
 // [[Rcpp::export]]
 List window_sums_cpp(const NumericMatrix& x,
                      const IntegerVector& loci,

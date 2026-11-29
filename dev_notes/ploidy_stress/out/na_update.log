@@ -1,0 +1,3 @@
+label 2 rows 1 3 4 6 7 9 10 12 NA 
+RESULT update :
+[1] "ERROR: 'rowInd' is out of the bounds of the source FBM"

@@ -95,23 +95,31 @@ inline bool has_gz_magic(const std::string &filename) {
   return is_gz;
 }
 
-// A reader of the lines of a VCF (or of another text file, such as a PLINK
-// .ped file; plain or gzipped), a chunk at a time: each
-// chunk holds whole lines, each ended by '\0' (written in place of the
-// newline, and of a carriage return before it), so that they can be parsed
-// as C strings. The lines of a chunk are valid until the next chunk is read.
-// Files compressed with bgzip (BGZF, made of independent blocks of at most
-// 64 KB) are read a batch of blocks at a time, and the blocks of a batch are
-// decompressed in parallel (with n_threads threads); other gzipped files are
-// decompressed sequentially with zlib.
-class VcfLineReader {
+/**
+ * @brief A reader of the lines of a text file, a chunk at a time
+ * @details The file is a VCF, or a PLINK .ped file, plain or gzipped. Each
+ *   chunk holds whole lines, each ended by '\0' (written in place of the
+ *   newline, and of a carriage return before it), so that they can be parsed
+ *   as C strings. The lines of a chunk are valid until the next chunk is
+ *   read. Files compressed with bgzip (BGZF, made of independent blocks of at
+ *   most 64 KB) are read a batch of blocks at a time, and the blocks of a
+ *   batch are decompressed in parallel (with n_threads threads); other
+ *   gzipped files are decompressed sequentially with zlib.
+ */
+class LineReader {
 public:
-  // chunk_bytes is the size of a chunk (larger chunks hold more lines to
-  // parse in parallel); with sniff_gz = true, a file is read as gzipped if
-  // it starts with the gzip magic bytes, whatever its extension (as R's
-  // gzfile() does), otherwise only if its name ends in .gz
-  VcfLineReader(const std::string &filename, int n_threads,
-                size_t chunk_bytes = 1 << 23, bool sniff_gz = false)
+  /**
+   * @param filename the file
+   * @param n_threads the number of threads (positive)
+   * @param chunk_bytes the size of a chunk (larger chunks hold more lines to
+   *   parse in parallel)
+   * @param sniff_gz with true (the default, used by all the readers), a file
+   *   is read as gzipped if it starts with the gzip magic bytes, whatever its
+   *   extension (as R's gzfile() does); with false, only if its name ends in
+   *   .gz
+   */
+  LineReader(const std::string &filename, int n_threads,
+             size_t chunk_bytes = 1 << 23, bool sniff_gz = true)
     : fp(NULL), gz(NULL), is_bgzf(false), n_threads(n_threads),
       chunk_bytes(chunk_bytes), buffer(chunk_bytes), carry_start(0),
       n_carry(0), at_eof(false) {
@@ -147,7 +155,7 @@ public:
       }
     }
   }
-  ~VcfLineReader() {
+  ~LineReader() {
     if (gz != NULL) {
       gzclose(gz);
     }

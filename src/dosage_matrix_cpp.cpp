@@ -4,8 +4,8 @@
 using namespace Rcpp;
 
 /******************************************************************************/
-// Check a matrix of dosages, and write it into an FBM.code256, used by
-// gen_tibble.matrix() and gt_write_fbm_from_dfs().
+// Check a matrix of dosages (gen_tibble.matrix()), and write it into an
+// FBM.code256 (gt_write_fbm_from_dfs()).
 //
 // In R, checking the dosages (with x != round(x), x < 0, x > ploidy and
 // is.na(x)) and converting them to raw bytes creates several temporary

@@ -31,9 +31,14 @@ test_that("snp_ibs and pairwise_ibs computes ibs correctly", {
   # compare indiv 1 vs 2
   in_common <- sum(c(1, 2, 2, 1, 1, 2))
   expect_identical(in_common, test_ibs$ibs[1, 2])
-  # check that we get the same result if we split the operation into two blocks
-  test_ibs_2blocks <- snp_ibs(test_fbm, block.size = 3, type = "raw_counts")
-  expect_identical(test_ibs_2blocks$ibs[], test_ibs$ibs[])
+  # block.size is deprecated: it is not used, so the result is the same
+  lifecycle::expect_deprecated(
+    test_ibs_block <- snp_ibs(test_fbm, block.size = 3, type = "raw_counts")
+  )
+  expect_identical(test_ibs_block$ibs[], test_ibs$ibs[])
+  # and in the methods of pairwise_ibs()
+  lifecycle::expect_deprecated(pairwise_ibs(test_gt, block_size = 3))
+  lifecycle::expect_deprecated(pairwise_ibs(test_gt$genotypes, block_size = 3))
 
   # now estimate it with gen_tibble
   test_ibs_gt <- pairwise_ibs(test_gt, type = "raw_counts")
@@ -179,7 +184,7 @@ test_that("snp_ibs is correct across bit-packing boundaries", {
   cols <- c(150:80, 2:60)
   test_ibs <- snp_ibs(test_fbm,
     ind.row = rows, ind.col = cols,
-    type = "raw_counts", block.size = 70, n_cores = 2
+    type = "raw_counts", n_cores = 2
   )
   # reference: the sum of (2 - |g_i - g_j|) over the loci valid in both
   # individuals, and 2 * the number of those loci
@@ -246,10 +251,10 @@ test_that("missing_correction = 'allele_freq' gives the same values as plink", {
   )
   ibs_fbm <- tidypopgen:::.gt_get_fbm(ibs_gt)
   # the weighted correction: the operations are those of PLINK, so the values
-  # are identical (with several blocks and cores too)
+  # are identical (with several cores too)
   w_dist <- snp_ibs(ibs_fbm,
     type = "adjusted_counts",
-    missing_correction = "allele_freq", block.size = 70, n_cores = 2
+    missing_correction = "allele_freq", n_cores = 2
   )
   expect_identical(w_dist, read_plink_bin("ibs_missing.dist.bin"))
   w_prop <- pairwise_ibs(ibs_gt,
@@ -377,8 +382,12 @@ test_that("pairwise_ibs is a generic with methods for gen_tibbles", {
   ibs_counts <- pairwise_ibs(renamed_gt, type = "raw_counts")
   expect_identical(attr(ibs_counts$ibs, "indiv_names"), renamed_gt$id)
   expect_identical(attr(ibs_counts$valid_n, "indiv_names"), renamed_gt$id)
-  # arguments are matched by the methods, also by position
-  expect_identical(pairwise_ibs(test_gt, TRUE, "proportion", 2, 1), ibs_mat)
+  # arguments are matched by the methods, also by position (the fourth,
+  # block_size, is deprecated)
+  lifecycle::expect_deprecated(
+    ibs_pos <- pairwise_ibs(test_gt, TRUE, "proportion", 2, 1)
+  )
+  expect_identical(ibs_pos, ibs_mat)
   expect_error(pairwise_ibs(test_gt, foo = 1), "must be empty")
   expect_error(pairwise_ibs(test_gt, type = "foo"), "should be one of")
   # grouping is ignored, and tibbles that lost their class work

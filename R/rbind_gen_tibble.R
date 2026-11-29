@@ -30,6 +30,17 @@
 #' discarded (with a message), and the two datasets are merged as unphased
 #' data (swapping alleles as needed).
 #'
+#' The merged `gen_tibble` holds only observed genotypes: the imputed
+#' genotypes of either dataset (see [gt_impute_simple()]) become missing,
+#' whether or not it uses them (see [gt_set_imputed()]), and the merged data
+#' can be imputed again. Its genotypes are stored with the code of the backing
+#' matrix of the first `gen_tibble` (its `code256`), or with the code of
+#' diploid data if the first one uses the code of data of higher ploidy (as do
+#' the diploids of a dataset that also has tetraploids) or of imputed data.
+#' The genotypes of each dataset are translated where its code differs (e.g.
+#' for such diploids), so that every observed genotype keeps its value; a
+#' value that the merged code can not store gives an error.
+#'
 #' If the first `gen_tibble` is grouped, the merged `gen_tibble` is grouped by
 #' the same variables (as with [dplyr::bind_rows()]); the grouping of the
 #' second `gen_tibble` is ignored.
@@ -266,10 +277,23 @@ rbind.gen_tbl <- function(
   target_loci_order <- order(report$target$new_id, na.last = NA)
   new_target_loci_tbl <- show_loci(target)[target_loci_order, ]
 
+  # imputed genotypes are not merged (the merged data hold only observed
+  # genotypes, and can be imputed again): the genotypes of a dataset with
+  # imputed values are read through the code256 of its observed genotypes
+  # (see rbind_observed_code())
+  ref_observed <- rbind_observed_code(ref)
+  target_observed <- rbind_observed_code(target)
   # if only one of the datasets is phased, its genotypes are unphased (byte
   # 4, 1|0, becomes the unphased heterozygote, byte 1), and the merged FBM
   # uses the code of unphased data
-  merged_code <- attr(ref$genotypes, "fbm")$code256
+  merged_code <- ref_observed$code
+  # only diploid (and pseudohaploid) data are merged, so a reference stored
+  # with the code256 of data of higher ploidy (e.g. the diploids of
+  # mixed-ploidy data) gives a merged FBM with the code256 of diploid data
+  # (the bytes of both datasets are translated, see below)
+  if (any(merged_code > 2, na.rm = TRUE)) {
+    merged_code <- bigsnpr::CODE_012
+  }
   if (ref_phased != target_phased) {
     if (!quiet) {
       message(
@@ -314,13 +338,30 @@ rbind.gen_tbl <- function(
   # (there are none if both datasets are phased)
   ref_luts <- rbind_byte_luts(ref_phased,
     keep_phase = keep_phase,
-    n_blocks = ref_blocks, keep_extension = keep_extension
+    n_blocks = ref_blocks, keep_extension = keep_extension,
+    code256 = ref_observed$code
   )
   target_luts <- rbind_byte_luts(target_phased,
     keep_phase = keep_phase,
-    n_blocks = target_blocks, keep_extension = keep_extension
+    n_blocks = target_blocks, keep_extension = keep_extension,
+    code256 = target_observed$code
   )
-  gt_copy_fbm(
+  # the bytes of each dataset are then translated from the code256 of its
+  # observed genotypes into the code256 of the merged FBM, which can store
+  # the same values in other bytes (e.g. missing genotypes are byte 3 in
+  # diploid data, but byte 5 in the diploids of data with tetraploids); this
+  # changes nothing when the two code256 are identical, except that the
+  # bytes of imputed genotypes (which decode to NA as observed genotypes)
+  # become missing (see code256_translation_lut())
+  ref_code <- ref_observed$code
+  target_code <- target_observed$code
+  ref_translation <- code256_translation_lut(ref_code, merged_code,
+    all_na_to_missing = ref_observed$imputed
+  )
+  target_translation <- code256_translation_lut(target_code, merged_code,
+    all_na_to_missing = target_observed$imputed
+  )
+  bad_byte <- gt_copy_fbm(
     BM_from = attr(ref$genotypes, "fbm"),
     BM_to = merged_fbm,
     rowInd = ref_rows,
@@ -328,10 +369,18 @@ rbind.gen_tbl <- function(
     col_offset = 0,
     row_offset = 0,
     swap = report$ref$to_swap[ref_loci_order],
-    swap_lut = ref_luts$swap,
-    copy_lut = ref_luts$copy
+    swap_lut = ref_translation[ref_luts$swap + 1L],
+    copy_lut = ref_translation[ref_luts$copy + 1L]
   )
-  gt_copy_fbm(
+  if (bad_byte >= 0) {
+    # the merged backing file is not complete: it is removed once the FBM is
+    # dropped and unmapped (see remove_fbm_files())
+    merged_bk <- merged_fbm$backingfile
+    rm(merged_fbm)
+    remove_fbm_files(merged_bk)
+    stop_untranslatable_genotype(bad_byte, ref_code, "the reference")
+  }
+  bad_byte <- gt_copy_fbm(
     BM_from = attr(target$genotypes, "fbm"),
     BM_to = merged_fbm,
     rowInd = target_rows,
@@ -339,9 +388,15 @@ rbind.gen_tbl <- function(
     col_offset = 0,
     row_offset = length(ref_rows),
     swap = report$target$to_swap[target_loci_order],
-    swap_lut = target_luts$swap,
-    copy_lut = target_luts$copy
+    swap_lut = target_translation[target_luts$swap + 1L],
+    copy_lut = target_translation[target_luts$copy + 1L]
   )
+  if (bad_byte >= 0) {
+    merged_bk <- merged_fbm$backingfile
+    rm(merged_fbm)
+    remove_fbm_files(merged_bk)
+    stop_untranslatable_genotype(bad_byte, target_code, "the target")
+  }
   # save the FBM (its .rds is used as fbm_file below)
   merged_fbm$save()
   # with integer loci names (or chromosomes), the merged loci are those of ref
@@ -452,8 +507,10 @@ add_missing_cols <- function(x, y) {
 # lookup tables used to copy the raw bytes of a dataset into the merged FBM of
 # rbind(): `copy` for the loci whose alleles are not swapped, and `swap` for
 # those whose alleles are swapped. For unphased data, bytes are copied as they
-# are, and swapping exchanges the dosages 0 <-> 2 (raw values 0 <-> 2, and
-# imputed values 4 <-> 6). Phased data (see code_phased) that stay phased
+# are, and swapping turns each dosage d into 2 - d, as given by the code256
+# of the data (see code256_swap_lut(); e.g. raw values 0 <-> 2, imputed
+# values 4 <-> 6, and the dosages of bigsnpr::CODE_DOSAGE, bytes 7 to 207,
+# b <-> 214 - b). Phased data (see code_phased) that stay phased
 # (keep_phase, when both datasets are phased) are copied as they are, and
 # never swapped (rbind() stops if any locus would need swapping), so both
 # tables leave the bytes unchanged. Phased data that are not kept phased
@@ -462,13 +519,15 @@ add_missing_cols <- function(x, y) {
 # swapped loci. For extended phased codes (n_blocks > 1, see ?phased_encoding)
 # that stay phased, the bytes are kept if keep_extension (both datasets use
 # the same code and labels), and otherwise recoded into the genotype they
-# store (bytes 0 to 4)
+# store (bytes 0 to 4). `code256` is the code256 of unphased data (the
+# default swaps 0 <-> 2 and 4 <-> 6, as for bigsnpr::CODE_IMPUTE_PRED)
 rbind_byte_luts <- function(phased, keep_phase, n_blocks = 1L,
-                            keep_extension = TRUE) {
+                            keep_extension = TRUE,
+                            code256 = bigsnpr::CODE_IMPUTE_PRED) {
   copy_lut <- 0:255
   swap_lut <- 0:255
   if (!phased) {
-    swap_lut[c(1, 3, 5, 7)] <- c(2L, 0L, 6L, 4L)
+    swap_lut <- code256_swap_lut(code256)
   } else if (!keep_phase) {
     copy_lut <- phased_byte_lut(function(h1, h2) {
       list(pmin(h1, h2), pmax(h1, h2))
@@ -485,6 +544,123 @@ rbind_byte_luts <- function(phased, keep_phase, n_blocks = 1L,
     swap_lut <- copy_lut
   }
   list(copy = copy_lut, swap = swap_lut)
+}
+
+# a lookup table (for bytes 0 to 255) that translates the raw bytes of an FBM
+# whose code256 is `from_code` into bytes that decode to the same values with
+# the code256 `to_code` (for the copies of gt_copy_fbm()). Different code256
+# can store the same values in different bytes: e.g. missing genotypes are
+# byte 3 with the code of diploid data (bigsnpr::CODE_012), but byte
+# max_ploidy + 1 with the code of data of higher ploidy (see
+# gt_write_fbm_from_dfs()), which also decodes byte 3 as a dosage of 3. The
+# translation is decided byte by byte (identical codes give 0:255, so that
+# the bytes are copied as they are):
+# - a byte that decodes to the same value with both codes is kept, so that
+#   the bytes of imputed or phased genotypes are kept wherever `to_code`
+#   decodes them in the same way;
+# - every byte that decodes to NA with `from_code` becomes the missing byte
+#   of `to_code` (its first byte that decodes to NA), also if `to_code`
+#   decodes it to NA too: the bytes of missing genotypes (e.g. byte 5 with
+#   the code of data of ploidy up to 4) then take the byte that functions
+#   written for `to_code` expect (byte 3 with bigsnpr::CODE_012, which
+#   bigsnpr::CODE_IMPUTE_PRED, used after imputation, decodes as missing,
+#   while it decodes byte 5 as an imputed 1);
+# - any other byte becomes the first byte that decodes to the same value with
+#   `to_code` (e.g. an imputed dosage of 1, byte 5 of
+#   bigsnpr::CODE_IMPUTE_PRED, becomes byte 1 with bigsnpr::CODE_012), or -1
+#   if `to_code` can not store that value (e.g. a dosage of 4 with the code of
+#   diploid data): gt_copy_fbm() then stops if the byte is in the data.
+# @param from_code,to_code the code256 (256 values) of the two FBMs
+# @param all_na_to_missing whether every byte that decodes to NA with
+#   `from_code` goes to the missing byte of `to_code` even when the two codes
+#   are identical (for the bytes of imputed genotypes that `from_code` reads
+#   as missing, see rbind_observed_code())
+# @returns an integer vector of 256 bytes (or -1), for bytes 0 to 255
+# @keywords internal
+# @noRd
+code256_translation_lut <- function(from_code, to_code,
+                                    all_na_to_missing = FALSE) {
+  lut <- 0:255
+  if (identical(from_code, to_code) && !all_na_to_missing) {
+    return(lut)
+  }
+  # the bytes that decode to the same value with both codes are kept (the
+  # bytes that decode to NA all go to the missing byte, see below)
+  same <- !is.na(from_code) & !is.na(to_code) & from_code == to_code
+  other <- which(!same)
+  from_values <- from_code[other]
+  # the byte of to_code that stores each value (the first one, NA if none)
+  new_bytes <- match(from_values, to_code) - 1L
+  # missing genotypes go to the missing byte of to_code (NA if none)
+  new_bytes[is.na(from_values)] <- which(is.na(to_code))[1] - 1L
+  # values that to_code can not store
+  new_bytes[is.na(new_bytes)] <- -1L
+  lut[other] <- new_bytes
+  lut
+}
+
+# the code256 through which rbind() reads the genotypes of a dataset: its own
+# code256, or, if it has imputed genotypes (see gt_impute_simple()), the
+# code256 of its observed genotypes (bigsnpr::CODE_012, which decodes the
+# bytes of imputed genotypes, 4 and above, as missing), whether or not it
+# uses its imputed values. Imputed genotypes are those of a dataset flagged
+# as imputed, or of an FBM with bigsnpr::CODE_IMPUTE_PRED (as left by rbind()
+# before November 2026 for a reference that used its imputed values, without
+# the flag)
+# @param x a gen_tibble
+# @returns a list with `code` (256 values) and `imputed` (whether x has
+#   imputed genotypes)
+# @keywords internal
+# @noRd
+rbind_observed_code <- function(x) {
+  code <- attr(x$genotypes, "fbm")$code256
+  imputed <- gt_has_imputed(x) || identical(code, bigsnpr::CODE_IMPUTE_PRED)
+  if (imputed) {
+    code <- bigsnpr::CODE_012
+  }
+  list(code = code, imputed = imputed)
+}
+
+# stop when gt_copy_fbm() met a byte that the code256 of the new FBM can not
+# store (see code256_translation_lut()), giving the value it stores (decoded
+# with `from_code`, the code256 of the FBM it was copied from)
+stop_untranslatable_genotype <- function(byte, from_code, which) {
+  stop(
+    "the genotypes of ", which, " gen_tibble include a value (",
+    from_code[byte + 1], ", stored as byte ", byte, ") that can not be ",
+    "stored with the code256 of the new backing file",
+    call. = FALSE
+  )
+}
+
+# a lookup table (for bytes 0 to 255) that swaps the alleles of the raw bytes
+# of unphased diploid data whose code256 is `code256`: each byte that decodes
+# to a dosage d becomes the byte that decodes to 2 - d in the same block of
+# bytes, a block being a run of consecutive bytes whose decoded values
+# increase (bytes 0 to 2 of bigsnpr::CODE_012; also 4 to 6, the imputed
+# genotypes of bigsnpr::CODE_IMPUTE_PRED; and 7 to 207, the dosages 0 to 2 in
+# steps of 0.01 of bigsnpr::CODE_DOSAGE, so that byte b becomes 214 - b).
+# Bytes without such a counterpart (NA, or dosages above 2 in the code of
+# data of higher ploidy, which diploids do not have) are unchanged.
+# @param code256 the code256 (256 values) of the data
+# @returns an integer vector of 256 bytes, for bytes 0 to 255
+# @keywords internal
+# @noRd
+code256_swap_lut <- function(code256) {
+  lut <- 0:255
+  # a byte starts a new block if it, or the byte before it, decodes to NA, or
+  # if it does not decode to a larger value than the byte before it
+  previous <- c(NA, code256[-length(code256)])
+  new_block <- is.na(code256) | is.na(previous) | code256 <= previous
+  block <- cumsum(new_block)
+  for (this_block in unique(block[!is.na(code256)])) {
+    bytes <- which(block == this_block)
+    # the byte of the block that decodes to 2 - d (compared after rounding,
+    # as dosages in steps of 0.01 are not exact in binary)
+    mirrored <- match(round(2 - code256[bytes], 6), round(code256[bytes], 6))
+    lut[bytes[!is.na(mirrored)]] <- bytes[mirrored[!is.na(mirrored)]] - 1L
+  }
+  lut
 }
 
 # a lookup table (for bytes 0 to 255) that recodes each phased genotype h1|h2

@@ -1,0 +1,13 @@
+2026-11-28 08:36:22 load=0.77 12.69 18.12 start pw_hgdp
+2026-11-28 08:47:17 end pw_hgdp
+2026-11-28 08:47:17 load=2.73 3.37 9.88 start pw_sgdp
+2026-11-28 08:53:01 end pw_sgdp
+2026-11-28 08:53:01 load=0.69 1.55 7.06 start pw_rad
+2026-11-28 09:10:48 end pw_rad
+2026-11-28 09:10:48 load=0.93 1.04 2.91 start pw_aadrdg
+2026-11-28 10:18:17 end pw_aadrdg
+2026-11-28 10:18:17 load=6.58 5.56 3.86 start ldpack_hgdp
+2026-11-28 10:21:48 end ldpack_hgdp
+2026-11-28 10:21:48 load=0.94 3.10 3.22 start ldpack_aadrdg
+2026-11-28 10:31:12 end ldpack_aadrdg
+2026-11-28 10:31:12 window finished

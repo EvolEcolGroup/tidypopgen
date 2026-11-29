@@ -150,3 +150,34 @@ test_that("gt_concat_vcfs keeps the largest ploidy of each individual", {
     expect_true(is.na(show_genotypes(concat_gt)[1, !chr_1]))
   }
 })
+
+test_that("gt_concat_vcfs warns about ploidy from mtDNA genotypes only", {
+  # haploid genotypes on mtDNA: a and b get ploidy 2, with a warning only for
+  # the individuals whose ploidy no file gives (a, missing in the autosome)
+  mt_vcf <- write_merge_vcf(c("a", "b"),
+    data.frame(chrom = "MT", pos = 10, id = "m1", ref = "G", alt = "C"),
+    rbind(c("1", "0"))
+  )
+  au_vcf <- write_merge_vcf(c("a", "b"),
+    data.frame(chrom = "1", pos = 10, id = "a1", ref = "G", alt = "C"),
+    rbind(c(".", "0/1"))
+  )
+  expect_warning(
+    concat_gt <- gt_concat_vcfs(c(mt_vcf, au_vcf),
+      backingfile = tempfile(), quiet = TRUE
+    ),
+    "ploidy of 1 individual"
+  )
+  expect_identical(indiv_ploidy(concat_gt), c(2L, 2L))
+  # no warning when another file gives the ploidy of both
+  au_vcf_2 <- write_merge_vcf(c("a", "b"),
+    data.frame(chrom = "1", pos = 10, id = "a1", ref = "G", alt = "C"),
+    rbind(c("1/1", "0/1"))
+  )
+  expect_no_warning(
+    concat_gt <- gt_concat_vcfs(c(mt_vcf, au_vcf_2),
+      backingfile = tempfile(), quiet = TRUE
+    )
+  )
+  expect_identical(indiv_ploidy(concat_gt), c(2L, 2L))
+})

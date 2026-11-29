@@ -90,14 +90,18 @@
 #'   CRAN builds of R for macOS). The internal products are in single
 #'   precision for blocks of up to 1,024 loci, summed in double precision
 #'   (twice as fast; the relative error of the GRM is about 1e-7, well below
-#'   the 6 significant digits that PLINK writes). `engine = "auto"` times both
-#'   on a small product, once per session, and uses the faster. The number of
-#'   loci genotyped in both individuals is counted on bit-packed genotypes, as
-#'   in PLINK. On a laptop with 4 cores and OpenBLAS, 4,000 individuals and
-#'   100,000 loci with 45% missing genotypes took 32 s (62 s with PLINK 1.9),
-#'   and 1,000 individuals and 300,000 complete loci 7 s (8 s with PLINK, 11 s
-#'   with the former [gt_pca_partialSVD()]); with R's reference BLAS, 39 s and
-#'   12 s.
+#'   the 6 significant digits that PLINK writes). `engine = "auto"` uses the
+#'   BLAS when R uses a known optimised BLAS library (OpenBLAS, MKL, Apple
+#'   Accelerate or vecLib, BLIS, ATLAS, Arm Performance Libraries, AMD AOCL,
+#'   or FlexiBLAS, as named by [base::extSoftVersion()]), and the internal
+#'   products otherwise: the choice depends only on the installation, so that
+#'   it, and the last digits of the results, are the same in every session.
+#'   The number of loci genotyped in both individuals is counted on
+#'   bit-packed genotypes, as in PLINK. On a laptop with 4 cores and
+#'   OpenBLAS, 4,000 individuals and 100,000 loci with 45% missing genotypes
+#'   took 32 s (62 s with PLINK 1.9), and 1,000 individuals and 300,000
+#'   complete loci 7 s (8 s with PLINK, 11 s with the former
+#'   [gt_pca_partialSVD()]); with R's reference BLAS, 39 s and 12 s.
 #'
 #' @param x a `gen_tbl` object, with diploid (or pseudohaploid) genotypes
 #' @param k the number of principal components to compute. Default is `10`.
@@ -105,9 +109,11 @@
 #' @param fun_scaling `NULL` (the default) for the binomial scaling, or a
 #'   scaling function (see Scaling).
 #' @param n_cores the number of cores. With `"partial"`, they read the
-#'   genotypes, count the loci genotyped in both individuals and run the
-#'   internal matrix products; the BLAS uses its own threads (see the
-#'   `RhpcBLASctl` package to set them). With `"random"`, they run the
+#'   genotypes, count the loci genotyped in both individuals, run the
+#'   internal matrix products and compute the loadings of the loci (with
+#'   either engine; the results are the same whatever the number of cores);
+#'   the BLAS uses its own threads (see the `RhpcBLASctl` package to set
+#'   them). With `"random"`, they run the
 #'   matrix products of [bigstatsr::big_prodVec()] and
 #'   [bigstatsr::big_cprodVec()] (in one process); with other `fun_prod` or
 #'   `fun_cprod`, the parallel SVD of [bigstatsr::big_randomSVD()] runs on
@@ -250,7 +256,7 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
   # (imputed genotypes are used only if x is set to use them)
   imputed <- gt_has_imputed(x) && gt_uses_imputed(x)
   if (is.null(block_size)) block_size <- grm_block_size(n_ind)
-  use_blas <- grm_use_blas(engine, n_cores)
+  use_blas <- grm_use_blas(engine)
   scaling <- pca_scaling(x, fun_scaling, n_cores)
   col_ind <- show_loci(x)$big_index
   m <- length(col_ind)
@@ -283,11 +289,13 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
   d <- sqrt(eig$values * m)
   u <- eig$vectors
   row.names(u) <- x$id
-  # loadings: Z^T u / d, with missing genotypes as 0
+  # loadings: Z^T u / d, with missing genotypes as 0 (on n_cores threads, in
+  # double precision without the BLAS, so that they are the same whatever
+  # the number of cores and the engine; see grm_loadings_cpp())
   v <- grm_loadings_cpp(
     BM = .gt_get_fbm(x), rowInd = .gt_fbm_rows(x), colInd = col_ind,
     center = scaling$center, scale = scaling$scale, U = u, d = d,
-    block_size = block_size, ncores = n_cores, use_blas = use_blas
+    block_size = block_size, ncores = n_cores
   )
   v <- matrix_int_names(v)
   row_names(v) <- loci_names(x)
@@ -369,6 +377,10 @@ pca_scaling <- function(x, fun_scaling, n_cores) {
 # individuals, as in PLINK 1.9 (--make-rel). Returns an n x n matrix, NaN for
 # pairs with no locus genotyped in both.
 grm_plink <- function(x, center, scale, n_cores, block_size, use_blas) {
+  # the diploids of mixed-ploidy data keep the code256 of their FBM, which
+  # decodes dosages above 2 (the callers have checked that the individuals
+  # are diploid or pseudohaploid)
+  stopifnot_diploid_code256(x)
   code256 <- .gt_get_fbm(x)$code256
   # only genotypes 0, 1 and 2 (and missing) are supported, not dosages
   if (any(is.finite(code256) & !code256 %in% c(0, 1, 2))) {
@@ -509,27 +521,66 @@ svd_n_cores <- function(n_cores) {
   if (n_cores >= 3) n_cores - 1 else 1
 }
 
-# Whether the products of the PLINK relationship matrix use the BLAS (TRUE)
-# or Eigen (FALSE). For engine "auto", both are timed on a small product
-# (512 individuals, 512 loci) and the faster is used; the choice is kept for
-# the session, for each number of cores.
-grm_use_blas <- function(engine, n_cores) {
+# Whether the products of the PLINK relationship matrix (and of the
+# projection of predict()) use the BLAS (TRUE) or Eigen (FALSE). For engine
+# "auto", the BLAS when R uses an optimised BLAS library, and Eigen otherwise
+# (Eigen's products are many times faster than R's reference BLAS). The
+# choice is not timed: the two engines agree only to about 1e-7 (Eigen's
+# products are in single precision for blocks of loci), so a choice by speed
+# could change between sessions, and with it the last digits of the PCA; this
+# one depends only on the installation.
+# @param engine "auto", "blas" or "internal"
+# @returns TRUE for the BLAS, FALSE for Eigen
+# @keywords internal
+# @noRd
+grm_use_blas <- function(engine) {
   if (engine != "auto") {
     return(engine == "blas")
   }
-  key <- paste0("grm_use_blas_", n_cores)
-  if (is.null(tidypopgen_cache[[key]])) {
-    # the best of two runs of each, to discount the first call's overheads
-    secs <- sapply(c(TRUE, FALSE), function(use_blas) {
-      min(replicate(2, grm_rank_update_seconds(512L, 512L, use_blas, n_cores)))
-    })
-    tidypopgen_cache[[key]] <- secs[1] <= secs[2]
-  }
-  tidypopgen_cache[[key]]
+  # the library of R's BLAS, with symbolic links resolved (e.g. macOS's
+  # libRblas.dylib, a link to libRblas.vecLib.dylib when R uses vecLib)
+  blas_is_optimised(
+    normalizePath(extSoftVersion()[["BLAS"]], mustWork = FALSE)
+  )
 }
 
-# the session cache of grm_use_blas()
-tidypopgen_cache <- new.env(parent = emptyenv())
+# Whether the path of a BLAS library names an optimised BLAS: OpenBLAS, Intel
+# MKL, Apple Accelerate (vecLib), BLIS, ATLAS, Arm Performance Libraries
+# (ArmPL), AMD's AOCL, or FlexiBLAS (which loads one of these). The names are
+# looked for, without regard to case, in the file name and the name of its
+# folder only (e.g. openblas-pthread/libblas.so.3, atlas/libblas.so.3,
+# blis-openmp/libblas.so.3, libmkl_rt.so, libRblas.vecLib.dylib), at the
+# start of a word or after "lib", so that folders higher up the path (e.g.
+# /home/mklein/ or /cvmfs/atlas.cern.ch/) do not count. Apple's frameworks
+# are recognised anywhere in the path by their folders Accelerate.framework
+# and vecLib.framework, as macOS gives e.g. /System/Library/Frameworks/
+# Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/
+# libBLAS.dylib (whose folder and file name, A/libBLAS.dylib, name
+# nothing). R's reference BLAS (e.g. libRblas.so, or Debian's
+# blas/libblas.so.3) and empty or unknown paths are not optimised.
+# @param path the path of the library (e.g. extSoftVersion()[["BLAS"]])
+# @returns TRUE or FALSE
+# @keywords internal
+# @noRd
+blas_is_optimised <- function(path) {
+  # (an empty or missing path is not optimised)
+  if (length(path) != 1 || is.na(path) || path == "") {
+    return(FALSE)
+  }
+  optimised <- c(
+    "openblas", "mkl", "accelerate", "veclib", "blis", "atlas", "armpl",
+    "aocl", "flexiblas"
+  )
+  # a name at the start of a word (after a character other than a letter),
+  # optionally prefixed by "lib"
+  pattern <- paste0("(^|[^a-z])(lib)?(", paste(optimised, collapse = "|"), ")")
+  # the folder of the library and its file name
+  name <- paste(basename(dirname(path)), basename(path), sep = "/")
+  # or Apple's frameworks, anywhere in the path (the folder names, not the
+  # bare words)
+  grepl(pattern, tolower(name)) ||
+    grepl("(^|/)(accelerate|veclib)\\.framework(/|$)", tolower(path))
+}
 
 # Default number of loci per block of the PLINK relationship matrix: about
 # 128 MB of doubles, between 1,024 and 16,384 loci

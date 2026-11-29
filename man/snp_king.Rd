@@ -8,7 +8,7 @@ snp_king(
   X,
   ind.row = bigstatsr::rows_along(X),
   ind.col = bigstatsr::cols_along(X),
-  block.size = bigstatsr::block_size(nrow(X)) * 4,
+  block.size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores()
 )
 }
@@ -23,9 +23,8 @@ If not specified, all rows are used. Don't use negative indices.}
 \item{ind.col}{An optional vector of the column indices that are used. If not
 specified, all columns are used. Don't use negative indices.}
 
-\item{block.size}{maximum number of columns read at once. Genotypes are
-compared in a compact bit-packed form, so this has little effect on
-memory use.}
+\item{block.size}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} not used: all the
+loci are compared in a single pass, in chunks chosen internally.}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
@@ -46,9 +45,6 @@ snp_king(X)
 
 # Compute for individuals 1 to 5
 snp_king(X, ind.row = 1:5, ind.col = 1:5)
-
-# Adjust block size
-snp_king(X, block.size = 2)
 
 }
 \references{

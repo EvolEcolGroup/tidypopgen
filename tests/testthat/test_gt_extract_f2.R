@@ -161,3 +161,40 @@ test_that("gt_extract_f2 drops empty groups", {
     suppressWarnings(admixtools::f2_from_precomp(drop_dir, verbose = FALSE))
   )
 })
+
+test_that("gt_extract_f2 refuses haploid and polyploid data", {
+  for (this_ploidy in c(1, 4)) {
+    poly_gt <- gen_tibble(
+      x = pmin(test_genotypes, this_ploidy),
+      loci = test_loci,
+      indiv_meta = test_indiv_meta,
+      ploidy = this_ploidy,
+      quiet = TRUE,
+      backingfile = tempfile()
+    ) %>% group_by(population)
+    expect_error(
+      gt_to_aftable(poly_gt),
+      "only works on diploid or pseudohaploid data"
+    )
+    expect_error(
+      gt_extract_f2(poly_gt, outdir = tempfile(), quiet = TRUE),
+      "only works on diploid or pseudohaploid data"
+    )
+  }
+})
+
+test_that("gt_to_aftable works with a single group", {
+  one_gt <- test_gt %>%
+    dplyr::ungroup() %>%
+    dplyr::mutate(population = "pop_all") %>%
+    group_by(population)
+  one_aftable <- gt_to_aftable(one_gt)
+  # one column of frequencies and counts, named after the group
+  expect_equal(dim(one_aftable$afs), c(6, 1))
+  expect_equal(colnames(one_aftable$afs), "pop_all")
+  expect_equal(colnames(one_aftable$counts), "pop_all")
+  expect_equal(
+    unname(one_aftable$afs[, 1]),
+    loci_alt_freq(dplyr::ungroup(one_gt))
+  )
+})

@@ -39,6 +39,14 @@ created (and, if the names of the loci are integers, a new locus sidecar
 with their original names, see \code{\link[=gt_lookup_loci]{gt_lookup_loci()}}).
 }
 \details{
+If all the individuals are diploid (or pseudohaploid), the new backing
+matrix stores their genotypes with the code of diploid data
+(\link[bigsnpr:CODE_012]{bigsnpr::CODE_012}), even if the current one uses the code of data of
+higher ploidy, as do the diploids of a dataset that also has polyploid
+individuals (e.g. selected with \code{filter()}). This turns such a subset into
+a plain diploid dataset, as needed by e.g. \code{\link[=gt_as_plink]{gt_as_plink()}} and
+\code{\link[=gt_impute_simple]{gt_impute_simple()}}.
+
 This function does not check whether the positions of your genetic loci are
 sorted. To check this, and update the file backing matrix, use
 \code{gt_order_loci()}. Tests for this function are in

@@ -31,6 +31,7 @@
 
 #include <bigstatsr/BMCodeAcc.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <numeric>
@@ -38,15 +39,173 @@
 
 /******************************************************************************/
 
-// Accessor to the raw bytes of a subset (rows and columns) of an FBM.code256
+/**
+ * @brief Is a decoded genotype heterozygous?
+ *
+ * @details The rule shared by every kernel that counts heterozygotes: a
+ *   genotype is heterozygous if its dosage is an integer strictly between 0
+ *   and the ploidy of the individual (e.g. 1 for a diploid; 1, 2 or 3 for a
+ *   tetraploid). Non-integer dosages (e.g. from imputation probabilities)
+ *   are never heterozygous, whatever the ploidy, and neither are missing
+ *   genotypes (NA and NaN fail every comparison). Kernels apply it once per
+ *   byte value when they build their lookup tables, never per genotype.
+ * @param x the decoded dosage (a value of code256)
+ * @param ploidy the ploidy of the individual
+ * @return true if the genotype is heterozygous
+ */
+inline bool is_het_dosage(double x, double ploidy) {
+  return x > 0 && x < ploidy && x == std::floor(x);
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Weight of the alternate allele dosage of an individual.
+ *
+ * @details The alternate allele count of an individual is its dosage times
+ *   this weight: 0.5 for pseudohaploids (ploidy 1 in a dataset flagged as
+ *   pseudohaploid), whose single observed allele is stored as a homozygous
+ *   0/2 dosage, and 1 otherwise, including true haploids (ploidy 1 in a
+ *   dataset that is not pseudohaploid), whose dosages are 0/1. For diploid
+ *   and pseudohaploid data this is the same as 1 / (3 - ploidy).
+ * @param ploidy the ploidy of the individual
+ * @param is_pseudohaploid whether the dataset is flagged as pseudohaploid
+ *   (kernels that only handle diploid and pseudohaploid data pass true)
+ * @return the weight, 0.5 or 1
+ */
+inline double allele_weight(double ploidy, bool is_pseudohaploid) {
+  return (is_pseudohaploid && ploidy == 1) ? 0.5 : 1;
+}
+
+/**
+ * @brief Weights and allele copies of each individual, for allele counts.
+ *
+ * @details For each individual i, weight[i] is the weight of its alternate
+ *   allele dosage (see allele_weight()) and copies[i] the number of allele
+ *   copies it contributes when its genotype is not missing, its ploidy.
+ *   These are the inputs of alt_valid_counts() and of the other kernels
+ *   that count alleles (allele frequencies, pi, Tajima's D, SFS, Fst).
+ * @param ploidy the ploidy of each individual
+ * @param is_pseudohaploid whether the dataset is flagged as pseudohaploid
+ * @param weight output, the weight of each individual
+ * @param copies output, the allele copies of each individual
+ */
+inline void allele_weights(const NumericVector& ploidy, bool is_pseudohaploid,
+                           std::vector<double>& weight,
+                           std::vector<double>& copies) {
+  size_t n = ploidy.size();
+  weight.resize(n);
+  copies.resize(n);
+  for (size_t i = 0; i < n; i++) {
+    weight[i] = allele_weight(ploidy[i], is_pseudohaploid);
+    copies[i] = ploidy[i];
+  }
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Nucleotide diversity (pi) from allele counts.
+ *
+ * @details The unbiased gene diversity of Nei & Roychoudhury (1974),
+ *   n / (n - 1) * (1 - p^2 - (1 - p)^2) with p = alt / n, written as the
+ *   proportion of pairs of the n valid allele copies that differ:
+ *   alt * (n - alt) / (n * (n - 1) / 2) (for any ploidy, see DeGiorgio,
+ *   Jankovic & Rosenberg 2010, eqn 3). It is not defined with fewer than 2
+ *   valid allele copies, where `undefined` is returned (NA for loci_pi(), 0
+ *   for the sums of Tajima's D). For diploids n is even, so n > 1 is the
+ *   same as n > 0. The arithmetic (and so the rounding) is the same in every
+ *   kernel that uses it.
+ * @param alt the number of alternate allele copies
+ * @param valid the number of valid allele copies (n)
+ * @param undefined the value returned when valid < 2
+ * @return pi
+ */
+inline double pi_from_counts(double alt, double valid, double undefined) {
+  return (valid > 1) ? (alt * (valid - alt) / (valid * (valid - 1) / 2)) :
+    undefined;
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Equality of two values, with all NaN (and NA) values equal.
+ *
+ * @details Used to compare keys such as ploidies when assigning individuals
+ *   to classes (see class_ids()): with plain ==, every individual with a
+ *   missing value would get its own class.
+ * @param a,b the values to compare
+ * @return true if a == b, or both are NaN
+ */
+inline bool same_value(double a, double b) {
+  return a == b || (std::isnan(a) && std::isnan(b));
+}
+
+/**
+ * @brief Assign individuals to classes, one per distinct key.
+ *
+ * @details Used to give individuals that need different lookup tables
+ *   (e.g. different ploidies) different classes. Individuals 0, ..., n - 1
+ *   are assigned to classes numbered in the order in which their key first
+ *   appears; same(i, k) must return true if individuals i and k have the
+ *   same key (compared with same_value(), so that missing values form a
+ *   single class). The first individual of each class is recorded in first,
+ *   so that its key can be read from the per-individual vectors. Classes are
+ *   found by linear search, as there are only a few (e.g. one per ploidy).
+ * @param n the number of individuals
+ * @param same function of two individuals, true if they have the same key
+ * @param first output, the first individual of each class
+ * @return the class of each individual
+ */
+template <class Same>
+inline std::vector<size_t> class_ids(size_t n, Same same,
+                                     std::vector<size_t>& first) {
+  first.clear();
+  std::vector<size_t> ids(n);
+  for (size_t i = 0; i < n; i++) {
+    // look for the class of an earlier individual with the same key
+    size_t c = 0;
+    while (c < first.size() && !same(i, first[c])) c++;
+    // a new key starts a new class
+    if (c == first.size()) first.push_back(i);
+    ids[i] = c;
+  }
+  return ids;
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Accessor to the raw bytes of a subset (rows and columns) of an
+ *   FBM.code256.
+ *
+ * @details Each locus is resolved to a pointer to the start of its column
+ *   (col()), the rows are converted once to 0-based indices, and code256 is
+ *   copied into a plain array (code()), so that kernels can build lookup
+ *   tables on the raw bytes (see the file comment). The row and column
+ *   indices are checked once, when the accessor is built: missing values
+ *   first (subtracting 1 from NA_INTEGER, the smallest int, would overflow),
+ *   then the bounds.
+ */
 class FBMByteAcc {
 public:
+  /**
+   * @brief Build the accessor, checking the indices.
+   * @param BM the FBM.code256 (an environment with its address and code256)
+   * @param rowInd the (1-based) rows of the individuals
+   * @param colInd the (1-based) columns of the loci; the vector is used
+   *   directly (not copied), so it must outlive the accessor
+   */
   FBMByteAcc(Environment BM,
              const IntegerVector& rowInd,
              const IntegerVector& colInd) {
     XPtr<FBM> xpBM = BM["address"];
     _pMat = static_cast<const unsigned char*>(xpBM->matrix());
     _nrow_fbm = xpBM->nrow();
+    // missing indices would overflow when converted to 0-based indices
+    for (R_xlen_t i = 0; i < rowInd.size(); i++) {
+      if (rowInd[i] == NA_INTEGER) stop("rowInd must not contain NA");
+    }
     // 0-based row indices (checking bounds)
     _rows = vec_int_to_size(rowInd, _nrow_fbm, 1);
     // check the bounds of the (1-based) column indices, but keep using the
@@ -55,6 +214,8 @@ public:
     _ncol = colInd.size();
     _colInd = colInd.begin();
     for (size_t j = 0; j < _ncol; j++) {
+      // NA first, as NA_INTEGER - 1 would overflow
+      if (_colInd[j] == NA_INTEGER) stop("colInd must not contain NA");
       myassert_bounds(static_cast<size_t>(_colInd[j] - 1), ncol_fbm);
     }
     // copy the code used to decode each byte into a plain array
@@ -427,22 +588,69 @@ void dosage_sums(const FBMByteAcc& acc,
 
 /******************************************************************************/
 
-// Weighted count of alternate alleles and number of valid allele copies, for
-// each locus and group.
-//
-// For individual i with a non-missing genotype of dosage x, x * weight[i] is
-// added to the alternate allele count and copies[i] (usually its ploidy) to
-// the number of valid allele copies; weight[i] is 0.5 for pseudohaploids
-// (whose single allele is stored as a 0/2 dosage) and 1 otherwise.
-// finish(j, g, alt, valid) is called for each locus j and group g (in
-// parallel), and block_done(j0, j1) after each block of loci (see
-// lut_sums()).
-//
-// When all codes are integers and weights are 1 or 0.5, it uses one lookup
-// table per (copies, weight) class, packing 2 * x * weight (an integer) and
-// copies into two 32-bit counters: sums are then exact, so results are
-// identical to summing the doubles. Otherwise (e.g. dosages from imputation
-// probabilities) it falls back on summing doubles in the original order.
+/**
+ * @brief Build the lookup tables of a set of classes of individuals.
+ *
+ * @details Each class (e.g. a ploidy, or a (copies, weight) pair) gets a
+ *   table of 256 packed 64-bit entries, one per byte value of the FBM, with
+ *   entry(c, x) for the bytes whose decoded value x is a non-missing
+ *   genotype (x > -1, which NA and NaN fail), and 0 for missing genotypes,
+ *   so that they add nothing. The tables are stored one after the other (the
+ *   table of class c starts at 256 * c), as LutSums expects. Shared by
+ *   alt_valid_counts(), GroupedSummariesDipPseudo and
+ *   grouped_het_obs_polyploid().
+ * @param acc the accessor, which gives the decoded value of each byte
+ * @param nclasses the number of classes
+ * @param entry function of the class and the decoded value, returning the
+ *   packed counters of a non-missing genotype
+ * @return the nclasses * 256 entries of the tables
+ */
+template <class Entry>
+inline std::vector<uint64_t> build_luts(const FBMByteAcc& acc,
+                                        size_t nclasses, Entry entry) {
+  std::vector<uint64_t> luts(256 * nclasses, 0);
+  for (size_t c = 0; c < nclasses; c++) {
+    for (int b = 0; b < 256; b++) {
+      double x = acc.code(b);
+      // missing genotypes (NA and NaN fail this comparison) add nothing
+      if (x > -1) luts[256 * c + b] = entry(c, x);
+    }
+  }
+  return luts;
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Weighted count of alternate alleles and number of valid allele
+ *   copies, for each locus and group.
+ *
+ * @details For individual i with a non-missing genotype of dosage x,
+ *   x * weight[i] is added to the alternate allele count and copies[i]
+ *   (usually its ploidy) to the number of valid allele copies; weight[i] is
+ *   0.5 for pseudohaploids (whose single allele is stored as a 0/2 dosage)
+ *   and 1 otherwise (see allele_weights()). The kernel of the allele
+ *   frequencies, pi, Tajima's D and the SFS.
+ *
+ *   When all codes are integers and weights are 1 or 0.5, it uses one lookup
+ *   table per (copies, weight) class (see class_ids() and build_luts()),
+ *   packing 2 * x * weight (an integer) and copies into two 32-bit counters
+ *   summed by lut_sums<2>(): sums are then exact, so results are identical
+ *   to summing the doubles. Otherwise (e.g. dosages from imputation
+ *   probabilities) it falls back on summing doubles in the original order of
+ *   the individuals (dosage_sums()).
+ * @param acc the accessor of the genotypes
+ * @param group_ids the (0-based) group of each individual
+ * @param ngroups the number of groups
+ * @param weight the weight of the dosage of each individual
+ * @param copies the number of allele copies of each individual
+ * @param ncores the number of OpenMP threads
+ * @param block_size the number of loci in each block
+ * @param finish callback finish(j, g, alt, valid), called for each locus j
+ *   and group g (in parallel, in no particular order)
+ * @param block_done callback block_done(j0, j1), called after each block
+ *   of loci, outside of the parallel region (see lut_sums())
+ */
 template <class Finish, class BlockDone = NoBlockDone>
 void alt_valid_counts(const FBMByteAcc& acc,
                       const std::vector<size_t>& group_ids,
@@ -466,43 +674,44 @@ void alt_valid_counts(const FBMByteAcc& acc,
 
   if (use_luts) {
     // find the distinct (copies, weight) classes, and the class of each
-    // individual
-    std::vector<double> class_copies, class_weight;
-    std::vector<size_t> lut_ids(n);
-    for (size_t i = 0; i < n; i++) {
-      size_t c = 0;
-      while (c < class_copies.size() &&
-             !(class_copies[c] == copies[i] && class_weight[c] == weight[i])) {
-        c++;
-      }
-      if (c == class_copies.size()) {
-        class_copies.push_back(copies[i]);
-        class_weight.push_back(weight[i]);
-      }
-      lut_ids[i] = c;
-    }
+    // individual (first[c] is the first individual of class c)
+    std::vector<size_t> first;
+    std::vector<size_t> lut_ids = class_ids(n, [&](size_t i, size_t k) {
+      return same_value(copies[i], copies[k]) &&
+        same_value(weight[i], weight[k]);
+    }, first);
     // one lookup table per class: low 32 bits hold 2 * x * weight, high 32
     // bits the number of copies; missing genotypes add nothing
-    std::vector<uint64_t> luts(256 * class_copies.size(), 0);
-    for (size_t c = 0; c < class_copies.size(); c++) {
-      for (int b = 0; b < 256; b++) {
-        double x = acc.code(b);
-        if (x > -1) {
-          uint64_t alt2 = static_cast<uint64_t>(2 * x * class_weight[c]);
-          uint64_t n_copies = static_cast<uint64_t>(class_copies[c]);
-          luts[256 * c + b] = alt2 | (n_copies << 32);
-        }
-      }
-    }
+    std::vector<uint64_t> luts = build_luts(acc, first.size(),
+                                            [&](size_t c, double x) {
+      uint64_t alt2 = static_cast<uint64_t>(2 * x * weight[first[c]]);
+      uint64_t n_copies = static_cast<uint64_t>(copies[first[c]]);
+      return alt2 | (n_copies << 32);
+    });
     GroupedRows grouped(acc.rows(), group_ids, lut_ids,
                         max_run_length<2>(luts));
-    lut_sums<2>(acc, grouped, luts, ngroups, ncores, block_size,
-                [&](size_t j, const uint64_t* tot) {
-                  for (size_t g = 0; g < ngroups; g++) {
-                    finish(j, g, tot[2 * g] / 2.0,
-                           static_cast<double>(tot[2 * g + 1]));
-                  }
-                }, block_done);
+    if (ngroups == 1) {
+      // A single group (ungrouped data, the common case): finish() is called
+      // with the constant g = 0, so that, once it is inlined, the loop over
+      // the groups and the group offsets of the output (e.g. out[j + g * m])
+      // disappear from the code run at each locus. The general loop below
+      // ran 16-19 more instructions per locus (50 individuals); with this
+      // branch, loci_alt_freq(), loci_maf() and loci_pi() run as few
+      // instructions as dev's dedicated ungrouped kernels, or 3-4% fewer
+      // (benchmark of November 2026).
+      lut_sums<2>(acc, grouped, luts, 1, ncores, block_size,
+                  [&](size_t j, const uint64_t* tot) {
+                    finish(j, 0, tot[0] / 2.0, static_cast<double>(tot[1]));
+                  }, block_done);
+    } else {
+      lut_sums<2>(acc, grouped, luts, ngroups, ncores, block_size,
+                  [&](size_t j, const uint64_t* tot) {
+                    for (size_t g = 0; g < ngroups; g++) {
+                      finish(j, g, tot[2 * g] / 2.0,
+                             static_cast<double>(tot[2 * g + 1]));
+                    }
+                  }, block_done);
+    }
   } else {
     // sum doubles, keeping the original order of individuals within groups
     std::vector<size_t> lut_ids(n, 0);
@@ -519,27 +728,46 @@ void alt_valid_counts(const FBMByteAcc& acc,
 
 /******************************************************************************/
 
-// Summarise the genotypes of diploid (and pseudohaploid) individuals by group,
-// one locus at a time (pull interface, for kernels that process loci in
-// their own blocks, such as pop_stats_dip_pseudo_cpp() and
-// pairwise_pop_fst_cpp()).
-//
-// For locus j (0-based index into colInd), locus() returns, for each group
-// g, alt_sum[g], the sum of alternate allele dosages (multiplied by
-// 1 / (3 - ploidy), i.e. halved for pseudohaploids), n_alleles[g], the
-// number of valid alleles (sum of ploidy), and het2[g], twice the number of
-// heterozygotes (dosage 1), over the individuals with a valid genotype.
-//
-// When all codes are integers and ploidy is 1 or 2, it uses one lookup
-// table per ploidy that packs 2 * dosage * multiplier, ploidy and the
-// heterozygote indicator into three 21-bit counters (LutSums<3>), so each
-// genotype costs one integer addition; as the sums are exact, results are
-// identical to summing doubles. Otherwise (e.g. dosages), it sums doubles by
-// individual, in the original order within each group. locus() only reads
-// plain C++ objects, so it can be called from multiple OpenMP threads, each
-// with its own buffer of buffer_size() 64-bit integers.
+/**
+ * @brief Summaries of the genotypes of diploid (and pseudohaploid)
+ *   individuals by group, for each locus.
+ *
+ * @details Used by kernels that process loci in their own blocks
+ *   (pop_stats_dip_pseudo_cpp() and pairwise_pop_fst_cpp()), through
+ *   block_sums(), or locus() and loci4() (pull interface).
+ *
+ *   For locus j (0-based index into colInd), locus() returns, for each group
+ *   g, alt_sum[g], the sum of alternate allele dosages (multiplied by
+ *   allele_weight(), i.e. halved for pseudohaploids: individuals of ploidy 1
+ *   are pseudohaploid, as this class is only used for diploid and
+ *   pseudohaploid data), n_alleles[g], the number of valid alleles (sum of
+ *   ploidy), and het2[g], twice the number of heterozygotes (see
+ *   is_het_dosage(); the diploid rule, i.e. dosage 1, is used for every
+ *   individual, since heterozygote counts are only used for diploid data:
+ *   pseudohaploid data only reach pairwise_pop_fst() with method "Hudson",
+ *   which does not use them), over the individuals with a valid genotype.
+ *
+ *   When all codes are integers and ploidy is 1 or 2, it uses one lookup
+ *   table per ploidy that packs 2 * dosage * weight, ploidy and the
+ *   heterozygote indicator into three 21-bit counters (LutSums<3>), so each
+ *   genotype costs one integer addition; as the sums are exact, results are
+ *   identical to summing doubles. Otherwise (e.g. dosages), it sums doubles
+ *   by individual, in the original order within each group. locus() only
+ *   reads plain C++ objects, so it can be called from multiple OpenMP
+ *   threads, each with its own buffer of buffer_size() 64-bit integers.
+ */
 class GroupedSummariesDipPseudo {
 public:
+  /**
+   * @brief Build the lookup tables (or the per-individual constants of the
+   *   fallback path), checking the arguments.
+   * @param BM the FBM.code256 of the genotypes
+   * @param rowInd the (1-based) rows of the individuals
+   * @param colInd the (1-based) columns of the loci
+   * @param groupIds the (0-based) group of each individual
+   * @param ngroups the number of groups
+   * @param ploidy the ploidy of each individual (1 for pseudohaploids)
+   */
   GroupedSummariesDipPseudo(Environment BM,
                             const IntegerVector& rowInd,
                             const IntegerVector& colInd,
@@ -548,20 +776,15 @@ public:
                             const NumericVector& ploidy)
     : _acc(BM, rowInd, colInd), _ngroups(ngroups) {
     size_t n = _acc.nrow();
-    if (groupIds.size() != (R_xlen_t) n || ploidy.size() != (R_xlen_t) n) {
-      stop("groupIds and ploidy should have one value per individual");
+    if (ploidy.size() != (R_xlen_t) n) {
+      stop("ploidy must have one entry per individual (rowInd)");
     }
-    std::vector<size_t> group_ids(n);
-    std::vector<double> multiplier(n), copies(n);
-    for (size_t i = 0; i < n; i++) {
-      if (groupIds[i] < 0 || (size_t) groupIds[i] >= ngroups) {
-        stop("groupIds should be between 0 and ngroups - 1");
-      }
-      group_ids[i] = groupIds[i];
-      copies[i] = ploidy[i];
-      // multiplier to convert dosages for pseudohaploid data
-      multiplier[i] = 1 / (3 - ploidy[i]);
-    }
+    // 0-based group of each individual (checked)
+    std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+    // weight of the dosages (0.5 for pseudohaploids, i.e. individuals of
+    // ploidy 1 in this class) and allele copies of each individual
+    std::vector<double> multiplier, copies;
+    allele_weights(ploidy, true, multiplier, copies);
 
     // use lookup tables if codes are integers and ploidy is 1 or 2
     _use_luts = _acc.has_int_codes(255);
@@ -571,23 +794,17 @@ public:
 
     if (_use_luts) {
       // one lookup table per ploidy (table 0 for ploidy 1, 1 for ploidy 2):
-      // 2 * dosage * multiplier, ploidy and the heterozygote indicator
+      // 2 * dosage * weight, ploidy and the heterozygote indicator
       std::vector<size_t> lut_ids(n);
       for (size_t i = 0; i < n; i++) lut_ids[i] = (copies[i] == 1) ? 0 : 1;
-      _luts.assign(256 * 2, 0);
-      for (size_t c = 0; c < 2; c++) {
+      _luts = build_luts(_acc, 2, [&](size_t c, double x) {
         double p = c + 1;
-        for (int b = 0; b < 256; b++) {
-          double x = _acc.code(b);
-          // NA (and NaN) fail this comparison, so they are not valid
-          if (x > -1) {
-            uint64_t alt2 = static_cast<uint64_t>(2 * x * (1 / (3 - p)));
-            uint64_t het = (x == 1) ? 1 : 0;
-            _luts[256 * c + b] = alt2 | (static_cast<uint64_t>(p) << 21) |
-              (het << 42);
-          }
-        }
-      }
+        uint64_t alt2 = static_cast<uint64_t>(2 * x * allele_weight(p, true));
+        // heterozygotes are counted with the diploid rule for every
+        // individual (only diploids use them: see the class comment)
+        uint64_t het = is_het_dosage(x, 2) ? 1 : 0;
+        return alt2 | (static_cast<uint64_t>(p) << 21) | (het << 42);
+      });
       _grouped = GroupedRows(_acc.rows(), group_ids, lut_ids,
                              max_run_length<3>(_luts));
     } else {
@@ -608,7 +825,7 @@ public:
         _is_valid[b] = (x > -1);
         // we add 2 for heterozygotes so that we can then divide by valid
         // alleles (heterozygote counts are meaningless for pseudohaploids)
-        _het_inc[b] = (x == 1) ? 2.0 : 0.0;
+        _het_inc[b] = is_het_dosage(x, 2) ? 2.0 : 0.0;
       }
     }
   }
@@ -620,10 +837,70 @@ public:
   size_t buffer_size() const { return 3 * _ngroups; }
   size_t buffer_size4() const { return 4 * 3 * _ngroups; }
 
-  // The same as locus() for the four loci j, ..., j + 3: each output array
-  // must have 4 * ngroups elements (the groups of locus j + u start at
-  // u * ngroups), and buffer buffer_size4() elements. With lookup tables,
-  // the four loci are summed at once (see LutSums::loci4()).
+  /**
+   * @brief Summarise a block of loci by group, in parallel.
+   *
+   * @details The loop over the loci of a block shared by
+   *   pop_stats_dip_pseudo_cpp() and pairwise_fst_blocks(). In an OpenMP
+   *   parallel region of ncores threads, each thread allocates its buffers
+   *   and calls make_finish() once, to get its own callback (which can then
+   *   keep per-thread scratch buffers, e.g. captured by value in a mutable
+   *   lambda). Loci are summed four at a time with loci4(), and the last (up
+   *   to three) loci of the block one at a time with locus(); for each locus
+   *   j0 + jj, the callback finish(jj, alt_sum, n_alleles, het2) is called
+   *   with the sums of its groups (arrays of ngroups values, see locus()),
+   *   in parallel and in no particular order. The callback is a template
+   *   parameter, so it is inlined into the loops, as when the loop was
+   *   written out in each kernel.
+   * @param j0 the first locus of the block (0-based index into colInd)
+   * @param nb the number of loci in the block
+   * @param ncores the number of OpenMP threads
+   * @param make_finish function with no arguments returning the callback
+   */
+  template <class MakeFinish>
+  void block_sums(size_t j0, size_t nb, int ncores,
+                  MakeFinish make_finish) const {
+#pragma omp parallel num_threads(ncores)
+{
+    // per-thread buffers for the sums of each group, for one or four loci
+    std::vector<double> alt_sum(_ngroups), n_alleles(_ngroups),
+      het2(_ngroups);
+    std::vector<uint64_t> buffer(buffer_size());
+    std::vector<double> alt_sum4(4 * _ngroups), n_alleles4(4 * _ngroups),
+      het24(4 * _ngroups);
+    std::vector<uint64_t> buffer4(buffer_size4());
+    // the callback of this thread
+    auto finish = make_finish();
+    // loci are summed four at a time, and the last (up to three) loci of the
+    // block one at a time
+    size_t n_quads = nb / 4;
+#pragma omp for
+    for (size_t q = 0; q < n_quads; q++) {
+      loci4(j0 + 4 * q, alt_sum4.data(), n_alleles4.data(), het24.data(),
+            buffer4.data());
+      for (size_t u = 0; u < 4; u++) {
+        finish(4 * q + u, &alt_sum4[u * _ngroups], &n_alleles4[u * _ngroups],
+               &het24[u * _ngroups]);
+      }
+    }
+#pragma omp for
+    for (size_t jj = 4 * n_quads; jj < nb; jj++) {
+      locus(j0 + jj, alt_sum.data(), n_alleles.data(), het2.data(),
+            buffer.data());
+      finish(jj, alt_sum.data(), n_alleles.data(), het2.data());
+    }
+}
+  }
+
+  /**
+   * @brief The same as locus() for the four loci j, ..., j + 3.
+   * @details With lookup tables, the four loci are summed at once (see
+   *   LutSums::loci4()); otherwise locus() is called for each of them.
+   * @param j the first locus (0-based index into colInd)
+   * @param alt_sum,n_alleles,het2 outputs of 4 * ngroups elements each (the
+   *   groups of locus j + u start at u * ngroups)
+   * @param buffer a buffer of buffer_size4() elements
+   */
   inline void loci4(size_t j, double* alt_sum, double* n_alleles,
                     double* het2, uint64_t* buffer) const {
     if (_use_luts) {
@@ -645,8 +922,15 @@ public:
     }
   }
 
-  // Summarise locus j; each output array must have ngroups elements, and
-  // buffer buffer_size() elements
+  /**
+   * @brief Summarise locus j by group.
+   * @param j the locus (0-based index into colInd)
+   * @param alt_sum output, the weighted sum of alternate allele dosages of
+   *   each group (ngroups elements)
+   * @param n_alleles output, the number of valid alleles of each group
+   * @param het2 output, twice the number of heterozygotes of each group
+   * @param buffer a buffer of buffer_size() elements
+   */
   inline void locus(size_t j, double* alt_sum, double* n_alleles,
                     double* het2, uint64_t* buffer) const {
     if (_use_luts) {

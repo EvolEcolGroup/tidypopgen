@@ -11,23 +11,39 @@ std::vector<uint64_t> genotype_count_lut(const FBMByteAcc& acc);
 
 /******************************************************************************/
 
-// Compute the statistics of qc_report_loci() (minor allele frequency,
-// missingness and HWE exact test p-value) in a single pass over the
-// genotypes, rather than reading them once for each statistic.
-//
-// For each locus, we count the genotypes with dosage 0, 1 and 2 and the
-// missing genotypes, separately for each group and ploidy (ploidy one for
-// pseudohaploid individuals, which store their allele as a 0/2 dosage), and
-// derive:
-// - maf: the minor allele frequency over all individuals, as loci_maf()
-// - missingness: the proportion of missing genotypes, as loci_missingness()
-// - hwe_p: the smallest HWE p-value across groups (computed only if hwe is
-//   TRUE, otherwise NA), as loci_hwe()
-// Since counts are exact, results are identical to those functions. This
-// requires all non-missing codes to be 0, 1 or 2 (i.e. raw calls or imputed
-// calls, but not dosages). Loci are processed in blocks of block_size,
-// checking for user interrupts between blocks.
-
+/**
+ * @brief The statistics of qc_report_loci() in a single pass over the
+ *   genotypes.
+ *
+ * @details Computes the minor allele frequency, the missingness and the HWE
+ *   exact test p-value of each locus, rather than reading the genotypes once
+ *   for each statistic. For each locus, we count the genotypes with dosage
+ *   0, 1 and 2 and the missing genotypes (genotype_count_lut() and
+ *   LutSums<4>), separately for each group and ploidy class (ploidy 1 for
+ *   pseudohaploid individuals, which store their allele as a 0/2 dosage and
+ *   are weighted by allele_weight()), and derive:
+ *   - maf: the minor allele frequency over all individuals, as loci_maf();
+ *   - missingness: the proportion of missing genotypes, as
+ *     loci_missingness();
+ *   - hwe_p: the smallest HWE p-value across groups (SNPHWE2(), computed
+ *     only if hwe is TRUE, otherwise NA), as loci_hwe().
+ *   Since counts are exact, results are identical to those functions. This
+ *   requires all non-missing codes to be 0, 1 or 2 (i.e. raw calls or
+ *   imputed calls, but not dosages), and diploid or pseudohaploid data (as
+ *   qc_report_loci() checks). Loci are processed in blocks of block_size,
+ *   checking for user interrupts between blocks.
+ * @param BM the FBM.code256 of the genotypes
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param groupIds the (0-based) group of each individual (for HWE)
+ * @param ngroups the number of groups
+ * @param ploidy the ploidy of each individual (1 for pseudohaploids)
+ * @param hwe should the HWE p-values be computed?
+ * @param midp if non-zero, mid-p values are used
+ * @param ncores the number of OpenMP threads
+ * @param block_size the number of loci in each block
+ * @return a list with the vectors maf, missingness and hwe_p
+ */
 // [[Rcpp::export]]
 List loci_qc_cpp(Environment BM,
                  const IntegerVector& rowInd,
@@ -54,20 +70,19 @@ List loci_qc_cpp(Environment BM,
   std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
 
   // distinct ploidy values (1 and/or 2), and the class of each individual
-  std::vector<double> ploidy_values;
-  std::vector<size_t> ploidy_ids(n);
-  for (size_t i = 0; i < n; i++) {
-    size_t c = std::find(ploidy_values.begin(), ploidy_values.end(),
-                         ploidy[i]) - ploidy_values.begin();
-    if (c == ploidy_values.size()) ploidy_values.push_back(ploidy[i]);
-    ploidy_ids[i] = c;
-  }
-  size_t nclasses = ploidy_values.size();
-  // multiplier to convert dosages for pseudohaploid data (as in
-  // alt_freq_dip_pseudo_cpp())
+  std::vector<size_t> first;
+  std::vector<size_t> ploidy_ids = class_ids(n, [&](size_t i, size_t k) {
+    return same_value(ploidy[i], ploidy[k]);
+  }, first);
+  size_t nclasses = first.size();
+  std::vector<double> ploidy_values(nclasses);
+  for (size_t c = 0; c < nclasses; c++) ploidy_values[c] = ploidy[first[c]];
+  // weight of the dosages of each ploidy class (0.5 for pseudohaploids, the
+  // individuals of ploidy 1, as only diploid and pseudohaploid data reach
+  // this function; see allele_weight())
   std::vector<double> pseudo_multiplier(nclasses);
   for (size_t c = 0; c < nclasses; c++) {
-    pseudo_multiplier[c] = 1 / (3 - ploidy_values[c]);
+    pseudo_multiplier[c] = allele_weight(ploidy_values[c], true);
   }
 
   // genotypes are counted for each combination of group and ploidy class

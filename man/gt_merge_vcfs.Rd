@@ -40,8 +40,8 @@ same REF but a different ALT allele: "drop" (the default) drops the site,
 
 \item{ref_mismatch}{what to do with loci at the same position that have a
 different REF allele: "error" (the default) stops with an error, "drop"
-drops the site, "swap" merges loci whose alleles are swapped, swapping
-their genotypes (see details).}
+drops all the sites at that position, "swap" merges loci whose alleles
+are swapped, swapping their genotypes (see details).}
 
 \item{force_samples}{boolean: whether to allow the same sample name in
 different files, prefixing the duplicated names by the index of their file
@@ -128,11 +128,19 @@ kept as separate loci at the same position (which needs \code{allow_duplicates =
 \item loci with a different REF allele (e.g. A/C and C/A): the REF allele should
 be the base of the reference genome at that position, so \verb{bcftools merge}
 stops with an error, as does this function by default (\code{ref_mismatch = "error"}, listing the first few mismatches). With \code{ref_mismatch = "drop"}
-such sites are dropped; with \code{ref_mismatch = "swap"}, loci whose alleles
-are swapped (A/C and C/A) are merged, swapping the genotypes of the later
-file (as \link[=rbind.gen_tbl]{rbind()} does), and other mismatches are handled
-as with \code{alt_mismatch}. Swapping is needed e.g. for \emph{VCF} files exported
-by PLINK 1.9, which by default set the REF allele to the major allele.
+all the sites at a position with a REF mismatch are dropped (including
+those that \code{alt_mismatch = "split"} would keep apart, e.g. A/C and A/G
+when a third file has G/T), whatever the order of the files. Loci with a
+missing REF allele ('.' or '0', which \emph{VCF} does not allow) are the
+exception: such a locus leaves the REF of its site missing, and a later
+locus whose alleles agree is merged with that site, filling in its REF
+without comparing it with the other sites at the position, so the sites
+kept, and whether a mismatch is found, can then depend on the order of
+the files. With \code{ref_mismatch = "swap"}, loci whose alleles are swapped
+(A/C and C/A) are merged, swapping the genotypes of the later file (as
+\link[=rbind.gen_tbl]{rbind()} does), and other mismatches are handled as with
+\code{alt_mismatch}. Swapping is needed e.g. for \emph{VCF} files exported by
+PLINK 1.9, which by default set the REF allele to the major allele.
 }
 
 Strands are not flipped (all \emph{VCF} files are on the forward strand). Loci
@@ -140,7 +148,11 @@ at the same position within a file are never merged with each other (as in
 \verb{bcftools merge}); if a file has several loci at the same position (e.g. a
 multiallelic site split into biallelic records, as by \verb{bcftools norm -m-}),
 each is merged with the site of the other files that has its alleles, if
-any, before the others are handled as above.
+any, before the others are handled as above. This needs those loci to be
+next to each other in the file, as in a \emph{VCF} sorted by position (e.g. by
+\verb{bcftools sort}): loci at the same position that are apart in the file are
+handled one at a time, in the order of the file, so that which of them are
+merged or dropped can depend on that order.
 
 The merged \code{gen_tibble} has the samples of the first file, followed by those
 of the second file, and so on. By default (\code{variants = "intersection"}),
@@ -165,8 +177,10 @@ prefixed by the index of their file, as \verb{bcftools merge --force-samples}
 does (e.g. sample 'S3' of the second file becomes '2:S3').
 
 As in \code{\link[=gen_tibble]{gen_tibble()}}, the ploidy of each individual is estimated from the
-first variants of its file. The individuals of different files can have
-different ploidies.
+first variants of its file (with a warning for the individuals of a file
+whose ploidy is set to 2 because their genotypes are haploid on sex
+chromosomes or mtDNA, e.g. a file of mtDNA only). The individuals of
+different files can have different ploidies.
 }
 \examples{
 vcf_a <- system.file("extdata", "pop_a.vcf", package = "tidypopgen")

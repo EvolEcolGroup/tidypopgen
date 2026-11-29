@@ -33,9 +33,8 @@
 #'   labelled with the names of the vector).
 #' @param as_matrix boolean, determining whether the results should be a square
 #'   symmetrical matrix (TRUE), or a tidied tibble (FALSE, the default)
-#' @param block_size maximum number of loci read at once. Genotypes are
-#'   compared in a compact bit-packed form, so this has little effect on
-#'   memory use.
+#' @param block_size `r lifecycle::badge("deprecated")` not used: all the
+#'   loci are compared in a single pass, in chunks chosen internally.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [bigstatsr::nb_cores()]
 #' @param ... other arguments passed to specific methods, currently unused.
@@ -55,9 +54,6 @@
 #' # Or return a tidy tibble
 #' pairwise_king(example_gt, as_matrix = FALSE)
 #'
-#' # Adjust block_size
-#' pairwise_king(example_gt, block_size = 2)
-#'
 #' # Kinship within each population
 #' example_gt %>%
 #'   group_by(population) %>%
@@ -72,10 +68,17 @@ pairwise_king <- function(x, ...) {
 pairwise_king.tbl_df <- function(
   x,
   as_matrix = FALSE,
-  block_size = bigstatsr::block_size(nrow(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   ...
 ) {
+  # block_size is deprecated (all the loci are compared in a single pass)
+  if (lifecycle::is_present(block_size)) {
+    lifecycle::deprecate_soft(
+      "1.2.0", "pairwise_king(block_size)",
+      details = "All the loci are compared in a single pass."
+    )
+  }
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
@@ -86,7 +89,6 @@ pairwise_king.tbl_df <- function(
   king_matrix <- pairwise_king(
     x$genotypes,
     as_matrix = TRUE,
-    block_size = block_size,
     n_cores = n_cores,
     ...
   )
@@ -104,10 +106,17 @@ pairwise_king.tbl_df <- function(
 pairwise_king.vctrs_bigSNP <- function(
   x,
   as_matrix = FALSE,
-  block_size = bigstatsr::block_size(length(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   ...
 ) {
+  # block_size is deprecated (all the loci are compared in a single pass)
+  if (lifecycle::is_present(block_size)) {
+    lifecycle::deprecate_soft(
+      "1.2.0", "pairwise_king(block_size)",
+      details = "All the loci are compared in a single pass."
+    )
+  }
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
@@ -117,7 +126,6 @@ pairwise_king.vctrs_bigSNP <- function(
     attr(x, "fbm"),
     ind.row = vctrs::vec_data(x),
     ind.col = show_loci(x)$big_index,
-    block.size = block_size,
     n_cores = n_cores
   )
   # the individuals are labelled with the names of the vector (the ids of the
@@ -137,10 +145,17 @@ pairwise_king.vctrs_bigSNP <- function(
 pairwise_king.grouped_df <- function(
   x,
   as_matrix = FALSE,
-  block_size = bigstatsr::block_size(nrow(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   ...
 ) {
+  # block_size is deprecated (all the loci are compared in a single pass)
+  if (lifecycle::is_present(block_size)) {
+    lifecycle::deprecate_soft(
+      "1.2.0", "pairwise_king(block_size)",
+      details = "All the loci are compared in a single pass."
+    )
+  }
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
@@ -148,10 +163,7 @@ pairwise_king.grouped_df <- function(
   rlang::check_dots_empty()
   # the genotypes of all individuals are read once, comparing only the pairs
   # within groups
-  king <- .pairwise_king_by_group(x,
-    block_size = block_size,
-    n_cores = n_cores
-  )
+  king <- .pairwise_king_by_group(x, n_cores = n_cores)
   if (as_matrix) {
     return(king)
   }
@@ -183,7 +195,6 @@ pairwise_king.grouped_df <- function(
 # king_counts_within_groups()).
 .pairwise_king_by_group <- function(
   .x,
-  block_size = bigstatsr::block_size(nrow(.x)),
   n_cores = bigstatsr::nb_cores()
 ) {
   stopifnot_diploid(.x$genotypes)
@@ -207,18 +218,14 @@ pairwise_king.grouped_df <- function(
   # individual
   group_end <- rep(cumsum(sizes), sizes)
   ind_col <- show_loci(.x$genotypes)$big_index
-  # counts for each pair within each group, summed over blocks of loci (the
-  # counts are integers, so the sums are exact)
-  counts <- 0
-  intervals <- CutBySize(length(ind_col), block_size)
-  for (j in bigstatsr::rows_along(intervals)) {
-    counts <- counts + king_counts_within_groups(X,
-      rowInd = ind_row,
-      colInd = ind_col[seq2(intervals[j, ])],
-      groupEnd = group_end,
-      ncores = n_cores
-    )
-  }
+  # counts for each pair within each group, over all the loci (the genotypes
+  # are packed as bits in chunks of loci in C++)
+  counts <- king_counts_within_groups(X,
+    rowInd = ind_row,
+    colInd = ind_col,
+    groupEnd = group_end,
+    ncores = n_cores
+  )
   # the pairs of each group (i <= j) are consecutive columns of counts
   n_pairs <- sizes * (sizes + 1) / 2
   pair_offset <- c(0, cumsum(n_pairs))

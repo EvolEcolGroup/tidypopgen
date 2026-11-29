@@ -4,44 +4,64 @@
 
 /******************************************************************************/
 
-// Sums, in windows, of the quantities used to estimate Tajima's D for each
-// group, in a single pass over the FBM, without storing pi or the number of
-// valid allele copies by locus. Windows can overlap (windows_pop_tajimas_d()),
-// be the blocks of a jackknife (jackknife_pop_tajimas_d()), or be a single
-// window with all the loci (pop_tajimas_d()).
-//
-// Following Bailey et al. (2025), each locus x has its own sample size n_x,
-// the number of valid allele copies of the group at that locus. The
-// quantities summed are those of tajimas_d_locus_terms() (in
-// R/pop_tajimas_d.R):
-// - k_hat: pi at the locus (0 if n_x < 2);
-// - seg: 1 if pi > 0 (a segregating site), 0 otherwise;
-// - theta_w: 1 / a1(n_x) for a segregating site, 0 otherwise, where
-//   a1(n) = sum_{i=1}^{n-1} 1/i;
-// - n: n_x;
-// - n_loci: 1.
-// Loci with no valid allele copies (n_x = 0) are ignored. Pi and n_x are
-// computed as in gt_grouped_pi_polyploid() (pseudohaploids contribute half
-// their 0/2 dosage, and every individual as many allele copies as its
-// ploidy), which for diploids is the same as gt_grouped_pi_diploid().
-//
-// For each locus j (in the order of colInd), locus_first[j] and
-// locus_last[j] give the first and last window (0-based) that include it (see
-// .window_definitions(); a locus is in no window if locus_last <
-// locus_first). If both are empty, all loci are in window 0 (so that
-// genome-wide sums do not need any vector with one value per locus).
-//
-// Each block of loci is summarised in parallel (keeping pi and n_x of the
-// block for each group), and its loci are then added to their windows in the
-// order of the loci, so the sums do not depend on the number of cores or on
-// the block size. Sums are accumulated in long double, as R's sum() and
-// colSums() do, so that they are identical to summing the values of
-// tajimas_d_locus_terms() with colSums() (or window_sums_cpp() with
-// long_double = TRUE).
-//
-// Returns a list of 5 matrices (windows x groups): k_hat, seg, theta_w, n and
-// n_loci.
-
+/**
+ * @brief Sums, in windows, of the quantities used to estimate Tajima's D, for
+ *   each group.
+ *
+ * @details The sums are made in a single pass over the FBM, without storing
+ *   pi or the number of valid allele copies by locus. Windows can overlap
+ *   (windows_pop_tajimas_d()), be the blocks of a jackknife
+ *   (jackknife_pop_tajimas_d()), or be a single window with all the loci
+ *   (pop_tajimas_d()).
+ *
+ *   Following Bailey et al. (2025), each locus x has its own sample size n_x,
+ *   the number of valid allele copies of the group at that locus. The
+ *   quantities summed are those of tajimas_d_locus_terms() (in
+ *   R/pop_tajimas_d.R):
+ *   - k_hat: pi at the locus (0 if n_x < 2);
+ *   - seg: 1 if pi > 0 (a segregating site), 0 otherwise;
+ *   - theta_w: 1 / a1(n_x) for a segregating site, 0 otherwise, where
+ *     a1(n) = sum_{i=1}^{n-1} 1/i;
+ *   - n: n_x;
+ *   - n_loci: 1.
+ *   Loci with no valid allele copies (n_x = 0) are ignored. Pi and n_x are
+ *   computed as in gt_grouped_pi() (pseudohaploids contribute half their 0/2
+ *   dosage, and every individual as many allele copies as its ploidy).
+ *
+ *   For each locus j (in the order of colInd), locus_first[j] and
+ *   locus_last[j] give the first and last window (0-based) that include it (see
+ *   .window_definitions(); a locus is in no window if locus_last <
+ *   locus_first). If both are empty, all loci are in window 0 (so that
+ *   genome-wide sums do not need any vector with one value per locus).
+ *
+ *   Each block of loci is summarised in parallel (keeping pi and n_x of the
+ *   block for each group), and its loci are then added to their windows in the
+ *   order of the loci, so the sums do not depend on the number of cores or on
+ *   the block size. Sums are accumulated in long double, as R's sum() and
+ *   colSums() do, so that they are identical to summing the values of
+ *   tajimas_d_locus_terms() with colSums() (or window_sums_cpp() with
+ *   long_double = TRUE).
+ *
+ *   Returns a list of 5 matrices (windows x groups): k_hat, seg, theta_w, n and
+ *   n_loci.
+ *
+ *   References: Tajima F (1989) Statistical method for testing the neutral
+ *   mutation hypothesis by DNA polymorphism. Genetics 123:585-595.
+ * @param BM the FBM.code256 of the genotypes
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param groupIds the (0-based) group of each individual
+ * @param ngroups the number of groups
+ * @param ploidy the ploidy of each individual
+ * @param is_pseudohaploid whether the dataset is flagged as pseudohaploid
+ * @param locus_first,locus_last the first and last window of each locus, or
+ *   both empty for a single window
+ * @param n_windows the number of windows
+ * @param ncores the number of OpenMP threads
+ * @param block_size the number of loci in each block
+ * @return a list of 5 matrices (windows x groups): k_hat, seg, theta_w, n and
+ *   n_loci
+ */
 // [[Rcpp::export]]
 List tajimas_d_window_sums_cpp(Environment BM,
                                const IntegerVector& rowInd,
@@ -86,12 +106,11 @@ List tajimas_d_window_sums_cpp(Environment BM,
 
   // pseudohaploid individuals contribute half their (0/2) dosage, and every
   // individual contributes as many valid alleles as its ploidy
-  std::vector<double> weight(n), copies(n);
+  std::vector<double> weight, copies;
+  allele_weights(ploidy, is_pseudohaploid, weight, copies);
   // the largest number of allele copies in a group
   std::vector<double> group_copies(ngroups, 0);
   for (size_t i = 0; i < n; i++) {
-    weight[i] = (is_pseudohaploid && ploidy[i] == 1) ? 0.5 : 1;
-    copies[i] = ploidy[i];
     group_copies[group_ids[i]] += copies[i];
   }
   size_t n_max = 0;
@@ -125,10 +144,7 @@ List tajimas_d_window_sums_cpp(Environment BM,
                      size_t k = (j % bs) * ngroups + g;
                      // pi is not defined with fewer than 2 valid allele
                      // copies, where the locus contributes 0 (as in pixy)
-                     b_pi[k] = (this_valid_alleles > 1) ?
-                       (alt * (this_valid_alleles - alt) /
-                         (this_valid_alleles * (this_valid_alleles - 1) / 2)) :
-                       0;
+                     b_pi[k] = pi_from_counts(alt, this_valid_alleles, 0);
                      b_valid[k] = this_valid_alleles;
                    },
                    [&](size_t j0, size_t j1) {

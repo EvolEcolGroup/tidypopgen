@@ -5,12 +5,24 @@
 
 /******************************************************************************/
 
-// Increment the IBS counts for a block of loci.
-// k: FBM (n x n) of the counts of alleles identical by state, i.e. the sum
-//    over loci valid in both individuals of 2 - |g_i - g_j|
-// k2: FBM (n x n) of the number of valid alleles compared, i.e. 2 times the
-//    number of loci valid in both individuals
-// Genotypes are compared with the bit-packed kernel in pairwise_bitpacked.h
+/**
+ * @brief Add the IBS counts of the loci colInd to two n x n FBMs.
+ *
+ * @details For each pair of individuals, the number of alleles identical by
+ *   state, sum over the loci valid in both of 2 - |g_i - g_j|, and the
+ *   number of alleles compared, twice the number of loci valid in both (as
+ *   PLINK 1.9's --distance ibs). Genotypes are compared with the bit-packed
+ *   kernel of pairwise_bitpacked.h, over all the loci in a single call (the
+ *   counts are exact integers). The FBMs are made (with zeros) by snp_ibs().
+ *
+ * @param k the FBM (n x n, double) of the counts of alleles identical by
+ *   state
+ * @param k2 the FBM (n x n, double) of the number of alleles compared
+ * @param BM the FBM.code256 of the genotypes (decoded through its code256)
+ * @param rowInd the (1-based) rows of the n individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param ncores the number of OpenMP threads
+ */
 
 // [[Rcpp::export]]
 void increment_ibs_counts(Environment k,
@@ -30,31 +42,41 @@ void increment_ibs_counts(Environment k,
     pw_bitpacked_counts<PwIbs>(BM, rowInd, colInd, tri_start, ncores);
 
   // add them to both triangles of the (symmetric) accumulators
-  for (std::size_t i = 0; i < n; i++) {
-    for (std::size_t j = i; j < n; j++) {
-      const uint32_t* c = &counts[(tri_start[i] + j - i) * PwIbs::N_COUNTS];
-      double n_valid = c[0];
-      double ibs = 2 * n_valid - c[1];
-      K[j + i * n] += ibs;
-      K2[j + i * n] += 2 * n_valid;
-      if (j != i) {
-        K[i + j * n] += ibs;
-        K2[i + j * n] += 2 * n_valid;
-      }
+  pw_scatter<PwIbs>(counts, tri_start, n,
+                    [K, K2](const uint32_t* c, std::size_t ij,
+                            std::size_t ji) {
+    double n_valid = c[0];
+    double ibs = 2 * n_valid - c[1];
+    K[ij] += ibs;
+    K2[ij] += 2 * n_valid;
+    if (ji != ij) {
+      K[ji] += ibs;
+      K2[ji] += 2 * n_valid;
     }
-  }
+  });
 }
 
 /******************************************************************************/
 
-// As increment_ibs_counts(), for PLINK 1.9's weighted correction for missing
-// genotypes (see snp_ibs()): also increments
-// k3: FBM (n x n) of the sum of the weights of the loci missing in both
-//    individuals (the diagonal holds the sum of the weights of the loci
-//    missing in each individual)
-// wts: the integer weights of the loci in colInd (stored as doubles, as they
-//    can be larger than the largest R integer); their sum over all the loci
-//    must be less than 2^32, so that the counts can not overflow
+/**
+ * @brief As increment_ibs_counts(), with the sums of the weights of the loci
+ *   missing in both individuals, for PLINK 1.9's weighted correction for
+ *   missing genotypes.
+ *
+ * @details See snp_ibs() and plink_missing_weights() (R), and
+ *   calc_distance() in plink_calc.c of PLINK 1.9 (Chang et al. 2015,
+ *   https://doi.org/10.1186/s13742-015-0047-8).
+ *
+ * @param k,k2 as for increment_ibs_counts()
+ * @param k3 the FBM (n x n, double) of the sum of the weights of the loci
+ *   missing in both individuals (the diagonal holds the sum of the weights of
+ *   the loci missing in each individual)
+ * @param BM,rowInd,colInd,ncores as for increment_ibs_counts()
+ * @param wts the integer weights of the loci in colInd (stored as doubles, as
+ *   they can be larger than the largest R integer); their sum must be less
+ *   than 2^32, so that the 32-bit counts of each pair can not overflow (the
+ *   weights of plink_missing_weights() sum to less than 2^32 over all loci)
+ */
 
 // [[Rcpp::export]]
 void increment_ibs_counts_weighted(Environment k,
@@ -96,23 +118,21 @@ void increment_ibs_counts_weighted(Environment k,
     locus_wts);
 
   // add them to both triangles of the (symmetric) accumulators
-  for (std::size_t i = 0; i < n; i++) {
-    for (std::size_t j = i; j < n; j++) {
-      const uint32_t* c =
-        &counts[(tri_start[i] + j - i) * PwIbsWeighted::N_COUNTS];
-      double n_valid = c[0];
-      double ibs = 2 * n_valid - c[1];
-      double w_missing = c[2];
-      K[j + i * n] += ibs;
-      K2[j + i * n] += 2 * n_valid;
-      K3[j + i * n] += w_missing;
-      if (j != i) {
-        K[i + j * n] += ibs;
-        K2[i + j * n] += 2 * n_valid;
-        K3[i + j * n] += w_missing;
-      }
+  pw_scatter<PwIbsWeighted>(counts, tri_start, n,
+                            [K, K2, K3](const uint32_t* c, std::size_t ij,
+                                        std::size_t ji) {
+    double n_valid = c[0];
+    double ibs = 2 * n_valid - c[1];
+    double w_missing = c[2];
+    K[ij] += ibs;
+    K2[ij] += 2 * n_valid;
+    K3[ij] += w_missing;
+    if (ji != ij) {
+      K[ji] += ibs;
+      K2[ji] += 2 * n_valid;
+      K3[ji] += w_missing;
     }
-  }
+  });
 }
 
 /******************************************************************************/

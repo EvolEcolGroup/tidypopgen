@@ -709,7 +709,7 @@ if (rlang::is_installed("vcfR")) {
       rbind(c("1", "0/1", "0"), c("0", "1/1", "."), c("0/1", "0/0", "1/1"))
     )
     # and in a file of the X chromosome only, they get the ploidy of the
-    # females (or 2, without females)
+    # females (or 2, without females, with a warning)
     x_vcf <- write_merge_vcf(c("m1", "m2"),
       data.frame(chrom = "X", pos = 10, id = "x1", ref = "A", alt = "G"),
       rbind(c("1", "0"))
@@ -724,13 +724,89 @@ if (rlang::is_installed("vcfR")) {
         show_genotypes(x_gt),
         rbind(c(2, 0, 1), c(1, 2, 0), c(0, NA, 2))
       )
-      x_only_gt <- gen_tibble(x_vcf,
-        backingfile = tempfile(), quiet = TRUE,
-        parser = parser
+      expect_warning(
+        x_only_gt <- gen_tibble(x_vcf,
+          backingfile = tempfile(), quiet = TRUE,
+          parser = parser
+        ),
+        "ploidy of 2 individual"
       )
       expect_identical(as.numeric(indiv_ploidy(x_only_gt)), c(2, 2))
       expect_equal(show_genotypes(x_only_gt), rbind(2, 0))
     }
+  })
+
+  test_that("haploid genotypes on mtDNA or Y only give a warning", {
+    # no ploidy is known: individuals with haploid genotypes on mtDNA or the
+    # Y get ploidy 2 with a warning, which does not count individuals whose
+    # genotypes are all missing (f1)
+    mt_vcf <- write_merge_vcf(c("m1", "f1", "m2"),
+      data.frame(
+        chrom = "chrM", pos = c(10, 20), id = c("mt1", "mt2"),
+        ref = c("A", "C"), alt = c("G", "T")
+      ),
+      rbind(c("1", ".", "0"), c("0", ".", "1"))
+    )
+    y_vcf <- write_merge_vcf(c("m1", "f1", "m2"),
+      data.frame(chrom = "Y", pos = 10, id = "y1", ref = "A", alt = "G"),
+      rbind(c("1", ".", "0"))
+    )
+    for (parser in c("cpp", "vcfR")) {
+      expect_warning(
+        mt_gt <- gen_tibble(mt_vcf,
+          backingfile = tempfile(), quiet = TRUE,
+          parser = parser
+        ),
+        "ploidy of 2 individual"
+      )
+      expect_identical(as.numeric(indiv_ploidy(mt_gt)), c(2, 2, 2))
+      expect_equal(show_genotypes(mt_gt), rbind(c(2, 0), c(NA, NA), c(0, 2)))
+      expect_warning(
+        y_gt <- gen_tibble(y_vcf,
+          backingfile = tempfile(), quiet = TRUE,
+          parser = parser
+        ),
+        "haploid on sex chromosomes or mtDNA"
+      )
+      expect_identical(as.numeric(indiv_ploidy(y_gt)), c(2, 2, 2))
+    }
+  })
+
+  test_that("both parsers look for the ploidy in the next 10,000 variants", {
+    # reads four files of 10,000 variants (~3 s): skipped on CRAN to keep its
+    # check short
+    skip_on_cran()
+    # a VCF of biallelic snps in which a is diploid from the first variant,
+    # and b is missing in the first n_missing variants, then haploid
+    ploidy_vcf <- function(n_missing) {
+      n_loci <- n_missing + 2
+      write_merge_vcf(c("a", "b"),
+        data.frame(
+          chrom = "1", pos = seq_len(n_loci), id = paste0("s", seq_len(n_loci)),
+          ref = "A", alt = "T"
+        ),
+        cbind(
+          rep(c("0/1", "1/1", "0/0"), length.out = n_loci),
+          c(rep(".", n_missing), "0", "1")
+        )
+      )
+    }
+    # b is haploid at the variant 10,001 (the first and the next 10,000), so
+    # its ploidy is found; at the variant 10,002 it is not, and b gets the
+    # ploidy of a
+    within_vcf <- ploidy_vcf(10000)
+    beyond_vcf <- ploidy_vcf(10001)
+    for (parser in c("cpp", "vcfR")) {
+      within_gt <- gen_tibble(within_vcf,
+        backingfile = tempfile(), quiet = TRUE, parser = parser
+      )
+      expect_identical(as.numeric(indiv_ploidy(within_gt)), c(2, 1))
+      beyond_gt <- gen_tibble(beyond_vcf,
+        backingfile = tempfile(), quiet = TRUE, parser = parser
+      )
+      expect_identical(as.numeric(indiv_ploidy(beyond_gt)), c(2, 2))
+    }
+    unlink(c(within_vcf, beyond_vcf))
   })
 }
 
@@ -1232,6 +1308,17 @@ test_that("the cpp parser reads bgzipped VCFs in parallel", {
   expect_identical(bgzf_gt$id, gzip_gt$id)
   expect_identical(show_loci(bgzf_gt), show_loci(gzip_gt))
   expect_identical(show_genotypes(bgzf_gt), show_genotypes(gzip_gt))
+  # both are recognised as compressed from their first bytes, also when
+  # their name ends in .vcf
+  for (gz_path in c(bgzf_path, gzip_path)) {
+    vcf_named_path <- tempfile(fileext = ".vcf")
+    file.copy(gz_path, vcf_named_path)
+    vcf_named_gt <- gen_tibble(vcf_named_path,
+      parser = "cpp", n_cores = 2, backingfile = tempfile(), quiet = TRUE
+    )
+    expect_identical(show_loci(bgzf_gt), show_loci(vcf_named_gt))
+    expect_identical(show_genotypes(bgzf_gt), show_genotypes(vcf_named_gt))
+  }
   # a corrupted block gives an error (its CRC32 does not match)
   bgzf_bytes <- readBin(bgzf_path, what = "raw", n = file.size(bgzf_path))
   middle <- length(bgzf_bytes) %/% 2
@@ -1333,6 +1420,80 @@ test_that("the cpp parser rejects invalid genotypes and positions", {
       read_genotypes = FALSE
     ),
     "'n_threads' should be a positive integer"
+  )
+})
+
+test_that("the cpp parser reports the first invalid genotype line", {
+  # an invalid genotype at the second locus, then a FORMAT without GT at the
+  # third (the lines of a chunk are parsed in parallel: the error is that of
+  # the first bad line, as when reading them in order)
+  loci <- data.frame(
+    chrom = "1", pos = c(100, 200, 300), id = c("s1", "s2", "s3"),
+    ref = c("A", "G", "C"), alt = c("C", "T", "A")
+  )
+  bad_path <- write_merge_vcf(c("a", "b"), loci,
+    genotypes = rbind(c("0/1", "0/0"), c("2/1", "0/0"), c("1/1", "0/1"))
+  )
+  vcf_lines <- readLines(bad_path)
+  vcf_lines[6] <- sub("\tGT\t1/1\t0/1$", "\tDP:GT\t3:1/1\t4:0/1",
+    vcf_lines[6]
+  )
+  writeLines(vcf_lines, bad_path)
+  expect_error(
+    gen_tibble(bad_path, backingfile = tempfile(), quiet = TRUE, n_cores = 2),
+    "is not valid: the alleles of a"
+  )
+  # and when gt_merge_vcfs() reads the genotypes again in its second pass
+  good_path <- write_merge_vcf("c", loci,
+    genotypes = rbind("0/1", "1/1", "0/0")
+  )
+  withr::local_options(tidypopgen.merge_cache = FALSE)
+  expect_error(
+    gt_merge_vcfs(c(good_path, bad_path),
+      backingfile = tempfile(), quiet = TRUE
+    ),
+    "is not valid: the alleles of a"
+  )
+})
+
+test_that("the cpp parser rejects extra genotype fields", {
+  loci <- data.frame(
+    chrom = "1", pos = c(100, 200), id = c("s1", "s2"),
+    ref = c("A", "G"), alt = c("C", "T")
+  )
+  # a VCF of two samples whose line `line` (4 or 5) gets `extra` at its end
+  unphased <- rbind(c("0/1", "0/0"), c("1/1", "0/1"))
+  extra_vcf <- function(line, extra, genotypes = unphased) {
+    vcf_path <- write_merge_vcf(c("a", "b"), loci, genotypes = genotypes)
+    vcf_lines <- readLines(vcf_path)
+    vcf_lines[line] <- paste0(vcf_lines[line], extra)
+    writeLines(vcf_lines, vcf_path)
+    vcf_path
+  }
+  # a tab at the end of the first variant line (an empty genotype field)
+  expect_error(
+    gen_tibble(extra_vcf(4, "\t"), backingfile = tempfile(), quiet = TRUE),
+    "ends with a tab"
+  )
+  # a genotype too many, or a tab at the end, of a later line
+  for (extra in c("\t1/1", "\t")) {
+    expect_error(
+      gen_tibble(extra_vcf(5, extra),
+        backingfile = tempfile(), quiet = TRUE
+      ),
+      "has more genotypes than individuals"
+    )
+  }
+  # and for phased genotypes
+  phased_path <- extra_vcf(5, "\t1|1",
+    genotypes = rbind(c("0|1", "0|0"), c("1|1", "0|1"))
+  )
+  expect_error(
+    gen_tibble(phased_path,
+      backingfile = tempfile(), quiet = TRUE,
+      phased = TRUE
+    ),
+    "locus 1:200 has more genotypes than individuals"
   )
 })
 

@@ -159,6 +159,118 @@ inline int parse_key(const char* line, size_t len, const std::string &path) {
   return (int) key;
 }
 
+/**
+ * @brief A cursor over the keyed lines of a sidecar file
+ * @details The two ways the readers move through a sidecar (see the top of
+ *   loci_sidecar.h for its format), shared by sidecar_index(),
+ *   sidecar_fetch(), sidecar_subset() and sidecar_gather():
+ *   - next_keyed_line() reads the lines in order, checking that their keys
+ *     are positive integers that strictly increase;
+ *   - find() moves to the line of a key, seeking with the sparse index of
+ *     the file to the last indexed line at or before the key if the cursor
+ *     is before it (or has not started), then reading forward. Keys looked
+ *     up in increasing order read each block of the file at most once.
+ *   The current line (`line`, `len`, its byte `offset` and its `key`) is
+ *   valid until the next move.
+ */
+class SidecarCursor {
+public:
+  const char* line; // the current line (not null terminated)
+  size_t len; // its length
+  int64_t offset; // the byte offset of its start in the file
+  int key; // its key
+
+  /**
+   * @param reader the reader of the file (positioned after its header, for
+   *   next_keyed_line())
+   * @param path the file, named by errors
+   */
+  SidecarCursor(SidecarReader &reader, const std::string &path)
+    : line(NULL), len(0), offset(0), key(0), reader(reader), path(path),
+      previous(0), n_lines(0), started(false), at_end(false) {}
+
+  /**
+   * @brief Read the next line, in order, checking that its key is larger
+   *   than that of the previous line
+   * @param name_line whether the error of a key that does not increase
+   *   names its line (as sidecar_index() does)
+   * @return false at the end of the file
+   */
+  bool next_keyed_line(bool name_line = false) {
+    if (!reader.next_line(line, len, offset)) {
+      return false;
+    }
+    key = parse_key(line, len, path);
+    n_lines++;
+    if (key <= previous) {
+      // (the header is line 1)
+      stop("the keys of the file " + path + " are not strictly increasing" +
+           (name_line ? " (line " + std::to_string(n_lines + 1) + ")" :
+              std::string("")));
+    }
+    previous = key;
+    return true;
+  }
+
+  /**
+   * @brief Move to the line of a key, with the sparse index of the file
+   * @details If the cursor has not started, or is before the indexed block
+   *   of the key (the last indexed line at or before it), it seeks to that
+   *   block; it then reads forward to the first line whose key is at least
+   *   the key. Keys before the first indexed key are not found.
+   * @param target the key to find
+   * @param index_keys,index_offsets the sparse index (from sidecar_index())
+   * @return whether the line of the key was found (it is then the current
+   *   line)
+   */
+  bool find(int target, const IntegerVector &index_keys,
+            const NumericVector &index_offsets) {
+    // the block of the key: the last indexed line at or before it
+    IntegerVector::const_iterator block = std::upper_bound(
+      index_keys.begin(), index_keys.end(), target);
+    if (block == index_keys.begin()) {
+      return false;
+    }
+    size_t b = (block - index_keys.begin()) - 1;
+    // seek to the block if the cursor is before it
+    if (!started || (!at_end && (key < index_keys[b]))) {
+      reader.seek((int64_t) index_offsets[b]);
+      at_end = false;
+      started = true;
+      read_line();
+    }
+    while (!at_end && (key < target)) {
+      read_line();
+    }
+    return !at_end && (key == target);
+  }
+
+  /**
+   * @brief Start the lookups again (the next find() seeks to its block)
+   */
+  void restart() {
+    started = false;
+    at_end = false;
+    key = 0;
+  }
+
+private:
+  SidecarReader &reader;
+  const std::string &path;
+  int previous; // the key of the previous line (next_keyed_line())
+  int64_t n_lines; // the number of lines read (next_keyed_line())
+  bool started; // whether a lookup has moved the reader (find())
+  bool at_end; // whether a lookup reached the end of the file (find())
+  // read the next line for find(), parsing its key (in any order)
+  void read_line() {
+    if (reader.next_line(line, len, offset)) {
+      key = parse_key(line, len, path);
+    } else {
+      at_end = true;
+    }
+  }
+};
+
 // an integer field (of length len), or NA for a missing value "."; it stops
 // if the field is not an integer
 inline int parse_int_field(const char* p, size_t len, const std::string &path) {
@@ -266,13 +378,13 @@ struct SidecarColumns {
   }
 };
 
-/******************************************************************************
- * Build the sparse index of a sidecar file
- *
- * It reads the file once, checking its header and that its keys are positive
- * integers that strictly increase, and records the key and the byte offset
- * of every block-th line (the first line of each block of lines).
- *
+/******************************************************************************/
+
+/**
+ * @brief Build the sparse index of a sidecar file
+ * @details It reads the file once, checking its header and that its keys are
+ *   positive integers that strictly increase, and records the key and the byte
+ *   offset of every block-th line (the first line of each block of lines).
  * @param path the file
  * @param header its expected first line
  * @param block the number of lines per block
@@ -287,24 +399,16 @@ List sidecar_index(std::string path, std::string header, int block) {
   }
   SidecarReader reader(path);
   reader.check_header(header);
+  SidecarCursor cursor(reader, path);
   std::vector<int> keys;
   std::vector<double> offsets;
-  const char* line;
-  size_t len;
-  int64_t offset;
   int64_t n = 0;
-  int previous = 0;
-  while (reader.next_line(line, len, offset)) {
-    int key = parse_key(line, len, path);
-    if (key <= previous) {
-      stop("the keys of the file " + path + " are not strictly increasing " +
-           "(line " + std::to_string(n + 2) + ")");
-    }
+  // (the keys must strictly increase; an error names the line)
+  while (cursor.next_keyed_line(true)) {
     if (n % block == 0) {
-      keys.push_back(key);
-      offsets.push_back((double) offset);
+      keys.push_back(cursor.key);
+      offsets.push_back((double) cursor.offset);
     }
-    previous = key;
     n++;
     if ((n & 0xFFFFF) == 0) {
       checkUserInterrupt();
@@ -316,20 +420,20 @@ List sidecar_index(std::string path, std::string header, int block) {
                       _["n"] = (double) n);
 }
 
-/******************************************************************************
- * Fetch the lines of some keys from a sidecar file
+/******************************************************************************/
+
+/**
+ * @brief Fetch the lines of some keys from a sidecar file
+ * @details The keys can be in any order, with repeats and NAs. They are looked
+ *   up in increasing order, so that each block of the file is read at most
+ *   once: for each key, if the reader is before the block of the key (the last
+ *   indexed line at or before it), it seeks to the block, then reads forward
+ *   to the key. Keys in increasing order (e.g. all the loci of a gen_tibble
+ *   read from a VCF) are read in a single pass through the file.
  *
- * The keys can be in any order, with repeats and NAs. They are looked up in
- * increasing order, so that each block of the file is read at most once: for
- * each key, if the reader is before the block of the key (the last indexed
- * line at or before it), it seeks to the block, then reads forward to the
- * key. Keys in increasing order (e.g. all the loci of a gen_tibble read from
- * a VCF) are read in a single pass through the file.
- *
- * Optionally, an integer field is compared with expected values (the
- * positions of the loci in the gen_tibble, to check that the file belongs to
- * it): NAs are equal to each other.
- *
+ *   Optionally, an integer field is compared with expected values (the
+ *   positions of the loci in the gen_tibble, to check that the file belongs to
+ *   it): NAs are equal to each other.
  * @param path the file
  * @param keys the keys to fetch
  * @param index_keys,index_offsets the sparse index (from sidecar_index())
@@ -380,22 +484,9 @@ List sidecar_fetch(std::string path, IntegerVector keys,
   }
 
   SidecarReader reader(path);
-  // the current line of the reader (the first line with a key at or after
-  // the previous key looked up), and whether there is one (false before the
-  // first read, and at the end of the file)
-  const char* line = NULL;
-  size_t len = 0;
-  int64_t offset;
-  int line_key = 0;
-  bool started = false;
-  bool at_end = false;
-  auto read_line = [&]() {
-    if (reader.next_line(line, len, offset)) {
-      line_key = parse_key(line, len, path);
-    } else {
-      at_end = true;
-    }
-  };
+  // the lookups move through the file with the sparse index (see
+  // SidecarCursor::find())
+  SidecarCursor cursor(reader, path);
 
   double n_mismatch = 0;
   int first_mismatch = NA_INTEGER;
@@ -414,31 +505,14 @@ List sidecar_fetch(std::string path, IntegerVector keys,
         found[i] = true;
         value = previous_value;
       }
-    } else {
-      // the block of the key: the last indexed line at or before it
-      IntegerVector::iterator block = std::upper_bound(
-        index_keys.begin(), index_keys.end(), key);
-      if (block != index_keys.begin()) {
-        size_t b = (block - index_keys.begin()) - 1;
-        // seek to the block if the reader is before it
-        if (!started || (!at_end && (line_key < index_keys[b]))) {
-          reader.seek((int64_t) index_offsets[b]);
-          at_end = false;
-          started = true;
-          read_line();
-        }
-        while (!at_end && (line_key < key)) {
-          read_line();
-        }
-        if (!at_end && (line_key == key)) {
-          split_fields(line, len, n_split, starts, lens);
-          columns.set(i, starts, lens, path);
-          found[i] = true;
-          if (check) {
-            value = (starts[check_field] == NULL) ? NA_INTEGER :
-              parse_int_field(starts[check_field], lens[check_field], path);
-          }
-        }
+    } else if (cursor.find(key, index_keys, index_offsets)) {
+      // the line of the key
+      split_fields(cursor.line, cursor.len, n_split, starts, lens);
+      columns.set(i, starts, lens, path);
+      found[i] = true;
+      if (check) {
+        value = (starts[check_field] == NULL) ? NA_INTEGER :
+          parse_int_field(starts[check_field], lens[check_field], path);
       }
     }
     if (check && found[i] && (value != check_values[i])) {
@@ -463,9 +537,10 @@ List sidecar_fetch(std::string path, IntegerVector keys,
   return res;
 }
 
-/******************************************************************************
- * Read all the lines of a sidecar file
- *
+/******************************************************************************/
+
+/**
+ * @brief Read all the lines of a sidecar file
  * @param path the file
  * @param header its expected first line
  * @param fields the fields to return (1-based; field 1 is the key)
@@ -512,16 +587,16 @@ List sidecar_read(std::string path, std::string header, IntegerVector fields,
   return columns.out;
 }
 
-/******************************************************************************
- * Copy the lines of some keys of a sidecar file into a new file
- *
- * This writes the sidecar of a new backing file (e.g. from
- * gt_update_backingfile() or rbind()), with the lines of the loci that it
- * keeps. The keys to keep are held in a bitset (one bit per possible key, so
- * N/8 bytes), and the file is streamed once, in the order of its keys
- * (whatever the order of the loci in the gen_tibble). The new file is removed
- * if an error stops the copy.
- *
+/******************************************************************************/
+
+/**
+ * @brief Copy the lines of some keys of a sidecar file into a new file
+ * @details This writes the sidecar of a new backing file (e.g. from
+ *   gt_update_backingfile() or rbind()), with the lines of the loci that it
+ *   keeps. The keys to keep are held in a bitset (one bit per possible key, so
+ *   N/8 bytes), and the file is streamed once, in the order of its keys
+ *   (whatever the order of the loci in the gen_tibble). The new file is
+ *   removed if an error stops the copy.
  * @param path_in the sidecar to copy from
  * @param path_out the new sidecar
  * @param header the expected first line of path_in (copied to path_out)
@@ -552,27 +627,20 @@ List sidecar_subset(std::string path_in, std::string path_out,
   }
   SidecarReader reader(path_in);
   reader.check_header(header);
+  SidecarCursor cursor(reader, path_in);
   SidecarWriter writer(path_out);
   writer.add(header);
   writer.end_line();
-  const char* line;
-  size_t len;
-  int64_t offset;
   double n_written = 0;
-  int previous = 0;
-  while (reader.next_line(line, len, offset)) {
-    int key = parse_key(line, len, path_in);
-    if (key <= previous) {
-      stop("the keys of the file " + path_in + " are not strictly " +
-           "increasing");
-    }
-    previous = key;
+  // (the keys must strictly increase)
+  while (cursor.next_keyed_line()) {
+    int key = cursor.key;
     // the keys increase, so there is nothing more to copy
     if (key > max_key) {
       break;
     }
     if ((keep[key >> 6] >> (key & 63)) & 1) {
-      writer.add(line, len);
+      writer.add(cursor.line, cursor.len);
       writer.end_line();
       n_written++;
     }
@@ -581,13 +649,13 @@ List sidecar_subset(std::string path_in, std::string path_out,
   return List::create(_["n_keys"] = n_keys, _["n_written"] = n_written);
 }
 
-/******************************************************************************
- * The integer codes of chromosomes, from R
- *
- * The rule of chromosome_int_codes() (see loci_sidecar.h), for chromosome
- * names held in R (e.g. by gt_merge_vcfs() and gt_concat_vcfs(), which match
- * loci across files by the names of their chromosomes).
- *
+/******************************************************************************/
+
+/**
+ * @brief The integer codes of chromosomes, from R
+ * @details The rule of chromosome_int_codes() (see loci_sidecar.h), for
+ *   chromosome names held in R (e.g. by gt_merge_vcfs() and gt_concat_vcfs(),
+ *   which match loci across files by the names of their chromosomes).
  * @param names the names of the chromosomes, unique and in order of first
  *   appearance ("." for a missing chromosome)
  * @return the code of each chromosome (NA for ".")
@@ -608,9 +676,10 @@ IntegerVector chromosome_int_codes_cpp(CharacterVector names) {
   return IntegerVector(codes.begin(), codes.end());
 }
 
-/******************************************************************************
- * Write a chromosome sidecar from R
- *
+/******************************************************************************/
+
+/**
+ * @brief Write a chromosome sidecar from R
  * @param path the new sidecar
  * @param codes the code of each chromosome (as given by
  *   chromosome_int_codes_cpp(); chromosomes coded NA are left out)
@@ -630,21 +699,21 @@ void write_chromosome_sidecar_cpp(std::string path, IntegerVector codes,
   write_chromosome_sidecar(path, codes_cpp, name_of);
 }
 
-/******************************************************************************
- * Gather the lines of some keys of a sidecar file, in a given order, with
- * new keys
- *
- * This builds the sidecars of gt_merge_vcfs() and gt_concat_vcfs(): e.g. the
- * loci of a VCF that create new sites are appended to a sidecar of the sites
- * (keyed by site), and the sites that are kept are then gathered in the order
- * of the merged loci, keyed 1..n. The output is in the order of `keys`, which
- * need not be sorted: the keys are taken a chunk at a time, and the lines of
- * each chunk are found in increasing order of key (as in sidecar_fetch(),
- * seeking with the sparse index), kept in memory, and written in the order of
- * the chunk. Memory is bounded by the chunk; when the keys are in nearly
- * increasing order (as usual), each chunk reads its own part of the file, so
- * the file is read about once.
- *
+/******************************************************************************/
+
+/**
+ * @brief Gather the lines of some keys of a sidecar file, in a given order,
+ *   with new keys
+ * @details This builds the sidecars of gt_merge_vcfs() and gt_concat_vcfs():
+ *   e.g. the loci of a VCF that create new sites are appended to a sidecar of
+ *   the sites (keyed by site), and the sites that are kept are then gathered
+ *   in the order of the merged loci, keyed 1..n. The output is in the order of
+ *   `keys`, which need not be sorted: the keys are taken a chunk at a time,
+ *   and the lines of each chunk are found in increasing order of key (as in
+ *   sidecar_fetch(), seeking with the sparse index), kept in memory, and
+ *   written in the order of the chunk. Memory is bounded by the chunk; when
+ *   the keys are in nearly increasing order (as usual), each chunk reads its
+ *   own part of the file, so the file is read about once.
  * @param path_in the sidecar to read
  * @param header its expected first line
  * @param index_keys,index_offsets the sparse index of path_in (from
@@ -671,33 +740,25 @@ double sidecar_gather(std::string path_in, std::string header,
   }
   SidecarReader reader(path_in);
   reader.check_header(header);
+  SidecarCursor cursor(reader, path_in);
   SidecarWriter writer(path_out, append);
   if (!append) {
     writer.add(header);
     writer.end_line();
   }
-  const char* line = NULL;
-  size_t len = 0;
-  int64_t offset;
   int64_t new_key = (int64_t) first_new_key;
-  // the part of a line after its key (and its tab)
+  // the part of the current line after its key (and its tab)
   auto rest_of_line = [&](const char* &start, size_t &rest_len) {
-    const char* tab = static_cast<const char*>(std::memchr(line, '\t', len));
-    start = (tab == NULL) ? line + len : tab + 1;
-    rest_len = (line + len) - start;
+    const char* tab = static_cast<const char*>(
+      std::memchr(cursor.line, '\t', cursor.len));
+    start = (tab == NULL) ? cursor.line + cursor.len : tab + 1;
+    rest_len = (cursor.line + cursor.len) - start;
   };
 
-  // all the lines, in order
+  // all the lines, in order (the keys must strictly increase)
   if (keys.size() == 0) {
     double n_written = 0;
-    int previous = 0;
-    while (reader.next_line(line, len, offset)) {
-      int key = parse_key(line, len, path_in);
-      if (key <= previous) {
-        stop("the keys of the file " + path_in + " are not strictly " +
-             "increasing");
-      }
-      previous = key;
+    while (cursor.next_keyed_line()) {
       const char* start;
       size_t rest_len;
       rest_of_line(start, rest_len);
@@ -724,14 +785,8 @@ double sidecar_gather(std::string path_in, std::string header,
   // create new sites, see gt_merge_vcfs()): the file is read once, in order
   if (increasing && (index_keys.size() == 0)) {
     size_t i = 0;
-    int previous = 0;
-    while ((i < n) && reader.next_line(line, len, offset)) {
-      int key = parse_key(line, len, path_in);
-      if (key <= previous) {
-        stop("the keys of the file " + path_in + " are not strictly " +
-             "increasing");
-      }
-      previous = key;
+    while ((i < n) && cursor.next_keyed_line()) {
+      int key = cursor.key;
       if (key > keys[i]) {
         break;
       }
@@ -770,16 +825,7 @@ double sidecar_gather(std::string path_in, std::string header,
     line_start.assign(c1 - c0, 0);
     line_len.assign(c1 - c0, 0);
     // the reader starts again from the block of the first key of the chunk
-    bool started = false;
-    bool at_end = false;
-    int line_key = 0;
-    auto read_line = [&]() {
-      if (reader.next_line(line, len, offset)) {
-        line_key = parse_key(line, len, path_in);
-      } else {
-        at_end = true;
-      }
-    };
+    cursor.restart();
     for (size_t j = 0; j < chunk_keys.size(); j++) {
       int key = chunk_keys[j].first;
       size_t slot = chunk_keys[j].second;
@@ -789,23 +835,7 @@ double sidecar_gather(std::string path_in, std::string header,
         line_len[slot] = line_len[chunk_keys[j - 1].second];
         continue;
       }
-      IntegerVector::iterator block = std::upper_bound(
-        index_keys.begin(), index_keys.end(), key);
-      bool found = false;
-      if (block != index_keys.begin()) {
-        size_t b = (block - index_keys.begin()) - 1;
-        if (!started || (!at_end && (line_key < index_keys[b]))) {
-          reader.seek((int64_t) index_offsets[b]);
-          at_end = false;
-          started = true;
-          read_line();
-        }
-        while (!at_end && (line_key < key)) {
-          read_line();
-        }
-        found = !at_end && (line_key == key);
-      }
-      if (!found) {
+      if (!cursor.find(key, index_keys, index_offsets)) {
         stop("the file " + path_in + " has no line for the key " +
              std::to_string(key));
       }

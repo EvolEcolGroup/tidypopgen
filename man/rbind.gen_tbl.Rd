@@ -80,6 +80,17 @@ them). If only one of them is phased, the phase of its genotypes is
 discarded (with a message), and the two datasets are merged as unphased
 data (swapping alleles as needed).
 
+The merged \code{gen_tibble} holds only observed genotypes: the imputed
+genotypes of either dataset (see \code{\link[=gt_impute_simple]{gt_impute_simple()}}) become missing,
+whether or not it uses them (see \code{\link[=gt_set_imputed]{gt_set_imputed()}}), and the merged data
+can be imputed again. Its genotypes are stored with the code of the backing
+matrix of the first \code{gen_tibble} (its \code{code256}), or with the code of
+diploid data if the first one uses the code of data of higher ploidy (as do
+the diploids of a dataset that also has tetraploids) or of imputed data.
+The genotypes of each dataset are translated where its code differs (e.g.
+for such diploids), so that every observed genotype keeps its value; a
+value that the merged code can not store gives an error.
+
 If the first \code{gen_tibble} is grouped, the merged \code{gen_tibble} is grouped by
 the same variables (as with \code{\link[dplyr:bind_rows]{dplyr::bind_rows()}}); the grouping of the
 second \code{gen_tibble} is ignored.

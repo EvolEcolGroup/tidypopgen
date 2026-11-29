@@ -23,25 +23,60 @@
 #include <algorithm>
 #include <utility>
 
-// A buffered writer of a new sidecar file, which removes the file if it is
-// destroyed before finish() (e.g. when an error stops the parsing), as the
-// BkWriter of the backing file does. The file is opened in binary mode, so
-// that lines end in "\n" on all platforms. With append = true, lines are
-// added to the end of an existing file (which is then not removed on error:
-// the caller removes it)
-class SidecarWriter {
+/**
+ * @brief Append an integer to a string, in decimal (as as.character() writes
+ *   an integer)
+ * @details Used for the keys, names and positions written by the readers
+ *   (sidecar lines and names of loci with missing IDs), without the
+ *   temporary string of std::to_string().
+ * @param s the string to append to
+ * @param x the integer
+ */
+inline void append_int(std::string &s, int64_t x) {
+  char digits[24];
+  int n = 0;
+  // (the magnitude, also for the smallest int64_t)
+  uint64_t u = (x < 0) ? (uint64_t) (-(x + 1)) + 1 : (uint64_t) x;
+  do {
+    digits[n++] = '0' + (char) (u % 10);
+    u /= 10;
+  } while (u > 0);
+  if (x < 0) {
+    s.push_back('-');
+  }
+  // (the digits are in reverse order)
+  while (n > 0) {
+    s.push_back(digits[--n]);
+  }
+}
+
+/**
+ * @brief A writer of a new file that is removed if it is not finished
+ * @details The base of the writers of the files that the readers create
+ *   (the SidecarWriter of the sidecars, and the BkWriter of the backing file
+ *   of the VCF parser): the file is opened in binary mode when the writer is
+ *   created, and removed if the writer is destroyed before close_file()
+ *   (e.g. when an error stops the parsing), so that no partial file is left
+ *   behind. With append = true, an existing file is added to (and then not
+ *   removed on error: the caller removes it).
+ */
+class TempFileWriter {
 public:
-  explicit SidecarWriter(const std::string &filename, bool append = false)
-    : filename(filename), finished(false), append(append) {
+  /**
+   * @param filename the file to create (or to add to)
+   * @param what the file named by errors, before its name (e.g. "the file "
+   *   or "the backing file ")
+   * @param append whether to add to the end of an existing file
+   */
+  TempFileWriter(const std::string &filename, const std::string &what,
+                 bool append = false)
+    : filename(filename), what(what), finished(false), append(append) {
     fp = std::fopen(filename.c_str(), append ? "ab" : "wb");
     if (fp == NULL) {
-      Rcpp::stop("could not create the file " + filename);
+      Rcpp::stop("could not create " + what + filename);
     }
-    // (a little more than the flush size, so that the last line of a buffer
-    // rarely needs a reallocation)
-    buffer.reserve(flush_size + 4096);
   }
-  ~SidecarWriter() {
+  ~TempFileWriter() {
     if (!finished) {
       if (fp != NULL) {
         std::fclose(fp);
@@ -51,24 +86,50 @@ public:
       }
     }
   }
+
+protected:
+  std::string filename;
+  std::string what;
+  std::FILE* fp;
+  bool finished;
+  bool append;
+  // write n bytes to the file (stopping on an error)
+  void write_bytes(const void* x, size_t n) {
+    if ((n > 0) && (std::fwrite(x, 1, n, fp) != n)) {
+      Rcpp::stop("error writing " + what + filename);
+    }
+  }
+  // close the file (stopping on an error), which keeps it
+  void close_file() {
+    if (std::fclose(fp) != 0) {
+      fp = NULL;
+      Rcpp::stop("error writing " + what + filename);
+    }
+    fp = NULL;
+    finished = true;
+  }
+};
+
+/**
+ * @brief A buffered writer of a new sidecar file
+ * @details The file is removed if the writer is destroyed before finish()
+ *   (see TempFileWriter), as the BkWriter of the backing file is. The file is
+ *   opened in binary mode, so that lines end in "\n" on all platforms. With
+ *   append = true, lines are added to the end of an existing file (which is
+ *   then not removed on error: the caller removes it).
+ */
+class SidecarWriter : public TempFileWriter {
+public:
+  explicit SidecarWriter(const std::string &filename, bool append = false)
+    : TempFileWriter(filename, "the file ", append) {
+    // (a little more than the flush size, so that the last line of a buffer
+    // rarely needs a reallocation)
+    buffer.reserve(flush_size + 4096);
+  }
   void add(const char* x, size_t len) { buffer.append(x, len); }
   void add(const std::string &x) { buffer.append(x); }
   // append an integer in decimal (as as.character() writes an integer)
-  void add_int(int64_t x) {
-    char digits[24];
-    int n = 0;
-    uint64_t u = (x < 0) ? (uint64_t) (-(x + 1)) + 1 : (uint64_t) x;
-    do {
-      digits[n++] = '0' + (char) (u % 10);
-      u /= 10;
-    } while (u > 0);
-    if (x < 0) {
-      buffer.push_back('-');
-    }
-    while (n > 0) {
-      buffer.push_back(digits[--n]);
-    }
-  }
+  void add_int(int64_t x) { append_int(buffer, x); }
   void tab() { buffer.push_back('\t'); }
   // append whole lines (ending with a newline), writing the buffer to the
   // file once it is large enough
@@ -87,26 +148,14 @@ public:
   }
   void finish() {
     flush();
-    if (std::fclose(fp) != 0) {
-      fp = NULL;
-      Rcpp::stop("error writing the file " + filename);
-    }
-    fp = NULL;
-    finished = true;
+    close_file();
   }
 
 private:
   static const size_t flush_size = 1 << 22;
-  std::string filename;
-  std::FILE* fp;
-  bool finished;
-  bool append;
   std::string buffer;
   void flush() {
-    if (!buffer.empty() &&
-        (std::fwrite(buffer.data(), 1, buffer.size(), fp) != buffer.size())) {
-      Rcpp::stop("error writing the file " + filename);
-    }
+    write_bytes(buffer.data(), buffer.size());
     buffer.clear();
   }
 };
@@ -132,25 +181,26 @@ inline size_t chromosome_prefix_length(const char* s, size_t len) {
   return 0;
 }
 
-/******************************************************************************
- * The integer codes of chromosomes (chromosomes_as_int)
- *
- * The codes follow cast_chromosome_to_int() in R (used by gt_as_plink(),
- * gt_order_loci() and others), so that the codes are easy to read, with two
- * changes that make them reversible (each name has its own code):
- * - a name that is a positive number, after an optional prefix "chr" or
- *   "chromosome" (see chromosome_prefix_length()), keeps that number as its
- *   code ("7", "chr7", "Chr07"); if several names give the same number
- *   ("1" and "chr1"), only the first to appear keeps it, and the others are
- *   coded as other names; numbers above INT_MAX, and 0, are other names (so
- *   that codes are positive, as the keys of the sidecar);
- * - other names ("chrX", "scaffold_17", "SNP_higher_path_42") are coded after
- *   the largest number, in order of first appearance;
- * - a missing chromosome "." is NA.
- * With millions of chromosomes (e.g. RAD loci assembled de novo), the numbers
- * that are taken are found by sorting pairs of (number, chromosome), rather
- * than with a hash set (about 8 times less memory).
- *
+/******************************************************************************/
+
+/**
+ * @brief The integer codes of chromosomes (chromosomes_as_int)
+ * @details The codes follow cast_chromosome_to_int() in R (used by
+ *   gt_as_plink(), gt_order_loci() and others), so that the codes are easy to
+ *   read, with two changes that make them reversible (each name has its own
+ *   code):
+ *   - a name that is a positive number, after an optional prefix "chr" or
+ *     "chromosome" (see chromosome_prefix_length()), keeps that number as its
+ *     code ("7", "chr7", "Chr07"); if several names give the same number ("1"
+ *     and "chr1"), only the first to appear keeps it, and the others are coded
+ *     as other names; numbers above INT_MAX, and 0, are other names (so that
+ *     codes are positive, as the keys of the sidecar);
+ *   - other names ("chrX", "scaffold_17", "SNP_higher_path_42") are coded
+ *     after the largest number, in order of first appearance;
+ *   - a missing chromosome "." is NA.
+ *   With millions of chromosomes (e.g. RAD loci assembled de novo), the
+ *   numbers that are taken are found by sorting pairs of (number, chromosome),
+ *   rather than with a hash set (about 8 times less memory).
  * @param n the number of chromosomes
  * @param name_of a function name_of(k, start, len) that gives the name of
  *   chromosome k (0-based, in order of first appearance)

@@ -73,7 +73,9 @@ to be installed, and will be removed in a future version of \code{tidypopgen}.
 If the \code{\link{gen_tibble}} is grouped, then the grouping variable is
 used to fill in the 'group' column (with several grouping variables,
 their values are pasted with ".", e.g. \code{pop1.F}). Otherwise, the 'group'
-column is filled with the same values as the 'id' column.
+column is filled with the same values as the 'id' column. Only diploid
+data can be used (polyploid and pseudohaploid data give an error), and
+only autosomal loci are analysed, as in \code{\link[=windows_indiv_roh]{windows_indiv_roh()}}.
 }
 \examples{
 \dontshow{if (rlang::is_installed("detectRUNS")) withAutoprint(\{ # examplesIf}

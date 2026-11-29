@@ -159,7 +159,6 @@ indiv_inbreeding.grouped_gen_tbl <- function(
 # individuals within each group are compared (see as_counts_within_groups()).
 .indiv_inbreeding_by_group <- function(
   .x,
-  block_size = bigstatsr::block_size(nrow(.x)),
   n_cores = bigstatsr::nb_cores()
 ) {
   X <- attr(.x$genotypes, "fbm") # nolint
@@ -178,18 +177,14 @@ indiv_inbreeding.grouped_gen_tbl <- function(
   # individual
   group_end <- rep(cumsum(sizes), sizes)
   ind_col <- show_loci(.x$genotypes)$big_index
-  # counts for each pair within each group, summed over blocks of loci (the
-  # counts are integers, so the sums are exact)
-  counts <- 0
-  intervals <- CutBySize(length(ind_col), block_size)
-  for (j in bigstatsr::rows_along(intervals)) {
-    counts <- counts + as_counts_within_groups(X,
-      rowInd = ind_row,
-      colInd = ind_col[seq2(intervals[j, ])],
-      groupEnd = group_end,
-      ncores = n_cores
-    )
-  }
+  # counts for each pair within each group, over all the loci (the genotypes
+  # are packed as bits in chunks of loci in C++)
+  counts <- as_counts_within_groups(X,
+    rowInd = ind_row,
+    colInd = ind_col,
+    groupEnd = group_end,
+    ncores = n_cores
+  )
   # allele sharing of each pair, as in snp_allele_sharing() (NA for pairs
   # without loci valid in both)
   ashare <- 0.5 * (1 + counts[1, ] / counts[2, ])

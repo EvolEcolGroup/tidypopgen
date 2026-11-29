@@ -72,6 +72,38 @@ test_that("write a bed file", {
   expect_true(all.equal(mat, show_genotypes(test_gt)))
 })
 
+test_that("the text writers check their arguments", {
+  fbm <- .gt_get_fbm(test_gt)
+  out_file <- tempfile()
+  # one line per individual: n_cat must be positive, lut a whole number of
+  # sets of n_cat strings, and the rows and columns within the FBM
+  write_by_indiv <- function(rows = 1:3, cols = 1:6, lut = c("0", "1", "2"),
+                             n_cat = 3L) {
+    gt_write_text_by_indiv(fbm,
+      rowInd = rows, colInd = cols,
+      byte_cat = c(0L, 1L, 2L, rep(2L, 253)), lut = lut, n_cat = n_cat,
+      locus_lut = integer(0), prefix = rep("x", length(rows)), sep = " ",
+      file = out_file
+    )
+  }
+  write_by_indiv()
+  expect_identical(readLines(out_file)[2], "x 2 1 0 0 0 0")
+  expect_error(write_by_indiv(n_cat = 0L), "'n_cat' should be a positive")
+  expect_error(write_by_indiv(lut = c("0", "1")), "n_cat elements for each")
+  expect_error(write_by_indiv(rows = c(1L, 4L)), "'rowInd' is out of the")
+  expect_error(write_by_indiv(rows = c(1L, NA)), "'rowInd' is out of the")
+  expect_error(write_by_indiv(cols = c(1L, 7L)), "'colInd' is out of the")
+  # one line per locus: the rows and columns within the FBM
+  write_by_locus <- function(rows = 1:3, cols = 1:6) {
+    gt_write_text_by_locus(fbm,
+      rowInd = rows, colInd = cols, lut = as.character(0:255),
+      prefix = character(0), sep = "", file = out_file
+    )
+  }
+  expect_error(write_by_locus(rows = 0:2), "'rowInd' is out of the")
+  expect_error(write_by_locus(cols = c(1L, 7L)), "'colInd' is out of the")
+})
+
 test_that("test for overwriting files", {
   temp <- tempfile()
 
@@ -756,6 +788,50 @@ test_that("gt_as_plink errors on polyploid data", {
     gt_as_plink(tetra_gt, file = tempfile(), type = "raw"),
     "this function only works on diploid or pseudohaploid data"
   )
+})
+
+test_that("gt_as_plink asks to update the code of diploids of mixed data", {
+  test_loci <- data.frame(
+    name = paste0("rs", 1:4),
+    chromosome = c(1, 1, 2, 2),
+    position = c(3, 5, 23, 456),
+    genetic_dist = as.double(rep(0, 4)),
+    allele_ref = c("A", "T", "C", "G"),
+    allele_alt = c("T", "C", "G", "A")
+  )
+  mixed_gt <- gen_tibble(
+    x = rbind(c(1, 2, NA, 1), c(0, NA, 1, 0), c(4, 4, 0, 2), c(0, 1, 4, 4)),
+    loci = test_loci,
+    indiv_meta = data.frame(id = letters[1:4], population = "popA"),
+    ploidy = c(2, 2, 4, 4),
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  # the diploids keep the code256 of the mixed data (0 to 4)
+  dip_gt <- mixed_gt[1:2, ]
+  expect_error(
+    gt_as_plink(dip_gt, file = paste0(tempfile(), ".bed"), type = "bed"),
+    "use gt_update_backingfile"
+  )
+  # the ped and raw writers decode the genotypes through the code256
+  ped_file <- gt_as_plink(dip_gt, file = paste0(tempfile(), ".ped"),
+    type = "ped"
+  )
+  raw_file <- gt_as_plink(dip_gt, file = tempfile(), type = "raw")
+  # stored as diploid data, they can be written as bed too (and give the same
+  # ped and raw files)
+  dip_gt <- gt_update_backingfile(dip_gt,
+    backingfile = tempfile(), quiet = TRUE
+  )
+  bed_file <- gt_as_plink(dip_gt, file = paste0(tempfile(), ".bed"))
+  bed_gt <- gen_tibble(bed_file, backingfile = tempfile(), quiet = TRUE)
+  expect_equal(show_genotypes(bed_gt), show_genotypes(dip_gt))
+  ped_file_dip <- gt_as_plink(dip_gt, file = paste0(tempfile(), ".ped"),
+    type = "ped"
+  )
+  expect_identical(readLines(ped_file), readLines(ped_file_dip))
+  raw_file_dip <- gt_as_plink(dip_gt, file = tempfile(), type = "raw")
+  expect_identical(readLines(raw_file), readLines(raw_file_dip))
 })
 
 test_that("gt_as_plink works on pseudohaploid data", {

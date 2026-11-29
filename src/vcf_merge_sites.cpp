@@ -2,6 +2,7 @@
 #include <vector>
 #include <string>
 #include <cstdint>
+#include "shared_helpers.h"
 
 using namespace Rcpp;
 
@@ -12,9 +13,10 @@ using namespace Rcpp;
 // the same file are never merged, as in bcftools merge), the next site at the
 // same position (-1 if none), and its status: 0 if the site is kept; 1 if it
 // is dropped because its alleles can not form a biallelic SNP (bcftools would
-// make it multiallelic); 2 if it is dropped because its REF alleles differ
-// between files. The fields of a site are stored together (32 bytes), so
-// that looking up a site touches a single cache line.
+// make it multiallelic); 2 if it is dropped because the REF alleles of the
+// loci at its position differ (then all the sites at its position are). The
+// fields of a site are stored together (32 bytes), so that looking up a site
+// touches a single cache line.
 struct MergedSite {
   int chromosome;
   int position;
@@ -119,7 +121,11 @@ public:
       int this_pos = pos_ptr[k];
       int head = find(this_chr, this_pos);
       // the loci of the file at this position (consecutive loci, e.g. a
-      // multiallelic site split into biallelic records)
+      // multiallelic site split into biallelic records). Only consecutive
+      // loci are grouped: loci at the same position elsewhere in the file
+      // (e.g. in a VCF that is not sorted by position) are added one at a
+      // time, in the order of the file, so they do not get the two-step
+      // matching below (see gt_merge_vcfs())
       R_xlen_t group_end = k + 1;
       while ((group_end < n_loci) && (chr_ptr[group_end] == this_chr) &&
              (pos_ptr[group_end] == this_pos)) {
@@ -265,61 +271,120 @@ private:
     return true;
   }
 
-  // place locus k of file f, which could not be merged with a site (see
-  // match_locus()): it conflicts with the first site at its position (head,
-  // -1 if none) that has no locus of this file (if any), or becomes a new
-  // site
+  /**
+   * @brief Place a locus that could not be merged with a site
+   * @details Locus k of file f could not be merged with a site at its
+   *   position (see match_locus()). With ref_rule 0 or 1, its REF is
+   *   compared with that of every site at its position: if it differs from
+   *   any (both known), it is a REF mismatch, and every site at the position
+   *   is dropped (status 2, also those already dropped because their ALT
+   *   alleles differ), the mismatch is recorded (with ref_rule 0, to stop
+   *   with an error; once per position), and the locus joins the first site
+   *   at the position that has no locus of this file (or else becomes a new
+   *   site, dropped as well). Comparing with every site, rather than only
+   *   with the conflicting site, makes the sites kept independent of the
+   *   order of the files: a position with any REF mismatch keeps no site
+   *   (e.g. A/C, G/T and A/G with split_alt: A/G was kept as its own site
+   *   in the order A/C, A/G, G/T, as G/T was only compared with A/C). Loci
+   *   with a missing REF allele ("." or "0", which VCF does not allow) are
+   *   the exception: such a locus leaves the REF of its site missing, and
+   *   match_locus() merges a later locus whose alleles agree with that
+   *   site, filling in its REF without comparing it with the other sites
+   *   at the position, so the sites kept (and whether a mismatch is found)
+   *   can then depend on the order of the files (e.g.
+   *   A/G, ./C and T/C keep both A/G and T/C, with split_alt, in the order
+   *   A/G, ./C, T/C, but not in the order A/G, T/C, ./C).
+   *   Otherwise (or with ref_rule 2, whose REF mismatches are handled as
+   *   below), the locus conflicts with the first site at its position that
+   *   has no locus of this file, if any: a kept site is dropped as
+   *   multiallelic (status 1), or, with split_alt, the locus becomes a new
+   *   site at the same position, and a dropped site takes the locus as it
+   *   is. With no such site, the locus becomes a new site (dropped if the
+   *   sites at its position were dropped for a REF mismatch). This is only
+   *   called for loci that could not be merged with a site, so the loop
+   *   over the sites at the position adds no cost to the usual loci.
+   * @param k the locus (0-based) of file f
+   * @param f the file (0-based)
+   * @param chr the chromosome (code) of the locus
+   * @param pos the position of the locus
+   * @param head the first site at the position (-1 if none)
+   * @param ref,alt the REF and ALT alleles of the loci of the file
+   * @param site the site of each locus of the file (updated)
+   * @param new_loci the loci of the file that created new sites (updated)
+   */
   void place_locus(R_xlen_t k, int f, int chr, int pos, int head,
                    const std::vector<char>& ref, const std::vector<char>& alt,
                    std::vector<int>& site, std::vector<int>& new_loci) {
     char this_ref = ref[k];
     char this_alt = alt[k];
+    // the first site at the position that has no locus of this file (-1 if
+    // none); with ref_rule 0 or 1, the first site whose REF differs from that
+    // of the locus (both known; -1 if none), and whether the sites at the
+    // position were dropped for a REF mismatch (they all are, if any is)
     int conflict = -1;
+    int ref_site = -1;
+    bool ref_dropped = false;
     for (int s = head; s >= 0; s = sites[s].next_at_pos) {
-      if (sites[s].last_file != f) {
+      const MergedSite &site_s = sites[s];
+      if ((conflict < 0) && (site_s.last_file != f)) {
         conflict = s;
-        break;
       }
+      if (ref_rule == 2) {
+        // REF mismatches are handled as other mismatches: only the
+        // conflicting site matters
+        if (conflict >= 0) {
+          break;
+        }
+        continue;
+      }
+      if ((ref_site < 0) && (this_ref != 0) && (site_s.allele_ref != 0) &&
+          (this_ref != site_s.allele_ref)) {
+        ref_site = s;
+      }
+      ref_dropped = ref_dropped || (site_s.status == 2);
     }
     int s = conflict;
-    if (conflict >= 0) {
-      bool ref_differs = (this_ref != 0) && (sites[s].allele_ref != 0) &&
-        (this_ref != sites[s].allele_ref);
-      if (ref_differs && (ref_rule != 2)) {
-        // a REF mismatch: drop the site (and record it, to stop with an
-        // error if ref_rule is 0), also if it was already dropped because
-        // its ALT alleles differ (so that the mismatch is found whatever the
-        // order of the files)
-        if (sites[s].status != 2) {
-          sites[s].status = 2;
-          if (ref_rule == 0) {
-            if (mismatch_site.size() < max_mismatches) {
-              mismatch_site.push_back(s);
-              mismatch_file.push_back(f);
-              mismatch_locus.push_back(k);
-              mismatch_site_ref.push_back(sites[s].allele_ref);
-              mismatch_site_alt.push_back(sites[s].allele_alt);
-              mismatch_locus_ref.push_back(this_ref);
-              mismatch_locus_alt.push_back(this_alt);
-            }
-            n_mismatches++;
-          }
+    if (ref_site >= 0) {
+      // a REF mismatch: record it (to stop with an error if ref_rule is 0),
+      // unless the position was already dropped for one
+      if ((ref_rule == 0) && !ref_dropped) {
+        if (mismatch_site.size() < max_mismatches) {
+          mismatch_site.push_back(ref_site);
+          mismatch_file.push_back(f);
+          mismatch_locus.push_back(k);
+          mismatch_site_ref.push_back(sites[ref_site].allele_ref);
+          mismatch_site_alt.push_back(sites[ref_site].allele_alt);
+          mismatch_locus_ref.push_back(this_ref);
+          mismatch_locus_alt.push_back(this_alt);
         }
-      } else if (sites[s].status == 0) {
-        if (split_alt) {
-          // alleles that can not be merged into a biallelic SNP: a new site
-          // at the same position
-          s = -1;
-        } else {
-          // a multiallelic site: drop it
-          sites[s].status = 1;
-        }
+        n_mismatches++;
       }
-      // (otherwise, a site that is already dropped takes the locus as it is)
+      // and drop every site at the position, also those already dropped
+      // because their ALT alleles differ (the locus joins the conflicting
+      // site, if any, below)
+      for (int t = head; t >= 0; t = sites[t].next_at_pos) {
+        sites[t].status = 2;
+      }
+      ref_dropped = true;
+    } else if ((conflict >= 0) && (sites[s].status == 0)) {
+      if (split_alt) {
+        // alleles that can not be merged into a biallelic SNP: a new site
+        // at the same position
+        s = -1;
+      } else {
+        // a multiallelic site: drop it
+        sites[s].status = 1;
+      }
     }
+    // (otherwise, a site that is already dropped takes the locus as it is)
     if (s < 0) {
-      // a new site (which already counts this file)
+      // a new site (which already counts this file), dropped if the sites at
+      // its position were dropped for a REF mismatch (so that the position
+      // keeps no site)
       s = add(chr, pos, this_ref, this_alt, f, k, head);
+      if (ref_dropped) {
+        sites[s].status = 2;
+      }
       new_loci.push_back(k + 1);
     } else if (sites[s].last_file != f) {
       sites[s].last_file = f;
@@ -379,16 +444,11 @@ private:
     return s;
   }
 
-  // hash of a chromosome and a position (the final mix of MurmurHash3, so
-  // that all the bits of the slot depend on both)
+  // hash of a chromosome and a position (the final mix of MurmurHash3,
+  // mix64(), so that all the bits of the slot depend on both)
   static uint32_t hash(int chr, int pos) {
     uint64_t h = ((uint64_t) (uint32_t) chr << 32) | (uint32_t) pos;
-    h ^= h >> 33;
-    h *= 0xff51afd7ed558ccdULL;
-    h ^= h >> 33;
-    h *= 0xc4ceb9fe1a85ec53ULL;
-    h ^= h >> 33;
-    return (uint32_t) h;
+    return (uint32_t) mix64<2>(h);
   }
 
   // double the size of the hash table, and put back the first site of each
@@ -411,22 +471,15 @@ private:
   }
 };
 
-// a character vector from alleles (NA for missing)
-CharacterVector alleles_to_r(const std::vector<char> &x) {
-  CharacterVector res(x.size());
-  std::vector<SEXP> strings(256, R_NilValue);
-  for (size_t i = 0; i < x.size(); i++) {
-    unsigned char c = x[i];
-    if (c == 0) {
-      SET_STRING_ELT(res, i, NA_STRING);
-      continue;
-    }
-    if (strings[c] == R_NilValue) {
-      strings[c] = Rf_mkCharLen(&x[i], 1);
-    }
-    SET_STRING_ELT(res, i, strings[c]);
-  }
-  return res;
+/**
+ * @brief Convert the alleles of the merged sites into an R character vector
+ * @details Missing alleles, coded 0, give NA (see chars_to_strings() in
+ *   shared_helpers.h).
+ * @param x the alleles (single characters, 0 if missing)
+ * @return a character vector of single characters (or NA)
+ */
+inline CharacterVector alleles_to_r(const std::vector<char> &x) {
+  return chars_to_strings(x, true);
 }
 
 // the sites of an external pointer created by merge_sites_new()
@@ -438,43 +491,48 @@ MergedSites* get_merged_sites(SEXP sites) {
   return ptr.get();
 }
 
-/******************************************************************************
- * Match the biallelic SNPs of several VCFs into merged sites
+/******************************************************************************/
+
+/**
+ * @brief Match the biallelic SNPs of several VCFs into merged sites
+ * @details The loci of the files are added one file at a time (with
+ *   merge_sites_add_file(), all the loci of the first file, then of the
+ *   second, ...), and each locus is merged with a site at the same chromosome
+ *   and position, as in bcftools merge:
+ *   - a locus whose alleles agree with those of a site (the same REF and ALT,
+ *     or a missing allele, which can be any) is merged with it (a missing
+ *     allele of the site is then filled in from the locus);
+ *   - with ref_rule 2 ("swap"), a locus whose alleles agree with those of a
+ *     site once swapped (its REF is the ALT of the site, and vice versa) is
+ *     merged with it, and its genotypes will be swapped;
+ *   - a locus with a different REF from that of any site at its position (both
+ *     known) is a REF mismatch, which bcftools does not allow: with ref_rule 0
+ *     ("error") it is recorded (and gt_merge_vcfs() stops), with ref_rule 1
+ *     ("drop") every site at the position is dropped (and the locus merged
+ *     with one of them, or added as a dropped site, so that later loci at the
+ *     same position are dropped as well), so that a position with any REF
+ *     mismatch keeps no site, whatever the order of the files (see
+ *     place_locus(); loci with a missing REF allele, which VCF does not
+ *     allow, are the exception); with ref_rule 2 it is treated as below.
+ *     This holds also for sites already dropped for a different ALT (below);
+ *   - other loci (the same REF, a different ALT: the merged site would be
+ *     multiallelic, which a gen_tibble can not store) drop the site (as
+ *     above), or, with split_alt (bcftools merge -m none), become a new site
+ *     at the same position.
+ *   A site with the same alleles as the locus is preferred to one whose
+ *   alleles only agree because some are missing. A locus is never merged with
+ *   a site that already has a locus of the same file (so loci at the same
+ *   position in a file stay apart, as in bcftools); the loci of a file at the
+ *   same position (e.g. a multiallelic site split into biallelic records) are
+ *   all merged with the sites whose alleles agree with theirs before any of
+ *   them conflicts with a site (only if they are consecutive in the file, as
+ *   in a VCF sorted by position). A locus with no site at its position becomes
+ *   a new site.
  *
- * The loci of the files are added one file at a time (with
- * merge_sites_add_file(), all the loci of the first file, then of the
- * second, ...), and each locus is merged with a site at the same chromosome
- * and position, as in bcftools merge:
- * - a locus whose alleles agree with those of a site (the same REF and ALT,
- *   or a missing allele, which can be any) is merged with it (a missing
- *   allele of the site is then filled in from the locus);
- * - with ref_rule 2 ("swap"), a locus whose alleles agree with those of a
- *   site once swapped (its REF is the ALT of the site, and vice versa) is
- *   merged with it, and its genotypes will be swapped;
- * - a locus with a different REF from that of the site (both known) is a REF
- *   mismatch, which bcftools does not allow: with ref_rule 0 ("error") it is
- *   recorded (and gt_merge_vcfs() stops), with ref_rule 1 ("drop") the site
- *   is dropped (and the locus merged with it, so that later loci at the same
- *   position are dropped as well); with ref_rule 2 it is treated as below.
- *   This holds also for a site already dropped for a different ALT (below);
- * - other loci (the same REF, a different ALT: the merged site would be
- *   multiallelic, which a gen_tibble can not store) drop the site (as above),
- *   or, with split_alt (bcftools merge -m none), become a new site at the
- *   same position.
- * A site with the same alleles as the locus is preferred to one whose
- * alleles only agree because some are missing. A locus is never merged with
- * a site that already has a locus of the same file (so loci at the same
- * position in a file stay apart, as in bcftools); the loci of a file at the
- * same position (e.g. a multiallelic site split into biallelic records) are
- * all merged with the sites whose alleles agree with theirs before any of
- * them conflicts with a site. A locus with no site at its position becomes a
- * new site.
- *
- * Only the sites, and the site of each locus (with whether its alleles are
- * swapped), are kept: the loci of each file can be dropped once they have
- * been added, so that the memory used does not grow with the loci of all the
- * files at once.
- *
+ *   Only the sites, and the site of each locus (with whether its alleles are
+ *   swapped), are kept: the loci of each file can be dropped once they have
+ *   been added, so that the memory used does not grow with the loci of all the
+ *   files at once.
  * @param split_alt whether loci with different alleles become separate sites
  *   (rather than dropping their site)
  * @param ref_rule what to do with REF mismatches: 0 (record them, to stop
@@ -493,9 +551,8 @@ SEXP merge_sites_new(bool split_alt, int ref_rule,
   return ptr;
 }
 
-/*
- * Add the biallelic SNPs of the next file to the merged sites
- *
+/**
+ * @brief Add the biallelic SNPs of the next file to the merged sites
  * @param sites the merged sites (from merge_sites_new())
  * @param chromosome the chromosome (an integer code, the same in all files)
  *   of each biallelic SNP of the file
@@ -514,9 +571,8 @@ IntegerVector merge_sites_add_file(SEXP sites, const IntegerVector& chromosome,
                                            allele_alt);
 }
 
-/*
- * The merged sites
- *
+/**
+ * @brief The merged sites
  * @param sites the merged sites (from merge_sites_new())
  * @return a list with the vectors of each site (`chromosome`, `position`,
  *   `allele_ref`, `allele_alt`, `first_file` and `first_locus` (1-based),
@@ -573,12 +629,10 @@ List merge_sites_result(SEXP sites) {
   );
 }
 
-/*
- * The columns of the merged FBM of the biallelic SNPs of a file
- *
- * The sites of the SNPs of the file are then released (each file is used
- * once, to write its genotypes).
- *
+/**
+ * @brief The columns of the merged FBM of the biallelic SNPs of a file
+ * @details The sites of the SNPs of the file are then released (each file
+ *   is used once, to write its genotypes).
  * @param sites the merged sites (from merge_sites_new())
  * @param file the (1-based) file
  * @param site_col the (0-based) column of each site in the merged FBM (-1 if

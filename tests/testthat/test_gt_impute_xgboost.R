@@ -126,6 +126,24 @@ test_that("error imputing an already imputed set", {
   )
 })
 
+test_that("gt_impute_xgboost refuses polyploid data as such", {
+  tetra_gt <- gen_tibble(
+    x = rbind(c(4, 3, NA, 1), c(0, 2, 1, 4)),
+    loci = data.frame(
+      name = paste0("rs", 1:4), chromosome = 1L, position = (1:4) * 10L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "T"
+    ),
+    indiv_meta = data.frame(id = c("t1", "t2"), population = "popA"),
+    ploidy = 4,
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  expect_error(
+    gt_impute_xgboost(tetra_gt),
+    "only works on diploid or pseudohaploid data"
+  )
+})
+
 test_that("n_cores can be set", {
   # trains xgboost (~3 s): skipped on CRAN to keep its check short
   skip_on_cran()

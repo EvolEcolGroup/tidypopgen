@@ -27,8 +27,10 @@
 #' Files in which the genotypes of an individual are all missing in the first
 #' variants are ignored for its ploidy (unless they all are). As in
 #' [gen_tibble()], haploid genotypes on sex chromosomes and mtDNA do not set
-#' the ploidy (males are diploid in a file of the X chromosome), and haploid
-#' genotypes of diploid individuals are stored as homozygotes.
+#' the ploidy (males are diploid in a file of the X chromosome; an individual
+#' with only such genotypes, in files where no individual has a known ploidy,
+#' gets ploidy 2 with a warning), and haploid genotypes of diploid
+#' individuals are stored as homozygotes.
 #'
 #' Unlike [gen_tibble()], by default (`names_as_int = TRUE`) the loci are
 #' named with integers (their index in the `gen_tibble`), rather than with
@@ -148,6 +150,10 @@ gt_concat_vcfs <- function(
   # individual could get the diploid ploidy of the others)
   ploidy_known <- rep(NA_integer_, length(sample_id))
   ploidy_guess <- rep(NA_integer_, length(sample_id))
+  # (whether, in a file, the ploidy of each individual was set to 2 because
+  # no individual of the file had a known ploidy and its genotypes were
+  # haploid on sex chromosomes or mtDNA)
+  hemizygous <- rep(FALSE, length(sample_id))
   for (f in seq_len(n_files)) {
     rows <- file_rows[[f]]
     guessed <- scans[[f]]$ploidy_guessed
@@ -155,8 +161,12 @@ gt_concat_vcfs <- function(
     guess <- ifelse(guessed, scans[[f]]$ploidy, NA_integer_)
     ploidy_known[rows] <- pmax(ploidy_known[rows], known, na.rm = TRUE)
     ploidy_guess[rows] <- pmax(ploidy_guess[rows], guess, na.rm = TRUE)
+    hemizygous[rows] <- hemizygous[rows] | scans[[f]]$ploidy_hemizygous
   }
   ploidy <- ifelse(is.na(ploidy_known), ploidy_guess, ploidy_known)
+  # warn for the individuals set to 2 in that way when no file gives their
+  # ploidy (as gen_tibble() does for a single file)
+  warn_hemizygous_ploidy(sum(is.na(ploidy_known) & hemizygous & ploidy == 2))
 
   # the loci: those of each file, one file after the other. Each column is
   # taken from all the files, and then dropped from them, so that the loci

@@ -9,8 +9,9 @@
 #' frequencies and blocked f2-statistics, and writes the results to `outdir`. It
 #' is equivalent to `admixtools::extract_f2()`, from which its code is adapted
 #' (*admixtools* is by Robert Maier, released under GPL-3).
-#' @param .x a grouped [`gen_tibble`], with a group for each population. Empty
-#'   groups (e.g. from `group_by(.drop = FALSE)`) are dropped.
+#' @param .x a grouped [`gen_tibble`] of diploid or pseudohaploid data, with a
+#'   group for each population. Empty groups (e.g. from
+#'   `group_by(.drop = FALSE)`) are dropped.
 #' @param outdir Directory where data will be stored.
 #' @param blgsize SNP block size in Morgan. Default is 0.05 (5 cM). If `blgsize`
 #'   is 100 or greater, it will be interpreted as base pair distance rather than
@@ -229,6 +230,8 @@ gt_to_aftable <- function(
   if (!inherits(.x, "grouped_df")) {
     stop(".x should be a grouped df")
   }
+  # f-statistics are only computed for diploid and pseudohaploid data
+  stopifnot_dip_pseudo(.x)
   # the aftable is passed on to admixtools, so always drop empty groups (e.g.
   # from group_by(.drop = FALSE)), which would be populations without data
   .x <- dplyr::group_by(
@@ -239,20 +242,24 @@ gt_to_aftable <- function(
   geno_fbm <- .gt_get_fbm(.x)
   groups <- .group_info(.x)
 
-  aftable <- grouped_alt_freq_dip_pseudo_cpp(
+  aftable <- grouped_alt_freq_cpp(
     BM = geno_fbm,
     rowInd = .gt_fbm_rows(.x),
     colInd = .gt_fbm_cols(.x),
     groupIds = groups$ids,
     ngroups = groups$n,
-    ncores = n_cores,
     ploidy = indiv_ploidy(.x),
+    is_pseudohaploid = is_pseudohaploid(.x),
+    ncores = n_cores,
     as_counts = FALSE
   )
 
+  # the frequencies are in the first half of the columns, the counts of
+  # valid alleles in the second half (drop = FALSE keeps them as matrices
+  # when there is a single group)
   aftable <- list(
-    afs = aftable[, 1:((ncol(aftable) / 2))],
-    counts = aftable[, ((ncol(aftable) / 2) + 1):(ncol(aftable))]
+    afs = aftable[, 1:((ncol(aftable) / 2)), drop = FALSE],
+    counts = aftable[, ((ncol(aftable) / 2) + 1):(ncol(aftable)), drop = FALSE]
   )
 
   dimnames(aftable$afs) <- list(loci_names(.x), groups$labels)

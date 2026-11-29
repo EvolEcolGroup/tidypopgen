@@ -8,18 +8,6 @@ file_ext <- function(x) {
 }
 
 
-#######
-# Convenience functions that are not exported by `bigstatsr`
-CutBySize <- function(m, block.size, nb = ceiling(m / block.size)) { # nolint
-  bigparallelr::split_len(m, nb_split = nb)
-}
-
-seq2 <- function(lims) {
-  seq(lims[1], lims[2])
-}
-#######
-
-
 #' Reorder factor levels by first appearance
 #'
 #' This function reorders the levels of a factor so that they appear in the

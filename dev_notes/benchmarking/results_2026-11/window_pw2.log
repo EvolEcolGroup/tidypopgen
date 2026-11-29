@@ -1,0 +1,8 @@
+2026-11-28 13:28:52 installing lib_pw2
+2026-11-28 13:30:57 load=0.84 1.53 1.29 start pw2_hgdp
+2026-11-28 13:36:33 end pw2_hgdp
+2026-11-28 13:36:33 load=2.20 1.60 1.35 start pw2_hgdp_noavx2
+2026-11-28 13:38:26 end pw2_hgdp_noavx2
+2026-11-28 13:38:26 load=0.91 1.31 1.27 start pw2_aadrdg
+2026-11-28 14:06:05 end pw2_aadrdg
+2026-11-28 14:06:05 window finished

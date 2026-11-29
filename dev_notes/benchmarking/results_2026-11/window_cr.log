@@ -1,0 +1,20 @@
+2026-11-28 14:06:28 installing lib_cr2
+2026-11-28 14:06:41 making sgdp_phased.vcf
+2026-11-28 14:08:15 load=0.88 2.07 1.76 start cr_rd_small
+2026-11-28 14:11:08 end cr_rd_small
+2026-11-28 14:11:08 load=0.85 1.58 1.63 start cr_rd_big
+2026-11-28 14:27:46 end cr_rd_big
+2026-11-28 14:27:46 load=1.46 1.49 1.43 start cr_hgdp_pairwise
+2026-11-28 14:34:19 end cr_hgdp_pairwise
+2026-11-28 14:34:19 installing lib_cr3
+2026-11-28 14:35:45 load=0.80 1.31 1.35 start cr3_hgdp_locus
+2026-11-28 14:37:27 end cr3_hgdp_locus
+2026-11-28 14:37:27 load=0.59 1.10 1.27 start cr3_aadr_dg_locus
+2026-11-28 14:40:31 end cr3_aadr_dg_locus
+2026-11-28 14:40:31 load=1.23 1.06 1.21 start cr3_sgdp_locus
+2026-11-28 14:44:22 end cr3_sgdp_locus
+2026-11-28 14:44:22 load=0.85 0.96 1.13 start cr3_rad_locus
+2026-11-28 14:56:45 end cr3_rad_locus
+2026-11-28 14:56:45 load=1.34 1.09 1.09 start cr3_hgdp_grouped
+2026-11-28 15:04:38 end cr3_hgdp_grouped
+2026-11-28 15:04:38 window finished

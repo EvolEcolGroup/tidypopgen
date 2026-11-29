@@ -134,9 +134,12 @@ missing genotypes; missing genotypes in a run are not limited.
 }
 
 Genotypes are classified by their dosage (1 is heterozygous, 0 and 2 are
-homozygous). Unlike PLINK, all chromosomes are analysed: PLINK skips
-haploid chromosomes (e.g. Y and MT), and male X chromosomes. Remove them
-first (e.g. with \code{\link[=select_loci]{select_loci()}}) to get the same runs. PLINK has no
+homozygous), so only diploid data can be used: polyploid and
+pseudohaploid data give an error. Only autosomal loci (and
+pseudo-autosomal regions) are analysed: loci on X, Y and MT are left out
+(with a message), as PLINK skips haploid chromosomes (e.g. Y and MT) and
+male X chromosomes (see \code{\link[=gt_chromosome_types]{gt_chromosome_types()}}; declare a chromosome as
+an autosome with \code{\link[=gt_set_chromosome_types]{gt_set_chromosome_types()}} to keep it). PLINK has no
 runs of heterozygosity; \code{\link[=gt_roh_window]{gt_roh_window()}} (based on \code{detectRUNS}) can
 still find them. The loci must be sorted by chromosome and position (see
 \code{\link[=gt_order_loci]{gt_order_loci()}}).

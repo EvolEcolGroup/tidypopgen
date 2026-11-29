@@ -168,6 +168,20 @@ test_that("loci_ld_clump uses pairs genotyped together in min_shared", {
     loci_ld_clump(pair_gt, min_shared = 5, insufficient = "remove"),
     c(FALSE, TRUE)
   )
+  # the C++ code checks that the order of the loci is a permutation, and
+  # their ranks its inverse (otherwise threads could wait forever)
+  clump_cpp <- function(ord, rank) {
+    ld_clump_cpp(.gt_get_fbm(pair_gt), .gt_fbm_rows(pair_gt),
+      .gt_fbm_cols(pair_gt),
+      ordInd = ord, rankInd = rank, pos = c(1000, 2000), size = 5000,
+      thr = 0.2, min_shared = 2, remove_insufficient = FALSE, ncores = 1
+    )
+  }
+  expect_identical(clump_cpp(2:1, 2:1), c(0L, 1L))
+  expect_error(clump_cpp(c(2L, 3L), 2:1), "permutation")
+  expect_error(clump_cpp(c(2L, NA), 2:1), "permutation")
+  expect_error(clump_cpp(c(1L, 1L), 1:2), "permutation")
+  expect_error(clump_cpp(2:1, 1:2), "permutation")
 })
 
 test_that("loci_ld_clump windows include loci at their size", {

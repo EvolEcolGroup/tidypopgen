@@ -81,7 +81,7 @@ qc_report_indiv.gen_tbl <- function(.x, kings_threshold = NULL, ...) {
 
   n_loci <- nrow(show_loci(.x))
   qc_report <- .x %>%
-    indiv_het_obs(, as_counts = TRUE) %>%
+    indiv_het_obs(as_counts = TRUE) %>%
     as_tibble() %>%
     reframe(
       het_obs = .data$het_n / (n_loci - .data$na_n),
@@ -154,7 +154,7 @@ qc_report_indiv.grouped_gen_tbl <- function(.x, kings_threshold = NULL, ...) {
   n_loci <- nrow(show_loci(.x))
   qc_report <- .x %>%
     ungroup() %>%
-    indiv_het_obs(, as_counts = TRUE) %>%
+    indiv_het_obs(as_counts = TRUE) %>%
     as_tibble() %>%
     reframe(
       het_obs = .data$het_n / (n_loci - .data$na_n),

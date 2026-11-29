@@ -38,6 +38,15 @@ test_that("pairwise_grm compute correctly", {
   # remove the special class to allow comparison with the reference
   class(grm_gt) <- setdiff(class(grm_gt), "pairwise_matrix")
   expect_true(all.equal(grm_hier, grm_gt, check.attributes = FALSE))
+  # block_size is deprecated (not used), with either method
+  lifecycle::expect_deprecated(
+    grm_block <- pairwise_grm(test_gt, block_size = 2)
+  )
+  class(grm_block) <- setdiff(class(grm_block), "pairwise_matrix")
+  expect_identical(grm_block, grm_gt)
+  lifecycle::expect_deprecated(
+    pairwise_grm(test_gt, block_size = 2, method = "plink")
+  )
 })
 
 test_that("pairwise_grm(method = 'plink') matches plink --make-rel", {

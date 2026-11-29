@@ -6,7 +6,9 @@
 #' However, the dosages are not changed, meaning that pseudohaploids are still
 #' coded as 0 or 2. If the `gen_tibble` is already set to pseudohaploid, running
 #' gt_pseudohaploid will update the ploidy values again, if pseudohaploid
-#' individuals have been removed then ploidy is reset to 2.
+#' individuals have been removed then ploidy is reset to 2. Subsetting the
+#' individuals (e.g. with `filter()` or `slice()`) also resets the ploidy to 2
+#' once no pseudohaploid individual remains.
 #'
 #' @param x a `gen_tibble` object
 #' @param test_n_loci the number of loci to test to determine if an individual
@@ -34,7 +36,12 @@ gt_pseudohaploid <- function(x, test_n_loci = 10000) {
   stopifnot_dip_pseudo(x)
 
   # if this is already set to pseudohaploid, reset it to diploid to reprocess it
+  # (its individuals too, so that the label describes them while they are
+  # tested again, see .gt_refresh_ploidy())
   if (attr(x$genotypes, "ploidy") == -2) {
+    fbm_ploidy <- attr(x$genotypes, "fbm_ploidy")
+    fbm_ploidy[.gt_fbm_rows(x)] <- 2
+    x$genotypes <- .gt_set_fbm_ploidy(x$genotypes, fbm_ploidy)
     attr(x$genotypes, "ploidy") <- 2
   }
 
@@ -50,12 +57,15 @@ gt_pseudohaploid <- function(x, test_n_loci = 10000) {
 
   # if fbm_ploidy is missing, initialise it for the whole FBM (it also covers
   # individuals not in the tibble, whose ploidy is kept as is)
-  if (is.null(attr(x$genotypes, "fbm_ploidy"))) {
-    attr(x$genotypes, "fbm_ploidy") <- rep(2, nrow(.gt_get_fbm(x)))
+  fbm_ploidy <- attr(x$genotypes, "fbm_ploidy")
+  if (is.null(fbm_ploidy)) {
+    fbm_ploidy <- rep(2, nrow(.gt_get_fbm(x)))
   }
 
-  attr(x$genotypes, "fbm_ploidy")[.gt_fbm_rows(x)] <-
+  fbm_ploidy[.gt_fbm_rows(x)] <-
     identify_pseudohaploids(x, n_test = test_n_loci)
+  # (with "fbm_ploidy_single", see .gt_set_fbm_ploidy())
+  x$genotypes <- .gt_set_fbm_ploidy(x$genotypes, fbm_ploidy)
 
   if (min(attr(x$genotypes, "fbm_ploidy")[.gt_fbm_rows(x)]) == 2) {
     # if all individuals are diploid, set ploidy to 2

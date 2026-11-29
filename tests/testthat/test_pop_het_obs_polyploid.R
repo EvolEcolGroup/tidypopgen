@@ -193,3 +193,36 @@ test_that("pop_het_obs on polyploid data matches diploid results for ploidy = 2"
   test_het_obs <- test_gt %>% pop_het_obs(by_locus = TRUE)
   expect_equal(unname(test_het_obs), unname(expected))
 })
+
+test_that("pop_het_obs only counts integer dosages as heterozygous", {
+  test_genotypes <- rbind(
+    c(1, 2, 3, 0),
+    c(4, 1, 2, NA)
+  )
+  test_gt <- gen_tibble(
+    x = test_genotypes,
+    loci = data.frame(
+      name = paste0("rs", 1:4),
+      chromosome = 1L,
+      position = as.integer(1:4 * 10),
+      genetic_dist = as.double(rep(0, 4)),
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    indiv_meta = data.frame(id = c("a", "b"), population = "pop1"),
+    ploidy = 4,
+    quiet = TRUE,
+    backingfile = tempfile()
+  ) %>% dplyr::group_by(population)
+  # dosages 1 and 3 are decoded as 0.5 and 3.5 (e.g. imputed dosages)
+  old_code <- attr(test_gt$genotypes, "fbm")$code256
+  new_code <- old_code
+  new_code[c(2, 4)] <- c(0.5, 3.5)
+  attr(test_gt$genotypes, "fbm")$code256 <- new_code
+  # only the integer dosage 2 is heterozygous, as for diploids (dosage 1)
+  expect_equal(
+    unname(pop_het_obs(test_gt, by_locus = TRUE)[, 1]),
+    c(0, 0.5, 0.5, 0)
+  )
+  attr(test_gt$genotypes, "fbm")$code256 <- old_code
+})

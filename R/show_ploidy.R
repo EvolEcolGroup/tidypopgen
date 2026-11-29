@@ -8,6 +8,21 @@
 #' the presence of pseudo-haploids (i.e. individuals with a ploidy of 2 but
 #' for which we only have information for one allele; the dosages are 0 or 2
 #' for these individuals).
+#'
+#' The ploidy is updated whenever individuals are dropped, however they are
+#' subset (e.g. with `filter()`, `slice()`, `[` or in grouped computations):
+#' a mixed ploidy (0) becomes the ploidy of the remaining individuals if they
+#' all share one (e.g. 2 for the diploids of a dataset with diploids and
+#' tetraploids, so that functions that need diploid data accept them), and
+#' pseudo-haploid data (-2) become diploid (2) once no pseudo-haploid
+#' individual remains. It is also updated when individuals are combined (e.g.
+#' with `dplyr::bind_rows()`) or assigned (e.g.
+#' `x$genotypes[1:2] <- y$genotypes`), so that it describes all the
+#' individuals. Pseudo-haploid genotypes can not be put into genotypes that
+#' are not flagged as pseudo-haploid by functions that keep the flag of the
+#' latter (e.g. `dplyr::rows_update()`, or `x[i, ] <- y`), which would take
+#' them as haploids: `dplyr::bind_rows()`, `rbind()` and `[<-` on the
+#' genotypes column flag the result as pseudo-haploid.
 #' @param .x a vector of class `vctrs_bigSNP` (usually the `genotype` column of
 #' a [`gen_tibble`] object),
 #' or a [`gen_tibble`].

@@ -740,6 +740,14 @@ test_that("rbind_byte_luts recodes phased bytes", {
   luts <- rbind_byte_luts(phased = FALSE, keep_phase = FALSE)
   expect_identical(luts$copy, 0:255)
   expect_identical(luts$swap[1:8], c(2L, 1L, 0L, 3L, 6L, 5L, 4L, 7L))
+  # the dosages of CODE_DOSAGE (bytes 7 to 207, 0 to 2 in steps of 0.01) are
+  # mirrored too
+  luts <- rbind_byte_luts(
+    phased = FALSE, keep_phase = FALSE, code256 = bigsnpr::CODE_DOSAGE
+  )
+  expect_identical(luts$swap[1:7], c(2L, 1L, 0L, 3L, 6L, 5L, 4L))
+  expect_identical(luts$swap[8:208], 214L - (7:207))
+  expect_identical(luts$swap[209:256], 208:255)
 })
 
 ################################################################################

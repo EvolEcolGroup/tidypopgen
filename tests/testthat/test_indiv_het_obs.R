@@ -193,6 +193,24 @@ test_that("indiv_het_obs computes correctly for mixed-ploidy data", {
     numeric(1)
   )
   expect_equal(indiv_het_obs(test_gt_mixed), expected_het)
+
+  # the same counts on any number of cores, also for a subset of the
+  # individuals (in a new order) and of the loci of the same FBM
+  test_gt_sub <- select_loci(test_gt_mixed[c(4, 1, 3), ], c(1, 2, 4, 5, 6))
+  sub_genotypes <- test_genotypes_mixed[c(4, 1, 3), c(1, 2, 4, 5, 6)]
+  sub_counts <- cbind(
+    het_n = rowSums(sub_genotypes > 0 & sub_genotypes < test_ploidy[c(4, 1, 3)],
+      na.rm = TRUE
+    ),
+    na_n = rowSums(is.na(sub_genotypes))
+  )
+  storage.mode(sub_counts) <- "integer"
+  for (n_cores in 1:2) {
+    expect_identical(
+      indiv_het_obs(test_gt_sub, as_counts = TRUE, n_cores = n_cores),
+      sub_counts
+    )
+  }
 })
 
 test_that("indiv_het_obs uses only the selected loci as denominator", {
@@ -279,6 +297,12 @@ test_that("indiv_het_obs works on grouped gen_tibbles", {
   grouped_gt <- test_gt %>% group_by(population)
   # all individuals in a single pass, in the order of the rows
   expect_equal(indiv_het_obs(grouped_gt), het_obs)
+  expect_identical(indiv_het_obs(grouped_gt, n_cores = 2), het_obs)
+  # without loci, a clear error (for every method)
+  no_loci_gt <- select_loci(grouped_gt, integer(0))
+  expect_error(indiv_het_obs(no_loci_gt), "There are no loci")
+  expect_error(indiv_het_obs(ungroup(no_loci_gt)), "There are no loci")
+  expect_error(indiv_het_obs(no_loci_gt$genotypes), "There are no loci")
   expect_equal(
     indiv_het_obs(grouped_gt, as_counts = TRUE),
     indiv_het_obs(test_gt, as_counts = TRUE)
@@ -291,4 +315,38 @@ test_that("indiv_het_obs works on grouped gen_tibbles", {
     het_obs
   )
   expect_equal(indiv_het_obs(as.data.frame(test_gt)), het_obs)
+})
+
+test_that("indiv_het_obs only counts integer dosages as heterozygous", {
+  test_genotypes <- rbind(
+    c(1, 2, 3, 0),
+    c(4, 1, 2, NA)
+  )
+  test_gt <- gen_tibble(
+    x = test_genotypes,
+    loci = data.frame(
+      name = paste0("rs", 1:4),
+      chromosome = 1L,
+      position = as.integer(1:4 * 10),
+      genetic_dist = as.double(rep(0, 4)),
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    indiv_meta = data.frame(id = c("a", "b"), population = "pop1"),
+    ploidy = 4,
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  # dosages 1 and 3 are decoded as 0.5 and 3.5 (e.g. imputed dosages)
+  old_code <- attr(test_gt$genotypes, "fbm")$code256
+  new_code <- old_code
+  new_code[c(2, 4)] <- c(0.5, 3.5)
+  attr(test_gt$genotypes, "fbm")$code256 <- new_code
+  # only the integer dosage 2 is heterozygous, as for diploids (dosage 1)
+  expect_equal(indiv_het_obs(test_gt), c(1 / 4, 1 / 3))
+  expect_equal(
+    unname(indiv_het_obs(test_gt, as_counts = TRUE)),
+    cbind(c(1, 1), c(0, 1))
+  )
+  attr(test_gt$genotypes, "fbm")$code256 <- old_code
 })

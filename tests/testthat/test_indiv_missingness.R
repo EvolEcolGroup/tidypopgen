@@ -99,6 +99,17 @@ test_that("indiv_missingness on a subset", {
         digits = 1
       )
   ))
+  # the same counts on any number of cores and with blocks of any size
+  na_counts <- rowSums(is.na(test_genotypes_more_na_subset))
+  for (n_cores in 1:2) {
+    expect_identical(
+      indiv_missingness(test_gt2_subset[c(3, 1), ],
+        as_counts = TRUE,
+        n_cores = n_cores, block_size = 1
+      ),
+      as.integer(na_counts[c(3, 1)])
+    )
+  }
 })
 
 test_that("indiv_missingness works on grouped gen_tibbles", {
@@ -109,6 +120,12 @@ test_that("indiv_missingness works on grouped gen_tibbles", {
     group_by(grp)
   # all individuals in a single pass, in the order of the rows
   expect_equal(indiv_missingness(grouped_gt), missingness)
+  expect_identical(indiv_missingness(grouped_gt, n_cores = 2), missingness)
+  # without loci, a clear error (for every method)
+  no_loci_gt <- select_loci(grouped_gt, integer(0))
+  expect_error(indiv_missingness(no_loci_gt), "There are no loci")
+  expect_error(indiv_missingness(ungroup(no_loci_gt)), "There are no loci")
+  expect_error(indiv_missingness(no_loci_gt$genotypes), "There are no loci")
   expect_equal(
     indiv_missingness(grouped_gt, as_counts = TRUE),
     indiv_missingness(test_gt, as_counts = TRUE)

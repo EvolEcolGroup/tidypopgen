@@ -33,9 +33,8 @@
 #'   [pairwise_ibs()]).
 #'   - "raw_counts": the counts of identical alleles and of non-missing
 #'   alleles, from which the two other quantities are computed.
-#' @param block.size maximum number of columns read at once. Genotypes are
-#'   compared in a compact bit-packed form, so this has little effect on
-#'   memory use.
+#' @param block.size `r lifecycle::badge("deprecated")` not used: all the
+#'   loci are compared in a single pass, in chunks chosen internally.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [bigstatsr::nb_cores()]
 #' @param missing_correction the correction for missing genotypes of
@@ -64,9 +63,6 @@
 #' # Compute for individuals 1 to 5
 #' snp_ibs(X, ind.row = 1:5, ind.col = 1:5)
 #'
-#' # Adjust block.size
-#' snp_ibs(X, block.size = 2)
-#'
 #' # Change type
 #' snp_ibs(X, type = "proportion")
 #' snp_ibs(X, type = "adjusted_counts")
@@ -80,12 +76,19 @@ snp_ibs <- function(
   ind.row = bigstatsr::rows_along(X),
   ind.col = bigstatsr::cols_along(X),
   type = c("proportion", "adjusted_counts", "raw_counts"),
-  block.size = bigstatsr::block_size(nrow(X)),
+  block.size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL
 ) {
   # nolint end
+  # block.size is deprecated (all the loci are compared in a single pass)
+  if (lifecycle::is_present(block.size)) {
+    lifecycle::deprecate_soft(
+      "1.2.0", "snp_ibs(block.size)",
+      details = "All the loci are compared in a single pass."
+    )
+  }
   type <- match.arg(type)
   missing_correction <- match.arg(missing_correction)
   weighted <- missing_correction == "allele_freq"
@@ -130,35 +133,30 @@ snp_ibs <- function(
     IBS_missing_wts <- bigstatsr::FBM(n, n, init = 0) # nolint
   }
 
-  intervals <- CutBySize(m, block.size)
-
-  # for each block of loci, genotypes are packed into bits and compared
-  # with popcounts in C++ (see src/pairwise_bitpacked.h), so no dense
-  # copy of the block is needed
-  for (j in bigstatsr::rows_along(intervals)) {
-    ind <- seq2(intervals[j, ]) # this iteration indices
-    ind.col.ind <- ind.col[ind] # subset given indices by the iteration indices #nolint
-    if (weighted) {
-      increment_ibs_counts_weighted(
-        IBS,
-        IBS_valid_loci,
-        IBS_missing_wts,
-        X,
-        ind.row,
-        ind.col.ind,
-        wts = missing_wts[ind],
-        ncores = n_cores
-      )
-    } else {
-      increment_ibs_counts(
-        IBS,
-        IBS_valid_loci,
-        X,
-        ind.row,
-        ind.col.ind,
-        ncores = n_cores
-      )
-    }
+  # the genotypes of all the loci are packed into bits and compared with
+  # popcounts in C++ (see src/pairwise_bitpacked.h), in a single pass; the
+  # counts of each pair are exact integers
+  # (the weights of plink_missing_weights() sum to less than 2^32)
+  if (weighted) {
+    increment_ibs_counts_weighted(
+      IBS,
+      IBS_valid_loci,
+      IBS_missing_wts,
+      X,
+      ind.row,
+      ind.col,
+      wts = missing_wts,
+      ncores = n_cores
+    )
+  } else {
+    increment_ibs_counts(
+      IBS,
+      IBS_valid_loci,
+      X,
+      ind.row,
+      ind.col,
+      ncores = n_cores
+    )
   }
 
   if (weighted) {

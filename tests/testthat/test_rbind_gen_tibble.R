@@ -346,6 +346,184 @@ test_that("rbind keeps ploidy of subset and reordered individuals", {
   expect_equal(show_ploidy(merged_dip), 2)
 })
 
+test_that("rbind translates genotypes between different code256", {
+  test_loci <- data.frame(
+    name = paste0("rs", 1:4),
+    chromosome = c(1, 1, 2, 2),
+    position = c(3, 5, 23, 456),
+    genetic_dist = as.double(rep(0, 4)),
+    allele_ref = c("A", "T", "C", "G"),
+    allele_alt = c("T", "C", "G", "A")
+  )
+  # diploids (a, b) and tetraploids (c, d): missing genotypes are byte 5,
+  # and byte 3 is a dosage of 3
+  mixed_gt <- gen_tibble(
+    x = rbind(c(1, 2, NA, 1), c(0, NA, 1, 0), c(4, 4, 0, 2), c(0, 1, 4, 4)),
+    loci = test_loci,
+    indiv_meta = data.frame(id = c("a", "b", "c", "d"), population = "A"),
+    ploidy = c(2, 2, 4, 4),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  # diploid data: missing genotypes are byte 3
+  dip_genotypes <- rbind(c(NA, 1, 2, 0), c(2, NA, 0, 1))
+  dip_gt <- gen_tibble(
+    x = dip_genotypes,
+    loci = test_loci,
+    indiv_meta = data.frame(id = c("x", "y"), population = "B"),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  # the missing genotypes of each dataset stay missing (they became dosages
+  # of 3 when the diploid data were the target)
+  merged_gt <- rbind(mixed_gt[1:2, ], dip_gt,
+    quiet = TRUE, backingfile = tempfile()
+  )
+  expect_equal(
+    show_genotypes(merged_gt),
+    rbind(c(1, 2, NA, 1), c(0, NA, 1, 0), dip_genotypes),
+    ignore_attr = TRUE
+  )
+  # and the merged data are stored as diploid data, with missing genotypes as
+  # byte 3 (the raw bytes; byte 5 decodes as missing with CODE_012, but as an
+  # imputed 1 once imputed)
+  expect_identical(attr(merged_gt$genotypes, "fbm")$code256, bigsnpr::CODE_012)
+  merged_na <- is.na(show_genotypes(merged_gt))
+  raw_bytes <- .gt_get_fbm(merged_gt)$copy(code = as.numeric(0:255))[, ]
+  expect_true(all(raw_bytes[merged_na] == 3))
+  merged_gt <- rbind(dip_gt, mixed_gt[1:2, ],
+    quiet = TRUE, backingfile = tempfile()
+  )
+  expect_equal(
+    show_genotypes(merged_gt),
+    rbind(dip_genotypes, c(1, 2, NA, 1), c(0, NA, 1, 0)),
+    ignore_attr = TRUE
+  )
+  raw_bytes <- .gt_get_fbm(merged_gt)$copy(code = as.numeric(0:255))[, ]
+  expect_true(all(raw_bytes[is.na(show_genotypes(merged_gt))] == 3))
+  # also with phased data, which are unphased
+  phased_gt <- gen_tibble(
+    x = rbind(c(0, 1, 1, NA), c(1, 0, 1, NA), c(NA, 1, 0, 0), c(NA, 1, 0, 1)),
+    phased = TRUE,
+    loci = test_loci,
+    indiv_meta = data.frame(id = c("p", "q"), population = "C"),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  utils::capture.output(suppressMessages(
+    merged_gt <- rbind(mixed_gt[1:2, ], phased_gt, backingfile = tempfile())
+  ))
+  expect_equal(
+    show_genotypes(merged_gt),
+    rbind(c(1, 2, NA, 1), c(0, NA, 1, 0), c(1, 1, 2, NA), c(NA, 2, 0, 1)),
+    ignore_attr = TRUE
+  )
+  raw_bytes <- .gt_get_fbm(merged_gt)$copy(code = as.numeric(0:255))[, ]
+  expect_true(all(raw_bytes[is.na(show_genotypes(merged_gt))] == 3))
+  # a dosage that the code256 of the merged data can not store is an error
+  # (the tetraploids are made to look diploid)
+  bad_gt <- mixed_gt
+  attr(bad_gt$genotypes, "fbm_ploidy") <- c(2, 2, 2, 2)
+  merged_file <- tempfile()
+  expect_error(
+    rbind(dip_gt, bad_gt[3:4, ], quiet = TRUE, backingfile = merged_file),
+    "the target gen_tibble include a value \\(4"
+  )
+  # (and the incomplete backing file is removed)
+  expect_false(file.exists(paste0(merged_file, ".bk")))
+})
+
+test_that("rbind keeps only observed genotypes of imputed data", {
+  test_loci <- data.frame(
+    name = paste0("rs", 1:4),
+    chromosome = c(1, 1, 2, 2),
+    position = c(3, 5, 23, 456),
+    genetic_dist = as.double(rep(0, 4)),
+    allele_ref = c("A", "T", "C", "G"),
+    allele_alt = c("T", "C", "G", "A")
+  )
+  imp_genotypes <- rbind(c(NA, 1, 2, 0), c(2, 2, 0, 1), c(2, NA, 0, 1))
+  imp_gt <- gen_tibble(
+    x = imp_genotypes,
+    loci = test_loci,
+    indiv_meta = data.frame(id = c("i1", "i2", "i3"), population = "A"),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  imp_gt <- gt_impute_simple(imp_gt, method = "mode", n_cores = 1)
+  gt_set_imputed(imp_gt, set = TRUE)
+  plain_genotypes <- rbind(c(0, 1, NA, 2), c(1, 0, 2, NA))
+  plain_gt <- gen_tibble(
+    x = plain_genotypes,
+    loci = test_loci,
+    indiv_meta = data.frame(id = c("p1", "p2"), population = "B"),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  # the imputed genotypes of either dataset become missing, and the merged
+  # data are stored as plain diploid data (raw bytes 0 to 3)
+  for (merged_gt in list(
+    rbind(imp_gt, plain_gt, quiet = TRUE, backingfile = tempfile()),
+    rbind(plain_gt, imp_gt, quiet = TRUE, backingfile = tempfile())
+  )) {
+    expect_identical(.gt_get_fbm(merged_gt)$code256, bigsnpr::CODE_012)
+    expect_false(gt_has_imputed(merged_gt))
+    expected <- rbind(imp_genotypes, plain_genotypes)[
+      match(merged_gt$id, c("i1", "i2", "i3", "p1", "p2")),
+    ]
+    expect_equal(show_genotypes(merged_gt), expected, ignore_attr = TRUE)
+    raw_bytes <- .gt_get_fbm(merged_gt)$copy(code = as.numeric(0:255))[, ]
+    expect_true(all(raw_bytes %in% 0:3))
+    # and they can be imputed again
+    expect_no_error(gt_impute_simple(merged_gt, n_cores = 1))
+  }
+  # also if the imputed values are not used
+  gt_set_imputed(imp_gt, set = FALSE)
+  merged_gt <- rbind(plain_gt, imp_gt, quiet = TRUE, backingfile = tempfile())
+  raw_bytes <- .gt_get_fbm(merged_gt)$copy(code = as.numeric(0:255))[, ]
+  expect_true(all(raw_bytes %in% 0:3))
+})
+
+test_that("rbind mirrors the dosages of CODE_DOSAGE at swapped loci", {
+  ref_loci <- data.frame(
+    name = paste0("rs", 1:3),
+    chromosome = 1,
+    position = c(3, 5, 23),
+    genetic_dist = as.double(rep(0, 3)),
+    allele_ref = c("A", "T", "C"),
+    allele_alt = c("T", "C", "G")
+  )
+  ref_gt <- gen_tibble(
+    x = rbind(c(0, 1, 2), c(1, 1, 0)),
+    loci = ref_loci,
+    indiv_meta = data.frame(id = c("r1", "r2"), population = "A"),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  # the alleles of rs2 are swapped in the target
+  target_loci <- ref_loci
+  target_loci$allele_ref[2] <- "C"
+  target_loci$allele_alt[2] <- "T"
+  target_genotypes <- rbind(c(0, 0, 2), c(2, 1, 1))
+  target_gt <- gen_tibble(
+    x = target_genotypes,
+    loci = target_loci,
+    indiv_meta = data.frame(id = c("t1", "t2"), population = "B"),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  # store the target's dosages with CODE_DOSAGE (dosage d is byte 7 + 100 d)
+  target_fbm <- .gt_get_fbm(target_gt)
+  target_fbm[] <- as.raw(7 + 100 * target_genotypes)
+  target_fbm$code256 <- bigsnpr::CODE_DOSAGE
+  expect_equal(show_genotypes(target_gt), target_genotypes, ignore_attr = TRUE)
+  merged_gt <- rbind(ref_gt, target_gt, quiet = TRUE, backingfile = tempfile())
+  # the dosages of the target at rs2 are mirrored (2 - d)
+  expected <- target_genotypes
+  expected[, 2] <- 2 - expected[, 2]
+  expect_equal(show_genotypes(merged_gt)[3:4, ], expected, ignore_attr = TRUE)
+})
+
 test_that("as_is is deprecated and ignored by rbind", {
   expect_warning(
     merged_as_is <- rbind(
@@ -543,4 +721,21 @@ test_that("Duplicated loci trigger clear errors (position and name)", {
     ),
     "The target gen_tibble contains duplicated loci"
   )
+})
+
+test_that("gt_copy_fbm() refuses NA in swap", {
+  from_fbm <- attr(pop_a_gt$genotypes, "fbm")
+  to_fbm <- bigstatsr::FBM.code256(
+    nrow = 2, ncol = 2, code = from_fbm$code256,
+    backingfile = tempfile(), init = NULL, create_bk = TRUE
+  )
+  copy_fbm <- function(swap) {
+    gt_copy_fbm(from_fbm, to_fbm,
+      rowInd = 1:2, colInd = 1:2, col_offset = 0L, row_offset = 0L,
+      swap = swap, swap_lut = 0:255, copy_lut = 0:255
+    )
+  }
+  expect_silent(copy_fbm(c(FALSE, TRUE)))
+  # NA is neither a swap nor a copy (it used to be taken as FALSE)
+  expect_error(copy_fbm(c(FALSE, NA)), "should not contain NA")
 })

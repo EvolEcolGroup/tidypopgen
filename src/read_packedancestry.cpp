@@ -1,16 +1,16 @@
 /******************************************************************************/
 
 // read_packedancestry_to_fbm() reads the genotypes of a packedancestrymap
-// file of EIGENSOFT into an FBM.code256. Its reading of GENO files
-// (SNP-major) is adapted from readbina() in src/read-plink.cpp of the R
+// file of EIGENSOFT into an FBM.code256. GENO files (SNP-major) are read by
+// read_packed2bit_records() (src/packed2bit.h), shared with the reader of
+// PLINK .bed files and adapted from readbina() in src/read-plink.cpp of the R
 // package bigsnpr (https://github.com/privefl/bigsnpr), copyright (C) Florian
-// Prive, released under the GNU General Public License version 3 (GPL-3),
-// through read_bed_to_fbm() (src/read_bed.cpp): the file is read in large
-// chunks, each decoded in parallel while the next one is read. TGENO files
-// (individual-major) are transposed into the FBM in parallel, in blocks that
-// fit in the cache.
+// Prive, released under the GNU General Public License version 3 (GPL-3):
+// the file is read in large chunks, each decoded in parallel while the next
+// one is read. TGENO files (individual-major) are transposed into the FBM in
+// parallel, in blocks that fit in the cache.
 
-#include <bigstatsr/BMCodeAcc.h>
+#include "packed2bit.h"
 #include <fstream>
 #include <vector>
 #include <cstring>
@@ -41,99 +41,6 @@ using namespace Rcpp;
 
 static const std::size_t TGENO_HEADER_BYTES = 48;
 static const std::size_t GENO_MIN_RECORD_BYTES = 48;
-
-/******************************************************************************/
-
-// Decode the loci [j0, j1) of a chunk of a GENO file (whose first locus is
-// chunk_j0, and whose records have bytes_per_locus bytes) into their columns
-// of the FBM (n individuals), with a lookup and a 4-byte copy per byte.
-static inline void decode_geno_loci(const unsigned char* chunk,
-                                    std::size_t chunk_j0, std::size_t j0,
-                                    std::size_t j1, std::size_t n,
-                                    std::size_t bytes_per_locus,
-                                    const unsigned char (*lut)[4],
-                                    unsigned char* fbm) {
-  const std::size_t n_full = n / 4;         // bytes with 4 individuals
-  const std::size_t extra = n - 4 * n_full; // individuals in the last byte
-  for (std::size_t j = j0; j < j1; j++) {
-    const unsigned char* src = chunk + (j - chunk_j0) * bytes_per_locus;
-    unsigned char* dst = fbm + j * n;
-    for (std::size_t k = 0; k < n_full; k++) {
-      std::memcpy(dst + 4 * k, lut[src[k]], 4);
-    }
-    if (extra) {
-      // (the padding bits of the last byte are ignored)
-      std::memcpy(dst + 4 * n_full, lut[src[n_full]], extra);
-    }
-  }
-}
-
-// Read the m loci of a GENO file (positioned after its header) into the FBM.
-// The file is read in chunks of loci (of ~64MB); while the threads decode a
-// chunk, one of them reads the next chunk into a second buffer (and then
-// joins the decoding). The loci of a chunk are decoded in blocks (of ~1MB in
-// the FBM), handed out to the threads in order, so that the FBM is written
-// roughly from start to end.
-static void read_geno_records(std::ifstream& geno, const std::string& filename,
-                              std::size_t n, std::size_t m,
-                              std::size_t bytes_per_locus,
-                              const unsigned char (*lut)[4],
-                              unsigned char* fbm, int n_threads) {
-  const std::size_t chunk_loci = std::max<std::size_t>(
-    1, std::min<std::size_t>(m, (64u << 20) / bytes_per_locus));
-  const std::size_t block_loci =
-    std::max<std::size_t>(1, (1u << 20) / std::max<std::size_t>(n, 1));
-  const std::size_t n_chunks = (m + chunk_loci - 1) / chunk_loci;
-
-  std::vector<unsigned char> buf[2];
-  buf[0].resize(chunk_loci * bytes_per_locus);
-  if (n_chunks > 1) {
-    buf[1].resize(chunk_loci * bytes_per_locus);
-  }
-
-  // read chunk c into its buffer (returns false on a short read)
-  auto read_chunk = [&](std::size_t c) -> bool {
-    std::size_t j0 = c * chunk_loci;
-    std::size_t n_loci = std::min(chunk_loci, m - j0);
-    std::vector<unsigned char>& b = buf[c & 1];
-    geno.read(reinterpret_cast<char*>(b.data()),
-              static_cast<std::streamsize>(n_loci * bytes_per_locus));
-    return static_cast<bool>(geno);
-  };
-
-  if (m > 0 && !read_chunk(0)) {
-    stop("error reading the .geno file " + filename);
-  }
-  for (std::size_t c = 0; c < n_chunks; c++) {
-    const std::size_t chunk_j0 = c * chunk_loci;
-    const std::size_t chunk_j1 = std::min(m, chunk_j0 + chunk_loci);
-    const std::size_t n_blocks =
-      (chunk_j1 - chunk_j0 + block_loci - 1) / block_loci;
-    const unsigned char* chunk = buf[c & 1].data();
-    bool read_ok = true;
-#pragma omp parallel num_threads(n_threads)
-{
-  // one thread reads the next chunk (into the other buffer), and then joins
-  // the others in decoding this one
-#pragma omp single nowait
-{
-  if (c + 1 < n_chunks) {
-    read_ok = read_chunk(c + 1);
-  }
-}
-#pragma omp for schedule(dynamic, 1)
-for (long blk = 0; blk < static_cast<long>(n_blocks); blk++) {
-  std::size_t j0 = chunk_j0 + blk * block_loci;
-  std::size_t j1 = std::min(chunk_j1, j0 + block_loci);
-  decode_geno_loci(chunk, chunk_j0, j0, j1, n, bytes_per_locus, lut, fbm);
-}
-}
-    if (!read_ok) {
-      stop("error reading the .geno file " + filename);
-    }
-    Rcpp::checkUserInterrupt();
-  }
-}
 
 /******************************************************************************/
 
@@ -398,21 +305,24 @@ static void read_tgeno_records(std::ifstream& geno, const std::string& filename,
     const unsigned char* slab = buf[s & 1]->data();
     bool read_ok = true;
 #pragma omp parallel num_threads(n_threads)
-{
+    {
+      // one thread reads the next slab (into the other buffer), and then
+      // joins the others in transposing this one
 #pragma omp single nowait
-{
-  if (s + 1 < n_slabs) {
-    read_ok = read_slab(s + 1);
-  }
-}
+      {
+        if (s + 1 < n_slabs) {
+          read_ok = read_slab(s + 1);
+        }
+      }
+      // the tasks of this slab, in order
 #pragma omp for schedule(dynamic, 1)
-for (long t = 0; t < static_cast<long>(n_tasks); t++) {
-  std::size_t b0 = t * task_bytes;
-  std::size_t b1 = std::min(n_bytes, b0 + task_bytes);
-  transpose_tgeno_bytes(slab, slab_bytes, first_byte, b0, b1, n, m, lut, codes,
-                        fbm);
-}
-}
+      for (long t = 0; t < static_cast<long>(n_tasks); t++) {
+        std::size_t b0 = t * task_bytes;
+        std::size_t b1 = std::min(n_bytes, b0 + task_bytes);
+        transpose_tgeno_bytes(slab, slab_bytes, first_byte, b0, b1, n, m, lut,
+                              codes, fbm);
+      }
+    }
     if (!read_ok) {
       stop("error reading the .geno file " + filename);
     }
@@ -422,16 +332,26 @@ for (long t = 0; t < static_cast<long>(n_tasks); t++) {
 
 /******************************************************************************/
 
-// Read a packedancestrymap genotype file (GENO or TGENO, as transposed says)
-// into an FBM.code256 (with as many rows as individuals and as many columns
-// as loci), using n_threads threads. For a TGENO file, the records are read
-// into memory in one go if they fit in max_buffer_bytes (and otherwise in
-// slabs, using up to max_buffer_bytes).
-// The caller (fbm_read_packedancestry()) checks the header and the size of the
-// file before creating the FBM, so that a bad file leaves no backing file
-// behind; the checks of the size are repeated here in case the file changed
-// in between (a larger file is accepted: the extra bytes at its end are
-// ignored).
+/**
+ * @brief Read a packedancestrymap genotype file (GENO or TGENO) into an
+ *   FBM.code256, in parallel
+ * @details The FBM has as many rows as individuals and as many columns as
+ *   loci. GENO records are read by read_packed2bit_records() (see
+ *   packed2bit.h), as those of a .bed file; TGENO records are transposed by
+ *   read_tgeno_records(), in memory in one go if they fit in
+ *   max_buffer_bytes (and otherwise in slabs, using up to max_buffer_bytes).
+ *   The caller (fbm_read_packedancestry()) checks the header and the size of
+ *   the file before creating the FBM, so that a bad file leaves no backing
+ *   file behind; the checks of the size are repeated here in case the file
+ *   changed in between (a larger file is accepted: the extra bytes at its end
+ *   are ignored).
+ * @param filename the .geno (or .tgeno) file
+ * @param BM the FBM.code256 to fill
+ * @param tab the code table (4 x 256, get_packedancestry_code())
+ * @param transposed whether the file is a TGENO file (individual-major)
+ * @param n_threads the number of threads (at least 1)
+ * @param max_buffer_bytes the memory used to read a TGENO file
+ */
 // [[Rcpp::export]]
 void read_packedancestry_to_fbm(std::string filename, Environment BM,
                                 const RawMatrix& tab, bool transposed,
@@ -442,9 +362,10 @@ void read_packedancestry_to_fbm(std::string filename, Environment BM,
   const std::size_t n = xpBM->nrow();  // individuals
   const std::size_t m = xpBM->ncol();  // loci
 
-  if ((tab.nrow() != 4) || (tab.ncol() != 256)) {
-    stop("the code table should have 4 rows and 256 columns");
-  }
+  // the 4 bytes of the FBM for each value of a byte (column b of tab holds
+  // the codes of the 4 genotypes of byte b)
+  unsigned char lut[256][4];
+  make_packed2bit_lut(tab, lut);
   if (n_threads < 1) {
     n_threads = 1;
   }
@@ -485,13 +406,6 @@ void read_packedancestry_to_fbm(std::string filename, Environment BM,
   }
   geno.seekg(static_cast<std::streamoff>(header_bytes), std::ios::beg);
 
-  // the 4 bytes of the FBM for each value of a byte (column b of tab holds
-  // the codes of the 4 genotypes of byte b)
-  unsigned char lut[256][4];
-  for (int b = 0; b < 256; b++) {
-    std::memcpy(lut[b], &tab(0, b), 4);
-  }
-
   if (transposed) {
     // the code of the FBM for each 2-bit genotype, if the code table is made
     // of them (as that of get_packedancestry_code()), with codes of at most 3
@@ -512,8 +426,9 @@ void read_packedancestry_to_fbm(std::string filename, Environment BM,
                        word_codes ? codes : NULL, fbm, n_threads,
                        max_buffer_bytes);
   } else {
-    read_geno_records(geno, filename, n, m, record_bytes, lut, fbm,
-                      n_threads);
+    // (the records of a GENO file, as those of a .bed file)
+    read_packed2bit_records(geno, ".geno file " + filename, n, m,
+                            record_bytes, lut, fbm, n_threads);
   }
 }
 

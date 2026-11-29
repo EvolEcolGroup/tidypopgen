@@ -12,7 +12,7 @@ pairwise_ibs(x, ...)
   x,
   as_matrix = FALSE,
   type = c("proportion", "adjusted_counts", "raw_counts"),
-  block_size = bigstatsr::block_size(nrow(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL,
@@ -23,7 +23,7 @@ pairwise_ibs(x, ...)
   x,
   as_matrix = FALSE,
   type = c("proportion", "adjusted_counts", "raw_counts"),
-  block_size = bigstatsr::block_size(length(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL,
@@ -58,9 +58,8 @@ default \code{missing_correction = "flat"}, at most \code{2 * n_loci}. With
 alleles, from which the two other quantities are computed.
 }}
 
-\item{block_size}{maximum number of loci read at once. Genotypes are
-compared in a compact bit-packed form, so this has little effect on
-memory use.}
+\item{block_size}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} not used: all the
+loci are compared in a single pass, in chunks chosen internally.}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
@@ -151,9 +150,6 @@ pairwise_ibs(example_gt, type = "proportion")
 
 # Alternatively, return a matrix
 pairwise_ibs(example_gt, type = "proportion", as_matrix = TRUE)
-
-# Adjust block_size
-pairwise_ibs(example_gt, block_size = 2)
 
 # Change type
 pairwise_ibs(example_gt, type = "adjusted_counts")

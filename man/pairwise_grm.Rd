@@ -7,7 +7,7 @@
 pairwise_grm(
   x,
   allele_sharing_mat = NULL,
-  block_size = bigstatsr::block_size(nrow(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   method = c("WG17", "plink")
 )
@@ -20,9 +20,10 @@ pairwise_grm(
 statistics can be derived from the Allele Sharing matrix, it is sometimes
 more efficient to pre-compute this matrix.}
 
-\item{block_size}{the size of the blocks to use for the computation of the
-allele sharing matrix (with \code{method = "plink"}, blocks are chosen as in
-\code{\link[=gt_pca]{gt_pca()}}).}
+\item{block_size}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} not used: the
+blocks of loci are chosen internally (for the allele sharing matrix, all
+the loci are compared in a single pass; with \code{method = "plink"}, blocks
+are chosen as in \code{\link[=gt_pca]{gt_pca()}}).}
 
 \item{n_cores}{number of cores to be used for the computation of the
 allele sharing matrix, it defaults to \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}

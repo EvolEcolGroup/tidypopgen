@@ -8,14 +8,14 @@
 \usage{
 pairwise_dist(x, ...)
 
-\method{pairwise_dist}{tbl_df}(x, as_matrix = FALSE, ...)
+\method{pairwise_dist}{tbl_df}(x, as_matrix = FALSE, ..., block_size = lifecycle::deprecated())
 
 \method{pairwise_dist}{vctrs_bigSNP}(
   x,
   as_matrix = FALSE,
   score = c("genotype", "nucleotide"),
   correction = c("log", "none", "jc"),
-  block_size = bigstatsr::block_size(length(x)),
+  block_size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores(),
   ...
 )
@@ -30,6 +30,9 @@ labelled with the names of the vector).}
 \item{as_matrix}{boolean, determining whether the results should be a square
 symmetrical matrix (TRUE), or a tidied tibble (FALSE, the default)}
 
+\item{block_size}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} not used: all the
+loci are compared in a single pass, in chunks chosen internally.}
+
 \item{score}{the scores of the pairs of genotypes: "genotype" (the
 default), 0 for the same genotype, 0.5 for a homozygote and a
 heterozygote, 1 for opposite homozygotes; or "nucleotide", the same but
@@ -41,10 +44,6 @@ heterozygote, 1 for opposite homozygotes; or "nucleotide", the same but
 (the p-distance); or "jc", Jukes and Cantor's \eqn{-3/4 \log(1 -
 4d/3)}{-3/4 log(1 - 4d/3)}, for d a divergence per nucleotide (\code{NA} for
 d of at least 0.75, with a warning).}
-
-\item{block_size}{maximum number of loci read at once. Genotypes are
-compared in a compact bit-packed form, so this has little effect on
-memory use.}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}

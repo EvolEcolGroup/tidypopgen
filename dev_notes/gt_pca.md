@@ -45,16 +45,30 @@ estimator gave errors independent of an individual's missingness (see
    - `"blas"`: `dsyrk` from the BLAS that R uses;
    - `"internal"`: Eigen's matrix products (RcppEigen, LinkingTo), in
      single precision for sub-blocks of 1,024 loci, added to the double
-     accumulator; OpenMP over panels of 256 columns.
-   `"auto"` times both on a 512 x 512 product once per session (cached per
-   number of cores in `tidypopgen_cache`) and keeps the faster.
+     accumulator; OpenMP over panels of 256 columns, each product on its
+     own thread (Eigen's own threads are off: `-DEIGEN_DONT_PARALLELIZE` in
+     `src/Makevars`; until 28 Nov 2026, with `n_cores = 1`, Eigen ran each
+     product on threads of its own, and the GRM differed from that of more
+     cores; its thread count is shared by every package in the process, so
+     a call to `Eigen::setNbThreads()` elsewhere could change it).
+   `"auto"` uses `"blas"` when R's BLAS is a known optimised library
+   (`blas_is_optimised()` on `extSoftVersion()[["BLAS"]]`, symbolic links
+   resolved), and `"internal"` otherwise (until 28 Nov 2026 it timed both on
+   a 512 x 512 product once per session and kept the faster).
 3. Denominator: `pw_bitpacked_counts<PwValid>` (popcount of the valid
    planes), skipped when no genotype is missing.
 4. Top-k eigenvectors with `RSpectra::eigs_sym(which = "LA")` (the matrix can
    have negative eigenvalues with missing data); full `eigen()` if
    `k > n / 4`.
 5. Loadings `v = Z^T u / d` in a second pass, so that the object works with
-   `predict()`, `augment_loci()` and the loadings plots.
+   `predict()`, `augment_loci()` and the loadings plots
+   (`grm_loadings_cpp()`): OpenMP on `n_cores` threads over tasks of 256
+   loci (counted from the first locus), each decoded into the thread's own
+   buffer and multiplied by `u` with Eigen in double precision, whatever the
+   engine, so that the loadings are the same whatever `n_cores`,
+   `block_size` and the engine. Until 28 Nov 2026 the blocks were decoded on
+   one thread and multiplied with the engine of the GRM, and `n_cores` was
+   ignored.
 
 A custom `fun_scaling` (as in `gt_pca_partialSVD()`) gives the centre and
 scale instead of step 1; it is called on the FBM, so a function that reads
@@ -69,7 +83,9 @@ pass over the loci of the new individuals, in blocks: it decodes the
 standardised genotypes `Z` (missing as 0) and the indicators of missing
 genotypes `M`, and accumulates `XV += Z V` and `Miss += M W`, with `W` the
 products of the loadings of each locus (`K(K+1)/2` columns), as matrix
-products with the engine of `gt_pca()`. It also returns the row sums of
+products with the BLAS or Eigen, as chosen by `grm_use_blas("auto")`
+(`predict()` has no `engine` argument: the BLAS when R's BLAS is an
+optimised library, Eigen otherwise). It also returns the row sums of
 squares (for OADP) and the number of missing genotypes of each individual.
 The methods (`project_method`):
 
@@ -119,6 +135,13 @@ PLINK to 5e-7 (`data-raw/validate/create_plink_pca_test_data.R`, test
   laptop); R's reference BLAS (default on Windows and CRAN macOS builds)
   runs at ~1.8 GFLOPS. Eigen's portable SSE2 kernels give 43 GFLOPS in
   double and 82 in single precision.
+  (28 Nov 2026, Andrea, after the C++ code review: `"auto"` no longer times
+  the two engines, which agree only to about 1e-7, so that with close speeds
+  its choice, and the last digits of the PCA, could change between sessions;
+  it uses the BLAS when R's BLAS is a known optimised library (OpenBLAS,
+  MKL, Accelerate/vecLib, BLIS, ATLAS, ArmPL, AOCL, FlexiBLAS) and the
+  internal engine otherwise, so that the choice depends only on the
+  installation.)
 - **Single precision only in the internal engine**: R's BLAS interface and
   reference BLAS have no `ssyrk`, so a single-precision BLAS path is not
   portable. Eigen's float products over at most 1,024 loci, summed in

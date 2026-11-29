@@ -9,11 +9,14 @@
 #' skipped: missing genotypes ('.'), and haploid genotypes on chromosomes
 #' recognised as sex chromosomes or mtDNA (e.g. the X of a male; see
 #' [gt_chromosome_types()]). Individuals with such a genotype on the first
-#' variant get their ploidy from their first informative genotype: the `cpp`
-#' parser looks for it in the next 1,000 variants only (so that the search
-#' does not slow down parsing), the `vcfR` parser in the whole file.
+#' variant get their ploidy from their first informative genotype: both
+#' parsers look for it in the next 10,000 variants only, enough to skip,
+#' e.g., the mtDNA at the start of a whole-genome *VCF*, without slowing
+#' down parsing by searching the whole file.
 #' Individuals with no such genotype get the largest ploidy of the other
-#' individuals (or 2, if no ploidy is known). Sex chromosomes named with
+#' individuals (or 2, if no ploidy is known, with a warning if their genotypes
+#' were haploid on sex chromosomes or mtDNA, e.g. in a *VCF* of mtDNA only).
+#' Sex chromosomes named with
 #' numbers (e.g. 23) are not recognised: if the first variant is on such a
 #' chromosome, the parser may fail with 'Error: a genotype has more than
 #' max_ploidy alleles...'; change the order of variants so that the first
@@ -653,8 +656,30 @@ new_vctrs_bigsnp <- function(fbm_obj, fbm_file, loci, indiv_id, ploidy = 2,
     ploidy = max_ploidy,
     class = "vctrs_bigSNP"
   )
-  attr(new_vectr, "fbm_ploidy") <- fbm_ploidy
-  new_vectr
+  .gt_set_fbm_ploidy(new_vectr, fbm_ploidy)
+}
+
+# set the per-row ploidies ("fbm_ploidy", for all the rows of the FBM) of a
+# vctrs_bigSNP, and "fbm_ploidy_single": whether they are all the same. A
+# single-ploidy FBM can not give a stale ploidy label, so vec_restore() skips
+# the refresh of the label for such data (the standard diploid case), at no
+# cost (see .gt_refresh_ploidy()). Always set "fbm_ploidy" with this
+# function, so that the two attributes agree; gt_load() adds
+# "fbm_ploidy_single" to objects saved before it existed.
+# @param x a vctrs_bigSNP
+# @param fbm_ploidy the ploidy of each row of the FBM (or NULL)
+# @returns x with the two attributes
+# @keywords internal
+# @noRd
+.gt_set_fbm_ploidy <- function(x, fbm_ploidy) {
+  attr(x, "fbm_ploidy") <- fbm_ploidy
+  attr(x, "fbm_ploidy_single") <- .gt_is_single_ploidy(fbm_ploidy)
+  x
+}
+
+# whether all the per-row ploidies of an FBM are the same (also with none)
+.gt_is_single_ploidy <- function(fbm_ploidy) {
+  length(fbm_ploidy) == 0 || isTRUE(all(fbm_ploidy == fbm_ploidy[1]))
 }
 
 #' @export
@@ -662,6 +687,221 @@ summary.vctrs_bigSNP <- function(object, ...) {
   summary(rep("bigSNP-genotypes", length(object)))
 }
 
+# vctrs methods that keep the ploidy label of a vctrs_bigSNP up to date ------
+#
+# The data of a vctrs_bigSNP are the rows of the FBM that it holds, and its
+# attributes (the FBM, the loci, the per-row ploidies in "fbm_ploidy", ...)
+# are shared by all its subsets, except the top-level label "ploidy", which
+# describes the individuals held (see show_ploidy()).
+
+# vctrs rebuilds the column with vec_restore() whenever individuals are
+# subset (`[`, filter(), slice(), arrange(), group_split(), the subsets of
+# grouped computations, vctrs::vec_slice(), ...), combined
+# (vctrs::vec_c(), dplyr::bind_rows(), tidyr::unnest()) or assigned
+# (vctrs::vec_assign()): after the default method has copied the attributes
+# of `to`, the ploidy label is refreshed from the individuals that the
+# column now holds (e.g. a mixed-ploidy label becomes 2 for a subset of
+# diploids)
+#' @exportS3Method vctrs::vec_restore
+#' @noRd
+vec_restore.vctrs_bigSNP <- function(x, to, ...) {
+  # what the methods for vctrs_vctr do (vctrs:::vec_restore.vctrs_vctr() and
+  # the default method), written out because this runs on every subset, and
+  # NextMethod() would cost more than the restore itself: `x` (the rows) gets
+  # all the attributes of `to`, but keeps its own names
+  if (typeof(x) != typeof(to)) {
+    # (the method of vctrs_vctr gives the error)
+    return(NextMethod())
+  }
+  attrs <- attributes(to)
+  attrs[["names"]] <- names(x)
+  attributes(x) <- attrs
+  # a single-ploidy FBM (the standard diploid case) can not give a stale
+  # label: nothing else to do
+  if (isTRUE(attrs[["fbm_ploidy_single"]])) {
+    return(x)
+  }
+  # otherwise, refresh the ploidy label from the individuals held
+  .gt_refresh_ploidy(x)
+}
+
+# the common ploidy label of two vctrs_bigSNP of the same FBM, whose labels
+# can differ because each was refreshed from the individuals it holds (see
+# .gt_refresh_ploidy()), or NULL if they can not be combined. The common
+# label must describe all the individuals of both, before
+# .gt_refresh_ploidy() refines it from the individuals of the combination:
+# - equal labels are kept;
+# - diploid (2) and pseudohaploid (-2) give pseudohaploid (-2);
+# - other different labels (e.g. 2 and 4, or 0 and 2) give mixed (0);
+# - pseudohaploid with any label other than 2 gives NULL: pseudohaploids
+#   are only set in diploid data, so such labels can only come from the same
+#   FBM if gt_pseudohaploid() was used on the diploids of mixed-ploidy data,
+#   and gt_pseudohaploid() then gives its result its own "fbm_ploidy", which
+#   makes the two vctrs_bigSNP different types anyway.
+# @param x_ploidy,y_ploidy the "ploidy" attributes of the two vctrs_bigSNP
+# @returns the common label, or NULL
+# @keywords internal
+# @noRd
+.gt_common_ploidy <- function(x_ploidy, y_ploidy) {
+  # a missing label can not be combined with anything
+  if (length(x_ploidy) != 1 || length(y_ploidy) != 1) {
+    return(NULL)
+  }
+  if (x_ploidy == y_ploidy) {
+    return(x_ploidy)
+  }
+  if (x_ploidy %in% c(2, -2) && y_ploidy %in% c(2, -2)) {
+    return(-2)
+  }
+  if (x_ploidy != -2 && y_ploidy != -2) {
+    return(0)
+  }
+  NULL
+}
+
+# the common type of two vctrs_bigSNP (e.g. in vctrs::vec_c(),
+# dplyr::bind_rows() or tidyr::unnest()): the same vctrs_bigSNP whatever the
+# individuals each holds, with the common ploidy label. Without this method,
+# vctrs would refuse to combine two subsets of the same gen_tibble whose
+# labels were refreshed to different values (e.g. its diploids and its
+# tetraploids)
+#' @exportS3Method vctrs::vec_ptype2
+#' @noRd
+vec_ptype2.vctrs_bigSNP.vctrs_bigSNP <- function(x, y, ...) {
+  common_ploidy <- .gt_common_ploidy(attr(x, "ploidy"), attr(y, "ploidy"))
+  if (!is.null(common_ploidy)) {
+    # give both the common label (on their prototypes, without individuals,
+    # so that the data are not copied)
+    x <- vctrs::vec_ptype(x)
+    y <- vctrs::vec_ptype(y)
+    attr(x, "ploidy") <- common_ploidy
+    attr(y, "ploidy") <- common_ploidy
+  }
+  # the default method checks that all the other attributes (the FBM, the
+  # loci, ...) are identical, and refuses to combine them otherwise
+  vctrs::vec_default_ptype2(x, y, ...)
+}
+
+# casting a vctrs_bigSNP to another of the same FBM (e.g. to their common
+# type in vctrs::vec_c(), or to the type of a column in dplyr::rows_append()
+# or in assignments): the individuals, and so their label, are unchanged,
+# whatever the label of `to`. The combination that follows gets the label of
+# all the individuals (vec_ptype2() above, then vec_restore()), and so do
+# assignments with `[<-` and `[[<-` (see below). The cast is refused, as by
+# the default method, if the two labels can not be combined, or if the other
+# attributes differ (a different FBM, other loci, ...).
+# Pseudohaploid genotypes (label -2) can not be cast to genotypes with
+# another label: vctrs::vec_assign() (used by dplyr::rows_update(),
+# dplyr::rows_upsert(), and `x[i, ] <- y` on a tibble) and combinations with
+# a given prototype (e.g. vctrs::vec_c(.ptype =), dplyr::if_else(ptype =))
+# rebuild the result with the label of `to`, and the pseudohaploids would
+# then be taken as haploids (individuals of ploidy 1, whose dosages are 0 or
+# 1, while those of pseudohaploids are 0 or 2), giving wrong allele
+# frequencies. The error names the ways that flag the result as
+# pseudohaploid. Pseudohaploid genotypes without individuals (no rows, or
+# only missing rows) are cast, as they add no pseudohaploid.
+#' @exportS3Method vctrs::vec_cast
+#' @noRd
+vec_cast.vctrs_bigSNP.vctrs_bigSNP <- function(x, to, ...) {
+  x_ploidy <- attr(x, "ploidy")
+  to_ploidy <- attr(to, "ploidy")
+  if (!is.null(.gt_common_ploidy(x_ploidy, to_ploidy))) {
+    # check all the other attributes with the default method (which returns
+    # `x` if they are identical to those of `to`)
+    attr(x, "ploidy") <- to_ploidy
+    out <- vctrs::vec_default_cast(x, to, ...)
+    # (values without individuals, e.g. no rows, or only the missing rows
+    # added by a join, bring no pseudohaploid)
+    if (x_ploidy == -2 && to_ploidy != -2 && !all(is.na(unclass(x)))) {
+      stop_cast_pseudohaploid()
+    }
+    # and keep the label of the individuals of x
+    attr(out, "ploidy") <- x_ploidy
+    return(out)
+  }
+  vctrs::vec_default_cast(x, to, ...)
+}
+
+# the error of vec_cast.vctrs_bigSNP.vctrs_bigSNP() for pseudohaploid
+# genotypes cast to genotypes that are not pseudohaploid
+stop_cast_pseudohaploid <- function() {
+  stop(
+    "pseudohaploid genotypes can not be cast to genotypes that are not ",
+    "pseudohaploid (their ploidy label would be wrong, and they would be ",
+    "taken as haploids): combine them with dplyr::bind_rows() or rbind(), ",
+    "or assign them with `[<-` on the genotypes column (e.g. ",
+    "x$genotypes[i] <- y$genotypes), which flag the result as pseudohaploid; ",
+    "functions that cast their second argument to the type of the first ",
+    "(e.g. dplyr::rows_append()) work with the pseudohaploid data first, and ",
+    "steps can be done in another order (e.g. dplyr::rows_insert() before ",
+    "dplyr::rows_update(), when the update would remove the last ",
+    "pseudohaploid)",
+    call. = FALSE
+  )
+}
+
+# the ploidy label of a vctrs_bigSNP with label `x_ploidy` after `value` is
+# assigned to some of its elements (with `[<-` or `[[<-`): a label that
+# describes both its individuals and those of `value` (see
+# .gt_common_ploidy()), which .gt_refresh_ploidy() then refines from the
+# individuals it holds after the assignment. Values that are not a
+# vctrs_bigSNP (e.g. NA) bring no labelled individuals, so the label of the
+# column is kept: .gt_refresh_ploidy() then refines it for mixed and
+# pseudohaploid FBMs (e.g. 2 once NA replaces the tetraploids of mixed data,
+# or the pseudohaploids), while it returns at once for single-ploidy FBMs,
+# whose label is then still right
+# @param x_ploidy the "ploidy" attribute of the vctrs_bigSNP assigned to
+# @param value the value assigned
+# @returns the label, or `x_ploidy` if the labels can not be combined (the
+#   cast of value then fails)
+# @keywords internal
+# @noRd
+.gt_assigned_ploidy <- function(x_ploidy, value) {
+  if (length(x_ploidy) != 1) {
+    return(x_ploidy)
+  }
+  if (inherits(value, "vctrs_bigSNP")) {
+    common_ploidy <- .gt_common_ploidy(x_ploidy, attr(value, "ploidy"))
+    if (is.null(common_ploidy)) {
+      return(x_ploidy)
+    }
+    return(common_ploidy)
+  }
+  x_ploidy
+}
+
+# assigning to some elements of a vctrs_bigSNP (e.g.
+# `x$genotypes[3:4] <- x$genotypes[1:2]`, or the assignments made by base
+# rbind() and unsplit() of data frames): the methods of vctrs_vctr cast the
+# value and assign it without vec_restore(), keeping the label of `x`, so the
+# label is set here to one that describes the individuals of both, and then
+# refined from the individuals held after the assignment
+#' @export
+#' @noRd
+`[<-.vctrs_bigSNP` <- function(x, i, value) {
+  # give x the label of both (before value is cast to the type of x, so that
+  # pseudohaploids can be assigned to genotypes that are not pseudohaploid)
+  new_ploidy <- .gt_assigned_ploidy(attr(x, "ploidy"), value)
+  if (!is.null(new_ploidy)) {
+    attr(x, "ploidy") <- new_ploidy
+  }
+  # cast value and assign it (the method of vctrs_vctr)
+  out <- NextMethod()
+  .gt_refresh_ploidy(out)
+}
+
+#' @export
+#' @noRd
+`[[<-.vctrs_bigSNP` <- function(x, ..., value) {
+  # give x the label of both (see `[<-.vctrs_bigSNP`)
+  new_ploidy <- .gt_assigned_ploidy(attr(x, "ploidy"), value)
+  if (!is.null(new_ploidy)) {
+    attr(x, "ploidy") <- new_ploidy
+  }
+  # cast value and assign it (the method of vctrs_vctr)
+  out <- NextMethod()
+  .gt_refresh_ploidy(out)
+}
 
 ################################################################################
 

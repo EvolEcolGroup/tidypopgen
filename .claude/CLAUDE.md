@@ -24,6 +24,19 @@
   flags (the last `-O` wins).
 - When briefing subagents that build or benchmark this package, pass these
   rules on explicitly.
+- Before timing or changing compiled code, read `dev_notes/benchmarking.md`
+  (builds, datasets, the window scripts for manica01, the A B B A A B
+  procedure, the numbers to compare with). Compare builds within one timing
+  window: the same build moved by up to 10% between windows of one day.
+- When a build is slower with the same code, count instructions first
+  (`dev_notes/benchmarking/count_all.sh` on the laptop) and, on manica01,
+  per-process counters (`king_counters.sh`): placement, not code, caused
+  three slowdowns in the November 2026 review.
+- After changing the pairwise row kernels or the AVX2 KING kernel, check
+  their loops with `dev_notes/benchmarking/loop_layout.py <so>` (no "x64"
+  or "jcc32" flag on a hot word loop); buffers read with SIMD loads wider
+  than 16 bytes must start on 64 bytes (`pw_align64()`), as a
+  `std::vector` only guarantees 16.
 
 ## `[skip ci]` skips CI for the whole push, and for squash merges
 

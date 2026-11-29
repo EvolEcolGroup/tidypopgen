@@ -2,6 +2,7 @@
 #include <cstring>
 #include <cstdint>
 #include <vector>
+#include "shared_helpers.h"
 using namespace Rcpp;
 
 /******************************************************************************/
@@ -151,12 +152,10 @@ inline void prefetch_slot(const void* a) {
 #endif
 }
 
+// the hash of the address of a CHARSXP (with the first round of the final
+// mix of MurmurHash3, mix64(); the slot is given by its top bits)
 inline uint64_t string_address_hash(SEXP s) {
-  uint64_t a = (uint64_t)(uintptr_t) s;
-  a ^= a >> 33;
-  a *= 0xff51afd7ed558ccdULL;
-  a ^= a >> 33;
-  return a;
+  return mix64<1>((uint64_t)(uintptr_t) s);
 }
 } // namespace
 

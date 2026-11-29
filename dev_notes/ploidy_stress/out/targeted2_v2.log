@@ -1,0 +1,17 @@
+FAIL  pseudohaploids among the diploids of mix24: label -2, checks 
+    pseudohaploids: 4 label -2 max code 4 
+PASS  ... gt_pca() on them (high code): clear error 
+PASS  ... gt_update_backingfile(): CODE_012, -2, checks 
+PASS  ... their diploids only (label 2), then gt_update_backingfile() 
+PASS  ... rbind(Q, dip) and rbind(dip, Q) 
+PASS  ... rbind(Q, pseudo) 
+PASS  ... gt_pseudohaploid() again on Q (re-run) 
+PASS  ... bind_rows(Q with its pseudohaploids removed, Q pseudohaploids) 
+PASS  ... combining Q with pieces of the original mixed data is refused 
+PASS  ... rows_update() of Q's pseudohaploids into Q's diploids: refused 
+PASS  merge() of a gen_tibble with metadata 
+PASS  grouped indiv_het_obs() on pseudohaploid data 
+PASS  group_map(loci_alt_freq) on mix236 equals the grouped oracle 
+PASS  group_map(loci_alt_freq) on pseudohaploid data equals the oracle 
+PASS  reframe(loci_alt_freq(genotypes)) on mix124 equals the oracle 
+PASS  pop_het_obs()/pairwise_pop_fst() on mixed data refuse, on its diploids accept 

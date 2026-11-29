@@ -1,0 +1,5 @@
+"dataset","fn","threads","med_A","min_A","max_A","med_B","min_B","max_B","ratio_B_A","same_output","errors"
+"aadr_dg","pairwise_allele_sharing",1,113.028,112.981,113.384,110.224,109.935,110.234,0.975,TRUE,""
+"aadr_dg","pairwise_allele_sharing",4,30.822,30.806,30.859,28.425,28.344,28.43,0.922,TRUE,""
+"aadr_dg","pairwise_ibs",1,89.987,89.858,90.318,96.716,96.695,96.8,1.075,TRUE,""
+"aadr_dg","pairwise_ibs",4,24.86,24.836,24.909,25.269,25.113,25.371,1.016,TRUE,""
