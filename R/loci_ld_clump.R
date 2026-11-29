@@ -175,39 +175,37 @@ loci_ld_clump.vctrs_bigSNP <- function(
   } else if (length(S) != n_loci) {
     stop("Length of 'S' must equal length(.gt_fbm_cols(.x)) or ncol(FBM).")
   }
-  # the loci used, split by chromosome (each in increasing position)
-  used <- rep(TRUE, n_loci)
+  # the loci used: not excluded, and on a chromosome (loci with a missing
+  # chromosome are in none, so they are not kept)
+  used <- !is.na(loci$chromosome)
   used[exclude] <- FALSE
-  by_chrom <- split(which(used), loci$chromosome[used])
-
-  # clump each chromosome
-  keep_id <- lapply(by_chrom, function(idx) {
-    if (use_positions) {
-      pos <- as.double(loci$position[idx])
-      size_pos <- size * 1000 # kb to bp
-    } else {
-      # (the window counts the loci used)
-      pos <- as.double(seq_along(idx))
-      size_pos <- size
-    }
-    # the loci in order of importance (as bigsnpr, ties in their order)
-    ord <- order(S[idx], decreasing = TRUE)
-    keep <- ld_clump_cpp(
-      BM = attr(.x, "fbm"),
-      rowInd = vctrs::vec_data(.x),
-      colInd = loci$big_index[idx],
-      ordInd = ord,
-      rankInd = match(seq_along(ord), ord),
-      pos = pos,
-      size = size_pos,
-      thr = thr_r2,
-      min_shared = min_shared,
-      remove_insufficient = insufficient == "remove",
-      ncores = n_cores
-    )
-    idx[keep == 1]
-  })
-  to_keep_id <- sort(unlist(keep_id, use.names = FALSE))
+  used_id <- which(used)
+  # the chromosomes, as runs of adjacent loci (checked above), each in
+  # increasing position
+  chrom_runs <- vctrs::vec_unrep(loci$chromosome[used_id])
+  # the loci of each chromosome in order of importance (as bigsnpr, ties in
+  # their order): one radix sort of all the loci, by chromosome and then by
+  # decreasing importance
+  chrom_code <- rep.int(seq_along(chrom_runs$times), chrom_runs$times)
+  ord <- order(chrom_code, S[used_id],
+    decreasing = c(FALSE, TRUE), method = "radix"
+  )
+  # clump each chromosome; the window is in bp, or in loci used (the loci of
+  # a chromosome are consecutive among the loci used)
+  keep <- ld_clump_cpp(
+    BM = attr(.x, "fbm"),
+    rowInd = vctrs::vec_data(.x),
+    colInd = loci$big_index[used_id],
+    chrom_size = chrom_runs$times,
+    ordInd = ord,
+    pos = if (use_positions) loci$position[used_id] else seq_along(used_id),
+    size = if (use_positions) size * 1000 else size,
+    thr = thr_r2,
+    min_shared = min_shared,
+    remove_insufficient = insufficient == "remove",
+    ncores = n_cores
+  )
+  to_keep_id <- used_id[keep == 1L]
 
   if (return_id) {
     to_keep_id

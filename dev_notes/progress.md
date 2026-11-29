@@ -4,6 +4,21 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-11-29 (laptopX1 and manica01): LD pruning and clumping across chromosomes; memory check
+
+- **Branch `ld_prune_parallel`** (from `dev` `8f51b9a2`): `loci_ld_prune()`
+  prunes the chromosomes in parallel in one C++ call, each packing its loci
+  into a ring buffer as the window moves (`60df9cc9`); `loci_ld_clump()`
+  takes all the chromosomes in one call, many small ones in parallel
+  (`c1932dbb`, `a81a36f6`). Loci kept identical to `dev` (256 + 152
+  comparisons); full suite 6,693 passes.
+- **Numbers** (manica01, 8 threads): pruning HGDP650 0.42 -> 0.17 s, SGDP
+  4.02 -> 0.92 s, SGDP 500 kb 57.1 -> 7.75 s; clumping HGDP650 0.84x, SGDP
+  1.02x; RAD (13M contigs) pruning 1,070 -> 16 s (smoke, 2 threads).
+- **Memory check** (Andrea's request): `benchmarking/memory_check/`, a whole
+  workflow on HGDP650 capped at 1 GB; `dev` and the branch pass.
+- **Topics:** `ld_missing.md`, `benchmarking.md`, `memory_check/README.md`.
+
 ## 2026-11-29 (laptopX1): thread management, PR #254
 
 - **Audit** (two read-only searches, then CPU/elapsed of every parallel

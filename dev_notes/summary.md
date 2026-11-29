@@ -1,8 +1,9 @@
 # tidypopgen: summary
 
-Updated 2026-11-29 (laptopX1: thread management, PR #254 open; earlier,
-laptopX1 and manica01: code review of the C++ code, with follow-ups, merged
-by PR #253; 1.1.0 accepted by CRAN and tagged). One section: the package's issue in dramanica/claude_jobs,
+Updated 2026-11-29 (laptopX1 and manica01: LD pruning and clumping across
+chromosomes, branch `ld_prune_parallel`, and a memory check; earlier: thread
+management merged by PR #254, the C++ review by PR #253; 1.1.0 accepted by
+CRAN and tagged). One section: the package's issue in dramanica/claude_jobs,
 with the single list of its tasks. Its first paragraph, status and next
 steps are copied into the issue (`scripts/sync_issue.py`).
 
@@ -10,9 +11,21 @@ steps are copied into the issue (`scripts/sync_issue.py`).
 
 Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
 
-**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`) and `dev` is 1.1.0.9002 with the experimental ancestry tracts (#245), sex chromosomes and mtDNA (#250) and the C++ review (#253: CI clean on every OS; ASAN, UBSAN and valgrind clean in tidypopgen). PR #254 (thread management, 1.1.0.9003) is open, its tests passing locally: `n_cores` now controls every thread a call uses (at most 1.06 cores at `n_cores = 1`, from up to 3.1), and `tidypopgen_cores()` sets it once per session. Handover: `dev_notes/handover.md`, `thread_management.md` and `code_review_2026-11_cpp.md` on `dev`.
+**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`) and `dev` is 1.1.0.9003 with the C++ review (#253) and thread management (#254). PR #255 (`ld_prune_parallel`, 1.1.0.9004, CI passing) prunes the chromosomes in parallel and clumps all of them in one call: pruning 2.5-7x faster on 8 cores (HGDP650, SGDP), and 67x on data with millions of contigs (RAD), with identical loci and less memory; PR #256 (`loci_order_contigs`) makes `is_loci_table_ordered()` 10x faster on RAD's contig names. Handover: `dev_notes/handover.md` and `ld_missing.md` on `ld_prune_parallel`.
 
-Thread management (29 Nov, PR #254): an audit found that OpenMP and the
+LD across chromosomes (29 Nov, branch `ld_prune_parallel`): pruning ran
+each chromosome from R with its packing in parallel and its window loop on
+one core; now the chromosomes are pruned in parallel in one C++ call, each
+packing its loci into a small ring buffer as the window moves (HGDP650 on
+8 threads 0.42 -> 0.17 s, SGDP 4.0 -> 0.9 s, SGDP with 500 kb windows
+57 -> 7.8 s). Clumping, already parallel within a chromosome, takes all the
+chromosomes in one call, with many small ones in parallel: unchanged on
+HGDP650 and SGDP (0.84x and 1.02x on 8 threads), and on RAD's 13M contigs
+pruning goes from 18 min (8 GB of RSS) to 16 s. A memory check (Andrea)
+now runs a whole workflow on HGDP650 capped at 1 GB
+(`benchmarking/memory_check/`): `dev` and the branch pass.
+
+Thread management (29 Nov, PR #254, merged): an audit found that OpenMP and the
 bigstatsr workers kept to `n_cores`, but the BLAS did not (with
 `n_cores = 1`, `pairwise_grm("plink")` used 3 cores of 4 and `predict()`
 3.1), nor xgboost 3 (2.7), and that ten functions had no `n_cores`. Now
@@ -57,7 +70,7 @@ stored as homozygotes (as PLINK), and about 40 diploid-autosome functions
 leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
-- [ ] **P2** [review] Review and merge PR #254 (thread management, 1.1.0.9003), then tick or revert the boxes of `code_review_2026-11_cpp.md` (PR #253, merged), at leisure: a revert is a new commit on `dev`.
+- [ ] **P2** [review] Review and merge PR #255 (pruning and clumping across chromosomes, the memory check) and PR #256 (`is_loci_table_ordered()` on millions of contigs): both bump to 1.1.0.9004, so the second needs `dev` merged in and 1.1.0.9005; then tick or revert the boxes of `code_review_2026-11_cpp.md` (PR #253, merged), at leisure.
 - [ ] **P2** [andrea] Make a GitHub release for `v1.1.0` (blocked for Claude by a permission check): `gh release create v1.1.0 --verify-tag` with the 1.1.0 NEWS.
 - [ ] **P2** [desktop] Re-time the HGDP650 PCA/DAPC/pcadapt/LD benchmarks on the P-cores (scripts in `dev_notes/benchmarking/`), and the speed of 1 vs 8 cores of PR #254's new defaults and of ADMIXTURE `-j` (`dev_notes/thread_management/run_speed.sh`): medians in `gt_pca.md`, `ld_missing.md`, `thread_management.md`.
 - [ ] **P2** [claude] Keep optimising, after `codereview_cpp` is merged: pcadapt's t-scores, the GRM's count of shared loci, the DAPC regression, the other KING and VCF merge ideas: done when >5% faster with identical outputs.
@@ -67,7 +80,6 @@ leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 - [ ] **P3** [cleanup] Delete the merged branches `codereview_cpp` (remote and local) and `cr_cpp_*`, and the worktree `wt_cr` (blocked for Claude by a permission check; handover task 1), then tidypopgl's `indiv_missingness.gl_tbl()` (handover backlog); `revdep/` on the laptop's annex and the 27 Nov `R CMD check` output on manica01; ask before deleting the benchmark data and prototypes on the laptop's annex (`bench_*`, `test_timing/`, `proj_proto/`, `ld_src/`) and in `~/claude_work/tidypopgen/` on the desktop.
 
 **Done**
-- PR #254 opened (thread management; audit, 10 commits, before and after measurements): 29 Nov.
-- PR #253 merged into `dev` (merge commit `d72ba056`): the C++ review and its follow-ups (PCA and projection, ploidy label, parallel `indiv_*`); CI clean on every OS; ASAN and UBSAN clean: 29 Nov.
-- Memory checks of #253 on rhub: macOS ASAN+UBSAN clean, valgrind with no error or leak in tidypopgen (only LEA's known invalid write and errors in R and system libraries): 29 Nov.
-- Code review of the C++ code on `codereview_cpp` (81 commits; `code_review_2026-11_cpp.md`, `benchmarking.md`); Andrea's five decisions implemented and verified; the package-split decision moved to the backlog of `handover.md`: 28 Nov.
+- PR #255 opened (`ld_prune_parallel`: pruning in parallel over chromosomes, clumping in one call, the memory check; CodeRabbit's review addressed): 29 Nov.
+- PR #256 opened (`loci_order_contigs`: `is_loci_table_ordered()` on RAD 4.85 -> 0.46 s): 29 Nov.
+- PR #254 merged into `dev` (thread management, 1.1.0.9003): 29 Nov.

@@ -168,20 +168,37 @@ test_that("loci_ld_clump uses pairs genotyped together in min_shared", {
     loci_ld_clump(pair_gt, min_shared = 5, insufficient = "remove"),
     c(FALSE, TRUE)
   )
-  # the C++ code checks that the order of the loci is a permutation, and
-  # their ranks its inverse (otherwise threads could wait forever)
-  clump_cpp <- function(ord, rank) {
+  # the C++ code checks that the order of the loci is a permutation of the
+  # loci of each chromosome, and that the chromosomes cover the loci
+  # (otherwise threads could wait forever)
+  clump_cpp <- function(ord, chrom_size = 2L) {
     ld_clump_cpp(.gt_get_fbm(pair_gt), .gt_fbm_rows(pair_gt),
       .gt_fbm_cols(pair_gt),
-      ordInd = ord, rankInd = rank, pos = c(1000, 2000), size = 5000,
-      thr = 0.2, min_shared = 2, remove_insufficient = FALSE, ncores = 1
+      chrom_size = chrom_size, ordInd = ord, pos = c(1000, 2000),
+      size = 5000, thr = 0.2, min_shared = 2, remove_insufficient = FALSE,
+      ncores = 1
     )
   }
-  expect_identical(clump_cpp(2:1, 2:1), c(0L, 1L))
-  expect_error(clump_cpp(c(2L, 3L), 2:1), "permutation")
-  expect_error(clump_cpp(c(2L, NA), 2:1), "permutation")
-  expect_error(clump_cpp(c(1L, 1L), 1:2), "permutation")
-  expect_error(clump_cpp(2:1, 1:2), "permutation")
+  expect_identical(clump_cpp(2:1), c(0L, 1L))
+  # as two chromosomes, both loci are kept
+  expect_identical(clump_cpp(1:2, c(1L, 1L)), c(1L, 1L))
+  expect_error(clump_cpp(c(2L, 3L)), "permutation")
+  expect_error(clump_cpp(c(2L, NA)), "permutation")
+  expect_error(clump_cpp(c(1L, 1L)), "permutation")
+  expect_error(clump_cpp(2:1, c(1L, 1L)), "permutation")
+  expect_error(clump_cpp(2:1, 1L), "chrom_size")
+  expect_error(clump_cpp(2:1, c(1L, 2L)), "chrom_size")
+  # positions must be numeric, with one per locus
+  clump_pos <- function(pos) {
+    ld_clump_cpp(.gt_get_fbm(pair_gt), .gt_fbm_rows(pair_gt),
+      .gt_fbm_cols(pair_gt),
+      chrom_size = 2L, ordInd = 2:1, pos = pos, size = 5000, thr = 0.2,
+      min_shared = 2, remove_insufficient = FALSE, ncores = 1
+    )
+  }
+  expect_identical(clump_pos(c(1000L, 2000L)), c(0L, 1L))
+  expect_error(clump_pos(c("1000", "2000")), "numeric vector")
+  expect_error(clump_pos(1000), "one value per locus")
 })
 
 test_that("loci_ld_clump windows include loci at their size", {
@@ -405,6 +422,38 @@ test_that("loci_ld_clump returns the same as bigsnpr", {
   expect_true(all(ind.keep == ind))
 })
 
+
+test_that("loci_ld_clump matches bigsnpr with many small chromosomes", {
+  # the loci of the example in 97 contigs of at most 10 loci: many small
+  # chromosomes are clumped in parallel, each on one thread (a single
+  # chromosome is clumped with its loci in parallel), and bigsnpr clumps
+  # each chromosome on its own. (The threshold is not 0.2: one pair of these
+  # loci has an r2 of exactly 0.2, which bigsnpr computes in floating point
+  # a little above 0.2, so that it removes a locus kept here.)
+  bedfile <- system.file("extdata/related/families.bed", package = "tidypopgen")
+  contig_gt <- gen_tibble(bedfile,
+    quiet = TRUE, backingfile = tempfile(),
+    valid_alleles = c("1", "2")
+  )
+  contig_gt <- gt_impute_simple(contig_gt, method = "mode")
+  gt_set_imputed(contig_gt, TRUE)
+  contig <- (seq_len(count_loci(contig_gt)) - 1) %/% 10 + 1
+  show_loci(contig_gt)$chromosome <- factor(contig)
+  # bigsnpr on the genotypes imputed the same way
+  bigsnp <- bigsnpr::snp_attach(
+    bigsnpr::snp_readBed(bedfile, backingfile = tempfile())
+  )
+  bigsnp_keep <- bigsnpr::snp_clumping(
+    bigsnpr::snp_fastImputeSimple(bigsnp$genotypes, method = "mode"),
+    infos.chr = contig,
+    infos.pos = bigsnp$map$physical.pos,
+    thr.r2 = 0.21
+  )
+  for (n_cores in 1:2) {
+    keep <- loci_ld_clump(contig_gt, thr_r2 = 0.21, n_cores = n_cores)
+    expect_identical(which(keep), bigsnp_keep)
+  }
+})
 
 test_that("loci_ld_clump error unsorted loci", {
   pop_b <- gen_tibble(

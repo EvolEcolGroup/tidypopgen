@@ -1,0 +1,2 @@
+"dataset","fn","threads","med_A","min_A","max_A","med_B","min_B","max_B","ratio_B_A","same_output","errors"
+"sgdp","loci_ld_clump",8,49.362,48.139,49.391,47.899,47.873,48.808,0.97,TRUE,""
