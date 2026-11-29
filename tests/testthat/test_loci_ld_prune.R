@@ -82,6 +82,34 @@ test_that("loci_ld_prune matches plink --indep-pairwise", {
   )
 })
 
+test_that("loci_ld_prune keeps PLINK's loci whatever n_cores", {
+  # the chromosomes are pruned in parallel, each packed as its window moves,
+  # or, when one holds most of the loci (as here with chromosome 1 alone and
+  # two cores), one after the other, each packed first; PLINK prunes each
+  # chromosome on its own, so pruning chromosome 1 alone keeps its loci of
+  # the .prune.in file
+  chr1_gt <- ld_gt %>% select_loci_if(loci_chromosomes(genotypes) == "1")
+  for (s in list(list("w20_s5_r02", 20, 5, 0.2, FALSE),
+                 list("w50kb_s1_r02", 50, 1, 0.2, TRUE))) {
+    plink_in <- readLines(file.path(plink_dir, paste0(s[[1]], ".prune.in")))
+    for (n_cores in 1:2) {
+      keep <- loci_ld_prune(ld_gt,
+        window_size = s[[2]], step_size = s[[3]], thr_r2 = s[[4]],
+        window_in_kb = s[[5]], n_cores = n_cores
+      )
+      expect_identical(loci_names(ld_gt)[keep], plink_in)
+      keep <- loci_ld_prune(chr1_gt,
+        window_size = s[[2]], step_size = s[[3]], thr_r2 = s[[4]],
+        window_in_kb = s[[5]], n_cores = n_cores
+      )
+      expect_identical(
+        loci_names(chr1_gt)[keep],
+        intersect(plink_in, loci_names(chr1_gt))
+      )
+    }
+  }
+})
+
 test_that("r2 and pruning match PLINK with several words per locus", {
   # the individuals of the PLINK fixture stacked three times: each bit plane
   # of a locus then takes three 64-bit words (180 individuals, the last word
