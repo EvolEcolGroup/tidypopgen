@@ -215,3 +215,45 @@ test_that("the label of single-ploidy FBMs is not refreshed", {
   gt_file <- gt_save(old_gt, file_name = tempfile(), quiet = TRUE)[1]
   expect_false(attr(gt_load(gt_file)$genotypes, "fbm_ploidy_single"))
 })
+
+test_that("assigning missing genotypes keeps or refines the ploidy label", {
+  test_loci <- data.frame(
+    name = paste0("rs", 1:4),
+    chromosome = c(1, 1, 2, 2),
+    position = c(3, 5, 23, 456),
+    genetic_dist = as.double(rep(0, 4)),
+    allele_ref = c("A", "T", "C", "G"),
+    allele_alt = c("T", "C", "G", "A")
+  )
+  # single-ploidy data keep their label (NA adds no individual)
+  for (ploidy in c(1, 2, 4)) {
+    single_gt <- gen_tibble(
+      x = matrix(c(0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1), 4),
+      loci = test_loci,
+      indiv_meta = data.frame(id = letters[1:4], population = "A"),
+      ploidy = ploidy, backingfile = tempfile(), quiet = TRUE
+    )
+    z <- single_gt
+    z$genotypes[1] <- NA
+    expect_equal(show_ploidy(z), ploidy)
+    expect_equal(show_ploidy(z[2:4, ]), ploidy)
+    # (diploid functions accept such diploids)
+    if (ploidy == 2) {
+      expect_no_error(indiv_inbreeding(z[2:4, ]))
+    }
+    z <- single_gt
+    z$genotypes[[1]] <- NA
+    expect_equal(show_ploidy(z), ploidy)
+    expect_equal(show_ploidy(replace(single_gt$genotypes, 1, NA)), ploidy)
+    z <- as.data.frame(single_gt)
+    z[1, ] <- NA
+    expect_equal(show_ploidy(z$genotypes), ploidy)
+  }
+  # mixed data are refined from the individuals that remain
+  test_gt <- mixed_ploidy_gt()
+  z <- test_gt
+  z$genotypes[3] <- NA
+  expect_equal(show_ploidy(z), 0)
+  z$genotypes[4] <- NA
+  expect_equal(show_ploidy(z), 2)
+})

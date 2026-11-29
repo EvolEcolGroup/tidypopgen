@@ -839,9 +839,11 @@ stop_cast_pseudohaploid <- function() {
 # describes both its individuals and those of `value` (see
 # .gt_common_ploidy()), which .gt_refresh_ploidy() then refines from the
 # individuals it holds after the assignment. Values that are not a
-# vctrs_bigSNP (e.g. NA) bring no labelled individuals, so the label becomes
-# mixed (0), or stays pseudohaploid (-2), before it is refined (e.g. a
-# diploid label stays 2 if the column still only holds diploids)
+# vctrs_bigSNP (e.g. NA) bring no labelled individuals, so the label of the
+# column is kept: .gt_refresh_ploidy() then refines it for mixed and
+# pseudohaploid FBMs (e.g. 2 once NA replaces the tetraploids of mixed data,
+# or the pseudohaploids), while it returns at once for single-ploidy FBMs,
+# whose label is then still right
 # @param x_ploidy the "ploidy" attribute of the vctrs_bigSNP assigned to
 # @param value the value assigned
 # @returns the label, or `x_ploidy` if the labels can not be combined (the
@@ -859,7 +861,7 @@ stop_cast_pseudohaploid <- function() {
     }
     return(common_ploidy)
   }
-  if (x_ploidy == -2) -2 else 0
+  x_ploidy
 }
 
 # assigning to some elements of a vctrs_bigSNP (e.g.

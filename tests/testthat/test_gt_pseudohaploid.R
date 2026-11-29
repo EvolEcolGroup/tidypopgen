@@ -385,6 +385,14 @@ test_that("any subset without pseudohaploids is diploid", {
     vctrs::vec_c(pseudo_gt$genotypes, .ptype = dip_gt$genotypes[0]),
     "pseudohaploid genotypes can not be cast"
   )
+  # missing genotypes over the pseudohaploids (b, d, f) leave diploid data,
+  # and over a diploid leave pseudohaploid data
+  na_gt <- test_gt_pseudo
+  na_gt$genotypes[c(2, 4, 6)] <- NA
+  expect_equal(show_ploidy(na_gt), 2)
+  na_gt <- test_gt_pseudo
+  na_gt$genotypes[1] <- NA
+  expect_equal(show_ploidy(na_gt), -2)
   # but a pseudohaploid assigned among diploids with `[<-` gives
   # pseudohaploid data
   dip_gt$genotypes[1] <- test_gt_pseudo$genotypes[2]
