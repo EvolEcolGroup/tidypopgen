@@ -119,7 +119,11 @@
 #'   loci with 45% missing genotypes took 32 s (62 s with PLINK 1.9), and
 #'   1,000 individuals and 300,000 complete loci 7 s (8 s with PLINK, 11 s
 #'   with the former [gt_pca_partialSVD()]); with R's reference BLAS
-#'   (`engine = "internal"`), 39 s and 12 s.
+#'   (`engine = "internal"`), 39 s and 12 s. On 16,161 individuals of the
+#'   AADR (1.2 million loci, 42% of the genotypes missing), on an Intel
+#'   i9-13900 with OpenBLAS, `k = 10` took 782 s with `"blas"` and 458 s with
+#'   `"blas_single"` on its 8 performance cores, and 836 s and 311 s on all
+#'   its 23 cores.
 #'
 #' @param x a `gen_tbl` object, with diploid (or pseudohaploid) genotypes
 #' @param k the number of principal components to compute. Default is `10`.

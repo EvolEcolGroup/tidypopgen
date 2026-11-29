@@ -244,7 +244,11 @@ bit-packed genotypes, as in PLINK, before the products. On a laptop with
 loci with 45\% missing genotypes took 32 s (62 s with PLINK 1.9), and
 1,000 individuals and 300,000 complete loci 7 s (8 s with PLINK, 11 s
 with the former \code{\link[=gt_pca_partialSVD]{gt_pca_partialSVD()}}); with R's reference BLAS
-(\code{engine = "internal"}), 39 s and 12 s.
+(\code{engine = "internal"}), 39 s and 12 s. On 16,161 individuals of the
+AADR (1.2 million loci, 42\% of the genotypes missing), on an Intel
+i9-13900 with OpenBLAS, \code{k = 10} took 782 s with \code{"blas"} and 458 s with
+\code{"blas_single"} on its 8 performance cores, and 836 s and 311 s on all
+its 23 cores.
 }
 
 \examples{
