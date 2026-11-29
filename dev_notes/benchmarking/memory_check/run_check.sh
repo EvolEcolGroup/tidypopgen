@@ -8,11 +8,11 @@
 # no root): `systemd-run --user --scope -p MemoryMax=<cap>`, with no swap,
 # so that the kernel kills R if the workflow needs more than the cap. The
 # backing file of HGDP650 is 670 MB and R with tidypopgen and HGDP loaded
-# takes about 190 MB (RssAnon), so a cap of 512 MB leaves R about 320 MB
-# for the page cache and the work of each step: the genotypes can not all
-# stay in memory, and every pass over them reads the disk.
+# takes 340-430 MB of anonymous memory once HGDP650 is read, so a cap of
+# 1 GB leaves less page cache than the backing file: part of every pass over
+# the genotypes reads the disk (see README.md).
 #
-# Usage: run_check.sh <lib> <out_dir> [cap, default 512M] [n_cores, default 4]
+# Usage: run_check.sh <lib> <out_dir> [cap, default 1G] [n_cores, default 4]
 # <lib> is a library with tidypopgen installed by R CMD INSTALL. The PLINK
 # files are those of the articles (vignettes/articles/data/hgdp/, not in
 # git); MEMCHECK_BED and MEMCHECK_POPS give other paths. Results, in
@@ -23,7 +23,7 @@
 set -u
 lib=$(readlink -f "$1")
 out_dir=$(readlink -f "$2")
-cap=${3:-512M}
+cap=${3:-1G}
 n_cores=${4:-4}
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../.." && pwd)
@@ -103,3 +103,5 @@ utils::write.csv(res, file.path(out, "summary.csv"), row.names = FALSE)
 print(res, row.names = FALSE)
 ' "$out_dir"
 cat "$out_dir/result.txt"
+# (non-zero unless the workflow passed)
+grep -q "^passed" "$out_dir/result.txt"

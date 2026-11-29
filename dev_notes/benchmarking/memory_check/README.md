@@ -49,7 +49,7 @@ but it reads the disk hard: do not run it during a timing window.
 | date | builds | cap | result | peak (step) | notes |
 |---|---|---|---|---|---|
 | 2026-11-29 | `dev` `8f51b9a2`; `ld_prune_parallel` `60df9cc9` | 1 GB | both passed | 570 / 553 MB (`gt_pca()`) | laptop; hashes identical; `loci_ld_prune()` 415 / 396 MB; `results_2026-11-29/` |
-| 2026-11-29 | `ld_prune_parallel` `60df9cc9` | 512 MB | killed in `gt_pca()` | 507 MB when killed | every earlier step passed, slowly (little page cache) |
+| 2026-11-29 | `ld_prune_parallel` `60df9cc9` | 512 MB | killed in `gt_pca()` | 507 MB when killed | every earlier step passed, slowly (little page cache); a later run was killed already in `gen_tibble()` (peak 430 MB): 512 MB is at the edge |
 | 2026-11-29 | `ld_prune_parallel` `c1932dbb` (clumping in one call too) | 1 GB | passed | 557 MB (`gt_pca()`) | hashes identical to dev; `loci_ld_clump()` 438 MB sampled, but measured alone +60 MB against dev's +63 MB |
 
 **What it does not cover:** HGDP650 has 22 chromosomes, so the check can

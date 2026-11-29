@@ -244,3 +244,6 @@ res <- do.call(rbind, res)
 unlink(rd_dir, recursive = TRUE)
 saveRDS(res, out_file)
 print(res[, c("fn", "elapsed", "error")])
+# a failed function (its error is saved) makes the run fail, so that the
+# driver and the window scripts do not mark its phase as done
+if (any(!is.na(res$error))) quit(status = 1)

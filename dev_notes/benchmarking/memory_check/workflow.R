@@ -78,7 +78,7 @@ pca <- step("gt_pca", gt_pca(hgdp, k = 10, n_cores = n_cores),
 dapc <- step("gt_dapc",
   gt_dapc(pca, pop = as.factor(hgdp$population), data = hgdp,
     n_cores = n_cores),
-  digest = function(x) x$grp
+  digest = function(x) list(round(x$eig, 6), round(x$posterior, 6))
 )
 
 # a new backing file of the loci left, imputation, export and saving
