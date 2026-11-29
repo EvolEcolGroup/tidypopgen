@@ -53,10 +53,21 @@ indiv_ploidy.data.frame <- function(.x, ...) {
 #' @rdname indiv_ploidy
 indiv_ploidy.vctrs_bigSNP <- function(.x, ...) {
   rlang::check_dots_empty()
-  if ((show_ploidy(.x) != 0) && (show_ploidy(.x) != -2)) {
-    ploidy <- rep(show_ploidy(.x), length(.x))
+  ploidy_label <- show_ploidy(.x)
+  if ((ploidy_label != 0) && (ploidy_label != -2)) {
+    # the rows held (the data of the vctrs_bigSNP), read with unclass() rather
+    # than vctrs::vec_data(): calling vctrs::vec_data() on .x in the index of
+    # the replacement below kept the caller's frame alive, so the vectors
+    # returned by the callers (e.g. the frequencies of loci_alt_freq()) had a
+    # reference count of 2, and were copied when modified in place (e.g. by
+    # the fold of loci_maf(), 158 MB more for 20.8M loci)
+    rows <- unclass(.x)
+    attributes(rows) <- NULL
+    ploidy <- rep(ploidy_label, length(rows))
     # missing rows (e.g. added by a join) are not individuals
-    ploidy[is.na(vctrs::vec_data(.x))] <- NA
+    if (anyNA(rows)) {
+      ploidy[is.na(rows)] <- NA
+    }
     ploidy
   } else {
     attr(.x, "fbm_ploidy")[vctrs::vec_data(.x)]
