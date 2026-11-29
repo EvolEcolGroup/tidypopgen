@@ -1,0 +1,28 @@
+labels -2 -2 ; max code 4 2 
+loci_hwe                  both error: this function only works on diploid data | this function only works on diploid data
+indiv_inbreeding          both error: this function only works on diploid data | this function only works on diploid data
+indiv_het_obs             both error: this function does not support pseudohaploid data; if you think all pseudohaploid individuals have been already removed, rerun gt_pseudohaploid() on your tibble | this function does not support pseudohaploid data; if you think all pseudohaploid individuals have been already removed, rerun gt_pseudohaploid() on your tibble
+pairwise_king             both error: this function only works on diploid data | this function only works on diploid data
+pairwise_ibs              both error: this function only works on diploid data | this function only works on diploid data
+pairwise_ibs_af           both error: this function only works on diploid data | this function only works on diploid data
+pairwise_grm              both error: this function only works on diploid data | this function only works on diploid data
+pairwise_allele_sharing   both error: this function only works on diploid data | this function only works on diploid data
+windows_indiv_roh         both error: this function only works on diploid data | this function only works on diploid data
+loci_ld_clump             both error: this function only works on diploid data | this function only works on diploid data
+qc_report_loci            same
+qc_report_indiv           same
+loci_pi                   same
+pop_fis                   both error: this function only works on diploid data | this function only works on diploid data
+pop_het_exp               both error: this function only works on diploid data | this function only works on diploid data
+pop_het_obs               both error: this function does not support pseudohaploid data; if you think all pseudohaploid individuals have been already removed, rerun gt_pseudohaploid() on your tibble | this function does not support pseudohaploid data; if you think all pseudohaploid individuals have been already removed, rerun gt_pseudohaploid() on your tibble
+pairwise_pop_fst          same
+pairwise_pop_fst_hudson   same
+loci_alt_freq_grouped     same
+! 'blgsize' is >= 100 and interpreted as base pair distance!! 'blgsize' is >= 100 and interpreted as base pair distance!! 'blgsize' is >= 100 and interpreted as base pair distance!! 'blgsize' is >= 100 and interpreted as base pair distance!gt_extract_f2             same
+pop_tajimas_d             same
+pop_sfs                   same
+gt_pca_random             same
+predict                   same
+gt_as_plink_ped           same
+indiv_missingness         same
+loci_missingness          same

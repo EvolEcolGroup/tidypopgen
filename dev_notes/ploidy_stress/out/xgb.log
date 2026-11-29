@@ -1,0 +1,8 @@
+code256 of u is CODE_012: TRUE ; missing genotypes: 57 
+raw bytes of u and plain identical: TRUE 
+xgboost       imputed values identical: TRUE; observed kept: TRUE; any NA left: FALSE
+simple_mode : error object x is already imputed, but attr(x, 'imputed') is null | object x is already imputed, but attr(x, 'imputed') is null 
+simple_mean2 : error 'arg' should be one of “mode”, “mean0”, “random” | 'arg' should be one of “mode”, “mean0”, “random” 
+gt_impute_xgboost on d : The number of individuals in the gen_tibble does not match the number of rows in the file backing matrix. Before imputing, use gt_update_backingfile to update your file backing matrix. 
+gt_impute_xgboost on m : object x uses a code256 that is not compatible with imputation 
+gt_impute_xgboost on tetraploids: object x uses a code256 that is not compatible with imputation 

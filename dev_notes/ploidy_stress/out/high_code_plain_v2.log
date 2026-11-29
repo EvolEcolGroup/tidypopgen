@@ -1,0 +1,28 @@
+labels 2 2 ; max code 4 2 
+loci_hwe                  same
+indiv_inbreeding          same
+indiv_het_obs             same
+pairwise_king             same
+pairwise_ibs              same
+pairwise_ibs_af           same
+pairwise_grm              same
+pairwise_allele_sharing   same
+windows_indiv_roh         same
+loci_ld_clump             same
+qc_report_loci            same
+qc_report_indiv           same
+loci_pi                   same
+pop_fis                   same
+pop_het_exp               same
+pop_het_obs               same
+pairwise_pop_fst          same
+pairwise_pop_fst_hudson   same
+loci_alt_freq_grouped     same
+! 'blgsize' is >= 100 and interpreted as base pair distance!! 'blgsize' is >= 100 and interpreted as base pair distance!! 'blgsize' is >= 100 and interpreted as base pair distance!! 'blgsize' is >= 100 and interpreted as base pair distance!gt_extract_f2             same
+pop_tajimas_d             same
+pop_sfs                   same
+gt_pca_random             same
+predict                   same
+gt_as_plink_ped           same
+indiv_missingness         same
+loci_missingness          same

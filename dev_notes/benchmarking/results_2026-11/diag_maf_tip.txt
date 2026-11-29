@@ -1,0 +1,32 @@
+            used  (Mb) gc trigger   (Mb)  max used   (Mb)
+Ncells   1106650  59.2    2265797  121.1   1418364   75.8
+Vcells 116065446 885.6  169725986 1295.0 139780180 1066.5
+ build expr  median_s mem_alloc_MB n_gc n_itr
+   dev  maf 0.3449868     339.3181    6     7
+   dev freq 0.2546950     158.4083    3     7
+maf gc levels: 2 2 2 
+freq gc levels: 3 0 0 
+            used  (Mb) gc trigger   (Mb)  max used   (Mb)
+Ncells   1109907  59.3    2266574  121.1   1418364   75.8
+Vcells 116072558 885.6  169736262 1295.0 139787318 1066.5
+ build expr  median_s mem_alloc_MB n_gc n_itr
+   tip  maf 0.3405976     339.3186    6     7
+   tip freq 0.2611437     158.4087    3     7
+maf gc levels: 2 2 2 
+freq gc levels: 3 0 0 
+            used  (Mb) gc trigger   (Mb)  max used   (Mb)
+Ncells   1106650  59.2    2265797  121.1   1418364   75.8
+Vcells 116065446 885.6  169725986 1295.0 139780180 1066.5
+ build expr  median_s mem_alloc_MB n_gc n_itr
+   dev  maf 0.3461374     339.3181    6     7
+   dev freq 0.2539617     158.4083    3     7
+maf gc levels: 2 2 2 
+freq gc levels: 3 0 0 
+            used  (Mb) gc trigger   (Mb)  max used   (Mb)
+Ncells   1109907  59.3    2266574  121.1   1418364   75.8
+Vcells 116072558 885.6  169736262 1295.0 139787318 1066.5
+ build expr  median_s mem_alloc_MB n_gc n_itr
+   tip  maf 0.3382282     339.3186    6     7
+   tip freq 0.2479792     158.4087    3     7
+maf gc levels: 2 2 2 
+freq gc levels: 3 0 0 

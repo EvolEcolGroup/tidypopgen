@@ -1,0 +1,41 @@
+== 1. pseudohaploids into the diploids of pseudohaploid data
+  Error: pseudohaploid genotypes can not be cast to genotypes that are not pseudohaploid (their ploidy label would be wrong, and they would be taken as haploids): combine them with dplyr::bind_rows() or rbind(), or assign them with `[<-` on the genotypes column (e.g. x$genotypes[i] <- y$genotypes), which flag the result as pseudohaploid; functions that cast their second argument to the type of the first (e.g. dplyr::rows_append()) work with the pseudohaploid data first 
+  Error: pseudohaploid genotypes can not be cast to genotypes that are not pseudohaploid (their ploidy label would be wrong, and they would be taken as haploids): combine them with dplyr::bind_rows() or rbind(), or assign them with `[<-` on the genotypes column (e.g. x$genotypes[i] <- y$genotypes), which flag the result as pseudohaploid; functions that cast their second argument to the type of the first (e.g. dplyr::rows_append()) work with the pseudohaploid data first 
+  Error: pseudohaploid genotypes can not be cast to genotypes that are not pseudohaploid (their ploidy label would be wrong, and they would be taken as haploids): combine them with dplyr::bind_rows() or rbind(), or assign them with `[<-` on the genotypes column (e.g. x$genotypes[i] <- y$genotypes), which flag the result as pseudohaploid; functions that cast their second argument to the type of the first (e.g. dplyr::rows_append()) work with the pseudohaploid data first 
+  Error: pseudohaploid genotypes can not be cast to genotypes that are not pseudohaploid (their ploidy label would be wrong, and they would be taken as haploids): combine them with dplyr::bind_rows() or rbind(), or assign them with `[<-` on the genotypes column (e.g. x$genotypes[i] <- y$genotypes), which flag the result as pseudohaploid; functions that cast their second argument to the type of the first (e.g. dplyr::rows_append()) work with the pseudohaploid data first 
+  Error: pseudohaploid genotypes can not be cast to genotypes that are not pseudohaploid (their ploidy label would be wrong, and they would be taken as haploids): combine them with dplyr::bind_rows() or rbind(), or assign them with `[<-` on the genotypes column (e.g. x$genotypes[i] <- y$genotypes), which flag the result as pseudohaploid; functions that cast their second argument to the type of the first (e.g. dplyr::rows_append()) work with the pseudohaploid data first 
+  rows_append(pseudohaploids first): label -2 freq 0.4 0.2 0.8 0.6 0.6 0.6 
+  [<-: label -2 
+  bind_rows: label -2 freq 0.4 0.2 0.8 0.6 0.6 0.6 (want 0.4 0.2 0.8 0.6 0.6 0.6)
+  edge: rows_append(diploids, empty pseudohaploid tibble):
+  Error: pseudohaploid genotypes can not be cast to genotypes that are not pseudohaploid (their ploidy label would be wrong, and they would be taken as haploids): combine them with dplyr::bind_rows() or rbind(), or assign them with `[<-` on the genotypes column (e.g. x$genotypes[i] <- y$genotypes), which flag the result as pseudohaploid; functions that cast their second argument to the type of the first (e.g. dplyr::rows_append()) work with the pseudohaploid data first 
+  edge: rows_append(diploids, pseudohaploid tibble whose rows are NA):
+   (label of that tibble -2 )
+  Error: pseudohaploid genotypes can not be cast to genotypes that are not pseudohaploid (their ploidy label would be wrong, and they would be taken as haploids): combine them with dplyr::bind_rows() or rbind(), or assign them with `[<-` on the genotypes column (e.g. x$genotypes[i] <- y$genotypes), which flag the result as pseudohaploid; functions that cast their second argument to the type of the first (e.g. dplyr::rows_append()) work with the pseudohaploid data first 
+== 2. predict()
+  Error: this function only works on diploid or pseudohaploid data 
+  Error: this function only works on diploid or pseudohaploid data 
+  predict on the diploids of mixed data, high code vs CODE_012 identical: TRUE 
+== 3. gt_pca(partial) and pairwise_grm(plink) on the diploids of mixed data
+  Error: the genotypes of these diploid individuals are stored with the code of data of higher ploidy (as when they are selected from mixed-ploidy data): use gt_update_backingfile() to store them as diploid data first 
+  Error: the genotypes of these diploid individuals are stored with the code of data of higher ploidy (as when they are selected from mixed-ploidy data): use gt_update_backingfile() to store them as diploid data first 
+  after gt_update_backingfile: 5 2 5 5 
+== 4. NA rows
+  indiv_ploidy: 2 2 2 2 2 NA 
+  Error: rowInd must not contain NA 
+== 5. rbind() of imputed data
+  merged CODE_012: TRUE ; missing: 5 (want 5); bytes: 0 1 2 3 
+  imputable again: TRUE
+== 6. new: genotypes[i] <- NA on single-ploidy data
+   dip : label after genotypes[1] <- NA: 0 (was 2 )
+   dip : label after genotypes[[2]] <- NA: 0 
+   dip : ... and after dropping the NA row: 0 
+   tet : label after genotypes[1] <- NA: 0 (was 4 )
+   tet : label after genotypes[[2]] <- NA: 0 
+   tet : ... and after dropping the NA row: 0 
+  Error: this function only works on diploid data 
+  Error: this function only works on diploid or pseudohaploid data 
+[1] 9
+== 7. gt_as_plink(type = 'ped'/'raw') on the diploids of mixed data
+   ped same as after gt_update_backingfile: TRUE 
+   raw same as after gt_update_backingfile: TRUE 

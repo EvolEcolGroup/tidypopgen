@@ -1,0 +1,285 @@
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’
+Warning in dplyr::right_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 6 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning in dplyr::inner_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 2 of `x` matches multiple rows in `y`.
+ℹ Row 6 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning in dplyr::left_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 4 of `x` matches multiple rows in `y`.
+ℹ Row 1 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+-- 25 sequences, 11.24062 secs 
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique value when setting 'row.names': ‘1’
+Warning in dplyr::inner_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 2 of `x` matches multiple rows in `y`.
+ℹ Row 3 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique value when setting 'row.names': ‘1’
+Warning in dplyr::full_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 2 of `x` matches multiple rows in `y`.
+ℹ Row 2 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning in dplyr::right_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 6 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’
+-- 50 sequences, 27.58277 secs 
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’, ‘5’, ‘6’, ‘7’, ‘8’, ‘9’
+Warning in dplyr::right_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 1 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’, ‘5’, ‘6’, ‘7’
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’
+Warning: Setting row names on a tibble is deprecated.
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’
+Warning in dplyr::inner_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 2 of `x` matches multiple rows in `y`.
+ℹ Row 1 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+-- 75 sequences, 53.86362 secs 
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’
+Warning in dplyr::right_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 6 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique value when setting 'row.names': ‘1’
+Warning in dplyr::full_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 3 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+-- 100 sequences, 1.131717 mins 
+-- 125 sequences, 1.363964 mins 
+Warning in dplyr::left_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 3 of `x` matches multiple rows in `y`.
+ℹ Row 3 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’
+-- 150 sequences, 1.587976 mins 
+[1153] imp_pseudo: slice > semi_join > rows_update
+   LABEL: 1 expected -2
+    LABEL [[: 1 expected -2
+    FREQ: loci_alt_freq differs from the oracle
+    FREQ: loci_alt_freq(as_counts) differs from the oracle
+    FREQ: loci_maf differs from the oracle
+    FREQ: grouped loci_alt_freq differs from the oracle
+    FREQ: grouped loci_alt_freq(as_counts) differs from the oracle
+    FREQ: grouped loci_maf differs from the oracle
+    GUARD indiv_het_obs: pseudohaploid data not refused
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’
+Warning in dplyr::left_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 9 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning in dplyr::left_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 9 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning in dplyr::left_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 7 of `x` matches multiple rows in `y`.
+ℹ Row 2 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning in dplyr::right_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 1 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning in dplyr::full_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 5 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning in dplyr::right_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 2 of `x` matches multiple rows in `y`.
+ℹ Row 3 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’
+Warning: Setting row names on a tibble is deprecated.
+-- 175 sequences, 1.798979 mins 
+Warning in dplyr::left_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 8 of `x` matches multiple rows in `y`.
+ℹ Row 3 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning in dplyr::right_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 5 of `x` matches multiple rows in `y`.
+ℹ Row 5 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’
+Warning: Setting row names on a tibble is deprecated.
+Warning in dplyr::right_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 1 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning in dplyr::full_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 1 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+-- 200 sequences, 2.031029 mins 
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique value when setting 'row.names': ‘1’
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’, ‘5’, ‘6’
+Warning in dplyr::left_join(meta, x, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 8 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning in dplyr::full_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 5 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’
+Warning in dplyr::inner_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 1 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning in dplyr::left_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 2 of `x` matches multiple rows in `y`.
+ℹ Row 1 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’
+Warning in dplyr::inner_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 3 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+-- 225 sequences, 2.259798 mins 
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’
+Warning: Setting row names on a tibble is deprecated.
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’, ‘5’, ‘6’, ‘7’
+-- 250 sequences, 2.612475 mins 
+Warning in dplyr::left_join(meta, x, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 12 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning in dplyr::left_join(meta, x, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 4 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’, ‘3’, ‘4’, ‘5’, ‘6’, ‘7’, ‘8’
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique values when setting 'row.names': ‘1’, ‘2’
+Warning in dplyr::full_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 1 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+-- 275 sequences, 2.867361 mins 
+Warning: Setting row names on a tibble is deprecated.
+Warning in dplyr::inner_join(x, meta, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 2 of `x` matches multiple rows in `y`.
+ℹ Row 2 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+Warning in dplyr::left_join(meta, x, by = "id") :
+  Detected an unexpected many-to-many relationship between `x` and `y`.
+ℹ Row 1 of `x` matches multiple rows in `y`.
+ℹ Row 6 of `y` matches multiple rows in `x`.
+ℹ If a many-to-many relationship is expected, set `relationship =
+  "many-to-many"` to silence this warning.
+Warning: Setting row names on a tibble is deprecated.
+Warning: Setting row names on a tibble is deprecated.
+Warning: non-unique value when setting 'row.names': ‘1’
+-- 300 sequences, 3.230441 mins 
+known problems seen: 188 
+
+ERROR gt_pca (label 2, high code TRUE)                   GUARD predict.gt_pca 
+                                    13                                    175 
+DONE 300 sequences, 2308 operations, 1 failed; 3.234275 mins 

@@ -1,0 +1,5 @@
+"dataset","fn","threads","med_A","min_A","max_A","med_B","min_B","max_B","ratio_B_A","same_output","errors"
+"aadr_dg","indiv_het_obs_nc",1,1.373,1.297,1.394,1.401,1.396,1.403,1.02,TRUE,""
+"aadr_dg","indiv_het_obs_nc",4,1.358,1.298,1.369,0.372,0.371,0.375,0.274,TRUE,""
+"aadr_dg","indiv_missingness_nc",1,1.293,1.252,1.323,1.4,1.395,1.4,1.083,TRUE,""
+"aadr_dg","indiv_missingness_nc",4,1.292,1.291,1.294,0.373,0.372,0.376,0.289,TRUE,""

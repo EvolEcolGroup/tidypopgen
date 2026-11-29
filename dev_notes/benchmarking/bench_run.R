@@ -176,6 +176,35 @@ suites <- list(
     }
   )
 )
+# extra functions for the final check of the review (only through BENCH_ONLY):
+# predict() on a PCA fitted before the timing, and rbind() of the two halves
+# of the dataset (a new backing file)
+if (dataset != "files") {
+  suites$extra <- list(
+    gt_pca_predict = function() round(abs(predict(pca_fit, new_data = x_pr, n_cores = nc)), 6),
+    # indiv_*() with n_cores where the build has it (codereview_cpp after
+    # 84f64de8), and without it otherwise (dev: single-threaded)
+    indiv_het_obs_nc = function() {
+      m <- utils::getS3method("indiv_het_obs", "tbl_df", envir = asNamespace("tidypopgen"))
+      if ("n_cores" %in% names(formals(m))) indiv_het_obs(x, n_cores = nc) else indiv_het_obs(x)
+    },
+    indiv_missingness_nc = function() {
+      m <- utils::getS3method("indiv_missingness", "tbl_df", envir = asNamespace("tidypopgen"))
+      if ("n_cores" %in% names(formals(m))) indiv_missingness(x, n_cores = nc) else indiv_missingness(x)
+    },
+    rbind_halves = function() {
+      h <- floor(nrow(x) / 2)
+      rbind(x[seq_len(h), ], x[(h + 1):nrow(x), ], quiet = TRUE,
+            backingfile = rd_file("rbind_halves"))
+    }
+  )
+  if (grepl("gt_pca_predict", Sys.getenv("BENCH_ONLY"))) {
+    # loci with both alleles known (predict() of dev stops on an NA allele)
+    lc <- show_loci(x)
+    x_pr <- select_loci(x, .sel_arg = which(!is.na(lc$allele_alt) & !is.na(lc$allele_ref)))
+    pca_fit <- gt_pca(x_pr, k = 10, n_cores = nc)
+  }
+}
 if (suite == "only") {
   only <- strsplit(Sys.getenv("BENCH_ONLY"), ",")[[1]]
   all_fns <- do.call(c, unname(suites))

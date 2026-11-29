@@ -1,8 +1,9 @@
 # tidypopgen: handover
 
-Updated 2026-11-28 (laptopX1 and manica01: code review of the C++ code,
-81 commits on the local branch `codereview_cpp`, not pushed; this copy is
-on that branch, and `dev` keeps the previous one until it is merged.
+Updated 2026-11-29 (laptopX1 and manica01: code review of the C++ code,
+125 commits on `codereview_cpp`, pushed, PR #253 into `dev`, not merged;
+this copy is on that branch, and `dev` keeps the previous one until it is
+merged.
 Earlier, laptopX1: 1.1.0 accepted by CRAN on 27 Nov, tagged
 `v1.1.0`; `main` is the release (#249); #245 and #250 (ancestry tracts,
 sex chromosomes) merged into `dev`, now 1.1.0.9001; #251 (version-bump
@@ -20,7 +21,8 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `codereview_cpp` | the code review of the C++ code (`dev_notes/code_review_2026-11_cpp.md`): fixes, unified paths, speed fixes, Andrea's decisions; local only, in the repository on the laptop's annex (`/media/andrea/annex/git/tidypopgen`) | `dev` at `29603e19` (`dev` has one newer commit, `e6ab15a9`) | no | no |
+| `codereview_cpp` | the code review of the C++ code (`dev_notes/code_review_2026-11_cpp.md`): fixes, unified paths, speed fixes, Andrea's decisions and the follow-ups after the wrap-up; PR #253 | `dev` at `29603e19`, with `dev` `e6ab15a9` merged in | yes | no (PR #253) |
+| `cr_cpp_ploidy_label`, `cr_cpp_indiv_threads` | the follow-ups after the wrap-up (ploidy label; parallel `indiv_*`), cherry-picked or fast-forwarded into `codereview_cpp`; delete once it is merged | `codereview_cpp` at `ef0e99b6` / `a3088bc6` | no | via `codereview_cpp` |
 | `cr_cpp_kernels`, `cr_cpp_pairwise`, `cr_cpp_readers` | the area branches of the review, cherry-picked with `-x` into `codereview_cpp`; delete once it is merged | `dev` at `29603e19` | no | via `codereview_cpp` |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents; merge into `dev` (no code, `[skip ci]`) | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`); not in `dev`, no PR | `dev` | yes | no |
@@ -28,23 +30,29 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 ## Next tasks
 
-### 1. **P1** [review] The code review of the C++ code (`codereview_cpp`)
+### 1. **P1** [review] The code review of the C++ code (PR #253)
 
 - **Read:** `dev_notes/code_review_2026-11_cpp.md` on `codereview_cpp`:
   section 4 (changes in behaviour), section 5 (one box per commit) and
-  section 6 (decisions taken, 20 findings not fixed); `benchmarking.md`
+  section 6 (decisions taken, 23 findings not fixed); `benchmarking.md`
   for the numbers.
-- **State:** 81 commits on `dev` `29603e19`; R CMD check (1 NOTE, then
-  fixed), 6,425 tests, lint and `document()` clean on the tip; every
-  benchmarked function equal to `dev` or faster on manica01. Local only:
-  pushing and the PR need Andrea's go-ahead.
+- **State:** 125 commits on `dev` `29603e19`, `dev` `e6ab15a9` merged in,
+  version 1.1.0.9002 (37 commits after the wrap-up of 28 Nov, at Andrea's
+  request: PCA and projection, ploidy label, parallel `indiv_*`). Full
+  suite on the final code 6,621 expectations, 0 failures; R CMD check
+  (examples, vignettes), lint and `document()` clean; on manica01 every
+  timed function within noise of `dev` or faster, except below.
+- **Decision pending:** `indiv_het_obs()` / `indiv_missingness()` with
+  `n_cores = 1` take 1.02-1.08 of `dev`'s time on AADR-DG (same
+  instructions, +8.7% cycles; HGDP 0.99, SGDP 0.73-0.83; 4 threads
+  0.27-0.70). Accept, or investigate first (4K aliasing of the counters,
+  their alignment; `counters_tip.txt`, `window_tip.sh`).
 - **Blocks:** other work on the C++ kernels on `dev` (it would conflict).
-- **To merge:** push `codereview_cpp`, open a PR into `dev`, merge `dev`
-  in (one newer commit, `e6ab15a9`; expect conflicts at most in
-  DESCRIPTION and the living notes, which are rewritten from both
-  versions), bump `Version` to 1.1.0.9002 as the last commit, then delete
-  `cr_cpp_kernels`, `cr_cpp_pairwise` and `cr_cpp_readers` (local
-  branches; their worktrees were removed at the wrap-up).
+- **After the merge:** delete `cr_cpp_kernels`, `cr_cpp_pairwise`,
+  `cr_cpp_readers`, `cr_cpp_ploidy_label` and `cr_cpp_indiv_threads`
+  (local branches of the laptop's annex repository) and the worktree
+  `/home/andrea/claude_scratch/tidypopgen_cr/wt_cr`; then tidypopgl's
+  `indiv_missingness.gl_tbl()` (backlog).
 - **Done when:** Andrea has ticked or reverted the boxes, and the PR is
   merged.
 
@@ -131,11 +139,13 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 - After `codereview_cpp` is merged: the area branches (task 1). The
   review's scratch (worktrees, -O2 libraries, the AADR-DG copy; about
-  13 GB on the laptop and manica01) was deleted at the wrap-up (28 Nov);
+  13 GB on the laptop and manica01) was deleted at the wrap-up (28 Nov),
+  and that of the follow-ups (`cr_pca/`, `cr_sub/`, `cr_check/` on
+  manica01, 6.5 GB; verifier and stress scratch on the laptop) on 29 Nov;
   `dev_notes/benchmarking/make_aadr_dg.R` rebuilds the AADR-DG copy.
-  `codereview_cpp` is checked out nowhere: use
-  `git worktree add <dir> codereview_cpp` in
-  `/media/andrea/annex/git/tidypopgen`.
+  `codereview_cpp` is checked out in the worktree
+  `/home/andrea/claude_scratch/tidypopgen_cr/wt_cr` of
+  `/media/andrea/annex/git/tidypopgen` (delete it after the merge).
 
 - Done on 22 Nov: the merged branches, the worktrees and the scratch of
   the CRAN checks on the laptop; on manica01, the worktree `wt_grouping`
@@ -240,12 +250,17 @@ The job `vcf_merge_king` ran them on 20 Nov (results in `vcf_merge.md` and
 
 ## Backlog
 
-- [claude] The 20 findings not fixed of the C++ review
+- [claude] The 23 findings not fixed of the C++ review
   (`code_review_2026-11_cpp.md`, section 6), e.g. `pairwise_pop_fst()`
   with Nei87 or WC84 (per-pair arithmetic, about 17 ns per pair of
   populations and locus: precompute per-population terms as Hudson does);
-  `indiv_het_obs()` and `indiv_missingness()` single-threaded; B2 (a
-  genotype checked against the largest ploidy only), left as is by Andrea.
+  B2 (a genotype checked against the largest ploidy only), left as is by
+  Andrea.
+- [claude] tidypopgl, after PR #253 is merged: add
+  `indiv_missingness.gl_tbl()` (as its `loci_missingness.gl_tbl()`), so
+  that `indiv_missingness(gl_tibble)` keeps tidypopgl's one-core default;
+  tidypopgen's `tbl_df` method now passes `n_cores = nb_cores()` (code
+  review, section 4).
 - **P3** [decide] Sex chromosomes and mtDNA, phase 2
   (`sex_chromosomes_plan.md`): ploidy per (individual, locus class) in the
   kernels, then sex-aware frequencies and missingness on X, HWE on X

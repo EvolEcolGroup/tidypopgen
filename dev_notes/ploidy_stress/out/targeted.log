@@ -1,0 +1,100 @@
+PASS  label of the diploids of pseudohaploid data is 2 
+FAIL  rows_update(): pseudohaploids into the diploids of pseudohaploid data 
+    LABEL: 0 expected -2
+    FREQ: loci_alt_freq differs from the oracle
+    FREQ: loci_alt_freq(as_counts) differs from the oracle
+    FREQ: loci_maf differs from the oracle
+    FREQ: grouped loci_alt_freq differs from the oracle
+    FREQ: grouped loci_alt_freq(as_counts) differs from the oracle
+    FREQ: grouped loci_maf differs from the oracle
+    GUARD indiv_het_obs: pseudohaploid data not refused 
+FAIL  tibble [<-: x[i, ] <- pseudohaploid rows 
+    LABEL: 0 expected -2
+    LABEL [[: 1 expected -2
+    FREQ: loci_alt_freq differs from the oracle
+    FREQ: loci_alt_freq(as_counts) differs from the oracle
+    FREQ: loci_maf differs from the oracle
+    FREQ: grouped loci_alt_freq differs from the oracle
+    FREQ: grouped loci_alt_freq(as_counts) differs from the oracle
+    FREQ: grouped loci_maf differs from the oracle
+    GUARD indiv_het_obs: pseudohaploid data not refused 
+FAIL  vctrs::vec_assign() of pseudohaploids into the diploids' column 
+    LABEL: 0 expected -2
+    FREQ: loci_alt_freq differs from the oracle
+    FREQ: loci_alt_freq(as_counts) differs from the oracle
+    FREQ: loci_maf differs from the oracle
+    FREQ: grouped loci_alt_freq differs from the oracle
+    FREQ: grouped loci_alt_freq(as_counts) differs from the oracle
+    FREQ: grouped loci_maf differs from the oracle
+    GUARD indiv_het_obs: pseudohaploid data not refused 
+PASS  genotypes[i] <- pseudohaploids ([<- method) 
+PASS  genotypes[[i]] <- a pseudohaploid ([[<- method) 
+FAIL  dplyr::rows_upsert(): pseudohaploids into diploids 
+    UNEXPECTED ERROR: Can't convert `y$genotypes` <vctrs_bigSNP> to match type of `x$genotypes` <vctrs_bigSNP>. 
+FAIL  rows_update() cascade: the pseudohaploids of its result (label 1?) 
+    label of the result: 0 ; of its pseudohaploids: 1
+    LABEL: 1 expected -2
+    LABEL [[: 1 expected -2
+    FREQ: loci_alt_freq differs from the oracle
+    FREQ: loci_alt_freq(as_counts) differs from the oracle
+    FREQ: loci_maf differs from the oracle
+    FREQ: grouped loci_alt_freq differs from the oracle
+    FREQ: grouped loci_alt_freq(as_counts) differs from the oracle
+    FREQ: grouped loci_maf differs from the oracle
+    GUARD indiv_het_obs: pseudohaploid data not refused
+    bind_rows with the pseudohaploids fails: Can't combine `..1$genotypes` <vctrs_bigSNP> and `..2$genotypes` <vctrs_bigSNP>. 
+PASS  diploids of mix24: label 2, checks 
+FAIL  gt_pca(method = 'partial') on the diploids of mixed data 
+    the PLINK relationship matrix needs genotypes 0, 1 and 2, not dosages 
+PASS  gt_pca(method = 'random') on the diploids of mixed data (after imputation) 
+PASS  pairwise_king() on the diploids of mixed data 
+PASS  pairwise_grm() on the diploids of mixed data 
+PASS  loci_hwe() on the diploids of mixed data 
+PASS  indiv_inbreeding() on the diploids of mixed data 
+PASS  loci_ld_clump() on the diploids of mixed data 
+! 'blgsize' is >= 100 and interpreted as base pair distance!! 'blgsize' is >= 100 and interpreted as base pair distance!PASS  gt_extract_f2() on the diploids of mixed data (grouped) 
+PASS  gt_extract_f2() refuses mixed data 
+PASS  gt_as_plink() on the diploids of mixed data: clear error 
+PASS  gt_as_vcf() on the diploids of mixed data 
+PASS  gt_as_genlight() on the diploids of mixed data 
+PASS  gt_as_hierfstat()/gt_as_geno_lea() on the diploids of mixed data 
+PASS  gt_update_backingfile() on the diploids of mixed data, then plink/impute 
+FAIL  gt_impute_simple() on the diploids of mixed data: clear error 
+    The individuals in the gen_tibble do not match the rows of the file backing matrix. The imputation estimates the allele frequencies from all the individuals in the file backing matrix, not only those in the gen_tibble, so the file backing matrix has to be resaved first: use gt_update_backingfile() to create a new file backing matrix with only the individuals in the gen_tibble, and then impute it. 
+FAIL  predict() refuses tetraploid new_data 
+    accepted: returned 9x2 scores, e.g. -0.201, -0.727 
+FAIL  predict() refuses mixed new_data 
+    accepted 
+PASS  predict() on the diploids of mixed data (should be accepted) 
+PASS  rbind(diploids of mix24, dip) 
+PASS  rbind(dip, diploids of mix236) 
+PASS  rbind(imputed dip in use, diploids of mix24) 
+FAIL  gt_pseudohaploid() on the diploids of mix124: label and checks 
+    pseudohaploids found: 0 label 2
+    ERROR gt_pca (label 2, high code TRUE): the PLINK relationship matrix needs genotypes 0, 1 and 2, not dosages 
+PASS  rbind(pseudohaploid diploids of mix124, dip) 
+PASS  rbind(dip, pseudohaploid diploids of mix124) 
+PASS  rbind() refuses the haploids of mix124 
+FAIL  haploids of mix124: label 1 and checks 
+    GUARD predict.gt_pca: label 1 not refused 
+PASS  empty subset keeps the label: dip 
+PASS  empty subset keeps the label: pseudo 
+PASS  empty subset keeps the label: trip 
+PASS  empty subset keeps the label: tetra 
+PASS  empty subset keeps the label: mix24 
+PASS  empty subset keeps the label: mix124 
+PASS  empty subset keeps the label: mix236 
+PASS  empty subset keeps the label: allmiss 
+PASS  empty subset keeps the label: imputed 
+PASS  empty subset keeps the label: imp_pseudo 
+PASS  bind_rows(empty mix24, its diploids) 
+PASS  bind_rows(diploids of mix24, empty tetraploids of mix24) 
+PASS  genotypes[1] <- NA keeps the label of the others 
+PASS  genotypes <- NA everywhere but one diploid 
+PASS  as.list() then vec_c() of the elements (pseudohaploid data) 
+PASS  as.list() then vec_c() of the elements (mix236) 
+PASS  rep(), rev(), unique() and c() of the column 
+PASS  dplyr::coalesce() of a column with NA rows 
+PASS  dplyr::case_when() combining two subsets 
+Using autosomal loci only: 12 loci on X are left out (see ?gt_chromosome_types)
+PASS  gt_pseudohaploid() with declared chromosome types (chr 2 as X) 

@@ -11,16 +11,24 @@ blocks and inline comments.
 
 ## 1. Summary
 
-- **Branch:** `codereview_cpp`, from `dev` `29603e19` (not pushed).
-- **Commits:** 81. 58 were made on three area branches (`cr_cpp_kernels`
+- **Branch:** `codereview_cpp`, from `dev` `29603e19`, with `dev`
+  `e6ab15a9` merged in; pushed, PR #253 into `dev`.
+- **Commits:** 125. 58 were made on three area branches (`cr_cpp_kernels`
   17, `cr_cpp_pairwise` 24 for the pairwise kernels and LD,
   `cr_cpp_readers` 17) and cherry-picked with `-x`, so each commit message
-  names its original hash. 23 were made on `codereview_cpp`: 11 for the
-  maintainer's decisions and their verification (section 6), 5 speed
-  fixes found by the benchmarks, an experiment and its revert, a bug fix,
-  and 4 NEWS and WORDLIST fixes.
-- **Findings not fixed:** 20: 19 minor findings and speed opportunities,
-  and B2, left as is by decision. No decision is pending (section 6).
+  names its original hash. 23 were made on `codereview_cpp` during the
+  review (Andrea's decisions and their verification, speed fixes found by
+  the benchmarks, an experiment and its revert, a bug fix, NEWS and
+  WORDLIST fixes), 5 are notes, and 37 came after the wrap-up, at Andrea's
+  request: 16 for the PCA and its projection, 17 for the ploidy label and
+  mixed-ploidy data (made on `cr_cpp_ploidy_label` and cherry-picked), and
+  4 for multi-threaded `indiv_het_obs()` and `indiv_missingness()` (made on
+  `cr_cpp_indiv_threads`, fast-forwarded). The last two are the merge of
+  `dev` (`e6ab15a9`, DESCRIPTION authors) and the version bump to
+  1.1.0.9002.
+- **Findings not fixed:** 23: 22 minor findings and speed opportunities,
+  and B2, left as is by decision. One decision is pending: the one-thread
+  cost of `indiv_*` on AADR-DG (section 6).
 - **Experiments:** `6342dfaa` (`ld_pack()` without a branch per genotype)
   and `0e0e7537` (word loop of the pairwise row kernels unrolled twice) were
   kept on their benchmarks; `783116ec` (loops of the AVX2 KING kernel
@@ -48,6 +56,17 @@ blocks and inline comments.
 | `lintr::lint_package()` on `72679b23`, installed first | laptop | 0 lints |
 | `Rcpp::compileAttributes()`, `devtools::document()` on a fresh copy of `72679b23` | laptop | no diff |
 | Independent verification of the decision commits (`29a468f0` to `103fd571`): every commit read, each new test fails on the parent and passes on its commit, 636 merges over every order of files and records, the two parsers on the edges of the ploidy window, `loci_pi()` edge cases, deprecation from the global environment in separate R processes | laptop, verifier agent | no regression; its findings fixed in `2a9ed01e` to `5270d2a9`, `7ea8e673` and `103fd571`, or listed in section 6 |
+| Commits after the wrap-up (`8d8b4c2e` to `a3088bc6`): a verifier agent per round (4 rounds for the PCA side, 4 for the ploidy side), each new test failing on its parent, outputs of `gt_pca()`/`predict()` with both engines and 1-3 cores (414 results per run), every subsetting and combining path of the genotypes column on 5 kinds of data | laptop, verifier agents | no open problem; each round's findings fixed in the next commits or listed in section 6 |
+| Stress test of the ploidy handling: 1,800 random sequences (14,101 operations) on 11 kinds of data against an independent oracle, plus targeted cases; rerun on the merged tip | laptop, stress agent | 5 failures found and fixed (`e934b480`, `8d8b4c2e`, `73cb060e`, `9e292ed7`, `c1797990`); rerun on `3f60b4e0` (1,200 more sequences, raw bytes checked, `gt_impute_xgboost()` and 27 functions compared across storage): the 5 earlier failures resolved; new: the NA-assignment regression (fixed in `370c0df4`), the `rows_upsert()` refusal (message improved in `cbffe703`) and three minor ones (fixed in `cbffe703`, `a3088bc6`) |
+| `gt_pca()` timing after the PCA fixes (window 8: HGDP and AADR-DG, 1 and 4 threads, against `ef0e99b6`) | manica01 | 0.904-1.002, identical scores |
+| Subsetting diploid data after the ploidy fixes (`[`, `filter()`, `slice()`, `vec_slice()`, `group_map()`, `group_split()`, 1,000 single-row subsets; 1,000 and 17,000 individuals; 10 runs per build, against `ef0e99b6`) | manica01, one P-core | within 1.5% (`filter()` 5% faster) |
+| `R CMD check --no-manual` on the merged tip (`3f60b4e0`) | manica01 | examples and vignettes OK; tests failed only in the ADMIXTURE tests (ADMIXTURE not installed there) |
+| Full test suite on `a3088bc6`, installed build | laptop | 6,609 expectations, 0 failures, 0 skips |
+| Independent verification of `84f64de8`, `b3987a90`, `9bc3440a` (parallel `indiv_*`): the C++ read in full, 11,920 results per run against `a3088bc6` (diploid, chrX, tetraploid, mixed 2/4, pseudohaploid; tibble, vector, grouped, positional calls; `block_size` 1 to `Inf`; subsets; `n_cores` 1-8 with and without `OMP_NUM_THREADS`; a build without OpenMP), interrupts, each new test failing on its parent | laptop, verifier agent | identical except the intended error without loci; its notes fixed in `daeffbe3` (docs, comment) or listed in section 4 (tidypopgl) |
+| Reference counts of the main functions' results (`loci_alt_freq()` and its counts, `loci_maf()`, `loci_pi()`, `loci_missingness()`, `loci_hwe()`, `indiv_*`, grouped frequencies; diploid, mixed 2/4, pseudohaploid) against `ef0e99b6`, after `a16cddfa`; memory of `loci_maf()` (`diag_maf.R`) | laptop (agent); manica01 | no result holds more references than on `ef0e99b6`; `loci_maf()` on SGDP allocates 339 MB per call, as `dev` (498 MB before `a16cddfa`) |
+| Full test suite on the final code (`a16cddfa`; the later commits change only DESCRIPTION and notes), installed build | laptop | 6,621 expectations, 0 failures, 0 skips |
+| Final regression window against `dev` (`window_final.sh`, `370c0df4`: per-locus on HGDP, AADR-DG and SGDP, pairwise, grouped, `predict()`, `rbind()`, `gt_pca()` on AADR-DG, readers; 1 and 4 threads) | manica01 | within noise or faster, outputs identical (grouped: the intended NaN → NA), except `loci_maf()` on SGDP (1.11 and 1.24), fixed in `a16cddfa` |
+| Last window against `dev` (`window_tip.sh`, `a16cddfa`: per-locus suites on HGDP, AADR-DG and SGDP; `indiv_*` with `n_cores`; 1 and 4 threads) | manica01 | per-locus 0.97-1.03 (`loci_maf()` on SGDP 0.98 and 0.99); `indiv_*` with 4 threads 0.27-0.29 (HGDP, AADR-DG) and 0.35-0.70 (SGDP); with 1 thread 0.73-0.99, except AADR-DG (1.02 and 1.08: section 6) |
 | Compile warnings with `-Wall -pedantic` (GCC 13.3) | laptop | none from `src/` (only `-Wignored-attributes` inside the RcppEigen headers, as on `dev`) |
 
 Commits without a failing test: refactors and speed changes (identical
@@ -127,6 +146,33 @@ index: the old code also stopped, with a worse message).
   ignoring the extra fields).
 - The error for unreadable genotypes describes the first bad line of the VCF
   (it described the worst one of its chunk).
+
+- After the wrap-up (section 5): `predict()` refuses new data that are
+  not diploid or pseudohaploid; `gt_pca(engine = "auto")` is chosen from
+  R's BLAS library, and results no longer depend on `n_cores` (internal
+  engine with `n_cores = 1`: up to ~4e-6 different from before); a missing
+  alternate allele no longer stops `predict()` / `gt_dapc(data = )`.
+- The ploidy label follows every subset and assignment; diploid subsets of
+  mixed-ploidy data are accepted by the diploid-only functions (after
+  `gt_update_backingfile()` for those that need a diploid `code256`);
+  pseudohaploid genotypes cannot be cast into non-pseudohaploid genotypes
+  (`rows_update()`, `x[i, ] <- y`, `rows_append(diploids,
+  pseudohaploids)` now error); grouped frequencies of polyploid and mixed
+  data are computed; `rbind()` translates genotypes between `code256`
+  tables and drops imputed values (they become missing); `indiv_ploidy()`
+  is NA for NA rows.
+- `indiv_het_obs()` and `indiv_missingness()` take `n_cores` (default
+  `bigstatsr::nb_cores()`, as the per-locus functions; they always used one
+  core) and give "There are no loci." without loci. The `block_size` of
+  `indiv_missingness()` now only sets how often interrupts are checked
+  (rounded down to a multiple of 4 loci per thread).
+- tidypopgl: `indiv_missingness()` of a gl_tbl reaches tidypopgl's
+  `indiv_missingness.vctrs_gen_like()` through tidypopgen's `tbl_df`
+  method, which now passes `n_cores = bigstatsr::nb_cores()`, so it runs on
+  all cores, against tidypopgl's rule of one core by default (results are
+  unchanged, and on CRAN `nb_cores()` is 1). tidypopgl already has its own
+  `loci_missingness.gl_tbl()` for the same reason; an
+  `indiv_missingness.gl_tbl()` there would restore its default.
 
 ## 5. Fixes by area
 
@@ -242,6 +288,72 @@ new test. Desktop timings: on manica01 (window 4, 1 and 4 threads, against dev),
 - [ ] `7ea8e673` · `gt_merge_vcfs()` docs — `2a9ed01e` explained the missing-REF exception the wrong way round (the locus with a missing REF leaves its site's REF missing; a later locus fills it in without being compared with the other sites), and left a roxygen line of 100 characters *[docs]*
 - [ ] `103fd571` · `NEWS.md` — the merge example of `3b05f95a` holds with `alt_mismatch = "drop"` (with `"split"` one or two sites were kept) *[docs]*
 
+### After the wrap-up: PCA and projection (28-29 Nov, see section 6)
+
+On manica01 (window 8, against `ef0e99b6`, 1 and 4 threads), `gt_pca()`
+on HGDP takes 0.994 and 0.904 of the time, on AADR-DG 1.002 and 0.982, with
+identical scores. Each commit was checked by a verifier agent (outputs of
+`gt_pca()` and `predict()` with both engines, 1-3 cores, identical apart
+from the intended changes).
+
+- [ ] `8d8b4c2e` · `predict.gt_pca()` — new data were not checked for ploidy: polyploid, haploid and mixed data were projected with the diploid standardisation; now refused like `gt_pca()` *[bug]*
+- [ ] `02bb4988` · `pca_project_cpp()` — only NA was missing (any other decoded value was used): the rule of the GRM and the pairwise kernels (only 0, 1, 2 valid), identical results for valid data *[consistency]*
+- [ ] `1cc9f8ca` · `gt_pca(engine = "auto")` — timed once per session, so its choice and the last digits could change between sessions: chosen from R's BLAS library *[reproducibility]*
+- [ ] `d1c4b559` · `grm_loadings_cpp()` — `ncores` ignored: tasks of 256 loci in parallel, Eigen in double, identical results whatever the cores and engine *[speed]*
+- [ ] `f33d368e` · internal GRM engine, projection — with `n_cores = 1` Eigen ran threads of its own, so results differed from `n_cores >= 2` (up to ~4e-6): one thread inside our OpenMP regions *[bug]*
+- [ ] `45556f0e` · `src/Makevars*` — another package's `Eigen::setNbThreads()` could undo `f33d368e` (shared symbol): `-DEIGEN_DONT_PARALLELIZE`, with `#error` guards *[robustness]*
+- [ ] `e551f3bd` · `grm_loadings_cpp()` — each thread allocated its buffers even without a task (+990 MB at 128 threads): threads capped at the tasks, buffers allocated before the region *[memory]*
+- [ ] `3bc0a164` · PCA kernels — `n_cores` passed to OpenMP unchecked: at least one thread *[robustness]*
+- [ ] `b92d4739` · `blas_is_optimised()` — matched anywhere in the path (`/home/mklein/...` counted as MKL): file name and folder *[robustness]*
+- [ ] `aa6c0d60` · `pca_match_loci()` — an NA allele made `predict()` and `gt_dapc(data = )` fail ("missing value where TRUE/FALSE needed") *[bug]*
+- [ ] `b10c6f59` · `test_gt_pca.R` — the projection half of a test could not fail on the old code; the new tests that need no extra cores now run on CRAN *[test]*
+- [ ] `e116c597` · NEWS, `gt_pca.md` — wording of the ploidy check and of `n_cores = 1`; the engine of `predict()` *[docs]*
+- [ ] `adcd9c09` · `blas_is_optimised()` — `b92d4739` stopped recognising macOS Accelerate/vecLib: framework folders anywhere in the path *[robustness]*
+- [ ] `ad47b433` · `pca_match_loci()` — `aa6c0d60` refused a missing alternate allele (a locus monomorphic in the new data or the reference): compatible when the reference alleles agree; errors name the alleles *[behaviour]*
+- [ ] `35718f3c` · `grm_loadings_cpp()` — buffers for every requested thread in builds without OpenMP: one set *[memory]*
+- [ ] `1c430fee` · PCA kernels — unused-variable warnings in builds without OpenMP (CRAN macOS) *[build]*
+
+### After the wrap-up: ploidy label and mixed-ploidy data (28-29 Nov, see section 6)
+
+Made on the side branch `cr_cpp_ploidy_label` and cherry-picked with `-x`.
+Checked by a verifier agent after each round and by a stress test (1,800
+random sequences of up to 15 operations, 14,101 operations, on 11 kinds of
+data, against an independent oracle; then rerun on the merged tip). On
+manica01, subsetting diploid data (`[`, `filter()`, `slice()`,
+`vec_slice()`, `group_map()`, `group_split()`, 1,000 single-row subsets;
+1,000 and 17,000 individuals) costs within 1.5% of `ef0e99b6` (`filter()`
+5% faster).
+
+- [ ] `3271df4c` · `vec_restore.vctrs_bigSNP()` — the ploidy label was refreshed only by `filter()`: on every subset of individuals; combines of columns with different labels *[behaviour]*
+- [ ] `9d6cfb1a` · `loci_alt_freq()`, `loci_maf()` (grouped) — refused polyploid and mixed data: through `grouped_alt_freq_cpp()` *[feature]*
+- [ ] `437fa096` · `rbind()` — copied raw bytes between different `code256` tables (missing genotypes became dosage 3): translated, an error for values that cannot be stored *[bug]*
+- [ ] `98e1f724` · vctrs methods — combines (`rows_append()`, base `rbind()`, `unsplit()`) failed after `3271df4c`, and assignment left stale labels: casts allowed, label refreshed after assignment *[behaviour]*
+- [ ] `558910fc` · `gt_update_backingfile()`, `gt_as_plink()`, imputation — diploid subsets of mixed data kept the polyploid `code256`: stored as `CODE_012`; clear errors elsewhere *[behaviour]*
+- [ ] `9e604437` · `code256_translation_lut()` — missing genotypes kept the old missing byte (5) in the diploid code, read as heterozygotes by `gt_impute_xgboost()`: always the new missing byte *[bug]*
+- [ ] `c1797990` · `rbind()` — imputed values became observed calls (or the merged data could never be imputed again): imputed values become missing, plain `CODE_012` *[behaviour]*
+- [ ] `a3e0a49c` · `rbind()` — imputed dosages (`CODE_DOSAGE`) not mirrored at swapped loci: swap table built from each code *[bug]*
+- [ ] `5e8a4fbe` · test of `a3e0a49c` — indentation *[lint]*
+- [ ] `e934b480` · vctrs casts — pseudohaploids assigned into non-pseudohaploid genotypes got label 0 and wrong frequencies (up to 2): refused with an error naming the safe ways *[bug]*
+- [ ] `73cb060e` · `grm_plink()`, `gt_as_plink()` — misleading "dosages" error for diploids of mixed data: clear error pointing to `gt_update_backingfile()`; ped/raw no longer blocked *[message]*
+- [ ] `9e292ed7` · `indiv_ploidy()` and others — NA rows gave the label's ploidy (now NA); test of the `gt_pseudohaploid()` reset; FBM unmapped before removing incomplete files *[bug]*
+- [ ] `3f60b4e0` · `vec_restore.vctrs_bigSNP()` — subsetting diploid data was up to 2x slower after `3271df4c`: no check for single-ploidy FBMs (`fbm_ploidy_single`), no `vec_data()` dispatch *[speed]*
+- [ ] `370c0df4` · `.gt_assigned_ploidy()` — assigning NA to single-ploidy genotypes left a stale label 0 after `3f60b4e0` *[bug]*
+- [ ] `cbffe703` · vctrs casts — an empty pseudohaploid table (no rows, or only NA rows) was refused although it adds no pseudohaploid; the error now also suggests another order of steps (e.g. `rows_upsert()` of pseudohaploid data into pseudohaploid data, refused when the update replaces the last pseudohaploid: `rows_insert()` before `rows_update()`) *[behaviour]*
+- [ ] `a3088bc6` · `gt_impute_simple()`, `gt_impute_xgboost()`, `gt_update_backingfile()` — polyploid data refused with a message about `code256`, not ploidy; an empty gen_tibble gave a low-level mapping error *[message]*
+- [ ] `a16cddfa` · `indiv_ploidy()` — `vctrs::vec_data()` inside the replacement index of `9e292ed7` kept the caller's frame alive, so `loci_alt_freq()`, `loci_maf()` and `loci_pi()` held their results with two references and copied them on the next modification (`loci_maf()` 11-24% slower on SGDP, one extra copy of 158 MB): rows read with `unclass()`; a sweep of the main functions' results on diploid, mixed and pseudohaploid data found no other reference added since `ef0e99b6` (no portable test) *[speed]*
+
+### After the wrap-up: per-individual statistics (29 Nov)
+
+Made on the side branch `cr_cpp_indiv_threads` (from `a3088bc6`) and
+fast-forwarded; checked by a verifier agent (11,920 results per run
+identical to `a3088bc6`, over 5 kinds of data, every way of calling,
+`block_size` 1 to `Inf`, subsets, `n_cores` 1-8, a build without OpenMP).
+
+- [ ] `84f64de8` · `indiv_het_obs()`, `indiv_missingness()` — always ran on one core, one R call to the kernel per block of loci: `n_cores`, one call over all loci (blocks inside the kernel, interrupts checked between them) *[speed, feature]*
+- [ ] `b3987a90` · `indiv_het_obs()`, `indiv_missingness()` — without loci, a bigstatsr error ("'total_len' should have only positive values"): "There are no loci." *[message]*
+- [ ] `9bc3440a` · `qc_report_indiv()` — an empty argument in its calls to `indiv_het_obs()` *[style]*
+- [ ] `daeffbe3` · `indiv_missingness()` docs, `gt_ind_counts.h` comment — `block_size` is not a strict maximum; padded counter sets can share one cache line *[docs]*
+
 ## 6. Findings not fixed
 
 ### Decisions taken (Andrea, 28 Nov)
@@ -279,21 +391,71 @@ new test. Desktop timings: on manica01 (window 4, 1 and 4 threads, against dev),
   only runs for loci whose alleles conflict with a site at their
   position, so the normal path is unchanged.
 
+### Decisions taken after the wrap-up (Andrea, 28-29 Nov)
+
+- **Missing-genotype rules of `gt_pca()`, `predict()` and the pairwise
+  kernels:** the documented differences (PLINK's estimator, least squares
+  projection, pairs over loci valid in both) stay; the real gap was that
+  `predict()` accepted non-diploid new data and its kernel used any decoded
+  value. `predict()` now refuses data other than diploid and pseudohaploid,
+  and its kernel uses the rule of the GRM and the pairwise kernels.
+- **`engine = "auto"`:** chosen from R's BLAS library path (an optimised
+  BLAS: the BLAS engine; otherwise the internal products), not by timing,
+  so that the choice and the last digits of the PCA do not change between
+  sessions. Results also no longer depend on `n_cores` (Eigen never runs
+  threads of its own: `EIGEN_DONT_PARALLELIZE`), and `n_cores = 1` uses
+  one core.
+- **Missing alternate alleles in `predict()` and `gt_dapc(data = )`:**
+  compatible when the reference alleles agree (a locus monomorphic in the
+  reference or in the new data); other mismatches stay errors, naming the
+  alleles.
+- **Ploidy label:** refreshed on every subset of individuals, not only by
+  `filter()`, and after assignment; combines between labels allowed;
+  pseudohaploid genotypes cannot be cast into non-pseudohaploid genotypes
+  (an error naming the safe ways: `bind_rows()`, `rbind()`, `[<-` on the
+  column; so `rows_append(diploids, pseudohaploids)` is refused, while the
+  other order works), because the rows alone cannot tell pseudohaploids
+  from haploids.
+- **Grouped allele frequencies** (`loci_alt_freq()`, `loci_maf()`) for
+  polyploid and mixed-ploidy data (a new feature).
+- **`rbind()`:** genotypes translated between different `code256` tables
+  (it copied raw bytes, turning missing genotypes into dosage 3 when the
+  tables differed); imputed values of either input become missing (the
+  merged data hold only observed genotypes, and can be imputed again).
+- **Diploid subsets of mixed-ploidy data:** `gt_update_backingfile()` stores
+  them as plain diploid data (`CODE_012`); functions that need a diploid
+  `code256` (`gt_pca()`, `pairwise_grm(method = "plink")`,
+  `gt_as_plink(type = "bed")`, `gt_impute_simple()`, `gt_impute_xgboost()`)
+  give a clear error pointing to it.
+- **Multi-threaded `indiv_het_obs()` and `indiv_missingness()`** (asked
+  on 29 Nov): `n_cores` with the default of the per-locus functions.
+- **Stress test:** the ploidy handling was stress-tested (random sequences
+  of operations against an independent oracle, `dev_notes/ploidy_stress/`)
+  and its failures fixed.
+
 ### Per-locus kernels
 
+- Rows with NA genotypes (from right or full joins, or `x[NA, ]`) are
+  refused by every analysis, but with low-level errors ("rowInd must not
+  contain NA", "Subscript out of bounds"); nothing crashes and no numbers
+  are wrong.
+- A genotypes column read from an old `.gt` file with `readRDS()` instead
+  of `gt_load()` lacks the new `fbm_ploidy_single` attribute: its labels
+  are right (the flag is computed on the fly), but it cannot be combined
+  with a `gt_load()`ed object of the same FBM ("Can't combine").
 - A grouped gen_tibble with no rows sends `block_size = Inf` (the default
   for 0 individuals) to the pi kernel, which warns "NAs introduced by
   coercion to integer range"; the result (NA) is right.
-- A subset of mixed-ploidy data keeps its "mixed" ploidy label (0) even when
-  every remaining individual is diploid, so `stopifnot_diploid()` and
-  `stopifnot_dip_pseudo()` refuse it: `gt_extract_f2()` now does too, as
-  `gt_pca()`, `gt_as_plink()` and `rbind()` already did. Recomputing the
-  label on subsetting would lift this everywhere.
-- `grouped_alt_freq_cpp()` now handles polyploids, so the R `stop()` for
-  grouped polyploid frequencies could be lifted (a new feature).
 
 ### Pairwise kernels
 
+- Kernels outside the PCA (pairwise, `fbm_byte_acc.h`, LD, SFS) pass
+  `n_cores` to OpenMP's `num_threads()` unchecked (0 works with libgomp;
+  the PCA kernels now guard with at least one thread).
+- PCA results depend in the last digits (up to 1.7e-9 on a simulated set)
+  on `OMP_NUM_THREADS`, through OpenBLAS's threads and the eigen solver,
+  not through tidypopgen's own kernels, which are identical for any
+  `n_cores`.
 - `pairwise_dist(<gen_tibble>, ...)` with `block_size` given by position
   (5th argument) or by partial name (`block = 2`) still passes it through
   the dots and gives no deprecation message (the argument is after `...`
@@ -304,15 +466,9 @@ new test. Desktop timings: on manica01 (window 4, 1 and 4 threads, against dev),
 - The single-group test of `gt_to_aftable()` is in `test_gt_extract_f2.R`,
   which is skipped without admixtools, although `gt_to_aftable()` does not
   need it.
-- The missing-genotype rules differ between `gt_pca()`, `predict()` and the
-  pairwise kernels (reported only).
 - A generic AVX2 kernel for IBS and allele sharing (KING has one).
 - The ROH byte table is kept apart from `fbm_geno_codes.h`: its classes
   differ (1 = het, NA = missing, everything else homozygous).
-- `grm_loadings_cpp()` ignores its `ncores` argument (on dev too), and the
-  automatic choice of the GRM engine (`grm_use_blas("auto")`, timed once per
-  session) makes PCA results reproducible only to about 1e-7 between
-  sessions.
 - `pw_add<Stat>()` would be simplest with `if constexpr`, which needs C++17
   (DESCRIPTION declares R >= 3.5.0).
 
@@ -336,6 +492,20 @@ new test. Desktop timings: on manica01 (window 4, 1 and 4 threads, against dev),
 
 ### Speed opportunities seen while benchmarking
 
+- **`indiv_het_obs()` / `indiv_missingness()` with one thread on AADR-DG**
+  (3,764 x 1.23M): 1.02 and 1.08 of `dev`'s time with `n_cores = 1`,
+  while HGDP is 0.99 and SGDP 0.73-0.83, and 4 threads take 0.27-0.29.
+  The kernel's loop is unchanged: the counters of `indiv_missingness()`
+  show the same instructions per call as `dev` (-0.4%) but 8.7% more cycles
+  (both builds run the loop from the loop stream detector), so the cost is
+  in the memory system or the placement of the data, not in the code.
+  Candidates: 4K aliasing between the stores to the counters and the loads
+  of the four columns (the counter array is now allocated once, not per
+  block), or the alignment of the counters. The default `n_cores`
+  (`bigstatsr::nb_cores()`) gives several threads on most machines.
+  **Decision needed:** accept (multi-threaded runs are 3.5-7x faster), or
+  investigate the cycles before merging.
+
 - `pairwise_pop_fst()` with Nei87 or WC84 spends about 17 ns per pair of
   populations and locus on the per-pair arithmetic (Hudson precomputes its
   per-population terms): with the 287 populations of the AADR `.DG`
@@ -353,6 +523,15 @@ new test. Desktop timings: on manica01 (window 4, 1 and 4 threads, against dev),
 
 ### Readers
 
+- `rbind()` treats data stored with `CODE_DOSAGE` but not flagged as
+  imputed (e.g. dosages read by `bigsnpr::snp_readBGEN()`) as observed: its
+  dosages are kept (mirrored at swapped loci), and two such datasets merge
+  into a `CODE_DOSAGE` FBM that `gt_impute_simple()` refuses, as any
+  unflagged `CODE_DOSAGE` dataset already was. Defensible (BGEN dosages
+  should be kept); flagged imputed data become missing as decided.
+- Removing an incomplete backing file after an error in `rbind()` or
+  `gt_update_backingfile()` now unmaps the FBM first, as Windows needs;
+  not tested on Windows.
 - The REF-mismatch message of `gt_merge_vcfs()` says "differ between
   files" when the listed mismatches are all between files, even if some
   unlisted ones are within a file; and a mismatch within a file is labelled

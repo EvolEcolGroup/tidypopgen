@@ -1,4 +1,4 @@
-# Benchmark summaries of the C++ review (manica01, 28 Nov 2026)
+# Benchmark summaries of the C++ review (manica01, 28-29 Nov 2026)
 
 One CSV per phase of the timing windows (`bench_summary.R`): columns
 `dataset, fn, threads, med_A, min_A, max_A, med_B, min_B, max_B,
@@ -24,6 +24,12 @@ Builds (each installed from a `git archive`, -O2):
 | unr | `0e0e7537` | cr3 plus the word loop of the row kernels unrolled twice |
 | unr2 | `783116ec` | unr plus the loops of the AVX2 KING kernel aligned (reverted) |
 | al | code of `0f1c3a42` | unr plus the planes buffer on a 64-byte boundary |
+| base | `ef0e99b6` | `codereview_cpp` at the wrap-up |
+| new | `f33d368e` | base plus the PCA fixes after the wrap-up |
+| tip | `ac8fd194` | base plus the ploidy fixes (`cr_cpp_ploidy_label`) |
+| final | `370c0df4` | `codereview_cpp` with all the fixes after the wrap-up (PCA and ploidy) |
+| indiv | `9bc3440a` | final plus the parallel `indiv_het_obs()` / `indiv_missingness()` (`cr_cpp_indiv_threads`) |
+| last | `a16cddfa` | the final code: indiv plus the `indiv_ploidy()` fix (label `tip` in the window script) |
 
 Phases (A against B):
 
@@ -41,3 +47,10 @@ Phases (A against B):
 | `w6b_king_cr2_unr`, `w6b_king_cr2_unr2` | cr2 | unr, unr2 |
 | `w6c_aadrdg_king_unr_unr2` | unr | unr2 |
 | `w7_*` | dev | al |
+| `w8_*` (`gt_pca()`, 1 and 4 threads) | base | new |
+| `ws_subset_diploid.csv` (subsetting diploid data, one P-core, 10 runs per build; columns `build, n_ind, expr, med, lo, hi`, seconds; `subset_bench_run.R`, `subset_make_data.R`) | base | tip |
+| `wf_*` (per-locus, pairwise, grouped, `predict()` and `rbind()` (`extra`), `gt_pca()` on AADR-DG, readers; 1 and 4 threads; `window_final.sh`) | dev | final |
+| `wi_*` (`indiv_het_obs()`, `indiv_missingness()` with `n_cores`; 1, 2, 4 and 8 threads; `window_indiv.sh`) | dev | indiv |
+| `wt_*` (per-locus suites, `indiv_*` with `n_cores`; 1 and 4 threads; `window_tip.sh`) | dev | last |
+| `diag_maf.txt`, `diag_maf_tip.txt` (`loci_maf()` and `loci_alt_freq()` on SGDP, one P-core: median time, memory allocated and garbage collections per call; `diag_maf.R`) | dev | final, last |
+| `counters_tip.txt` (hardware counters of `indiv_missingness()` on AADR-DG with one thread, 1 and 6 calls per process: label, calls, event, count) | dev | last |

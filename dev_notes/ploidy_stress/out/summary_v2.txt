@@ -1,0 +1,29 @@
+Second run: branch cr_merge_trial at 3f60b4e0 (codereview_cpp PCA fixes plus
+cr_cpp_ploidy_label), 29 November 2026. Oracle updated to the intended
+behaviour (pseudohaploid casts refused; predict() guard; clear grm_plink
+errors; rbind() keeps observed genotypes in CODE_012; raw missing bytes;
+indiv_ploidy() NA for NA rows).
+
+Random runs: run_c (stopped at ~1025 sequences: unbounded row growth made
+pairwise matrices huge; failures read from its log), run_d (1200 sequences,
+9128 operations, rows capped at 48). Targeted: targeted*_v2.log, repro2.log,
+xgb.log, high_code_*_v2.log.
+
+Earlier failures: 1-5 all resolved as intended (see repro2.log).
+
+New failures:
+A. x$genotypes[i] <- NA (or [[i]] <- NA) on single-ploidy data (diploid,
+   triploid, tetraploid, imputed, haploid) sets the label to 0, and it stays
+   0 after the NA rows are dropped: diploid functions then refuse plain
+   diploid data. Regression of 3f60b4e0 (.gt_refresh_ploidy() returns at once
+   for single-ploidy FBMs, after .gt_assigned_ploidy() set 0); fine at
+   5830490e (repro_na_assign.R).
+B. rows_upsert() of pseudohaploid data into pseudohaploid data is refused
+   when its update step replaces the last pseudohaploid of x before the
+   insert (repro_upsert.R); the error's advice does not apply.
+C. Minor: rows_append() (and other casts) of an empty pseudohaploid tibble,
+   or of one holding only NA rows, into diploids is refused.
+D. Minor: gt_impute_xgboost() refuses polyploid and mixed data with "object x
+   uses a code256 that is not compatible with imputation" (no ploidy message).
+E. Minor: gt_update_backingfile() on a gen_tibble with no rows: "Error when
+   mapping file: Invalid argument".

@@ -110,6 +110,12 @@ kernel becomes a test of memory bandwidth. Make a compact copy with
 - `results_2026-11/`: the summaries of every phase of the review, the
   window logs, the KING counters, and a README mapping each file to its
   two builds.
+- `subset_bench_run.R` and `subset_make_data.R`: R-level timing of the
+  subsetting of a diploid gen_tibble (`[`, `filter()`, `slice()`,
+  `vec_slice()`, `group_map()`, `group_split()`, single-row subsets) with
+  `bench::mark()`, for changes to the vctrs methods of the genotypes
+  column; R-level code can be timed on the laptop only roughly (runs of
+  one build fell in slow stretches there): use a quiet P-core.
 
 ### Procedure
 
@@ -255,6 +261,19 @@ identical except `g_loci_alt_freq` (NaN in dev, NA now, intended).
 | per-locus suite (`loci_*`, `qc_report_loci`, `indiv_*`) | HGDP, AADR-DG, SGDP, RAD | 0.97-1.03 (`indiv_*`, single-threaded: 0.98-1.05) | 0.97-1.03 | cr3 (w4) |
 | grouped suite (incl. Fst, `pop_*`) | HGDP | 0.99-1.03 | 0.99-1.01 | cr3 (w4) |
 | readers (`.bed`, GENO, VCF plain/gz/phased, merge of 10 VCFs) | HGDP, HO, SGDP, RAD | 0.985-1.005 | 0.996-1.009 | cr2 (w4) |
+| `gt_pca()` after the PCA fixes (against `ef0e99b6`) | HGDP / AADR-DG | 0.994 / 1.002 | 0.904 / 0.982 | new (w8) |
+| subsetting diploid data after the ploidy fixes (against `ef0e99b6`) | 1,000 and 17,000 individuals | 0.94-1.01 | (one core) | tip (`ws_subset_diploid`) |
+| final regression check: per-locus, pairwise, grouped, `predict()`, `rbind()`, readers | HGDP, AADR-DG, SGDP | 0.96-1.05 (pairwise down to 0.43) | 0.95-1.04 (`loci_maf()` on SGDP 1.24 before `a16cddfa`) | final (`wf_*`) |
+| per-locus suites on the final code | HGDP, AADR-DG, SGDP | 0.97-1.02 (`loci_maf()` on SGDP 0.98) | 0.97-1.03 | last (`wt_*`) |
+| `indiv_het_obs()`, `indiv_missingness()` with `n_cores` | HGDP / AADR-DG / SGDP | 0.99 / 1.02-1.08 / 0.73-0.83 | 0.28-0.29 / 0.27-0.29 / 0.35-0.70 (8 threads: 0.14-0.64) | indiv (`wi_*`), last (`wt_ind_*`) |
+| memory of `loci_maf()` per call (SGDP, 20.8M loci) | SGDP | 339 MB (dev 339, final 498) | | last (`diag_maf_tip.txt`) |
+
+The `indiv_*` rows of the per-locus suites call the functions with their
+default `n_cores`; `bigstatsr::nb_cores()` returned 1 in the benchmark
+processes (`OMP_NUM_THREADS` set, pinned with `taskset`), so those rows ran
+on one thread at "4 threads" too. The `indiv_*_nc` rows pass `n_cores`.
+For the one-thread cost on AADR-DG (same instructions, +8.7% cycles,
+`counters_tip.txt`), see section 6 of `code_review_2026-11_cpp.md`.
 
 Run times of the suites with the `dev` build (sums of the medians, 1
 thread, quiet machine): HGDP locus 1.4 s, grouped 21 s (Nei87 and WC84 Fst

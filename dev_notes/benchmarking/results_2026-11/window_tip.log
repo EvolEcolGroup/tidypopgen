@@ -1,0 +1,18 @@
+2026-11-29 09:13:52 waiting for load < 1
+2026-11-29 09:24:37 load=0.88 4.75 5.82 start diag_maf
+2026-11-29 09:25:18 end diag_maf
+2026-11-29 09:25:18 load=0.99 4.30 5.62 start tip_sgdp_locus
+2026-11-29 09:29:09 end tip_sgdp_locus
+2026-11-29 09:29:09 load=0.74 2.44 4.57 start tip_hgdp_locus
+2026-11-29 09:30:50 end tip_hgdp_locus
+2026-11-29 09:30:50 load=0.54 1.89 4.15 start tip_aadrdg_locus
+2026-11-29 09:33:55 end tip_aadrdg_locus
+2026-11-29 09:33:55 load=0.87 1.44 3.56 start tip_ind_aadr_dg
+2026-11-29 09:35:53 end tip_ind_aadr_dg
+2026-11-29 09:35:53 load=0.82 1.23 3.23 start tip_ind_hgdp
+2026-11-29 09:37:13 end tip_ind_hgdp
+2026-11-29 09:37:13 load=0.48 1.04 2.99 start tip_ind_sgdp
+2026-11-29 09:39:36 end tip_ind_sgdp
+2026-11-29 09:39:36 load=0.98 1.01 2.69 start counters
+2026-11-29 09:40:28 end counters
+2026-11-29 09:40:28 window finished
