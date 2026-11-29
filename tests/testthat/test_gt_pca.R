@@ -982,7 +982,10 @@ test_that("gt_pca matches PLINK 1.9 with very high missingness", {
     )
     # the number of missing genotypes (for the attributes of gt_pca objects)
     expect_equal(attr(grm, "n_missing"), sum(is.na(geno)))
+    # every pair shares some loci
+    expect_equal(attr(grm, "n_empty"), 0)
     attr(grm, "n_missing") <- NULL
+    attr(grm, "n_empty") <- NULL
     expect_equal(grm, grm_ref, tolerance = if (use_blas) 1e-12 else 1e-6)
   }
   plink_rel <- unname(as.matrix(read.table(paste0(fixture, ".rel"))))
@@ -1092,6 +1095,23 @@ test_that("gt_pca rejects pairs without shared loci and bad k", {
   )
   expect_error(gt_pca(test_gt, k = 1), "no locus genotyped in both")
   expect_error(gt_pca(test_gt, k = 3), "'k' should be between")
+  # the pairs are counted before the matrix products, which are then not
+  # computed (an empty matrix with the counts); pairwise_grm() keeps NaN
+  freq <- loci_alt_freq(test_gt)
+  args <- list(
+    BM = .gt_get_fbm(test_gt), rowInd = .gt_fbm_rows(test_gt),
+    colInd = show_loci(test_gt)$big_index, center = 2 * freq,
+    scale = sqrt(2 * freq * (1 - freq)), block_size = 2L, ncores = 1L,
+    use_blas = TRUE
+  )
+  early <- do.call(grm_plink_cpp, c(args, stop_empty = TRUE))
+  expect_equal(dim(early), c(0, 0))
+  expect_equal(attr(early, "n_empty"), 1)
+  expect_equal(attr(early, "n_missing"), 4)
+  full <- do.call(grm_plink_cpp, args)
+  expect_equal(attr(full, "n_empty"), 1)
+  # (only the pair of a and b, elements [2, 1] and [1, 2])
+  expect_identical(which(is.nan(full)), c(2L, 4L))
 })
 
 test_that("gt_pca method random needs complete or imputed genotypes", {

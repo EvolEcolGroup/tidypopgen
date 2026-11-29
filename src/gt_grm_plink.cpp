@@ -183,20 +183,69 @@ static void grm_rank_update(double* G, const double* Z, std::size_t n,
 
 /******************************************************************************/
 
+/**
+ * @brief The number of missing genotypes of the individuals and loci used.
+ *
+ * @details One pass over the bytes of the FBM, in parallel over the loci (a
+ *   dynamic schedule, as the cores may differ in speed), decoded through
+ *   geno_of_byte (see grm_z_lut()). It reads each genotype once, so it costs
+ *   little next to the relationship matrix, whose cost grows with the square
+ *   of the number of individuals.
+ *
+ * @param p_mat,nrow_fbm the raw bytes of the FBM and its number of rows
+ * @param rows,cols the 0-based rows and columns of the individuals and loci
+ * @param geno_of_byte the genotype of each raw byte (see grm_z_lut())
+ * @param ncores the number of OpenMP threads (one if below 1)
+ * @return the number of missing genotypes
+ */
+static std::size_t grm_count_missing(const unsigned char* p_mat,
+                                     std::size_t nrow_fbm,
+                                     const std::vector<std::size_t>& rows,
+                                     const std::vector<std::size_t>& cols,
+                                     const uint8_t* geno_of_byte,
+                                     int ncores) {
+  const std::size_t n = rows.size();
+  const std::ptrdiff_t m = static_cast<std::ptrdiff_t>(cols.size());
+  std::size_t n_missing = 0;
+#ifdef _OPENMP
+  // (at least one thread, as in grm_loadings_cpp(); only for OpenMP)
+  const int n_threads = std::max(ncores, 1);
+#endif
+  #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 256) \
+    reduction(+ : n_missing)
+  for (std::ptrdiff_t l = 0; l < m; l++) {
+    // the bytes of this locus are contiguous in the column-major FBM
+    const unsigned char* p_col = p_mat + cols[l] * nrow_fbm;
+    std::size_t n_missing_l = 0;
+    for (std::size_t i = 0; i < n; i++) {
+      n_missing_l += (geno_of_byte[p_col[rows[i]]] == FBM_GENO_MISSING);
+    }
+    n_missing += n_missing_l;
+  }
+  return n_missing;
+}
+
 // Variance-standardised genetic relationship matrix with PLINK 1.9's handling
 // of missing genotypes (plink --make-rel, which --pca decomposes):
 //   G[i, j] = sum_l z_il z_jl / n_ij,
 // where z_il = (g_il - 2 p_l) / sqrt(2 p_l (1 - p_l)) for valid genotypes and
 // 0 for missing ones (and at monomorphic loci, which PLINK keeps in n_ij), and
 // n_ij is the number of loci valid in both individuals.
+// The denominator is counted first, with the bit-packed popcount kernel of
+// pairwise_bitpacked.h (only when some genotypes are missing: otherwise it is
+// the number of loci for every pair), so that pairs with no locus valid in
+// both individuals are known before the numerator, which takes most of the
+// time (its cost grows with n^2 m). With stop_empty (gt_pca(), which cannot
+// decompose a matrix with such pairs), the function then returns at once: a
+// 0 x 0 matrix with the attributes below (on the full AADR, 17,468
+// individuals, this saves 12 minutes of products before the error).
 // The numerator is accumulated over blocks of block_size loci (lower
-// triangle), with the BLAS or with Eigen (use_blas, see grm_rank_update());
-// the denominator is counted with the bit-packed popcount kernel of
-// pairwise_bitpacked.h.
+// triangle), with the BLAS or with Eigen (use_blas, see grm_rank_update()).
 // center (2 p) and scale (sqrt(2 p (1 - p))) are given for the loci in colInd.
 // Returns the full symmetric n x n matrix; pairs with no locus valid in both
 // individuals are NaN (as in PLINK). The attribute "n_missing" gives the
-// number of missing genotypes.
+// number of missing genotypes, and "n_empty" the number of pairs of distinct
+// individuals with no locus valid in both.
 // [[Rcpp::export]]
 NumericMatrix grm_plink_cpp(Environment BM,
                             const IntegerVector& rowInd,
@@ -205,7 +254,8 @@ NumericMatrix grm_plink_cpp(Environment BM,
                             const NumericVector& scale,
                             int block_size,
                             int ncores,
-                            bool use_blas) {
+                            bool use_blas,
+                            bool stop_empty = false) {
   XPtr<FBM> xpBM = BM["address"];
   const unsigned char* p_mat =
     static_cast<const unsigned char*>(xpBM->matrix());
@@ -217,6 +267,42 @@ NumericMatrix grm_plink_cpp(Environment BM,
   grm_offsets(xpBM, rowInd, colInd, rows, cols);
   uint8_t geno_of_byte[256];
   std::vector<double> zlut = grm_z_lut(BM, center, scale, m, geno_of_byte);
+#ifdef _OPENMP
+  // (at least one thread, as in grm_loadings_cpp(); only for OpenMP)
+  const int n_threads = std::max(ncores, 1);
+#endif
+
+  // denominator: the number of loci valid in both individuals, for the packed
+  // lower triangle (pair (j, i), j >= i, at tri_start[i] + j - i); without
+  // missing genotypes, it is the number of loci for every pair
+  const std::size_t n_missing =
+    grm_count_missing(p_mat, nrow_fbm, rows, cols, geno_of_byte, ncores);
+  std::vector<std::size_t> tri_start;
+  std::vector<uint32_t> counts;
+  // the pairs of distinct individuals (j > i) with no locus valid in both
+  std::size_t n_empty = 0;
+  if (n_missing > 0) {
+    counts = pw_bitpacked_counts<PwValid>(BM, rowInd, colInd, tri_start,
+                                          ncores);
+    const std::ptrdiff_t n_p = static_cast<std::ptrdiff_t>(n);
+    #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 64) \
+      reduction(+ : n_empty)
+    for (std::ptrdiff_t i = 0; i < n_p; i++) {
+      const uint32_t* counts_i = &counts[tri_start[i]];
+      for (std::size_t j = static_cast<std::size_t>(i) + 1; j < n; j++) {
+        n_empty += (counts_i[j - i] == 0);
+      }
+    }
+  } else if (m == 0 && n > 1) {
+    // (no locus at all: every pair is empty)
+    n_empty = n * (n - 1) / 2;
+  }
+  if (stop_empty && n_empty > 0) {
+    NumericMatrix empty(0, 0);
+    empty.attr("n_missing") = static_cast<double>(n_missing);
+    empty.attr("n_empty") = static_cast<double>(n_empty);
+    return empty;
+  }
 
   // numerator: G += Z Z^T for each block Z of standardised genotypes (lower
   // triangle only)
@@ -224,23 +310,13 @@ NumericMatrix grm_plink_cpp(Environment BM,
   double* p_G = G.begin();
   std::size_t bs = std::min<std::size_t>(block_size, std::max<std::size_t>(m, 1));
   std::vector<double> Z(n * bs);
-  std::size_t n_missing = 0;
   for (std::size_t l0 = 0; l0 < m; l0 += bs) {
     std::size_t nb = std::min(bs, m - l0);
-    n_missing += grm_fill_block(Z.data(), n, l0, nb, p_mat, nrow_fbm, rows,
-                                cols, zlut, geno_of_byte);
+    // (the missing genotypes were counted above)
+    grm_fill_block(Z.data(), n, l0, nb, p_mat, nrow_fbm, rows, cols, zlut,
+                   geno_of_byte);
     grm_rank_update(p_G, Z.data(), n, nb, use_blas, ncores);
     Rcpp::checkUserInterrupt();
-  }
-
-  // denominator: the number of loci valid in both individuals, for the packed
-  // lower triangle (pair (j, i), j >= i, at tri_start[i] + j - i); without
-  // missing genotypes, it is the number of loci for every pair
-  std::vector<std::size_t> tri_start;
-  std::vector<uint32_t> counts;
-  if (n_missing > 0) {
-    counts = pw_bitpacked_counts<PwValid>(BM, rowInd, colInd, tri_start,
-                                          ncores);
   }
 
   // divide, and copy the lower triangle into the upper one
@@ -256,8 +332,10 @@ NumericMatrix grm_plink_cpp(Environment BM,
     }
   }
   // the number of missing genotypes, so that gt_pca() can record whether the
-  // genotypes it decomposed were complete (pairwise_grm() drops it)
+  // genotypes it decomposed were complete, and the number of pairs with no
+  // locus valid in both, which gt_pca() rejects (pairwise_grm() drops both)
   G.attr("n_missing") = static_cast<double>(n_missing);
+  G.attr("n_empty") = static_cast<double>(n_empty);
   return G;
 }
 

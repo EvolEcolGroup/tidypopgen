@@ -267,12 +267,13 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
   scaling <- pca_scaling(x, fun_scaling, n_cores)
   col_ind <- show_loci(x)$big_index
   m <- length(col_ind)
+  # (pairs without a locus genotyped in both have no relationship: they are
+  # counted before the matrix products, which then are not computed)
   grm <- grm_plink(x,
     center = scaling$center, scale = scaling$scale, n_cores = n_cores,
-    block_size = block_size, use_blas = use_blas
+    block_size = block_size, use_blas = use_blas, stop_empty = TRUE
   )
-  # pairs without a locus genotyped in both have no relationship
-  n_empty <- sum(is.nan(grm[lower.tri(grm)]))
+  n_empty <- attr(grm, "n_empty")
   if (n_empty > 0) {
     stop(
       n_empty, " pairs of individuals have no locus genotyped in both; ",
@@ -382,8 +383,13 @@ pca_scaling <- function(x, fun_scaling, n_cores) {
 # The GRM of method "partial" (and of pairwise_grm(method = "plink")): the
 # standardised genotypes are compared over the loci genotyped in both
 # individuals, as in PLINK 1.9 (--make-rel). Returns an n x n matrix, NaN for
-# pairs with no locus genotyped in both.
-grm_plink <- function(x, center, scale, n_cores, block_size, use_blas) {
+# pairs with no locus genotyped in both, with the attributes "n_missing" (the
+# number of missing genotypes) and "n_empty" (the number of such pairs). With
+# stop_empty = TRUE, those pairs are counted first, and if there are any, a
+# 0 x 0 matrix with the attributes is returned at once, without the matrix
+# products (see grm_plink_cpp()).
+grm_plink <- function(x, center, scale, n_cores, block_size, use_blas,
+                      stop_empty = FALSE) {
   # the diploids of mixed-ploidy data keep the code256 of their FBM, which
   # decodes dosages above 2 (the callers have checked that the individuals
   # are diploid or pseudohaploid)
@@ -399,7 +405,8 @@ grm_plink <- function(x, center, scale, n_cores, block_size, use_blas) {
   grm_plink_cpp(
     BM = .gt_get_fbm(x), rowInd = .gt_fbm_rows(x),
     colInd = show_loci(x)$big_index, center = center, scale = scale,
-    block_size = block_size, ncores = n_cores, use_blas = use_blas
+    block_size = block_size, ncores = n_cores, use_blas = use_blas,
+    stop_empty = stop_empty
   )
 }
 

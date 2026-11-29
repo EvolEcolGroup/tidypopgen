@@ -101,6 +101,8 @@
 * `is_loci_table_ordered()`, run by `loci_ld_prune()`, `loci_ld_clump()`,
   `gt_update_backingfile()` and other functions, is much faster on data with
   millions of chromosomes or contigs (e.g. RAD loci), named or integer
+* `gt_pca()` stops before computing the relationship matrix, rather than
+  after it, when some pairs of individuals have no locus genotyped in both
 
 ## Bug fixes
 

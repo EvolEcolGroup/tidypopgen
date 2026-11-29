@@ -84,8 +84,10 @@ pairwise_grm <- function(
       block_size = grm_block_size(nrow(x)),
       use_blas = grm_use_blas("auto")
     )
-    # the count of missing genotypes is only used by gt_pca()
+    # the counts of missing genotypes and of pairs with no locus genotyped in
+    # both (NaN in the matrix) are only used by gt_pca()
     attr(grm, "n_missing") <- NULL
+    attr(grm, "n_empty") <- NULL
     dimnames(grm) <- list(x$id, x$id)
     # add a class to indicate this is a pairwise matrix
     class(grm) <- c("pairwise_matrix", class(grm))
