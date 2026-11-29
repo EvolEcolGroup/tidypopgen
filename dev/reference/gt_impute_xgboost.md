@@ -13,7 +13,7 @@ gt_impute_xgboost(
   p_train = 0.8,
   n_cor = nrow(x),
   seed = NA,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   append_error = TRUE
 )
 ```
@@ -52,7 +52,8 @@ gt_impute_xgboost(
 
 - n_cores:
 
-  the number of cores to be used
+  the number of cores to be used. `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - append_error:
 

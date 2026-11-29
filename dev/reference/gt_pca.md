@@ -18,7 +18,7 @@ gt_pca(
   k = 10,
   method = c("partial", "random"),
   fun_scaling = NULL,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = NULL,
   engine = c("auto", "blas", "internal"),
   tol = 1e-04,
@@ -53,9 +53,10 @@ gt_pca(
   the number of cores. With `"partial"`, they read the genotypes, count
   the loci genotyped in both individuals, run the internal matrix
   products and compute the loadings of the loci (with either engine; the
-  results are the same whatever the number of cores); the BLAS uses its
-  own threads (see the `RhpcBLASctl` package to set them). With
-  `"random"`, they run the matrix products of
+  results are the same whatever the number of cores); the BLAS
+  (`engine = "blas"`, and the eigenvectors) uses at most `n_cores`
+  threads during the call. With `"random"`, they run the matrix products
+  of
   [`bigstatsr::big_prodVec()`](https://privefl.github.io/bigstatsr/reference/big_prodVec.html)
   and
   [`bigstatsr::big_cprodVec()`](https://privefl.github.io/bigstatsr/reference/big_cprodVec.html)
@@ -63,7 +64,12 @@ gt_pca(
   SVD of
   [`bigstatsr::big_randomSVD()`](https://privefl.github.io/bigstatsr/reference/big_randomSVD.html)
   runs on `n_cores - 1` workers and one more process that coordinates
-  them (or on one core, with fewer than 3 cores).
+  them (or on one core, with fewer than 3 cores); as the workers run
+  these functions, bigstatsr's check of two levels of parallelism
+  applies (see
+  [`bigparallelr::assert_cores()`](https://rdrr.io/pkg/bigparallelr/man/assert_cores.html)).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - block_size:
 

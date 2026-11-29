@@ -16,7 +16,7 @@ pop_fis(
   by_locus = FALSE,
   include_global = FALSE,
   allele_sharing_mat = NULL,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 )
 ```
 
@@ -63,10 +63,12 @@ pop_fis(
 - n_cores:
 
   number of cores to be used, it defaults to
-  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)
   (for "WG17", to compute the allele sharing matrix if it is not given,
   see
-  [`pairwise_allele_sharing()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_allele_sharing.md))
+  [`pairwise_allele_sharing()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_allele_sharing.md)).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 ## Value
 

@@ -10,7 +10,7 @@ pairwise_grm(
   x,
   allele_sharing_mat = NULL,
   block_size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   method = c("WG17", "plink")
 )
 ```
@@ -39,8 +39,13 @@ pairwise_grm(
 - n_cores:
 
   number of cores to be used for the computation of the allele sharing
-  matrix, it defaults to
-  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)
+  matrix, or of the relationship matrix with `method = "plink"` (when
+  the BLAS also uses at most `n_cores` threads, see
+  [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md));
+  it defaults to
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - method:
 

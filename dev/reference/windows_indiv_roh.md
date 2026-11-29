@@ -23,7 +23,7 @@ windows_indiv_roh(
   max_gap_kb = 1000,
   max_het = Inf,
   subtract_1_from_lengths = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 ```
@@ -102,7 +102,9 @@ windows_indiv_roh(
 
 - n_cores:
 
-  the number of cores to use (individuals are analysed in parallel)
+  the number of cores to use (individuals are analysed in parallel). `0`
+  uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 ## Value
 

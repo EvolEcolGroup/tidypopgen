@@ -8,7 +8,7 @@ package `pcadapt`, which provides extensive documentation and examples.
 ## Usage
 
 ``` r
-gt_pcadapt(x, pca, k, n_cores = 1, max_missing = 0.5)
+gt_pcadapt(x, pca, k, n_cores = tidypopgen_cores(), max_missing = 0.5)
 ```
 
 ## Arguments
@@ -31,7 +31,9 @@ gt_pcadapt(x, pca, k, n_cores = 1, max_missing = 0.5)
 
 - n_cores:
 
-  Number of cores to use.
+  Number of cores to use (also the most threads of the BLAS during the
+  call). `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - max_missing:
 

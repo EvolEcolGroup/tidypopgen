@@ -14,7 +14,7 @@ predict(
   project_method = c("least_squares", "simple", "plink", "OADP", "none"),
   lsq_pcs = NULL,
   block_size = NULL,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   as_matrix = TRUE,
   ...
 )
@@ -55,7 +55,10 @@ predict(
 
 - n_cores:
 
-  number of cores
+  the number of cores used to read and project the genotypes, and the
+  most threads of the BLAS during the call (the OADP projection runs on
+  one core). `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - as_matrix:
 

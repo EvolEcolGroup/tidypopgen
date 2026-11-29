@@ -9,7 +9,7 @@ projecting new data."><meta property="og:image" content="https://evolecolgroup.g
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9003</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -65,7 +65,7 @@ projecting new data.</p>
 <span>  project_method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"least_squares"</span>, <span class="st">"simple"</span>, <span class="st">"plink"</span>, <span class="st">"OADP"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
 <span>  lsq_pcs <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  block_size <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  n_cores <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>  n_cores <span class="op">=</span> <span class="fu"><a href="tidypopgen_cores.html">tidypopgen_cores</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  as_matrix <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
@@ -105,7 +105,10 @@ speed up computation, but require more memory); by default, blocks of about
 
 
 <dt id="arg-n-cores">n_cores<a class="anchor" aria-label="anchor" href="#arg-n-cores"></a></dt>
-<dd><p>number of cores</p></dd>
+<dd><p>the number of cores used to read and project the
+genotypes, and the most threads of the BLAS during the call (the OADP
+projection runs on one core).
+<code>0</code> uses all the available cores (see <code><a href="tidypopgen_cores.html">tidypopgen_cores()</a></code>).</p></dd>
 
 
 <dt id="arg-as-matrix">as_matrix<a class="anchor" aria-label="anchor" href="#arg-as-matrix"></a></dt>

@@ -11,7 +11,7 @@ loci_missingness(
   .x,
   .col = "genotypes",
   as_counts = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size,
   type,
   ...
@@ -22,7 +22,7 @@ loci_missingness(
   .x,
   .col = "genotypes",
   as_counts = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 )
@@ -32,7 +32,7 @@ loci_missingness(
   .x,
   .col = "genotypes",
   as_counts = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 )
@@ -42,7 +42,7 @@ loci_missingness(
   .x,
   .col = "genotypes",
   as_counts = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   type = c("tidy", "list", "matrix"),
   ...
@@ -74,7 +74,9 @@ loci_missingness(
 - n_cores:
 
   number of cores to be used, it defaults to
-  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - block_size:
 

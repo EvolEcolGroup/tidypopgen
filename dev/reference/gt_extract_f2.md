@@ -155,7 +155,9 @@ gt_extract_f2(
 
 - n_cores:
 
-  Parallelize computation across `n_cores` cores.
+  Parallelize computation across `n_cores` cores. `0` uses all the
+  available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - quiet:
 

@@ -23,7 +23,7 @@ gt_concat_vcfs(
   allow_duplicates = FALSE,
   names_as_int = TRUE,
   chromosomes_as_int = FALSE,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   phased = FALSE,
   quiet = FALSE
 )
@@ -94,7 +94,10 @@ gt_concat_vcfs(
 - n_cores:
 
   the number of cores used to decompress bgzipped files and to parse the
-  genotypes. Defaults to 1.
+  genotypes. Defaults to
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - phased:
 
@@ -180,18 +183,18 @@ concat_gt <- gt_concat_vcfs(c(vcf_chr1, vcf_chr2),
   names_as_int = FALSE,
   backingfile = tempfile("concat_")
 )
-#> reading the loci of /tmp/RtmpOyW4Db/file1f67768b58a4.vcf
-#> reading the loci of /tmp/RtmpOyW4Db/file1f6732b357b6.vcf
+#> reading the loci of /tmp/Rtmpn0GSO0/file20ab7a16d21c.vcf
+#> reading the loci of /tmp/Rtmpn0GSO0/file20ab199648f.vcf
 #> concatenating 2 VCF files with 7 samples: 6 loci (biallelic SNPs)
-#> reading the genotypes of /tmp/RtmpOyW4Db/file1f67768b58a4.vcf
-#> reading the genotypes of /tmp/RtmpOyW4Db/file1f6732b357b6.vcf
+#> reading the genotypes of /tmp/Rtmpn0GSO0/file20ab7a16d21c.vcf
+#> reading the genotypes of /tmp/Rtmpn0GSO0/file20ab199648f.vcf
 #> 
-#> gen_tibble saved to /tmp/RtmpOyW4Db/concat_1f6731798b61.gt
-#> using FBM RDS: /tmp/RtmpOyW4Db/concat_1f6731798b61.rds
-#> with FBM backing file: /tmp/RtmpOyW4Db/concat_1f6731798b61.bk
+#> gen_tibble saved to /tmp/Rtmpn0GSO0/concat_20ab2271baa7.gt
+#> using FBM RDS: /tmp/Rtmpn0GSO0/concat_20ab2271baa7.rds
+#> with FBM backing file: /tmp/Rtmpn0GSO0/concat_20ab2271baa7.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpOyW4Db/concat_1f6731798b61.gt')
+#> gt_load('/tmp/Rtmpn0GSO0/concat_20ab2271baa7.gt')
 concat_gt
 #> # A gen_tibble: 6 loci
 #> # A tibble:     7 × 2

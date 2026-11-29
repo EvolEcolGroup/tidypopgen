@@ -27,7 +27,7 @@ bootstrap_pop_sfs(
   folded = TRUE,
   ancestral = NULL,
   type = c("tidy", "array"),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 
@@ -44,7 +44,7 @@ bootstrap_pairwise_pop_sfs(
   ancestral = NULL,
   type = c("tidy", "array"),
   fastest = c("last", "first"),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 
@@ -62,7 +62,7 @@ bootstrap_nwise_pop_sfs(
   type = c("tidy", "array"),
   fastest = c("last", "first"),
   max_cells = 1e+07,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 ```
@@ -126,7 +126,9 @@ bootstrap_nwise_pop_sfs(
 - n_cores:
 
   number of cores to be used, it defaults to
-  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - fastest:
 

@@ -11,7 +11,7 @@ snp_ibs(
   ind.col = bigstatsr::cols_along(X),
   type = c("proportion", "adjusted_counts", "raw_counts"),
   block.size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   missing_correction = c("flat", "allele_freq"),
   allele_freqs = NULL
 )
@@ -72,7 +72,9 @@ snp_ibs(
 - n_cores:
 
   number of cores to be used, it defaults to
-  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - missing_correction:
 

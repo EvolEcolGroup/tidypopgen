@@ -132,9 +132,67 @@
   [`indiv_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_missingness.md)
   gain `n_cores` and count all the loci in one multi-threaded pass (they
   used a single core)
+- `n_cores = 0` uses all the available cores, and `n_cores` is checked
+  in every function (a negative or fractional value, or more cores than
+  the machine has, is an error)
+- new
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)
+  sets the number of cores that functions use by default for the rest of
+  the session (the default of `n_cores`, until set
+  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)),
+  and explains what `n_cores` controls
+- `n_cores` also limits the threads of the BLAS (e.g. OpenBLAS) during
+  [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md),
+  `pairwise_grm(method = "plink")`,
+  [`predict()`](https://rspatial.github.io/terra/reference/predict.html)
+  on a `gt_pca`,
+  [`gt_pcadapt()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pcadapt.md)
+  and
+  [`gt_dapc()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_dapc.md),
+  which used all its threads whatever `n_cores`
+- [`predict()`](https://rspatial.github.io/terra/reference/predict.html)
+  on a `gt_pca` defaults to `n_cores = tidypopgen_cores()` (was 1); its
+  OADP projection runs on one core (its parallel workers made it slower)
+- [`indiv_inbreeding()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_inbreeding.md),
+  [`pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_fst.md),
+  [`nwise_pop_pbs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/nwise_pop_pbs.md),
+  [`windows_pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_pairwise_pop_fst.md),
+  [`windows_nwise_pop_pbs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_nwise_pop_pbs.md),
+  [`windows_pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_pop_tajimas_d.md),
+  [`jackknife_pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/jackknife_pairwise_pop_fst.md),
+  [`jackknife_nwise_pop_pbs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/jackknife_nwise_pop_pbs.md),
+  [`jackknife_pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/jackknife_pop_tajimas_d.md)
+  and
+  [`qc_report_indiv()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/qc_report_indiv.md)
+  gain `n_cores` (they always used
+  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html))
+- [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md),
+  [`gt_merge_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_merge_vcfs.md),
+  [`gt_concat_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_concat_vcfs.md),
+  [`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md),
+  [`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md),
+  [`gt_impute_simple()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_simple.md),
+  [`gt_impute_xgboost()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_xgboost.md),
+  [`gt_pca_autoSVD()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca_autoSVD.md),
+  [`gt_pca_randomSVD()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca_randomSVD.md)
+  and
+  [`gt_pcadapt()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pcadapt.md)
+  default to `n_cores = tidypopgen_cores()` (was 1): 1.2 to 2.3 times
+  faster on 3 cores of a laptop
+- [`gt_snmf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_snmf.md)
+  gains `n_cores`, the threads of LEA’s sNMF (it always ran on one)
+- `gt_pca(method = "random")` and
+  [`gt_pca_randomSVD()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca_randomSVD.md)
+  keep bigstatsr’s check of two levels of parallelism when given
+  `fun_prod` or `fun_cprod` on 3 cores or more, as their workers run
+  these functions
 
 ### Bug fixes
 
+- [`gt_impute_xgboost()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_xgboost.md):
+  fix xgboost (version 3) running parts of its work on all the cores
+  whatever `n_cores` (2.7 cores busy with `n_cores = 1` on a 4-core
+  laptop, for about the same speed)
 - [`rbind()`](https://rdrr.io/r/base/cbind.html): fix wrong genotypes
   (e.g. missing genotypes read as dosages of 3) when the two
   `gen_tibble`s code their genotypes differently, as do the diploids of

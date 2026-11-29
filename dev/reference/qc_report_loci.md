@@ -6,13 +6,13 @@ For pseudohaploid data, HWE test is not calculated.
 ## Usage
 
 ``` r
-qc_report_loci(.x, hwe = TRUE, n_cores = bigstatsr::nb_cores(), ...)
+qc_report_loci(.x, hwe = TRUE, n_cores = tidypopgen_cores(), ...)
 
 # S3 method for class 'gen_tbl'
-qc_report_loci(.x, hwe = TRUE, n_cores = bigstatsr::nb_cores(), ...)
+qc_report_loci(.x, hwe = TRUE, n_cores = tidypopgen_cores(), ...)
 
 # S3 method for class 'grouped_gen_tbl'
-qc_report_loci(.x, hwe = TRUE, n_cores = bigstatsr::nb_cores(), ...)
+qc_report_loci(.x, hwe = TRUE, n_cores = tidypopgen_cores(), ...)
 ```
 
 ## Arguments
@@ -31,7 +31,9 @@ qc_report_loci(.x, hwe = TRUE, n_cores = bigstatsr::nb_cores(), ...)
 - n_cores:
 
   number of cores to be used, it defaults to
-  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - ...:
 

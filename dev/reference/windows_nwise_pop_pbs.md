@@ -22,6 +22,7 @@ windows_nwise_pop_pbs(
   size_unit = c("snp", "bp"),
   min_loci = 1,
   complete = FALSE,
+  n_cores = tidypopgen_cores(),
   ...
 )
 ```
@@ -82,6 +83,13 @@ windows_nwise_pop_pbs(
   Should the function be evaluated on complete windows only? If FALSE,
   the default, then partial computations will be allowed at the end of
   the chromosome.
+
+- n_cores:
+
+  number of cores to be used, it defaults to
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 ## Value
 

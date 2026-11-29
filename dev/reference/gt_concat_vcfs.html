@@ -19,7 +19,7 @@ combine files with different samples, use gt_merge_vcfs()."><meta property="og:i
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9003</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -81,7 +81,7 @@ combine files with different samples, use <code><a href="gt_merge_vcfs.html">gt_
 <span>  allow_duplicates <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  names_as_int <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  chromosomes_as_int <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  n_cores <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>  n_cores <span class="op">=</span> <span class="fu"><a href="tidypopgen_cores.html">tidypopgen_cores</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  phased <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  quiet <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
@@ -144,7 +144,8 @@ file next to the backing file (see <code><a href="gen_tibble.html">gen_tibble()<
 
 <dt id="arg-n-cores">n_cores<a class="anchor" aria-label="anchor" href="#arg-n-cores"></a></dt>
 <dd><p>the number of cores used to decompress bgzipped files and to
-parse the genotypes. Defaults to 1.</p></dd>
+parse the genotypes. Defaults to <code><a href="tidypopgen_cores.html">tidypopgen_cores()</a></code>.
+<code>0</code> uses all the available cores (see <code><a href="tidypopgen_cores.html">tidypopgen_cores()</a></code>).</p></dd>
 
 
 <dt id="arg-phased">phased<a class="anchor" aria-label="anchor" href="#arg-phased"></a></dt>
@@ -213,18 +214,18 @@ the chromosome and the position, as in <code><a href="gen_tibble.html">gen_tibbl
 <span class="r-in"><span>  names_as_int <span class="op">=</span> <span class="cn">FALSE</span>,</span></span>
 <span class="r-in"><span>  backingfile <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"concat_"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the loci of /tmp/RtmpOyW4Db/file1f67768b58a4.vcf</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the loci of /tmp/RtmpOyW4Db/file1f6732b357b6.vcf</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the loci of /tmp/Rtmpn0GSO0/file20ab7a16d21c.vcf</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the loci of /tmp/Rtmpn0GSO0/file20ab199648f.vcf</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> concatenating 2 VCF files with 7 samples: 6 loci (biallelic SNPs)</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /tmp/RtmpOyW4Db/file1f67768b58a4.vcf</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /tmp/RtmpOyW4Db/file1f6732b357b6.vcf</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /tmp/Rtmpn0GSO0/file20ab7a16d21c.vcf</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /tmp/Rtmpn0GSO0/file20ab199648f.vcf</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> gen_tibble saved to /tmp/RtmpOyW4Db/concat_1f6731798b61.gt</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> using FBM RDS: /tmp/RtmpOyW4Db/concat_1f6731798b61.rds</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> with FBM backing file: /tmp/RtmpOyW4Db/concat_1f6731798b61.bk</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> gen_tibble saved to /tmp/Rtmpn0GSO0/concat_20ab2271baa7.gt</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> using FBM RDS: /tmp/Rtmpn0GSO0/concat_20ab2271baa7.rds</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> with FBM backing file: /tmp/Rtmpn0GSO0/concat_20ab2271baa7.bk</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> make sure that you do NOT delete those files!</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> to reload the gen_tibble in another session, use:</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> gt_load('/tmp/RtmpOyW4Db/concat_1f6731798b61.gt')</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> gt_load('/tmp/Rtmpn0GSO0/concat_20ab2271baa7.gt')</span>
 <span class="r-in"><span><span class="va">concat_gt</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A gen_tibble: 6 loci</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble:     7 × 2</span></span>

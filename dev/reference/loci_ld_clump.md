@@ -32,7 +32,7 @@ loci_ld_clump(
   use_positions = TRUE,
   min_shared = 2,
   insufficient = c("keep", "remove"),
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   return_id = FALSE,
   ...
 )
@@ -108,7 +108,8 @@ loci_ld_clump(
 
 - n_cores:
 
-  number of cores to be used
+  number of cores to be used. `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - return_id:
 

@@ -13,7 +13,7 @@ pcadapt, which provides extensive documentation and examples."><meta property="o
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9003</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -64,7 +64,7 @@ individuals. The method is described in Luu et al. (2017). See the R package
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">gt_pcadapt</span><span class="op">(</span><span class="va">x</span>, <span class="va">pca</span>, <span class="va">k</span>, n_cores <span class="op">=</span> <span class="fl">1</span>, max_missing <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">gt_pcadapt</span><span class="op">(</span><span class="va">x</span>, <span class="va">pca</span>, <span class="va">k</span>, n_cores <span class="op">=</span> <span class="fu"><a href="tidypopgen_cores.html">tidypopgen_cores</a></span><span class="op">(</span><span class="op">)</span>, max_missing <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -85,7 +85,9 @@ individuals of <code>x</code> (see Details for missing genotypes).</p></dd>
 
 
 <dt id="arg-n-cores">n_cores<a class="anchor" aria-label="anchor" href="#arg-n-cores"></a></dt>
-<dd><p>Number of cores to use.</p></dd>
+<dd><p>Number of cores to use (also the most threads of the BLAS
+during the call).
+<code>0</code> uses all the available cores (see <code><a href="tidypopgen_cores.html">tidypopgen_cores()</a></code>).</p></dd>
 
 
 <dt id="arg-max-missing">max_missing<a class="anchor" aria-label="anchor" href="#arg-max-missing"></a></dt>

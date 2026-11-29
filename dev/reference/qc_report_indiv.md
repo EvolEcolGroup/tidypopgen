@@ -9,10 +9,10 @@ missingness).
 qc_report_indiv(.x, ...)
 
 # S3 method for class 'gen_tbl'
-qc_report_indiv(.x, kings_threshold = NULL, ...)
+qc_report_indiv(.x, kings_threshold = NULL, n_cores = tidypopgen_cores(), ...)
 
 # S3 method for class 'grouped_gen_tbl'
-qc_report_indiv(.x, kings_threshold = NULL, ...)
+qc_report_indiv(.x, kings_threshold = NULL, n_cores = tidypopgen_cores(), ...)
 ```
 
 ## Arguments
@@ -41,6 +41,13 @@ qc_report_indiv(.x, kings_threshold = NULL, ...)
 
   - "second": removing second degree relatives, equivalent to a kinship
     coefficient of 0.088 or more
+
+- n_cores:
+
+  number of cores to be used, it defaults to
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 ## Value
 

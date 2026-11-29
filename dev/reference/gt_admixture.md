@@ -47,7 +47,8 @@ gt_admixture(
 
 - n_cores:
 
-  number of cores (defaults to 1)
+  number of cores (defaults to 1). `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - seed:
 

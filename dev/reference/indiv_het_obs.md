@@ -12,16 +12,16 @@ individuals of differing ploidy can be mixed freely).
 ## Usage
 
 ``` r
-indiv_het_obs(.x, as_counts = FALSE, n_cores = bigstatsr::nb_cores(), ...)
+indiv_het_obs(.x, as_counts = FALSE, n_cores = tidypopgen_cores(), ...)
 
 # S3 method for class 'tbl_df'
-indiv_het_obs(.x, as_counts = FALSE, n_cores = bigstatsr::nb_cores(), ...)
+indiv_het_obs(.x, as_counts = FALSE, n_cores = tidypopgen_cores(), ...)
 
 # S3 method for class 'grouped_gen_tbl'
-indiv_het_obs(.x, as_counts = FALSE, n_cores = bigstatsr::nb_cores(), ...)
+indiv_het_obs(.x, as_counts = FALSE, n_cores = tidypopgen_cores(), ...)
 
 # S3 method for class 'vctrs_bigSNP'
-indiv_het_obs(.x, as_counts = FALSE, n_cores = bigstatsr::nb_cores(), ...)
+indiv_het_obs(.x, as_counts = FALSE, n_cores = tidypopgen_cores(), ...)
 ```
 
 ## Arguments
@@ -43,7 +43,9 @@ indiv_het_obs(.x, as_counts = FALSE, n_cores = bigstatsr::nb_cores(), ...)
 - n_cores:
 
   number of cores to be used, it defaults to
-  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - ...:
 

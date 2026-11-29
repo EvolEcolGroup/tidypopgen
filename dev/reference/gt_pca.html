@@ -19,7 +19,7 @@ algorithm of bigsnpr, which removes regions of long-range LD and outliers."><met
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9003</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -78,7 +78,7 @@ algorithm of <code>bigsnpr</code>, which removes regions of long-range LD and ou
 <span>  k <span class="op">=</span> <span class="fl">10</span>,</span>
 <span>  method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"partial"</span>, <span class="st">"random"</span><span class="op">)</span>,</span>
 <span>  fun_scaling <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  n_cores <span class="op">=</span> <span class="fu">bigstatsr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/bigparallelr/man/nb_cores.html" class="external-link">nb_cores</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  n_cores <span class="op">=</span> <span class="fu"><a href="tidypopgen_cores.html">tidypopgen_cores</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  block_size <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  engine <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"blas"</span>, <span class="st">"internal"</span><span class="op">)</span>,</span>
 <span>  tol <span class="op">=</span> <span class="fl">1e-04</span>,</span>
@@ -115,13 +115,16 @@ scaling function (see Scaling).</p></dd>
 genotypes, count the loci genotyped in both individuals, run the
 internal matrix products and compute the loadings of the loci (with
 either engine; the results are the same whatever the number of cores);
-the BLAS uses its own threads (see the <code>RhpcBLASctl</code> package to set
-them). With <code>"random"</code>, they run the
+the BLAS (<code>engine = "blas"</code>, and the eigenvectors) uses at most <code>n_cores</code>
+threads during the call. With <code>"random"</code>, they run the
 matrix products of <code><a href="https://privefl.github.io/bigstatsr/reference/big_prodVec.html" class="external-link">bigstatsr::big_prodVec()</a></code> and
 <code><a href="https://privefl.github.io/bigstatsr/reference/big_cprodVec.html" class="external-link">bigstatsr::big_cprodVec()</a></code> (in one process); with other <code>fun_prod</code> or
 <code>fun_cprod</code>, the parallel SVD of <code><a href="https://privefl.github.io/bigstatsr/reference/big_randomSVD.html" class="external-link">bigstatsr::big_randomSVD()</a></code> runs on
 <code>n_cores - 1</code> workers and one more process that coordinates them (or on
-one core, with fewer than 3 cores).</p></dd>
+one core, with fewer than 3 cores); as the workers run these functions,
+bigstatsr's check of two levels of parallelism applies (see
+<code><a href="https://rdrr.io/pkg/bigparallelr/man/assert_cores.html" class="external-link">bigparallelr::assert_cores()</a></code>).
+<code>0</code> uses all the available cores (see <code><a href="tidypopgen_cores.html">tidypopgen_cores()</a></code>).</p></dd>
 
 
 <dt id="arg-block-size">block_size<a class="anchor" aria-label="anchor" href="#arg-block-size"></a></dt>

@@ -17,6 +17,7 @@ nwise_pop_pbs(
   type = c("tidy", "matrix"),
   fst_method = c("Hudson", "Nei87", "WC84"),
   return_fst = FALSE,
+  n_cores = tidypopgen_cores(),
   ...
 )
 ```
@@ -49,6 +50,13 @@ nwise_pop_pbs(
 
   A logical value indicating whether to return the Fst values along with
   the PBS values. Default is `FALSE`.
+
+- n_cores:
+
+  number of cores to be used, it defaults to
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 ## Value
 

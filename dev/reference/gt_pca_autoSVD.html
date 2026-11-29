@@ -13,7 +13,7 @@ bigsnpr::snp_autoSVD()"><meta property="og:image" content="https://evolecolgroup
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9003</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -76,7 +76,7 @@ long-range LD regions. This function is a wrapper for
 <span>  alpha_tukey <span class="op">=</span> <span class="fl">0.05</span>,</span>
 <span>  min_mac <span class="op">=</span> <span class="fl">10</span>,</span>
 <span>  max_iter <span class="op">=</span> <span class="fl">5</span>,</span>
-<span>  n_cores <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>  n_cores <span class="op">=</span> <span class="fu"><a href="tidypopgen_cores.html">tidypopgen_cores</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  total_var <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
@@ -146,12 +146,13 @@ Default is <code>10</code>.</p></dd>
 
 
 <dt id="arg-n-cores">n_cores<a class="anchor" aria-label="anchor" href="#arg-n-cores"></a></dt>
-<dd><p>Number of cores used. Default doesn't use parallelism. You may
-use <code><a href="https://rdrr.io/pkg/bigparallelr/man/nb_cores.html" class="external-link">bigstatsr::nb_cores()</a></code>. As the randomised SVD of
+<dd><p>Number of cores used, it defaults to <code><a href="tidypopgen_cores.html">tidypopgen_cores()</a></code>.
+As the randomised SVD of
 <code><a href="https://privefl.github.io/bigsnpr/reference/snp_autoSVD.html" class="external-link">bigsnpr::snp_autoSVD()</a></code> runs one more process than its number of cores
 (to coordinate the others), it is given <code>n_cores - 1</code> cores (or one,
 with fewer than 3 cores), so that at most <code>n_cores</code> are used; its
-clumping also runs on these cores.</p></dd>
+clumping also runs on these cores.
+<code>0</code> uses all the available cores (see <code><a href="tidypopgen_cores.html">tidypopgen_cores()</a></code>).</p></dd>
 
 
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>

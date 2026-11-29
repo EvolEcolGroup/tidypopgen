@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9003</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -80,10 +80,28 @@
 <code><a href="../reference/gt_update_backingfile.html">gt_update_backingfile()</a></code> and <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code> store the diploids of mixed-ploidy data as plain diploid data; <code>gt_as_plink(type = "bed")</code>, <code>gt_pca(method = "partial")</code>, <code>pairwise_grm(method = "plink")</code>, <code><a href="../reference/gt_impute_simple.html">gt_impute_simple()</a></code> and <code><a href="../reference/gt_impute_xgboost.html">gt_impute_xgboost()</a></code> ask for <code><a href="../reference/gt_update_backingfile.html">gt_update_backingfile()</a></code> on such diploids (they gave unclear errors)</li>
 <li>
 <code><a href="../reference/indiv_het_obs.html">indiv_het_obs()</a></code> and <code><a href="../reference/indiv_missingness.html">indiv_missingness()</a></code> gain <code>n_cores</code> and count all the loci in one multi-threaded pass (they used a single core)</li>
+<li>
+<code>n_cores = 0</code> uses all the available cores, and <code>n_cores</code> is checked in every function (a negative or fractional value, or more cores than the machine has, is an error)</li>
+<li>new <code><a href="../reference/tidypopgen_cores.html">tidypopgen_cores()</a></code> sets the number of cores that functions use by default for the rest of the session (the default of <code>n_cores</code>, until set <code><a href="https://rdrr.io/pkg/bigparallelr/man/nb_cores.html" class="external-link">bigstatsr::nb_cores()</a></code>), and explains what <code>n_cores</code> controls</li>
+<li>
+<code>n_cores</code> also limits the threads of the BLAS (e.g. OpenBLAS) during <code><a href="../reference/gt_pca.html">gt_pca()</a></code>, <code>pairwise_grm(method = "plink")</code>, <code><a href="https://rspatial.github.io/terra/reference/predict.html" class="external-link">predict()</a></code> on a <code>gt_pca</code>, <code><a href="../reference/gt_pcadapt.html">gt_pcadapt()</a></code> and <code><a href="../reference/gt_dapc.html">gt_dapc()</a></code>, which used all its threads whatever <code>n_cores</code>
+</li>
+<li>
+<code><a href="https://rspatial.github.io/terra/reference/predict.html" class="external-link">predict()</a></code> on a <code>gt_pca</code> defaults to <code>n_cores = tidypopgen_cores()</code> (was 1); its OADP projection runs on one core (its parallel workers made it slower)</li>
+<li>
+<code><a href="../reference/indiv_inbreeding.html">indiv_inbreeding()</a></code>, <code><a href="../reference/pop_fst.html">pop_fst()</a></code>, <code><a href="../reference/nwise_pop_pbs.html">nwise_pop_pbs()</a></code>, <code><a href="../reference/windows_pairwise_pop_fst.html">windows_pairwise_pop_fst()</a></code>, <code><a href="../reference/windows_nwise_pop_pbs.html">windows_nwise_pop_pbs()</a></code>, <code><a href="../reference/windows_pop_tajimas_d.html">windows_pop_tajimas_d()</a></code>, <code><a href="../reference/jackknife_pairwise_pop_fst.html">jackknife_pairwise_pop_fst()</a></code>, <code><a href="../reference/jackknife_nwise_pop_pbs.html">jackknife_nwise_pop_pbs()</a></code>, <code><a href="../reference/jackknife_pop_tajimas_d.html">jackknife_pop_tajimas_d()</a></code> and <code><a href="../reference/qc_report_indiv.html">qc_report_indiv()</a></code> gain <code>n_cores</code> (they always used <code><a href="https://rdrr.io/pkg/bigparallelr/man/nb_cores.html" class="external-link">bigstatsr::nb_cores()</a></code>)</li>
+<li>
+<code><a href="../reference/gen_tibble.html">gen_tibble()</a></code>, <code><a href="../reference/gt_merge_vcfs.html">gt_merge_vcfs()</a></code>, <code><a href="../reference/gt_concat_vcfs.html">gt_concat_vcfs()</a></code>, <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code>, <code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code>, <code><a href="../reference/gt_impute_simple.html">gt_impute_simple()</a></code>, <code><a href="../reference/gt_impute_xgboost.html">gt_impute_xgboost()</a></code>, <code><a href="../reference/gt_pca_autoSVD.html">gt_pca_autoSVD()</a></code>, <code><a href="../reference/gt_pca_randomSVD.html">gt_pca_randomSVD()</a></code> and <code><a href="../reference/gt_pcadapt.html">gt_pcadapt()</a></code> default to <code>n_cores = tidypopgen_cores()</code> (was 1): 1.2 to 2.3 times faster on 3 cores of a laptop</li>
+<li>
+<code><a href="../reference/gt_snmf.html">gt_snmf()</a></code> gains <code>n_cores</code>, the threads of LEA’s sNMF (it always ran on one)</li>
+<li>
+<code>gt_pca(method = "random")</code> and <code><a href="../reference/gt_pca_randomSVD.html">gt_pca_randomSVD()</a></code> keep bigstatsr’s check of two levels of parallelism when given <code>fun_prod</code> or <code>fun_cprod</code> on 3 cores or more, as their workers run these functions</li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
 <ul><li>
+<code><a href="../reference/gt_impute_xgboost.html">gt_impute_xgboost()</a></code>: fix xgboost (version 3) running parts of its work on all the cores whatever <code>n_cores</code> (2.7 cores busy with <code>n_cores = 1</code> on a 4-core laptop, for about the same speed)</li>
+<li>
 <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code>: fix wrong genotypes (e.g. missing genotypes read as dosages of 3) when the two <code>gen_tibble</code>s code their genotypes differently, as do the diploids of mixed-ploidy data and diploid data</li>
 <li>
 <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code> of imputed data: imputed genotypes become missing, so that the merged data can be imputed again (they could not when the first dataset used its imputed values)</li>

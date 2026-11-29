@@ -28,7 +28,7 @@ notation in Nei 1987 (which in turn is based on Nei and Chesser 1983):
 ## Usage
 
 ``` r
-pop_global_stats(.x, by_locus = FALSE, n_cores = bigstatsr::nb_cores())
+pop_global_stats(.x, by_locus = FALSE, n_cores = tidypopgen_cores())
 ```
 
 ## Arguments
@@ -51,7 +51,9 @@ pop_global_stats(.x, by_locus = FALSE, n_cores = bigstatsr::nb_cores())
 - n_cores:
 
   number of cores to be used, it defaults to
-  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 ## Value
 

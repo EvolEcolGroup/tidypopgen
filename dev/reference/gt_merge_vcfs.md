@@ -33,7 +33,7 @@ gt_merge_vcfs(
   allow_duplicates = FALSE,
   names_as_int = TRUE,
   chromosomes_as_int = FALSE,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   phased = FALSE,
   quiet = FALSE
 )
@@ -134,7 +134,10 @@ gt_merge_vcfs(
 - n_cores:
 
   the number of cores used to decompress bgzipped files and to parse the
-  genotypes. Defaults to 1.
+  genotypes. Defaults to
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - phased:
 
@@ -282,12 +285,12 @@ merged_gt <- gt_merge_vcfs(c(vcf_a, vcf_b),
 #> reading the genotypes of /home/runner/work/_temp/Library/tidypopgen/extdata/pop_a.vcf
 #> reading the genotypes of /home/runner/work/_temp/Library/tidypopgen/extdata/pop_b.vcf
 #> 
-#> gen_tibble saved to /tmp/RtmpOyW4Db/merged_1f674893c978.gt
-#> using FBM RDS: /tmp/RtmpOyW4Db/merged_1f674893c978.rds
-#> with FBM backing file: /tmp/RtmpOyW4Db/merged_1f674893c978.bk
+#> gen_tibble saved to /tmp/Rtmpn0GSO0/merged_20ab5df97235.gt
+#> using FBM RDS: /tmp/Rtmpn0GSO0/merged_20ab5df97235.rds
+#> with FBM backing file: /tmp/Rtmpn0GSO0/merged_20ab5df97235.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpOyW4Db/merged_1f674893c978.gt')
+#> gt_load('/tmp/Rtmpn0GSO0/merged_20ab5df97235.gt')
 merged_gt
 #> # A gen_tibble: 8 loci
 #> # A tibble:     8 × 2

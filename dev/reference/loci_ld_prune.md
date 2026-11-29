@@ -32,7 +32,7 @@ loci_ld_prune(
   window_in_kb = FALSE,
   min_shared = 2,
   insufficient = c("keep", "remove"),
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   return_id = FALSE,
   ...
 )
@@ -94,7 +94,8 @@ loci_ld_prune(
 - n_cores:
 
   number of cores to be used (to read the genotypes; the pruning itself
-  runs on one core, as in PLINK)
+  runs on one core, as in PLINK). `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - return_id:
 

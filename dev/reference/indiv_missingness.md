@@ -6,20 +6,14 @@ genotypes in an individual).
 ## Usage
 
 ``` r
-indiv_missingness(
-  .x,
-  as_counts,
-  block_size,
-  n_cores = bigstatsr::nb_cores(),
-  ...
-)
+indiv_missingness(.x, as_counts, block_size, n_cores = tidypopgen_cores(), ...)
 
 # S3 method for class 'tbl_df'
 indiv_missingness(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 
@@ -28,7 +22,7 @@ indiv_missingness(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 
@@ -37,7 +31,7 @@ indiv_missingness(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(length(.x), 1),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 ```
@@ -67,7 +61,9 @@ indiv_missingness(
 - n_cores:
 
   number of cores to be used, it defaults to
-  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - ...:
 

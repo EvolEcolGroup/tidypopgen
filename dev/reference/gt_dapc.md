@@ -19,7 +19,7 @@ gt_dapc(
   loadings_by_locus = TRUE,
   data = NULL,
   max_missing = 0.5,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 )
 ```
 
@@ -74,8 +74,11 @@ gt_dapc(
 - n_cores:
 
   the number of cores used to estimate the loadings of the loci of a PCA
-  with missing genotypes. Default is
-  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html).
+  with missing genotypes, and the most threads of the BLAS during the
+  call. Default is
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 ## Value
 

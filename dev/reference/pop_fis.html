@@ -13,7 +13,7 @@ equivalent to the one used by hierfstat::fis.dosage())."><meta property="og:imag
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9002</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9003</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -70,7 +70,7 @@ equivalent to the one used by <code><a href="https://rdrr.io/pkg/hierfstat/man/f
 <span>  by_locus <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  include_global <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  allele_sharing_mat <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  n_cores <span class="op">=</span> <span class="fu">bigstatsr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/bigparallelr/man/nb_cores.html" class="external-link">nb_cores</a></span><span class="op">(</span><span class="op">)</span></span>
+<span>  n_cores <span class="op">=</span> <span class="fu"><a href="tidypopgen_cores.html">tidypopgen_cores</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -115,8 +115,9 @@ Sharing matrix, it is sometimes more efficient to pre-compute this matrix.</p></
 
 <dt id="arg-n-cores">n_cores<a class="anchor" aria-label="anchor" href="#arg-n-cores"></a></dt>
 <dd><p>number of cores to be used, it defaults to
-<code><a href="https://rdrr.io/pkg/bigparallelr/man/nb_cores.html" class="external-link">bigstatsr::nb_cores()</a></code> (for "WG17", to compute the allele sharing matrix
-if it is not given, see <code><a href="pairwise_allele_sharing.html">pairwise_allele_sharing()</a></code>)</p></dd>
+<code><a href="tidypopgen_cores.html">tidypopgen_cores()</a></code> (for "WG17", to compute the allele sharing matrix
+if it is not given, see <code><a href="pairwise_allele_sharing.html">pairwise_allele_sharing()</a></code>).
+<code>0</code> uses all the available cores (see <code><a href="tidypopgen_cores.html">tidypopgen_cores()</a></code>).</p></dd>
 
 </dl></div>
     <div class="section level2">

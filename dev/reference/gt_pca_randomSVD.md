@@ -35,7 +35,7 @@ gt_pca_randomSVD(
   fun_scaling = bigsnpr::snp_scaleBinom(),
   tol = 1e-04,
   verbose = FALSE,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   fun_prod = bigstatsr::big_prodVec,
   fun_cprod = bigstatsr::big_cprodVec,
   total_var = TRUE
@@ -75,6 +75,8 @@ gt_pca_randomSVD(
 
   Number of cores used (see
   [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - fun_prod:
 

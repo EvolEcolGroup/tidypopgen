@@ -659,6 +659,13 @@ Methods for tidyverse verbs for `gen_tibble` objects
 - [`vec_math(`*`<vctrs_bigSNP>`*`)`](https://evolecolgroup.github.io/tidypopgen/dev/reference/vec_math.vctrs_bigSNP.md)
   : Mathematical predicates for vctrs_bigSNP vectors
 
+## Cores and threads
+
+How many cores the functions use (argument `n_cores`).
+
+- [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)
+  : Number of cores used by tidypopgen
+
 ## `matrix_int_names`
 
 Matrix class to store names as integers for big data, and associated

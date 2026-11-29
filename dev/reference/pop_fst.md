@@ -7,7 +7,12 @@ Weir and Goudet 2017 (as computed by
 ## Usage
 
 ``` r
-pop_fst(.x, include_global = FALSE, allele_sharing_mat = NULL)
+pop_fst(
+  .x,
+  include_global = FALSE,
+  allele_sharing_mat = NULL,
+  n_cores = tidypopgen_cores()
+)
 ```
 
 ## Arguments
@@ -33,6 +38,13 @@ pop_fst(.x, include_global = FALSE, allele_sharing_mat = NULL)
   [`pairwise_allele_sharing()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_allele_sharing.md)
   with `as_matrix=TRUE`. As a number of statistics can be derived from
   the Allele Sharing matrix,
+
+- n_cores:
+
+  number of cores to be used, it defaults to
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 ## Value
 

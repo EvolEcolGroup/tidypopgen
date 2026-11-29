@@ -11,14 +11,14 @@ pop_het_exp(
   .x,
   by_locus = FALSE,
   include_global = FALSE,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 )
 
 pop_gene_div(
   .x,
   by_locus = FALSE,
   include_global = FALSE,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 )
 ```
 
@@ -50,7 +50,9 @@ pop_gene_div(
 - n_cores:
 
   number of cores to be used, it defaults to
-  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 ## Value
 

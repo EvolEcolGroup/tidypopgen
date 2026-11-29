@@ -19,6 +19,7 @@ jackknife_nwise_pop_pbs(
   return_fst = FALSE,
   block_size,
   size_unit = c("snp", "cM", "bp"),
+  n_cores = tidypopgen_cores(),
   ...
 )
 ```
@@ -63,6 +64,13 @@ jackknife_nwise_pop_pbs(
   Either "snp", "cM" or "bp". If "snp", the block size is in number of
   SNPs. If "cM", the block size is in centiMorgans. If "bp", the block
   size is in base pairs.
+
+- n_cores:
+
+  number of cores to be used, it defaults to
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 ## Value
 

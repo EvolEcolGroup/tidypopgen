@@ -9,10 +9,22 @@ based on the beta estimate from Weir and Goudet (2017).
 indiv_inbreeding(.x, ...)
 
 # S3 method for class 'gen_tbl'
-indiv_inbreeding(.x, method = c("WG17"), allele_sharing_mat = NULL, ...)
+indiv_inbreeding(
+  .x,
+  method = c("WG17"),
+  allele_sharing_mat = NULL,
+  n_cores = tidypopgen_cores(),
+  ...
+)
 
 # S3 method for class 'vctrs_bigSNP'
-indiv_inbreeding(.x, method = c("WG17"), allele_sharing_mat = NULL, ...)
+indiv_inbreeding(
+  .x,
+  method = c("WG17"),
+  allele_sharing_mat = NULL,
+  n_cores = tidypopgen_cores(),
+  ...
+)
 
 # S3 method for class 'grouped_gen_tbl'
 indiv_inbreeding(
@@ -20,6 +32,7 @@ indiv_inbreeding(
   method = c("WG17"),
   allele_sharing_mat = NULL,
   type = c("vector", "list"),
+  n_cores = tidypopgen_cores(),
   ...
 )
 ```
@@ -50,6 +63,13 @@ indiv_inbreeding(
   the Allele Sharing matrix, it is sometimes more efficient to
   pre-compute this matrix. It is not possible to use this with grouped
   tibbles.
+
+- n_cores:
+
+  number of cores to be used, it defaults to
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - type:
 

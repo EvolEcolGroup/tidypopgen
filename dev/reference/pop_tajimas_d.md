@@ -12,7 +12,7 @@ pop_tajimas_d(.x, ...)
 # S3 method for class 'tbl_df'
 pop_tajimas_d(
   .x,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 )
@@ -20,7 +20,7 @@ pop_tajimas_d(
 # S3 method for class 'vctrs_bigSNP'
 pop_tajimas_d(
   .x,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 )
@@ -28,7 +28,7 @@ pop_tajimas_d(
 # S3 method for class 'grouped_gen_tbl'
 pop_tajimas_d(
   .x,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 )
@@ -50,7 +50,9 @@ pop_tajimas_d(
 - n_cores:
 
   number of cores to be used, it defaults to
-  [`bigstatsr::nb_cores()`](https://rdrr.io/pkg/bigparallelr/man/nb_cores.html)
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md).
+  `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - block_size:
 

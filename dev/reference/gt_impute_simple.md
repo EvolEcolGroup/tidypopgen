@@ -8,7 +8,11 @@ information is ignored).
 ## Usage
 
 ``` r
-gt_impute_simple(x, method = c("mode", "mean0", "random"), n_cores = 1)
+gt_impute_simple(
+  x,
+  method = c("mode", "mean0", "random"),
+  n_cores = tidypopgen_cores()
+)
 ```
 
 ## Arguments
@@ -32,7 +36,8 @@ gt_impute_simple(x, method = c("mode", "mean0", "random"), n_cores = 1)
 
 - n_cores:
 
-  the number of cores to be used
+  the number of cores to be used. `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 ## Value
 

@@ -21,7 +21,7 @@ gen_tibble(
   x,
   ...,
   parser = c("cpp", "vcfR"),
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   chunk_size = NULL,
   valid_alleles = c("A", "T", "C", "G"),
   missing_alleles = c("0", "."),
@@ -137,7 +137,8 @@ gen_tibble(
   PLINK *.bed* file and a *packedancestry* GENO file the genotypes are
   decoded in parallel, and for a *packedancestry* TGENO file they are
   transposed in parallel. It is ignored for other formats and for
-  `parser = "vcfR"`.
+  `parser = "vcfR"`. `0` uses all the available cores (see
+  [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - chunk_size:
 
