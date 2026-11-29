@@ -118,7 +118,9 @@
 #'   [bigstatsr::big_cprodVec()] (in one process); with other `fun_prod` or
 #'   `fun_cprod`, the parallel SVD of [bigstatsr::big_randomSVD()] runs on
 #'   `n_cores - 1` workers and one more process that coordinates them (or on
-#'   one core, with fewer than 3 cores).
+#'   one core, with fewer than 3 cores); as the workers run these functions,
+#'   bigstatsr's check of two levels of parallelism applies (see
+#'   [bigparallelr::assert_cores()]).
 #'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param block_size for `"partial"`, the number of loci decoded at a time
 #'   (each block takes 8 bytes per individual and locus). By default, blocks
@@ -431,12 +433,23 @@ pca_random_svd <- function(x, k, fun_scaling, tol, verbose, n_cores,
     gt_set_imputed(x, set = TRUE)
     on.exit(gt_set_imputed(x, set = FALSE), add = TRUE)
   }
-  if (n_cores > 1) {
-    # Remove checking for two levels of parallelism
+  # bigstatsr refuses n_cores > 1 when the BLAS has several threads (two
+  # levels of parallelism), whether or not the parallel code uses the BLAS.
+  # bigstatsr's own products use no BLAS, and products given by the user run
+  # in this process with fewer than 3 cores (see below), where the BLAS uses
+  # at most n_cores threads: the check is turned off for them. Products given
+  # by the user on 3 cores or more run in n_cores - 1 workers, each with a
+  # BLAS on its default threads: the check is kept for them
+  default_prods <- identical(fun_prod, bigstatsr::big_prodVec) &&
+    identical(fun_cprod, bigstatsr::big_cprodVec)
+  if (n_cores > 1 && (default_prods || svd_n_cores(n_cores) == 1)) {
     .old_opt <- getOption("bigstatsr.check.parallel.blas", TRUE)
     options(bigstatsr.check.parallel.blas = FALSE)
     on.exit(options(bigstatsr.check.parallel.blas = .old_opt), add = TRUE)
   }
+  # the BLAS of this process (RSpectra, and products given by the user) uses
+  # at most n_cores threads
+  local_blas_threads(n_cores)
   # the SVD needs complete genotypes: bigstatsr's check samples the whole
   # backing matrix (including individuals and loci that x does not use), so
   # turn it off; the scaling, computed once for all the loci, checks the
@@ -461,8 +474,6 @@ pca_random_svd <- function(x, k, fun_scaling, tol, verbose, n_cores,
   # given by the user, run the parallel SVD on n_cores - 1 workers (n_cores
   # processes in all), or the sequential one with fewer than 3 cores
   svd_cores <- svd_n_cores(n_cores)
-  default_prods <- identical(fun_prod, bigstatsr::big_prodVec) &&
-    identical(fun_cprod, bigstatsr::big_cprodVec)
   if (default_prods) {
     svd_cores <- 1
     prod_cores <- n_cores

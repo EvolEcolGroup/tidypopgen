@@ -120,12 +120,6 @@ pairwise_pop_fst.gen_tbl <- function(
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
   rlang::check_dots_empty()
-  if (n_cores > 1) {
-    # Remove checking for two levels of parallelism
-    .old_opt <- getOption("bigstatsr.check.parallel.blas", TRUE)
-    options(bigstatsr.check.parallel.blas = FALSE)
-    on.exit(options(bigstatsr.check.parallel.blas = .old_opt), add = TRUE)
-  }
 
   type <- match.arg(type)
   if (by_locus) {

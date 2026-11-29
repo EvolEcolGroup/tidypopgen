@@ -39,7 +39,9 @@ matrix products of \code{\link[bigstatsr:big_prodVec]{bigstatsr::big_prodVec()}}
 \code{\link[bigstatsr:big_cprodVec]{bigstatsr::big_cprodVec()}} (in one process); with other \code{fun_prod} or
 \code{fun_cprod}, the parallel SVD of \code{\link[bigstatsr:big_randomSVD]{bigstatsr::big_randomSVD()}} runs on
 \code{n_cores - 1} workers and one more process that coordinates them (or on
-one core, with fewer than 3 cores).
+one core, with fewer than 3 cores); as the workers run these functions,
+bigstatsr's check of two levels of parallelism applies (see
+\code{\link[bigparallelr:assert_cores]{bigparallelr::assert_cores()}}).
 \code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{block_size}{for \code{"partial"}, the number of loci decoded at a time

@@ -599,6 +599,38 @@ test_that("the randomised SVDs use at most n_cores cores", {
   )
 })
 
+test_that("the check of two levels of parallelism is kept for user products", {
+  # (3 cores: not on CRAN, which allows 2)
+  skip_on_cran()
+  skip_if(getOption("bigstatsr.ncores.max") < 3, "fewer than 3 cores")
+  set.seed(7)
+  sim_gt <- gt_simulate_bn(n_indiv = c(10, 10), n_loci = 200, fst = 0.1)
+  sim_gt <- select_loci_if(sim_gt, loci_maf(genotypes) > 0)
+  my_prod <- function(X, x, ind.row, ind.col, center, scale) { # nolint
+    bigstatsr::big_prodVec(X, x, ind.row, ind.col,
+      center = center, scale = scale
+    )
+  }
+  # a BLAS on 2 threads in new R processes (bigparallelr's cached value, so
+  # that no process is started to find it)
+  withr::local_options(default.nproc.blas = 2)
+  # products given by the user run in n_cores - 1 workers, each with its BLAS
+  expect_error(
+    gt_pca(sim_gt, k = 2, method = "random", fun_prod = my_prod, n_cores = 3),
+    "Two levels of parallelism"
+  )
+  # bigstatsr's own products use no BLAS
+  expect_s3_class(
+    gt_pca(sim_gt, k = 2, method = "random", n_cores = 3),
+    "gt_pca"
+  )
+  # and with fewer than 3 cores, the products run in this process
+  expect_s3_class(
+    gt_pca(sim_gt, k = 2, method = "random", fun_prod = my_prod, n_cores = 2),
+    "gt_pca"
+  )
+})
+
 test_that("the loadings of gt_pca are the same whatever the number of cores", {
   set.seed(8)
   sim_gt <- gt_simulate_bn(
@@ -1155,6 +1187,10 @@ test_that("missing genotypes not used are ignored by the parallel SVD", {
     )
   }
   environment(my_prod) <- baseenv()
+  # products given by the user on 3 cores keep bigstatsr's check of two
+  # levels of parallelism: say that new R processes (the workers) start with
+  # a BLAS on one thread, as bigparallelr::assert_cores() recommends
+  withr::local_options(default.nproc.blas = 1)
   set.seed(1)
   expect_s3_class(
     gt_pca(complete_gt,

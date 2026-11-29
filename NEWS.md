@@ -90,6 +90,9 @@
   of a laptop
 * `gt_snmf()` gains `n_cores`, the threads of LEA's sNMF (it always ran on
   one)
+* `gt_pca(method = "random")` and `gt_pca_randomSVD()` keep bigstatsr's check
+  of two levels of parallelism when given `fun_prod` or `fun_cprod` on 3
+  cores or more, as their workers run these functions
 
 ## Bug fixes
 
