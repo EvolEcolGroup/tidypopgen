@@ -349,12 +349,44 @@ test_that("any subset without pseudohaploids is diploid", {
   expect_error(indiv_het_obs(pseudo_gt), "does not support pseudohaploid")
   # and so is their combination
   expect_equal(show_ploidy(dplyr::bind_rows(dip_gt, pseudo_gt[2, ])), -2)
-  expect_equal(show_ploidy(dplyr::rows_append(dip_gt, pseudo_gt[2, ])), -2)
+  expect_equal(show_ploidy(dplyr::rows_append(pseudo_gt[2, ], dip_gt)), -2)
+  expect_equal(
+    show_ploidy(rbind(dip_gt, pseudo_gt[2, ],
+      quiet = TRUE, backingfile = tempfile()
+    )),
+    -2
+  )
   # assigning diploids over the pseudohaploids (b, d, f) leaves diploid data
   over_gt <- test_gt_pseudo
   over_gt$genotypes[c(2, 4, 6)] <- over_gt$genotypes[c(1, 3, 5)]
   expect_equal(show_ploidy(over_gt), 2)
-  # and a pseudohaploid among diploids gives pseudohaploid data
+  # pseudohaploids can not be cast to the type of diploid genotypes (whose
+  # label would be kept, and the pseudohaploids taken as haploids)
+  pseudo_row <- pseudo_gt[2, c("id", "genotypes")]
+  pseudo_row$id <- "a"
+  expect_error(
+    dplyr::rows_update(dip_gt, pseudo_row, by = "id"),
+    "pseudohaploid genotypes can not be cast"
+  )
+  expect_error(
+    dplyr::rows_append(dip_gt, pseudo_gt[2, ]),
+    "pseudohaploid genotypes can not be cast"
+  )
+  dip_copy <- dip_gt
+  expect_error(
+    dip_copy[1, ] <- pseudo_gt[2, ],
+    "pseudohaploid genotypes can not be cast"
+  )
+  expect_error(
+    vctrs::vec_assign(dip_gt$genotypes, 1, pseudo_gt$genotypes[2]),
+    "pseudohaploid genotypes can not be cast"
+  )
+  expect_error(
+    vctrs::vec_c(pseudo_gt$genotypes, .ptype = dip_gt$genotypes[0]),
+    "pseudohaploid genotypes can not be cast"
+  )
+  # but a pseudohaploid assigned among diploids with `[<-` gives
+  # pseudohaploid data
   dip_gt$genotypes[1] <- test_gt_pseudo$genotypes[2]
   expect_equal(show_ploidy(dip_gt), -2)
 })

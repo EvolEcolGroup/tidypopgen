@@ -50,6 +50,10 @@
   `filter()`, and when individuals are combined or assigned: functions that
   need diploid data (e.g. `gt_pca()`, `gt_extract_f2()`) accept the diploids
   of mixed-ploidy data
+* pseudohaploid genotypes can not be put into genotypes that are not
+  pseudohaploid by `dplyr::rows_update()`, `x[i, ] <- y` and other functions
+  that would lose the pseudohaploid flag; use `bind_rows()`, `rbind()` or
+  `[<-` on the genotypes column
 * `loci_alt_freq()` and `loci_maf()` work on grouped polyploid and
   mixed-ploidy `gen_tibble`s (they gave an error)
 * `gt_update_backingfile()` and `rbind()` store the diploids of mixed-ploidy

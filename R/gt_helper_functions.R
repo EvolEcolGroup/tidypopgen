@@ -138,9 +138,10 @@ is_pseudohaploid <- function(x) {
 #   of another ploidy were assigned to the column with vctrs::vec_assign()
 #   (e.g. by dplyr::rows_update(), or by `x[i, ] <- y` on a gen_tibble),
 #   which rebuilds the column with the label of the column assigned to, the
-#   label is computed as for mixed ploidy (0). Individuals of ploidy 1 added
-#   to diploids could be haploids or pseudohaploids, which "fbm_ploidy" does
-#   not tell apart, so they give 0 rather than -2.
+#   label is computed as for mixed ploidy (0). Pseudohaploids can not be
+#   assigned in this way to genotypes that are not pseudohaploid (see
+#   vec_cast.vctrs_bigSNP.vctrs_bigSNP()), so individuals of ploidy 1 added
+#   to diploids are haploids, and 0 is right.
 # With no individuals left (e.g. the prototypes of vctrs, which have no
 # rows), the label is left untouched. The cost is one lookup per individual
 # held (no pass over the genotypes).

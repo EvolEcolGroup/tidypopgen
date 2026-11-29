@@ -42,7 +42,11 @@ pseudo-haploid data (-2) become diploid (2) once no pseudo-haploid
 individual remains. It is also updated when individuals are combined (e.g.
 with \code{dplyr::bind_rows()}) or assigned (e.g.
 \code{x$genotypes[1:2] <- y$genotypes}), so that it describes all the
-individuals.
+individuals. Pseudo-haploid genotypes can not be put into genotypes that
+are not flagged as pseudo-haploid by functions that keep the flag of the
+latter (e.g. \code{dplyr::rows_update()}, or \code{x[i, ] <- y}), which would take
+them as haploids: \code{dplyr::bind_rows()}, \code{rbind()} and \verb{[<-} on the
+genotypes column flag the result as pseudo-haploid.
 }
 \examples{
 example_gt <- load_example_gt("gen_tbl")

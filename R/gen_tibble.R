@@ -753,7 +753,16 @@ vec_ptype2.vctrs_bigSNP.vctrs_bigSNP <- function(x, y, ...) {
 # all the individuals (vec_ptype2() above, then vec_restore()), and so do
 # assignments with `[<-` and `[[<-` (see below). The cast is refused, as by
 # the default method, if the two labels can not be combined, or if the other
-# attributes differ (a different FBM, other loci, ...)
+# attributes differ (a different FBM, other loci, ...).
+# Pseudohaploid genotypes (label -2) can not be cast to genotypes with
+# another label: vctrs::vec_assign() (used by dplyr::rows_update(),
+# dplyr::rows_upsert(), and `x[i, ] <- y` on a tibble) and combinations with
+# a given prototype (e.g. vctrs::vec_c(.ptype =), dplyr::if_else(ptype =))
+# rebuild the result with the label of `to`, and the pseudohaploids would
+# then be taken as haploids (individuals of ploidy 1, whose dosages are 0 or
+# 1, while those of pseudohaploids are 0 or 2), giving wrong allele
+# frequencies. The error names the ways that flag the result as
+# pseudohaploid.
 #' @exportS3Method vctrs::vec_cast
 #' @noRd
 vec_cast.vctrs_bigSNP.vctrs_bigSNP <- function(x, to, ...) {
@@ -764,11 +773,29 @@ vec_cast.vctrs_bigSNP.vctrs_bigSNP <- function(x, to, ...) {
     # `x` if they are identical to those of `to`)
     attr(x, "ploidy") <- to_ploidy
     out <- vctrs::vec_default_cast(x, to, ...)
+    if (x_ploidy == -2 && to_ploidy != -2) {
+      stop_cast_pseudohaploid()
+    }
     # and keep the label of the individuals of x
     attr(out, "ploidy") <- x_ploidy
     return(out)
   }
   vctrs::vec_default_cast(x, to, ...)
+}
+
+# the error of vec_cast.vctrs_bigSNP.vctrs_bigSNP() for pseudohaploid
+# genotypes cast to genotypes that are not pseudohaploid
+stop_cast_pseudohaploid <- function() {
+  stop(
+    "pseudohaploid genotypes can not be cast to genotypes that are not ",
+    "pseudohaploid (their ploidy label would be wrong, and they would be ",
+    "taken as haploids): combine them with dplyr::bind_rows() or rbind(), ",
+    "or assign them with `[<-` on the genotypes column (e.g. ",
+    "x$genotypes[i] <- y$genotypes), which flag the result as pseudohaploid; ",
+    "functions that cast their second argument to the type of the first ",
+    "(e.g. dplyr::rows_append()) work with the pseudohaploid data first",
+    call. = FALSE
+  )
 }
 
 # the ploidy label of a vctrs_bigSNP with label `x_ploidy` after `value` is
@@ -808,24 +835,27 @@ vec_cast.vctrs_bigSNP.vctrs_bigSNP <- function(x, to, ...) {
 #' @export
 #' @noRd
 `[<-.vctrs_bigSNP` <- function(x, i, value) {
+  # give x the label of both (before value is cast to the type of x, so that
+  # pseudohaploids can be assigned to genotypes that are not pseudohaploid)
   new_ploidy <- .gt_assigned_ploidy(attr(x, "ploidy"), value)
+  if (!is.null(new_ploidy)) {
+    attr(x, "ploidy") <- new_ploidy
+  }
   # cast value and assign it (the method of vctrs_vctr)
   out <- NextMethod()
-  if (!is.null(new_ploidy)) {
-    attr(out, "ploidy") <- new_ploidy
-  }
   .gt_refresh_ploidy(out)
 }
 
 #' @export
 #' @noRd
 `[[<-.vctrs_bigSNP` <- function(x, ..., value) {
+  # give x the label of both (see `[<-.vctrs_bigSNP`)
   new_ploidy <- .gt_assigned_ploidy(attr(x, "ploidy"), value)
+  if (!is.null(new_ploidy)) {
+    attr(x, "ploidy") <- new_ploidy
+  }
   # cast value and assign it (the method of vctrs_vctr)
   out <- NextMethod()
-  if (!is.null(new_ploidy)) {
-    attr(out, "ploidy") <- new_ploidy
-  }
   .gt_refresh_ploidy(out)
 }
 

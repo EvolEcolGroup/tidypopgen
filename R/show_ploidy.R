@@ -18,7 +18,11 @@
 #' individual remains. It is also updated when individuals are combined (e.g.
 #' with `dplyr::bind_rows()`) or assigned (e.g.
 #' `x$genotypes[1:2] <- y$genotypes`), so that it describes all the
-#' individuals.
+#' individuals. Pseudo-haploid genotypes can not be put into genotypes that
+#' are not flagged as pseudo-haploid by functions that keep the flag of the
+#' latter (e.g. `dplyr::rows_update()`, or `x[i, ] <- y`), which would take
+#' them as haploids: `dplyr::bind_rows()`, `rbind()` and `[<-` on the
+#' genotypes column flag the result as pseudo-haploid.
 #' @param .x a vector of class `vctrs_bigSNP` (usually the `genotype` column of
 #' a [`gen_tibble`] object),
 #' or a [`gen_tibble`].
