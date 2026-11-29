@@ -477,7 +477,8 @@ static bool ld_interrupt_pending() {
  *   individuals
  * @param p_rank the rank of importance of each locus (smaller is more
  *   important)
- * @param pos,size the positions of the loci, and the half width of the window
+ * @param pos,size the positions of the loci (as doubles: the window scan
+ *   reads many of them for each locus), and the half width of the window
  * @param thr,min_shared,remove_insufficient see ld_linked()
  * @param p_keep the decisions (-1: not decided yet, 0: removed, 1: kept)
  * @param ind_to_check a buffer for the loci to compare j0 with
@@ -485,7 +486,7 @@ static bool ld_interrupt_pending() {
  */
 PW_ALWAYS_INLINE void ld_clump_locus(int j0, int m, const LdPlanes& lp,
                                      int64_t n, const int* p_rank,
-                                     const LdPos& pos, double size,
+                                     const double* pos, double size,
                                      double thr, int min_shared,
                                      bool remove_insufficient, int* p_keep,
                                      std::vector<int>& ind_to_check,
@@ -654,7 +655,9 @@ IntegerVector ld_clump_cpp(Environment BM,
   for (const int c : large) {
     const int l0 = chrom_start[c], mc = chrom_size[c];
     const LdPlanes lp = ld_pack(src, l0, mc, ncores);
-    const LdPos cpos = lpos.from(l0);
+    // the positions of this chromosome, as doubles
+    std::vector<double> cpos(mc);
+    for (int l = 0; l < mc; l++) cpos[l] = lpos[l0 + l];
     const int* c_rank = rank.data() + l0;
     int* c_keep = keep.data() + l0;
     #pragma omp parallel num_threads(ncores)
@@ -664,8 +667,9 @@ IntegerVector ld_clump_cpp(Environment BM,
       #pragma omp for schedule(dynamic, 1)
       for (int k = 0; k < mc; k++) {
         const int j0 = p_ord[l0 + k] - 1 - l0;
-        ld_clump_locus(j0, mc, lp, n, c_rank, cpos, size, thr, min_shared,
-                       remove_insufficient, c_keep, ind_to_check, decide);
+        ld_clump_locus(j0, mc, lp, n, c_rank, cpos.data(), size, thr,
+                       min_shared, remove_insufficient, c_keep, ind_to_check,
+                       decide);
       }
     }
     Rcpp::checkUserInterrupt();
@@ -683,9 +687,11 @@ IntegerVector ld_clump_cpp(Environment BM,
 #else
       const bool on_r_thread = true;
 #endif
-      // this thread's packed loci, grown when a chromosome needs more
+      // this thread's packed loci and positions (as doubles), grown when a
+      // chromosome needs more
       LdPlanes lp;
       lp.nw = nw;
+      std::vector<double> cpos;
       std::vector<int> ind_to_check;
       int n_done = 0;
       #pragma omp for schedule(dynamic, 1)
@@ -701,18 +707,20 @@ IntegerVector ld_clump_cpp(Environment BM,
           lp.n_valid.resize(mc);
           lp.sum.resize(mc);
           lp.ssq.resize(mc);
+          cpos.resize(mc);
         }
         for (int l = 0; l < mc; l++) {
           ld_pack_locus(src, l0 + l, nw, lp.planes.data() + l * 3 * nw,
                         lp.n_valid[l], lp.sum[l], lp.ssq[l]);
+          cpos[l] = lpos[l0 + l];
         }
-        const LdPos cpos = lpos.from(l0);
         const int* c_rank = rank.data() + l0;
         int* c_keep = keep.data() + l0;
         for (int k = 0; k < mc; k++) {
           const int j0 = p_ord[l0 + k] - 1 - l0;
-          ld_clump_locus(j0, mc, lp, n, c_rank, cpos, size, thr, min_shared,
-                         remove_insufficient, c_keep, ind_to_check, decide);
+          ld_clump_locus(j0, mc, lp, n, c_rank, cpos.data(), size, thr,
+                         min_shared, remove_insufficient, c_keep,
+                         ind_to_check, decide);
         }
         if (on_r_thread && ++n_done % 1024 == 0 && ld_interrupt_pending()) {
           #pragma omp atomic write
