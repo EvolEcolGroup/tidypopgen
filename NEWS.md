@@ -48,8 +48,9 @@
 * the ploidy of a `gen_tibble` (`show_ploidy()`) is updated by any subset of
   its individuals (`[`, `slice()`, grouped computations, ...), not only by
   `filter()`, and when individuals are combined or assigned: functions that
-  need diploid data (e.g. `gt_pca()`, `gt_extract_f2()`) accept the diploids
-  of mixed-ploidy data
+  need diploid data (e.g. `gt_extract_f2()`, `pairwise_king()`) accept the
+  diploids of mixed-ploidy data (a few, such as `gt_pca(method = "partial")`,
+  after `gt_update_backingfile()`)
 * pseudohaploid genotypes can not be put into genotypes that are not
   pseudohaploid by `dplyr::rows_update()`, `x[i, ] <- y` and other functions
   that would lose the pseudohaploid flag; use `bind_rows()`, `rbind()` or
@@ -57,9 +58,10 @@
 * `loci_alt_freq()` and `loci_maf()` work on grouped polyploid and
   mixed-ploidy `gen_tibble`s (they gave an error)
 * `gt_update_backingfile()` and `rbind()` store the diploids of mixed-ploidy
-  data as plain diploid data; `gt_as_plink()`, `gt_impute_simple()` and
-  `gt_impute_xgboost()` ask for `gt_update_backingfile()` on such diploids
-  (they gave unclear errors)
+  data as plain diploid data; `gt_as_plink(type = "bed")`,
+  `gt_pca(method = "partial")`, `pairwise_grm(method = "plink")`,
+  `gt_impute_simple()` and `gt_impute_xgboost()` ask for
+  `gt_update_backingfile()` on such diploids (they gave unclear errors)
 
 ## Bug fixes
 

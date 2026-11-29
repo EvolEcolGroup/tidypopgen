@@ -1451,3 +1451,33 @@ test_that("gt_pca works with pseudohaploids, coded as homozygous diploids", {
   expect_equal(pca_auto$center, pca_explicit$center)
   expect_equal(pca_auto$d, pca_explicit$d)
 })
+
+test_that("gt_pca asks to update the code of diploids of mixed data", {
+  set.seed(2)
+  ploidy <- c(2, 2, 2, 2, 2, 4, 4)
+  geno <- t(sapply(ploidy, function(p) stats::rbinom(6, p, 0.5)))
+  mixed_gt <- gen_tibble(
+    x = geno,
+    indiv_meta = data.frame(id = paste0("m", 1:7), population = "a"),
+    loci = data.frame(
+      name = paste0("rs", 1:6), chromosome = 1L, position = (1:6) * 1000L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "C"
+    ),
+    ploidy = ploidy, backingfile = tempfile(), quiet = TRUE
+  )
+  # the diploids keep the code256 of the mixed data (0 to 4)
+  dip_gt <- mixed_gt %>% filter(indiv_ploidy(genotypes) == 2)
+  expect_error(
+    gt_pca(dip_gt, k = 2, n_cores = 1),
+    "use gt_update_backingfile"
+  )
+  expect_error(
+    pairwise_grm(dip_gt, method = "plink", n_cores = 1),
+    "use gt_update_backingfile"
+  )
+  # stored as diploid data, they work
+  dip_gt <- gt_update_backingfile(dip_gt,
+    backingfile = tempfile(), quiet = TRUE
+  )
+  expect_equal(dim(gt_pca(dip_gt, k = 2, n_cores = 1)$u), c(5, 2))
+})

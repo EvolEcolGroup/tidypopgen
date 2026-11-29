@@ -377,6 +377,10 @@ pca_scaling <- function(x, fun_scaling, n_cores) {
 # individuals, as in PLINK 1.9 (--make-rel). Returns an n x n matrix, NaN for
 # pairs with no locus genotyped in both.
 grm_plink <- function(x, center, scale, n_cores, block_size, use_blas) {
+  # the diploids of mixed-ploidy data keep the code256 of their FBM, which
+  # decodes dosages above 2 (the callers have checked that the individuals
+  # are diploid or pseudohaploid)
+  stopifnot_diploid_code256(x)
   code256 <- .gt_get_fbm(x)$code256
   # only genotypes 0, 1 and 2 (and missing) are supported, not dosages
   if (any(is.finite(code256) & !code256 %in% c(0, 1, 2))) {

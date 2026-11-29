@@ -813,13 +813,25 @@ test_that("gt_as_plink asks to update the code of diploids of mixed data", {
     gt_as_plink(dip_gt, file = paste0(tempfile(), ".bed"), type = "bed"),
     "use gt_update_backingfile"
   )
-  # stored as diploid data, they can be written
+  # the ped and raw writers decode the genotypes through the code256
+  ped_file <- gt_as_plink(dip_gt, file = paste0(tempfile(), ".ped"),
+    type = "ped"
+  )
+  raw_file <- gt_as_plink(dip_gt, file = tempfile(), type = "raw")
+  # stored as diploid data, they can be written as bed too (and give the same
+  # ped and raw files)
   dip_gt <- gt_update_backingfile(dip_gt,
     backingfile = tempfile(), quiet = TRUE
   )
   bed_file <- gt_as_plink(dip_gt, file = paste0(tempfile(), ".bed"))
   bed_gt <- gen_tibble(bed_file, backingfile = tempfile(), quiet = TRUE)
   expect_equal(show_genotypes(bed_gt), show_genotypes(dip_gt))
+  ped_file_dip <- gt_as_plink(dip_gt, file = paste0(tempfile(), ".ped"),
+    type = "ped"
+  )
+  expect_identical(readLines(ped_file), readLines(ped_file_dip))
+  raw_file_dip <- gt_as_plink(dip_gt, file = tempfile(), type = "raw")
+  expect_identical(readLines(raw_file), readLines(raw_file_dip))
 })
 
 test_that("gt_as_plink works on pseudohaploid data", {
