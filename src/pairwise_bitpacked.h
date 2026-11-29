@@ -50,7 +50,7 @@
 // popcount.h, shared with ld_bitpacked.cpp)
 #include "popcount.h"
 
-// AVX2 (x86-64 only): KING counts for 4 words at a time, with a vectorised
+// AVX2 (x86-64 only): the counts of 4 words at a time, with a vectorised
 // popcount (a lookup of each half byte with vpshufb, Mula, Kurz and Lemire
 // 2018, https://doi.org/10.1093/comjnl/bxx046), compiled with the target
 // attribute and chosen at run time on CPUs with AVX2 (no compiler flags
@@ -327,13 +327,14 @@ void pw_row_popcnt(std::size_t i, std::size_t j0, std::size_t j1,
 }
 #endif
 
-// SIMD versions of the row kernel, for the statistics that have one (only
-// KING for now): PwAvx2<Stat>::available says whether there is one
+// SIMD versions of the row kernel, for the statistics that have one (KING,
+// IBS with both corrections for missing genotypes, and allele sharing):
+// PwAvx2<Stat>::available says whether there is one
 template <class Stat>
 struct PwAvx2 {
   static const bool available = false;
   static void run(std::size_t, std::size_t, std::size_t, std::size_t,
-                  const uint64_t*, uint32_t*) {}
+                  const uint64_t*, uint32_t*, PwWeights) {}
 };
 
 #ifdef PW_X86_AVX2
@@ -411,8 +412,210 @@ template <>
 struct PwAvx2<PwKing> {
   static const bool available = true;
   static void run(std::size_t i, std::size_t j0, std::size_t j1,
-                  std::size_t ps, const uint64_t* planes, uint32_t* cnt_i) {
+                  std::size_t ps, const uint64_t* planes, uint32_t* cnt_i,
+                  PwWeights) {
     pw_row_king_avx2(i, j0, j1, ps, planes, cnt_i);
+  }
+};
+
+// (an always inlined function compiled for AVX2, which can only be inlined
+// into functions compiled for AVX2)
+#define PW_AVX2_INLINE inline __attribute__((always_inline, target("avx2")))
+
+// The AVX2 operations of the other statistics, for pw_row_avx2(): N_ACC byte
+// accumulators; add() adds the counts of each byte of a block of 4 words of
+// individuals i and j (bi[p] and bj[p] are the 4 words of plane p of each)
+// to the accumulators acc (lut and low are those of PW_POPCNT8_AVX2), and
+// store() adds the sums s of the accumulators to the counts c of the pair.
+template <class Stat>
+struct PwAvx2Ops;
+
+// IBS (see PwIbs): the loci valid in both, and the differences at the two
+// thresholds (g >= 1 and g == 2) over those loci, summed into one count
+template <>
+struct PwAvx2Ops<PwIbs> {
+  static const int N_ACC = 3;
+  static PW_AVX2_INLINE void add(const __m256i* bi, const __m256i* bj,
+                                 const __m256i& lut, const __m256i& low,
+                                 __m256i* acc) {
+    const __m256i valid = _mm256_and_si256(_mm256_loadu_si256(bi),
+                                           _mm256_loadu_si256(bj));
+    const __m256i d1 = _mm256_and_si256(
+      _mm256_xor_si256(_mm256_loadu_si256(bi + 1), _mm256_loadu_si256(bj + 1)),
+      valid);
+    const __m256i d2 = _mm256_and_si256(
+      _mm256_xor_si256(_mm256_loadu_si256(bi + 2), _mm256_loadu_si256(bj + 2)),
+      valid);
+    acc[0] = _mm256_add_epi8(acc[0], PW_POPCNT8_AVX2(valid));
+    acc[1] = _mm256_add_epi8(acc[1], PW_POPCNT8_AVX2(d1));
+    acc[2] = _mm256_add_epi8(acc[2], PW_POPCNT8_AVX2(d2));
+  }
+  static PW_ALWAYS_INLINE void store(const uint32_t* s, uint32_t* c) {
+    c[0] += s[0];
+    c[1] += s[1] + s[2];
+  }
+};
+
+// allele sharing (see PwAlleleSharing): the loci where both are the same
+// homozygote, where they are opposite homozygotes, and valid in both
+template <>
+struct PwAvx2Ops<PwAlleleSharing> {
+  static const int N_ACC = 3;
+  static PW_AVX2_INLINE void add(const __m256i* bi, const __m256i* bj,
+                                 const __m256i& lut, const __m256i& low,
+                                 __m256i* acc) {
+    const __m256i ri = _mm256_loadu_si256(bi + 1);
+    const __m256i ai = _mm256_loadu_si256(bi + 2);
+    const __m256i rj = _mm256_loadu_si256(bj + 1);
+    const __m256i aj = _mm256_loadu_si256(bj + 2);
+    const __m256i same = _mm256_or_si256(_mm256_and_si256(ri, rj),
+                                         _mm256_and_si256(ai, aj));
+    const __m256i opposite = _mm256_or_si256(_mm256_and_si256(ri, aj),
+                                             _mm256_and_si256(ai, rj));
+    const __m256i valid = _mm256_and_si256(_mm256_loadu_si256(bi),
+                                           _mm256_loadu_si256(bj));
+    acc[0] = _mm256_add_epi8(acc[0], PW_POPCNT8_AVX2(same));
+    acc[1] = _mm256_add_epi8(acc[1], PW_POPCNT8_AVX2(opposite));
+    acc[2] = _mm256_add_epi8(acc[2], PW_POPCNT8_AVX2(valid));
+  }
+  static PW_ALWAYS_INLINE void store(const uint32_t* s, uint32_t* c) {
+    c[0] += s[0];
+    c[1] += s[1];
+    c[2] += s[2];
+  }
+};
+
+// The counts (see PwAvx2Ops) of individual i against individuals
+// j0 <= j < j1, 4 words at a time (layout blk = 4, see pw_word_offset(), with
+// ps words per plane); the byte counters cannot overflow, as a chunk has at
+// most 64 words (16 blocks, at most 8 per byte and block)
+template <class Stat>
+__attribute__((target("avx2"))) PW_ALIGN_LOOPS
+void pw_row_avx2(std::size_t i, std::size_t j0, std::size_t j1,
+                 std::size_t ps, const uint64_t* planes, uint32_t* cnt_i) {
+  typedef PwAvx2Ops<Stat> Ops;
+  const std::size_t stride = ps * Stat::N_PLANES;
+  const std::size_t n_blocks = ps / 4;
+  const uint64_t* pi = planes + i * stride;
+  const __m256i lut = _mm256_setr_epi8(0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3,
+                                       2, 3, 3, 4, 0, 1, 1, 2, 1, 2, 2, 3,
+                                       1, 2, 2, 3, 2, 3, 3, 4);
+  const __m256i low = _mm256_set1_epi8(0x0f);
+  const __m256i zero = _mm256_setzero_si256();
+  for (std::size_t j = j0; j < j1; j++) {
+    const uint64_t* pj = planes + j * stride;
+    __m256i acc[Ops::N_ACC];
+    for (int k = 0; k < Ops::N_ACC; k++) {
+      acc[k] = zero;
+    }
+    for (std::size_t b = 0; b < n_blocks; b++) {
+      Ops::add(reinterpret_cast<const __m256i*>(pi + b * 4 * Stat::N_PLANES),
+               reinterpret_cast<const __m256i*>(pj + b * 4 * Stat::N_PLANES),
+               lut, low, acc);
+    }
+    uint32_t s[Ops::N_ACC];
+    for (int k = 0; k < Ops::N_ACC; k++) {
+      PW_HSUM8_AVX2(acc[k], s[k]);
+    }
+    Ops::store(s, cnt_i + (j - i) * Stat::N_COUNTS);
+  }
+}
+
+template <>
+struct PwAvx2<PwIbs> {
+  static const bool available = true;
+  static void run(std::size_t i, std::size_t j0, std::size_t j1,
+                  std::size_t ps, const uint64_t* planes, uint32_t* cnt_i,
+                  PwWeights) {
+    pw_row_avx2<PwIbs>(i, j0, j1, ps, planes, cnt_i);
+  }
+};
+
+template <>
+struct PwAvx2<PwAlleleSharing> {
+  static const bool available = true;
+  static void run(std::size_t i, std::size_t j0, std::size_t j1,
+                  std::size_t ps, const uint64_t* planes, uint32_t* cnt_i,
+                  PwWeights) {
+    pw_row_avx2<PwAlleleSharing>(i, j0, j1, ps, planes, cnt_i);
+  }
+};
+
+// IBS with PLINK's weighted correction (see PwIbsWeighted): the counts of
+// PwIbs, and the sum of the weights of the loci missing in both individuals,
+// for each block of 4 words in which there are such loci, from the weight
+// planes of the block (wt, layout blk = 4), by Horner's rule on the sums of
+// each 64-bit lane (one word); with_weights is false if no genotype of the
+// chunk is missing (wt.planes is then nullptr)
+template <bool with_weights>
+__attribute__((target("avx2"))) PW_ALIGN_LOOPS
+void pw_row_ibs_weighted_avx2(std::size_t i, std::size_t j0, std::size_t j1,
+                              std::size_t ps, const uint64_t* planes,
+                              uint32_t* cnt_i, PwWeights wt) {
+  typedef PwAvx2Ops<PwIbs> Ops;
+  const std::size_t stride = ps * PwIbsWeighted::N_PLANES;
+  const std::size_t n_blocks = ps / 4;
+  const uint64_t* pi = planes + i * stride;
+  const __m256i lut = _mm256_setr_epi8(0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3,
+                                       2, 3, 3, 4, 0, 1, 1, 2, 1, 2, 2, 3,
+                                       1, 2, 2, 3, 2, 3, 3, 4);
+  const __m256i low = _mm256_set1_epi8(0x0f);
+  const __m256i zero = _mm256_setzero_si256();
+  const __m256i ones = _mm256_set1_epi8(-1);
+  for (std::size_t j = j0; j < j1; j++) {
+    const uint64_t* pj = planes + j * stride;
+    __m256i acc[Ops::N_ACC] = {zero, zero, zero};
+    // the sums of the weights, in the 64-bit lanes
+    __m256i w_sum = zero;
+    for (std::size_t b = 0; b < n_blocks; b++) {
+      const __m256i* bi = reinterpret_cast<const __m256i*>(pi + b * 12);
+      const __m256i* bj = reinterpret_cast<const __m256i*>(pj + b * 12);
+      Ops::add(bi, bj, lut, low, acc);
+      if (with_weights) {
+        // the loci missing in both: neither is valid
+        const __m256i missing = _mm256_andnot_si256(
+          _mm256_or_si256(_mm256_loadu_si256(bi), _mm256_loadu_si256(bj)),
+          ones);
+        if (!_mm256_testz_si256(missing, missing)) {
+          const __m256i* wb =
+            reinterpret_cast<const __m256i*>(wt.planes + b * 4 * wt.n_bits);
+          __m256i s = zero;
+          for (int k = wt.n_bits - 1; k >= 0; k--) {
+            const __m256i pc = PW_POPCNT8_AVX2(
+              _mm256_and_si256(missing, _mm256_loadu_si256(wb + k)));
+            s = _mm256_add_epi64(_mm256_add_epi64(s, s),
+                                 _mm256_sad_epu8(pc, zero));
+          }
+          w_sum = _mm256_add_epi64(w_sum, s);
+        }
+      }
+    }
+    uint32_t s[Ops::N_ACC];
+    for (int k = 0; k < Ops::N_ACC; k++) {
+      PW_HSUM8_AVX2(acc[k], s[k]);
+    }
+    uint32_t* cnt_ij = cnt_i + (j - i) * PwIbsWeighted::N_COUNTS;
+    Ops::store(s, cnt_ij);
+    if (with_weights) {
+      __m128i t = _mm_add_epi64(_mm256_castsi256_si128(w_sum),
+                                _mm256_extracti128_si256(w_sum, 1));
+      cnt_ij[2] += static_cast<uint32_t>(_mm_cvtsi128_si64(t) +
+                                         _mm_extract_epi64(t, 1));
+    }
+  }
+}
+
+template <>
+struct PwAvx2<PwIbsWeighted> {
+  static const bool available = true;
+  static void run(std::size_t i, std::size_t j0, std::size_t j1,
+                  std::size_t ps, const uint64_t* planes, uint32_t* cnt_i,
+                  PwWeights wt) {
+    if (wt.planes != nullptr) {
+      pw_row_ibs_weighted_avx2<true>(i, j0, j1, ps, planes, cnt_i, wt);
+    } else {
+      pw_row_ibs_weighted_avx2<false>(i, j0, j1, ps, planes, cnt_i, wt);
+    }
   }
 };
 #endif
@@ -831,7 +1034,7 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
           }
           uint32_t* cnt_i = p_counts + tri_start[i] * Stat::N_COUNTS;
           if (use_avx2) {
-            PwAvx2<Stat>::run(i, start, end, ps, p_planes, cnt_i);
+            PwAvx2<Stat>::run(i, start, end, ps, p_planes, cnt_i, wt);
             continue;
           }
 #ifdef PW_X86_POPCNT

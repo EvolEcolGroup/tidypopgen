@@ -103,6 +103,8 @@
   millions of chromosomes or contigs (e.g. RAD loci), named or integer
 * `pairwise_ibs(missing_correction = "allele_freq")` is faster on data with
   many missing genotypes (e.g. RAD loci)
+* `pairwise_ibs()`, `pairwise_allele_sharing()` and `indiv_inbreeding()` are
+  faster on CPUs with AVX2, as `pairwise_king()` already was
 
 ## Bug fixes
 

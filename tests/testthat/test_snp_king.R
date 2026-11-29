@@ -223,10 +223,10 @@ test_that("the pairwise kernels are correct across chunks of 4096 loci", {
   )
 })
 
-test_that("snp_king gives the same results with and without AVX2", {
-  # more than 256 loci (a block of 4 words of the AVX2 kernel) and a partial
-  # block; TIDYPOPGEN_NO_AVX2 forces the scalar kernel (on CPUs without AVX2
-  # both calls use it)
+test_that("the pairwise kernels give the same results with and without AVX2", {
+  # more than 256 loci (a block of 4 words of the AVX2 kernels) and a partial
+  # block; TIDYPOPGEN_NO_AVX2 forces the scalar kernels (on CPUs without AVX2
+  # both calls use them)
   set.seed(42)
   geno_vals <- sample(c(0:2, NA), 70 * 600,
     replace = TRUE,
@@ -243,11 +243,25 @@ test_that("snp_king gives the same results with and without AVX2", {
     quiet = TRUE
   )
   test_fbm <- tidypopgen:::.gt_get_fbm(big_gt)
-  king_default <- snp_king(test_fbm, n_cores = 2)
+  # KING, IBS (raw counts, and with PLINK's weighted correction) and allele
+  # sharing
+  all_kernels <- function() {
+    ibs <- snp_ibs(test_fbm, type = "raw_counts", n_cores = 2)
+    list(
+      king = snp_king(test_fbm, n_cores = 2),
+      ibs = ibs$ibs[], valid_n = ibs$valid_n[],
+      ibs_freq = snp_ibs(test_fbm,
+        type = "adjusted_counts",
+        missing_correction = "allele_freq", n_cores = 2
+      ),
+      allele_sharing = snp_allele_sharing(test_fbm, n_cores = 2)
+    )
+  }
+  default <- all_kernels()
   withr::local_envvar(TIDYPOPGEN_NO_AVX2 = "1")
-  king_scalar <- snp_king(test_fbm, n_cores = 2)
-  expect_identical(king_default, king_scalar)
-  expect_equal(king_scalar, king_r(geno_mat), tolerance = 1e-12)
+  scalar <- all_kernels()
+  expect_identical(default, scalar)
+  expect_equal(scalar$king, king_r(geno_mat), tolerance = 1e-12)
 })
 
 test_that("snp_king decodes all bytes of the FBM through its code256", {
