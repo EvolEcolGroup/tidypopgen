@@ -616,7 +616,7 @@ test_that("the internal engine gives the same results whatever the cores", {
 
 test_that("engine 'auto' chooses from the BLAS library, without timing", {
   # optimised BLAS libraries, as extSoftVersion() names them (symbolic links
-  # resolved): OpenBLAS, MKL, vecLib (macOS), BLIS
+  # resolved): OpenBLAS, MKL, vecLib and Accelerate (macOS), BLIS
   expect_true(blas_is_optimised(
     "/usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3"
   ))
@@ -624,6 +624,10 @@ test_that("engine 'auto' chooses from the BLAS library, without timing", {
   expect_true(blas_is_optimised(
     "/Library/Frameworks/R.framework/Resources/lib/libRblas.vecLib.dylib"
   ))
+  expect_true(blas_is_optimised(paste0(
+    "/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/",
+    "vecLib.framework/Versions/A/libBLAS.dylib"
+  )))
   expect_true(blas_is_optimised("/usr/lib/x86_64-linux-gnu/libblis.so.4"))
   expect_true(blas_is_optimised("/usr/lib/x86_64-linux-gnu/atlas/libblas.so.3"))
   expect_true(blas_is_optimised(
@@ -636,7 +640,8 @@ test_that("engine 'auto' chooses from the BLAS library, without timing", {
   expect_false(blas_is_optimised(""))
   for (home in c(
     "/home/me/publish", "/home/mklein", "/home/blisset",
-    "/cvmfs/atlas.cern.ch/sw", "/scratch/aoclab"
+    "/cvmfs/atlas.cern.ch/sw", "/scratch/aoclab", "/home/me/accelerate",
+    "/home/me/veclib_tests"
   )) {
     expect_false(blas_is_optimised(file.path(home, "R/lib/libRblas.so")))
   }

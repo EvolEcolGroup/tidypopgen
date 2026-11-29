@@ -547,9 +547,13 @@ grm_use_blas <- function(engine) {
 # folder only (e.g. openblas-pthread/libblas.so.3, atlas/libblas.so.3,
 # blis-openmp/libblas.so.3, libmkl_rt.so, libRblas.vecLib.dylib), at the
 # start of a word or after "lib", so that folders higher up the path (e.g.
-# /home/mklein/ or /cvmfs/atlas.cern.ch/) do not count. R's reference BLAS
-# (e.g. libRblas.so, or Debian's blas/libblas.so.3) and empty or unknown
-# paths are not optimised.
+# /home/mklein/ or /cvmfs/atlas.cern.ch/) do not count. Apple's frameworks
+# are recognised anywhere in the path by their folders Accelerate.framework
+# and vecLib.framework, as macOS gives e.g. /System/Library/Frameworks/
+# Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/
+# libBLAS.dylib (whose folder and file name, A/libBLAS.dylib, name
+# nothing). R's reference BLAS (e.g. libRblas.so, or Debian's
+# blas/libblas.so.3) and empty or unknown paths are not optimised.
 # @param path the path of the library (e.g. extSoftVersion()[["BLAS"]])
 # @returns TRUE or FALSE
 # @keywords internal
@@ -568,7 +572,10 @@ blas_is_optimised <- function(path) {
   pattern <- paste0("(^|[^a-z])(lib)?(", paste(optimised, collapse = "|"), ")")
   # the folder of the library and its file name
   name <- paste(basename(dirname(path)), basename(path), sep = "/")
-  grepl(pattern, tolower(name))
+  # or Apple's frameworks, anywhere in the path (the folder names, not the
+  # bare words)
+  grepl(pattern, tolower(name)) ||
+    grepl("(^|/)(accelerate|veclib)\\.framework(/|$)", tolower(path))
 }
 
 # Default number of loci per block of the PLINK relationship matrix: about
