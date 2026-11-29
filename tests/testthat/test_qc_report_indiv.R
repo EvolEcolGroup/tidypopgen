@@ -394,3 +394,14 @@ test_that(".pairwise_king_by_group matches pairwise_king on each group", {
     expected
   )
 })
+
+test_that("qc_report_indiv gives the same report on 1 and 2 cores", {
+  families$population <- c(rep("pop1", 6), rep("pop2", 4), rep("pop3", 2))
+  grouped <- families %>% group_by(population)
+  for (x in list(families, grouped)) {
+    expect_equal(
+      qc_report_indiv(x, kings_threshold = 0.2, n_cores = 2),
+      qc_report_indiv(x, kings_threshold = 0.2, n_cores = 1)
+    )
+  }
+})

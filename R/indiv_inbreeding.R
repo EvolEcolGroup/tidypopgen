@@ -38,6 +38,9 @@
 #' @param type only for a grouped [`gen_tibble`]: "vector" (the default), one
 #'   value per individual, in the order of the rows; or "list" (deprecated),
 #'   one vector per group, in the order of [dplyr::group_keys()].
+#' @param n_cores number of cores to be used, it defaults to
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... other arguments passed to specific methods, currently unused.
 #' @return a numeric vector of inbreeding coefficients, one per individual in
 #'   the order of the rows, named by the ids of the individuals (when
@@ -62,8 +65,11 @@ indiv_inbreeding.gen_tbl <- function(
   .x,
   method = c("WG17"),
   allele_sharing_mat = NULL,
+  n_cores = tidypopgen_cores(),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -72,12 +78,16 @@ indiv_inbreeding.gen_tbl <- function(
   # labelled with its ids), then the genotypes column is handed over to its
   # method
   if (is.null(allele_sharing_mat)) {
-    allele_sharing_mat <- pairwise_allele_sharing(.x, as_matrix = TRUE)
+    allele_sharing_mat <- pairwise_allele_sharing(.x,
+      as_matrix = TRUE,
+      n_cores = n_cores
+    )
   }
   indiv_inbreeding(
     .x$genotypes,
     method = method,
     allele_sharing_mat = allele_sharing_mat,
+    n_cores = n_cores,
     ...
   )
 }
@@ -88,8 +98,11 @@ indiv_inbreeding.vctrs_bigSNP <- function(
   .x,
   method = c("WG17"),
   allele_sharing_mat = NULL,
+  n_cores = tidypopgen_cores(),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -98,7 +111,10 @@ indiv_inbreeding.vctrs_bigSNP <- function(
   if (is.null(allele_sharing_mat)) {
     # the matrix of allele sharing of the individuals in this column (e.g. of
     # one group, within a grouped mutate()), labelled with their ids
-    allele_sharing_mat <- pairwise_allele_sharing(.x, as_matrix = TRUE)
+    allele_sharing_mat <- pairwise_allele_sharing(.x,
+      as_matrix = TRUE,
+      n_cores = n_cores
+    )
   }
 
   # taken from beta.dosage in hierfstat
@@ -116,8 +132,11 @@ indiv_inbreeding.grouped_gen_tbl <- function(
   method = c("WG17"),
   allele_sharing_mat = NULL,
   type = c("vector", "list"),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -130,7 +149,7 @@ indiv_inbreeding.grouped_gen_tbl <- function(
   type <- match.arg(type)
   # the coefficients within each group, one vector per group (in the order of
   # the groups), each named by the ids of the individuals of its group
-  inbreeding <- .indiv_inbreeding_by_group(.x)
+  inbreeding <- .indiv_inbreeding_by_group(.x, n_cores = n_cores)
   if (type == "list") {
     # the output of tidypopgen 1.0.0, kept for compatibility
     lifecycle::deprecate_soft(

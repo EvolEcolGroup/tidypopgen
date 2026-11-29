@@ -581,3 +581,16 @@ test_that("windows_pairwise_pop_fst tidy output only pivots the fst columns", {
   )
   expect_equal(nrow(window_tidy), nrow(window_fst) * 3)
 })
+
+test_that("the windows statistics give the same values on 1 and 2 cores", {
+  grouped_gt <- load_example_gt("gen_tbl_gen_dist") %>%
+    group_by(population)
+  for (fun in list(
+    windows_pairwise_pop_fst, windows_nwise_pop_pbs, windows_pop_tajimas_d
+  )) {
+    expect_equal(
+      fun(grouped_gt, window_size = 3, step_size = 2, n_cores = 2),
+      fun(grouped_gt, window_size = 3, step_size = 2, n_cores = 1)
+    )
+  }
+})

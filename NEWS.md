@@ -77,6 +77,12 @@
 * `predict()` on a `gt_pca` defaults to `n_cores = tidypopgen_cores()` (was
   1); its OADP projection runs on one core (its parallel workers made it
   slower)
+* `indiv_inbreeding()`, `pop_fst()`, `nwise_pop_pbs()`,
+  `windows_pairwise_pop_fst()`, `windows_nwise_pop_pbs()`,
+  `windows_pop_tajimas_d()`, `jackknife_pairwise_pop_fst()`,
+  `jackknife_nwise_pop_pbs()`, `jackknife_pop_tajimas_d()` and
+  `qc_report_indiv()` gain `n_cores` (they always used
+  `bigstatsr::nb_cores()`)
 
 ## Bug fixes
 

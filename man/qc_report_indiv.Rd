@@ -8,9 +8,9 @@
 \usage{
 qc_report_indiv(.x, ...)
 
-\method{qc_report_indiv}{gen_tbl}(.x, kings_threshold = NULL, ...)
+\method{qc_report_indiv}{gen_tbl}(.x, kings_threshold = NULL, n_cores = tidypopgen_cores(), ...)
 
-\method{qc_report_indiv}{grouped_gen_tbl}(.x, kings_threshold = NULL, ...)
+\method{qc_report_indiv}{grouped_gen_tbl}(.x, kings_threshold = NULL, n_cores = tidypopgen_cores(), ...)
 }
 \arguments{
 \item{.x}{either a \code{\link{gen_tibble}} object or a grouped \code{\link{gen_tibble}} (as
@@ -28,6 +28,10 @@ coefficient of 0.177 or more
 \item "second": removing second degree relatives, equivalent to a kinship
 coefficient of 0.088 or more
 }}
+
+\item{n_cores}{number of cores to be used, it defaults to
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 If no kings_threshold is provided, a tibble with 2 elements: het_obs

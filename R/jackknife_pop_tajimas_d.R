@@ -62,6 +62,9 @@
 #' @param size_unit Either "snp", "cM" or "bp". If "snp", the block size is in
 #'   number of SNPs. If "cM", the block size is in centiMorgans. If "bp", the
 #'   block size is in base pairs.
+#' @param n_cores number of cores to be used, it defaults to
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... other arguments passed to specific methods, currently unused.
 #' @returns if data is not grouped, a data frame with the following columns:
 #' - `estimate`: Tajima's D computed on all loci
@@ -104,8 +107,11 @@ jackknife_pop_tajimas_d.gen_tbl <- function(
   type = c("matrix", "tidy", "list"),
   block_size,
   size_unit = c("snp", "cM", "bp"),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -127,7 +133,8 @@ jackknife_pop_tajimas_d.gen_tbl <- function(
   term_sums <- .tajimas_d_sums_by_group(.x,
     locus_first = block_id - 1L,
     locus_last = block_id - 1L,
-    n_windows = max(block_id)
+    n_windows = max(block_id),
+    n_cores = n_cores
   )
 
   res <- list()

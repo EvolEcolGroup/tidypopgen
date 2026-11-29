@@ -29,6 +29,9 @@
 #'    (e.g. "pbs_pop1.pop2.pop3"). If return_fst is TRUE, stat_name will also
 #'    include "fst" calculations in the same column (e.g. "fst_pop1.pop2").
 #' - `value`: the pbs value for the populations
+#' @param n_cores number of cores to be used, it defaults to
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... other arguments passed to specific methods, currently
 #'   unused.
 #' @rdname nwise_pop_pbs
@@ -51,8 +54,11 @@ nwise_pop_pbs.gen_tbl <- function(
   type = c("tidy", "matrix"),
   fst_method = c("Hudson", "Nei87", "WC84"),
   return_fst = FALSE,
+  n_cores = tidypopgen_cores(),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -79,7 +85,8 @@ nwise_pop_pbs.gen_tbl <- function(
   fst_values <- pairwise_pop_fst(.x,
     method = fst_method,
     by_locus = TRUE,
-    by_locus_type = "matrix"
+    by_locus_type = "matrix",
+    n_cores = n_cores
   )$Fst_by_locus
 
   # get the loci names (integer or character) from the fst matrix
