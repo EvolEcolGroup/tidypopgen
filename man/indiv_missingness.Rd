@@ -7,12 +7,19 @@
 \alias{indiv_missingness.vctrs_bigSNP}
 \title{Estimate individual missingness}
 \usage{
-indiv_missingness(.x, as_counts, block_size, ...)
+indiv_missingness(
+  .x,
+  as_counts,
+  block_size,
+  n_cores = bigstatsr::nb_cores(),
+  ...
+)
 
 \method{indiv_missingness}{tbl_df}(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
+  n_cores = bigstatsr::nb_cores(),
   ...
 )
 
@@ -20,6 +27,7 @@ indiv_missingness(.x, as_counts, block_size, ...)
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
+  n_cores = bigstatsr::nb_cores(),
   ...
 )
 
@@ -27,6 +35,7 @@ indiv_missingness(.x, as_counts, block_size, ...)
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(length(.x), 1),
+  n_cores = bigstatsr::nb_cores(),
   ...
 )
 }
@@ -39,6 +48,9 @@ rate) should be returned. It defaults to FALSE (i.e. rates are returned by
 default).}
 
 \item{block_size}{maximum number of loci read at once.}
+
+\item{n_cores}{number of cores to be used, it defaults to
+\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
 
 \item{...}{currently unused.}
 }

@@ -19,6 +19,8 @@
 #'   rate) should be returned. It defaults to FALSE (i.e. rates are returned by
 #'   default).
 #' @param block_size maximum number of loci read at once.
+#' @param n_cores number of cores to be used, it defaults to
+#'   [bigstatsr::nb_cores()]
 #' @param ... currently unused.
 #' @returns a vector of missingness, one per individuals in the
 #'   [`gen_tibble`]
@@ -32,7 +34,8 @@
 #' # For missingness as counts:
 #' example_gt %>% indiv_missingness(as_counts = TRUE)
 #'
-indiv_missingness <- function(.x, as_counts, block_size, ...) {
+indiv_missingness <- function(.x, as_counts, block_size,
+                              n_cores = bigstatsr::nb_cores(), ...) {
   UseMethod("indiv_missingness", .x)
 }
 
@@ -42,6 +45,7 @@ indiv_missingness.tbl_df <- function(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1), # nolint
+  n_cores = bigstatsr::nb_cores(),
   ...
 ) {
   stopifnot_has_genotypes(.x)
@@ -50,6 +54,7 @@ indiv_missingness.tbl_df <- function(
     .x$genotypes,
     as_counts = as_counts,
     block_size = block_size,
+    n_cores = n_cores,
     ...
   )
 }
@@ -60,6 +65,7 @@ indiv_missingness.grouped_gen_tbl <- function(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1), # nolint
+  n_cores = bigstatsr::nb_cores(),
   ...
 ) {
   stopifnot_has_genotypes(.x)
@@ -70,6 +76,7 @@ indiv_missingness.grouped_gen_tbl <- function(
     .x$genotypes,
     as_counts = as_counts,
     block_size = block_size,
+    n_cores = n_cores,
     ...
   )
 }
@@ -93,6 +100,7 @@ indiv_missingness.vctrs_bigSNP <- function(
   .x,
   as_counts = FALSE,
   block_size = bigstatsr::block_size(length(.x), 1), # nolint
+  n_cores = bigstatsr::nb_cores(),
   ...
 ) {
   rlang::check_dots_empty()
@@ -101,29 +109,21 @@ indiv_missingness.vctrs_bigSNP <- function(
   # rows (individuals) that we want to use
   rows_to_keep <- vctrs::vec_data(.x)
 
-
-  # returns a matrix of 2 rows (count_het, count_na) and n_individuals
-  # columns; only the counts of missing genotypes are used, which do not
-  # depend on the ploidy, so a single ploidy is given for all individuals
-  # (a single lookup table, the fastest path of the kernel)
-  count_1_na <- function(BM, ind, rows_to_keep) { # nolint
-    gt_ind_hetero(
-      BM = BM,
-      rowInd = rows_to_keep,
-      colInd = ind,
-      ploidy = rep(2, length(rows_to_keep)),
-      ncores = 1 # n_cores, I have not seen any improvement with n_cores > 1
-    )
-  }
-
-  # count heterozygotes and nas in one go
-  row_na <- bigstatsr::big_apply(
-    X,
-    a.FUN = count_1_na,
-    ind = attr(.x, "loci")$big_index,
-    a.combine = "plus",
-    block.size = block_size,
-    rows_to_keep = rows_to_keep
+  # count heterozygotes and nas of each individual over all the loci in one
+  # call: the cpp code reads the FBM directly, using openMP for
+  # parallelisation over the loci, in blocks of block_size loci, checking for
+  # user interrupts between blocks. It returns a matrix of 2 rows (count_het,
+  # count_na) and n_individuals columns; only the counts of missing genotypes
+  # are used, which do not depend on the ploidy, so a single ploidy is given
+  # for all individuals (a single lookup table, the fastest path of the
+  # kernel)
+  row_na <- gt_ind_hetero(
+    BM = X,
+    rowInd = rows_to_keep,
+    colInd = attr(.x, "loci")$big_index,
+    ploidy = rep(2, length(rows_to_keep)),
+    ncores = n_cores,
+    block_size = block_size
   )[2, ] # get the second row (count_na)
   if (!as_counts) {
     row_na <- row_na / count_loci(.x)

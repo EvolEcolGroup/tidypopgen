@@ -193,6 +193,24 @@ test_that("indiv_het_obs computes correctly for mixed-ploidy data", {
     numeric(1)
   )
   expect_equal(indiv_het_obs(test_gt_mixed), expected_het)
+
+  # the same counts on any number of cores, also for a subset of the
+  # individuals (in a new order) and of the loci of the same FBM
+  test_gt_sub <- select_loci(test_gt_mixed[c(4, 1, 3), ], c(1, 2, 4, 5, 6))
+  sub_genotypes <- test_genotypes_mixed[c(4, 1, 3), c(1, 2, 4, 5, 6)]
+  sub_counts <- cbind(
+    het_n = rowSums(sub_genotypes > 0 & sub_genotypes < test_ploidy[c(4, 1, 3)],
+      na.rm = TRUE
+    ),
+    na_n = rowSums(is.na(sub_genotypes))
+  )
+  storage.mode(sub_counts) <- "integer"
+  for (n_cores in 1:2) {
+    expect_identical(
+      indiv_het_obs(test_gt_sub, as_counts = TRUE, n_cores = n_cores),
+      sub_counts
+    )
+  }
 })
 
 test_that("indiv_het_obs uses only the selected loci as denominator", {
@@ -279,6 +297,7 @@ test_that("indiv_het_obs works on grouped gen_tibbles", {
   grouped_gt <- test_gt %>% group_by(population)
   # all individuals in a single pass, in the order of the rows
   expect_equal(indiv_het_obs(grouped_gt), het_obs)
+  expect_identical(indiv_het_obs(grouped_gt, n_cores = 2), het_obs)
   expect_equal(
     indiv_het_obs(grouped_gt, as_counts = TRUE),
     indiv_het_obs(test_gt, as_counts = TRUE)

@@ -23,6 +23,8 @@
 #'  the number of heterozygotes and the number of missing values for each
 #'  individual. These quantities can be useful to compute more complex
 #'  quantities.
+#' @param n_cores number of cores to be used, it defaults to
+#'   [bigstatsr::nb_cores()]
 #' @param ... currently unused.
 #' @returns either:
 #'  - a vector of heterozygosities, one per individuals in the [`gen_tibble`]
@@ -39,26 +41,30 @@
 #' # For observed heterozygosity as counts:
 #' example_gt %>% indiv_het_obs(as_counts = TRUE)
 #'
-indiv_het_obs <- function(.x, as_counts = FALSE, ...) {
+indiv_het_obs <- function(.x, as_counts = FALSE,
+                          n_cores = bigstatsr::nb_cores(), ...) {
   UseMethod("indiv_het_obs", .x)
 }
 
 #' @export
 #' @rdname indiv_het_obs
-indiv_het_obs.tbl_df <- function(.x, as_counts = FALSE, ...) {
+indiv_het_obs.tbl_df <- function(.x, as_counts = FALSE,
+                                 n_cores = bigstatsr::nb_cores(), ...) {
   stopifnot_has_genotypes(.x)
   # extract the column and hand it over to its method
-  indiv_het_obs(.x$genotypes, as_counts = as_counts, ...)
+  indiv_het_obs(.x$genotypes, as_counts = as_counts, n_cores = n_cores, ...)
 }
 
 #' @export
 #' @rdname indiv_het_obs
-indiv_het_obs.grouped_gen_tbl <- function(.x, as_counts = FALSE, ...) {
+indiv_het_obs.grouped_gen_tbl <- function(.x, as_counts = FALSE,
+                                          n_cores = bigstatsr::nb_cores(),
+                                          ...) {
   stopifnot_has_genotypes(.x)
   # heterozygosity does not depend on the groups: compute it for all the
   # individuals in a single pass over the genotypes (the whole column), in
   # the order of the rows
-  indiv_het_obs(.x$genotypes, as_counts = as_counts, ...)
+  indiv_het_obs(.x$genotypes, as_counts = as_counts, n_cores = n_cores, ...)
 }
 
 # (no method for grouped_df: heterozygosity does not depend on the groups, so
@@ -76,7 +82,8 @@ indiv_het_obs.data.frame <- function(.x, ...) {
 
 #' @export
 #' @rdname indiv_het_obs
-indiv_het_obs.vctrs_bigSNP <- function(.x, as_counts = FALSE, ...) {
+indiv_het_obs.vctrs_bigSNP <- function(.x, as_counts = FALSE,
+                                       n_cores = bigstatsr::nb_cores(), ...) {
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -92,23 +99,18 @@ indiv_het_obs.vctrs_bigSNP <- function(.x, as_counts = FALSE, ...) {
   # too); with a single ploidy (e.g. diploid data), the kernel uses a single
   # lookup table, its fastest path
   ploidy <- indiv_ploidy(.x)
+  # count the heterozygous and missing genotypes of each individual over all
+  # the loci in one call: the cpp code reads the FBM directly, using openMP
+  # for parallelisation over the loci, in blocks of loci (as many as
+  # bigstatsr's block size), checking for user interrupts between blocks;
   # returns a matrix of 2 rows (count_het, count_na) and n_individuals columns
-  count_het_na <- function(BM, ind, rows_to_keep, ploidy) { # nolint
-    gt_ind_hetero(
-      BM = BM,
-      rowInd = rows_to_keep,
-      colInd = ind,
-      ploidy = ploidy,
-      ncores = 1 # n_cores, I have not seen any improvement with n_cores > 1
-    )
-  }
-  this_col_1_na <- bigstatsr::big_apply(
-    X,
-    a.FUN = count_het_na,
-    ind = attr(.x, "loci")$big_index,
-    a.combine = "plus",
-    rows_to_keep = rows_to_keep,
-    ploidy = ploidy
+  this_col_1_na <- gt_ind_hetero(
+    BM = X,
+    rowInd = rows_to_keep,
+    colInd = attr(.x, "loci")$big_index,
+    ploidy = ploidy,
+    ncores = n_cores,
+    block_size = bigstatsr::block_size(length(rows_to_keep), 1)
   )
   if (!as_counts) {
     # use the number of selected loci, not the number of columns in the FBM

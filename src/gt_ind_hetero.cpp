@@ -19,12 +19,18 @@
  *   table, and the kernel uses its fastest path (no per-individual table
  *   lookup). indiv_missingness() only uses the counts of missing genotypes,
  *   which do not depend on the ploidy, and passes a single ploidy for all
- *   individuals to keep that path.
+ *   individuals to keep that path. All the loci are counted in one call, on
+ *   ncores threads, in blocks of block_size loci, checking for user
+ *   interrupts between blocks; the counts do not depend on ncores or
+ *   block_size.
  * @param BM the FBM.code256 of the genotypes
  * @param rowInd the (1-based) rows of the individuals
  * @param colInd the (1-based) columns of the loci
  * @param ploidy the ploidy of each individual (one value per rowInd)
- * @param ncores the number of OpenMP threads
+ * @param ncores the number of OpenMP threads (one if below 1)
+ * @param block_size the maximum number of loci of each block (see
+ *   gt_ind_het_na_counts(); a double, so that the Inf of
+ *   bigstatsr::block_size() without individuals gives a single block)
  * @return a 2 x n integer matrix: the number of heterozygous (row 1) and of
  *   missing (row 2) genotypes of each individual
  */
@@ -33,7 +39,8 @@ IntegerMatrix gt_ind_hetero(Environment BM,
                             const IntegerVector& rowInd,
                             const IntegerVector& colInd,
                             const NumericVector& ploidy,
-                            int ncores) {
+                            int ncores,
+                            double block_size) {
 
   if (ploidy.size() != rowInd.size()) {
     Rcpp::stop("ploidy should have one value per individual");
@@ -62,7 +69,18 @@ IntegerMatrix gt_ind_hetero(Environment BM,
     }
   }
 
-  return gt_ind_het_na_counts(BM, rowInd, colInd, lut, row_class, ncores);
+  // the number of loci of each block, from 1 (also for NA) to all the loci
+  // (also for Inf)
+  std::size_t n_loci = colInd.size();
+  std::size_t block = 1;
+  if (block_size >= static_cast<double>(n_loci)) {
+    block = std::max<std::size_t>(n_loci, 1);
+  } else if (block_size > 1) {
+    block = static_cast<std::size_t>(block_size);
+  }
+
+  return gt_ind_het_na_counts(BM, rowInd, colInd, lut, row_class, ncores,
+                              block);
 }
 
 /******************************************************************************/

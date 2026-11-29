@@ -62,6 +62,8 @@
   `gt_pca(method = "partial")`, `pairwise_grm(method = "plink")`,
   `gt_impute_simple()` and `gt_impute_xgboost()` ask for
   `gt_update_backingfile()` on such diploids (they gave unclear errors)
+* `indiv_het_obs()` and `indiv_missingness()` gain `n_cores` and count all
+  the loci in one multi-threaded pass (they used a single core)
 
 ## Bug fixes
 
