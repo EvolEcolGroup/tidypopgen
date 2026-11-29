@@ -516,12 +516,9 @@ test_that("rbind mirrors the dosages of CODE_DOSAGE at swapped loci", {
   expect_equal(show_genotypes(target_gt), target_genotypes, ignore_attr = TRUE)
   merged_gt <- rbind(ref_gt, target_gt, quiet = TRUE, backingfile = tempfile())
   # the dosages of the target at rs2 are mirrored (2 - d)
-  expect_equal(
-    show_genotypes(merged_gt)[3:4, ],
-    cbind(target_genotypes[, 1], 2 - target_genotypes[, 2],
-      target_genotypes[, 3]),
-    ignore_attr = TRUE
-  )
+  expected <- target_genotypes
+  expected[, 2] <- 2 - expected[, 2]
+  expect_equal(show_genotypes(merged_gt)[3:4, ], expected, ignore_attr = TRUE)
 })
 
 test_that("as_is is deprecated and ignored by rbind", {
