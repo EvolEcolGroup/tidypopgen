@@ -219,6 +219,18 @@ test_that("the C++ pruning checks its chromosomes and vectors", {
   expect_error(prune_cpp(chrom_start = c(0L, 50L)), "do not overlap")
   expect_error(prune_cpp(chrom_size = c(100L, 101L)), "do not overlap")
   expect_error(prune_cpp(chrom_size = c(100L, NA)), "do not overlap")
+  # a step larger than the window (refused by loci_ld_prune(), not by the
+  # C++ code): the ring buffer holds the step's loci, as all the loci packed
+  # first do
+  step_cpp <- function(ncores) {
+    ld_prune_cpp(.gt_get_fbm(ld_gt), .gt_fbm_rows(ld_gt), .gt_fbm_cols(ld_gt),
+      chrom_start = 0L, chrom_size = 100L,
+      pos = show_loci(ld_gt)$position, window_size = 2L, window_kb = FALSE,
+      step = 5L, thr = 0.5, maf = rep(0.3, n_loci), min_shared = 2L,
+      remove_insufficient = FALSE, ncores = ncores
+    )
+  }
+  expect_identical(step_cpp(1L), step_cpp(2L))
 })
 
 test_that("loci_ld_prune treats pairs with few shared individuals as asked", {

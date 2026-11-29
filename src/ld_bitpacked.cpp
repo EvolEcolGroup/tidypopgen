@@ -23,8 +23,10 @@
 #include "fbm_geno_codes.h"
 #include "popcount.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <thread>
 #include <vector>
 // (omp_get_thread_num(), in ld_prune_cpp())
 #ifdef _OPENMP
@@ -463,6 +465,39 @@ static bool ld_interrupt_pending() {
 }
 
 /**
+ * @brief Called by every thread of a parallel region when it is done with
+ *   its share of a loop scheduled with nowait: R's thread then keeps
+ *   checking for a user interrupt, every 20 ms, until the other threads are
+ *   done, and raises stop_flag on one (so that a thread still working on a
+ *   long chromosome stops).
+ *
+ * @param on_r_thread whether this is R's thread
+ * @param n_done the number of threads done (shared, counted here)
+ * @param stop_flag raised on an interrupt
+ */
+static void ld_done_polling(bool on_r_thread, int* n_done, int* stop_flag) {
+  #pragma omp atomic
+  (*n_done)++;
+  if (!on_r_thread) return;
+#ifdef _OPENMP
+  const int team = omp_get_num_threads();
+#else
+  const int team = 1;
+#endif
+  for (;;) {
+    int d;
+    #pragma omp atomic read
+    d = *n_done;
+    if (d >= team) break;
+    if (ld_interrupt_pending()) {
+      #pragma omp atomic write
+      *stop_flag = 1;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+}
+
+/**
  * @brief The decision of clumping on one locus of a chromosome (see
  *   ld_clump_cpp()).
  *
@@ -634,9 +669,11 @@ IntegerVector ld_clump_cpp(Environment BM,
   std::vector<int> keep(m, -1);
   const int* p_ord = ordInd.begin();
 
-  // the small chromosomes (packed loci of at most 4 MB), clumped in parallel
-  // if there are at least 4 per thread, and the others
-  const double small_bytes = 4.0 * 1024 * 1024;
+  // the small chromosomes (packed loci of at most 4 MB, and at most 64 MB
+  // over the buffers of all the threads, each sized for the largest small
+  // chromosome), clumped in parallel if there are at least 4 per thread, and
+  // the others
+  const double small_bytes = std::min(4.0, 64.0 / ncores) * 1024 * 1024;
   std::vector<int> small, large;
   for (int c = 0; c < n_chrom; c++) {
     const double bytes = 3.0 * nw * sizeof(uint64_t) * chrom_size[c];
@@ -689,7 +726,7 @@ IntegerVector ld_clump_cpp(Environment BM,
   // in order of importance, so the decisions it needs are already taken);
   // after every 16,384 loci it decides, R's thread checks for a user
   // interrupt
-  int stop_flag = 0;
+  int stop_flag = 0, n_threads_done = 0;
   if (!small.empty()) {
     // each thread's packed loci, positions (as doubles) and loci to check,
     // for the largest small chromosome
@@ -720,7 +757,7 @@ IntegerVector ld_clump_cpp(Environment BM,
       std::vector<double>& cpos = small_pos[th];
       std::vector<int>& ind_to_check = to_check[th];
       std::size_t n_decided = 0;
-      #pragma omp for schedule(dynamic, 1)
+      #pragma omp for schedule(dynamic, 1) nowait
       for (std::size_t s = 0; s < small.size(); s++) {
         int f;
         #pragma omp atomic read
@@ -750,6 +787,7 @@ IntegerVector ld_clump_cpp(Environment BM,
           }
         }
       }
+      ld_done_polling(on_r_thread, &n_threads_done, &stop_flag);
     }
   }
   if (stop_flag) throw Rcpp::internal::InterruptedException();
@@ -972,20 +1010,22 @@ static int ld_prune_full_popcnt(const LdPlanes& lp, int64_t n, std::size_t m,
  * @brief The number of slots of the ring buffer for pruning a chromosome.
  *
  * @details A power of two (so that the slot of a locus is a mask of its
- *   index) larger than the most loci a window can span: window_size loci,
- *   or, with window_kb, the most loci within window_size kb of a locus (as
- *   ld_prune_body() fills its windows); or, if that power of two is not
- *   smaller than the chromosome, the number of loci of the chromosome (each
- *   locus then has its own slot, see ld_prune_ring_impl()).
+ *   index) larger than the most loci a window can span: window_size loci
+ *   (or step, if larger), or, with window_kb, the most loci within
+ *   window_size kb of a locus (as ld_prune_body() fills its windows); or,
+ *   if that power of two is not smaller than the chromosome, the number of
+ *   loci of the chromosome (each locus then has its own slot, see
+ *   ld_prune_ring_impl()).
  *
  * @param pos the positions of the loci of the chromosome
  * @param m the number of loci of the chromosome (at least 1)
- * @param window_size,window_kb see ld_prune_cpp()
+ * @param window_size,window_kb,step see ld_prune_cpp()
  * @return the number of slots
  */
 static std::size_t ld_ring_slots(const LdPos& pos, std::size_t m,
-                                 int window_size, bool window_kb) {
-  std::size_t span = static_cast<std::size_t>(window_size);
+                                 int window_size, bool window_kb, int step) {
+  // (a window of loci moved by a larger step holds the step's loci)
+  std::size_t span = static_cast<std::size_t>(std::max(window_size, step));
   if (window_kb) {
     // (two pointers: e is the first locus beyond window_size kb of locus s)
     const double kb = 1000.0 * window_size;
@@ -1225,7 +1265,7 @@ IntegerVector ld_prune_cpp(Environment BM,
   if (by_chrom) {
     for (std::size_t c = 0; c < n_chrom; c++) {
       slots[c] = ld_ring_slots(lpos.from(p_start[c]), p_size[c], window_size,
-                               window_kb);
+                               window_kb, step);
       max_slots = std::max(max_slots, slots[c]);
     }
     // (per slot: its planes, its counts, and two values of the window)
@@ -1255,7 +1295,7 @@ IntegerVector ld_prune_cpp(Environment BM,
       lives[th].resize(max_slots + 1);
       starts[th].resize(max_slots + 1);
     }
-    int stop_flag = 0, overflow = 0;
+    int stop_flag = 0, overflow = 0, n_threads_done = 0;
     #pragma omp parallel num_threads(ncores)
     {
 #ifdef _OPENMP
@@ -1269,7 +1309,7 @@ IntegerVector ld_prune_cpp(Environment BM,
       std::vector<std::size_t>& live = lives[th];
       std::vector<std::size_t>& start_arr = starts[th];
       int n_moves = 0;
-      #pragma omp for schedule(dynamic, 1)
+      #pragma omp for schedule(dynamic, 1) nowait
       for (std::size_t k = 0; k < n_chrom; k++) {
         int f;
         #pragma omp atomic read
@@ -1311,6 +1351,7 @@ IntegerVector ld_prune_cpp(Environment BM,
           stop_flag = 1;
         }
       }
+      ld_done_polling(on_r_thread, &n_threads_done, &stop_flag);
     }
     if (overflow) {
       Rcpp::stop("internal error: a window of pruning outgrew its buffer.");
