@@ -4,6 +4,30 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-11-29 (laptopX1): rhub memory checks of #253
+
+- rhub run 46249377471 (`ae7312f0`, the code of #253): macOS ASAN+UBSAN
+  (R-devel) Status OK, 5,702 test passes, no sanitizer report; valgrind
+  (R-devel) Status OK, no error and no leak in tidypopgen's code. The
+  valgrind job is marked failed by LEA's invalid write in `R_sNMF`
+  (already in the backlog), R's regex and printf code, fontconfig and
+  pango, udunits2 and libgomp's thread pool. No fix needed.
+
+## 2026-11-29 (laptopX1): PR #253 merged; memory checks
+
+- **Done:** CI on the head of #253 passed on every OS; Andrea had the PR
+  merged (merge commit `d72ba056`, not squashed, so the review's commit
+  hashes stay in `dev`).
+- **Memory checks:** ASAN + UBSAN with CRAN's gcc flags on the laptop: the
+  full suite passes, no memory error or undefined behaviour, no leak in
+  tidypopgen. rhub's Linux sanitizer containers failed installing
+  dependencies (ape, terra); its valgrind and macOS ASAN+UBSAN runs were
+  still going at the merge (Andrea: merge now, fix later if needed).
+- **Decision (Andrea):** the one-thread cost of `indiv_*` on AADR-DG
+  (up to 8%) is accepted for now; their memory layout is in the backlog.
+- **Left:** deleting the merged branches `codereview_cpp` and `cr_cpp_*`
+  (approved by Andrea).
+
 ## 2026-11-29 (laptopX1, manica01): review follow-ups, PR of `codereview_cpp`
 
 - **Done (Andrea's requests after the wrap-up, 37 commits):** PCA and

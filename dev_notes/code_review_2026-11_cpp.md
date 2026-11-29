@@ -12,7 +12,9 @@ blocks and inline comments.
 ## 1. Summary
 
 - **Branch:** `codereview_cpp`, from `dev` `29603e19`, with `dev`
-  `e6ab15a9` merged in; pushed, PR #253 into `dev`.
+  `e6ab15a9` merged in; merged into `dev` by PR #253 on 29 Nov (merge
+  commit `d72ba056`, not squashed, so the hashes below are in the history
+  of `dev`).
 - **Commits:** 125. 58 were made on three area branches (`cr_cpp_kernels`
   17, `cr_cpp_pairwise` 24 for the pairwise kernels and LD,
   `cr_cpp_readers` 17) and cherry-picked with `-x`, so each commit message
@@ -27,8 +29,8 @@ blocks and inline comments.
   `dev` (`e6ab15a9`, DESCRIPTION authors) and the version bump to
   1.1.0.9002.
 - **Findings not fixed:** 23: 22 minor findings and speed opportunities,
-  and B2, left as is by decision. One decision is pending: the one-thread
-  cost of `indiv_*` on AADR-DG (section 6).
+  and B2, left as is by decision. No decision is pending (the one-thread
+  cost of `indiv_*` on AADR-DG was accepted for now; section 6).
 - **Experiments:** `6342dfaa` (`ld_pack()` without a branch per genotype)
   and `0e0e7537` (word loop of the pairwise row kernels unrolled twice) were
   kept on their benchmarks; `783116ec` (loops of the AVX2 KING kernel
@@ -67,6 +69,9 @@ blocks and inline comments.
 | Full test suite on the final code (`a16cddfa`; the later commits change only DESCRIPTION and notes), installed build | laptop | 6,621 expectations, 0 failures, 0 skips |
 | Final regression window against `dev` (`window_final.sh`, `370c0df4`: per-locus on HGDP, AADR-DG and SGDP, pairwise, grouped, `predict()`, `rbind()`, `gt_pca()` on AADR-DG, readers; 1 and 4 threads) | manica01 | within noise or faster, outputs identical (grouped: the intended NaN → NA), except `loci_maf()` on SGDP (1.11 and 1.24), fixed in `a16cddfa` |
 | Last window against `dev` (`window_tip.sh`, `a16cddfa`: per-locus suites on HGDP, AADR-DG and SGDP; `indiv_*` with `n_cores`; 1 and 4 threads) | manica01 | per-locus 0.97-1.03 (`loci_maf()` on SGDP 0.98 and 0.99); `indiv_*` with 4 threads 0.27-0.29 (HGDP, AADR-DG) and 0.35-0.70 (SGDP); with 1 thread 0.73-0.99, except AADR-DG (1.02 and 1.08: section 6) |
+| GitHub CI on the head of PR #253 (`fc1ec812`): R CMD check on macOS, Windows and Ubuntu (R devel, release, oldrel-1), no-suggests, lint, coverage, pkgdown | GitHub | all pass; codecov's patch target not reached (informational) |
+| AddressSanitizer + UBSAN (CRAN's gcc-ASAN flags: `-fsanitize=address,undefined,bounds-strict`, GCC 13.3, libasan preloaded into R): the full test suite on `fc1ec812` | laptop | 6,621 expectations, 0 failures; no ASAN error, no UBSAN runtime error; leak reports only from child processes (`sed`, `tr`, python) and fontconfig (loaded by systemfonts/ragg for plots), none from tidypopgen |
+| rhub: valgrind, gcc-ASAN, clang-ASAN, clang-UBSAN, macOS ASAN+UBSAN (`ae7312f0`, same code) | GitHub | the three Linux sanitizer containers failed while installing dependencies (ape: `libRlapack.so` missing; terra: GDAL link), before tidypopgen was built. macOS ASAN+UBSAN (R-devel, clang): Status OK, 5,702 test passes, no sanitizer report. valgrind (R-devel): Status OK, 5,702 test passes, no error and no leak in tidypopgen's code; the job is marked failed by errors elsewhere: an invalid 8-byte write in LEA's `R_sNMF` (`gt_snmf()` examples and tests; known, handover backlog), R's own regex and printf code, fontconfig and pango (plots), udunits2 (units), and the thread pool of libgomp (TLS of its threads, possibly lost) |
 | Compile warnings with `-Wall -pedantic` (GCC 13.3) | laptop | none from `src/` (only `-Wignored-attributes` inside the RcppEigen headers, as on `dev`) |
 
 Commits without a failing test: refactors and speed changes (identical
@@ -503,8 +508,8 @@ identical to `a3088bc6`, over 5 kinds of data, every way of calling,
   of the four columns (the counter array is now allocated once, not per
   block), or the alignment of the counters. The default `n_cores`
   (`bigstatsr::nb_cores()`) gives several threads on most machines.
-  **Decision needed:** accept (multi-threaded runs are 3.5-7x faster), or
-  investigate the cycles before merging.
+  **Decision (Andrea, 29 Nov):** accepted for now; a look at the memory
+  layout of the counters may come later (backlog of `handover.md`).
 
 - `pairwise_pop_fst()` with Nei87 or WC84 spends about 17 ns per pair of
   populations and locus on the per-pair arithmetic (Hudson precomputes its

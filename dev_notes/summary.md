@@ -1,8 +1,8 @@
 # tidypopgen: summary
 
 Updated 2026-11-29 (laptopX1 and manica01: code review of the C++ code,
-with follow-ups, in PR #253; earlier, laptopX1: 1.1.0 accepted by CRAN and
-tagged). One section: the package's issue in dramanica/claude_jobs,
+with follow-ups, merged by PR #253; earlier, laptopX1: 1.1.0 accepted by
+CRAN and tagged). One section: the package's issue in dramanica/claude_jobs,
 with the single list of its tasks. Its first paragraph, status and next
 steps are copied into the issue (`scripts/sync_issue.py`).
 
@@ -10,7 +10,7 @@ steps are copied into the issue (`scripts/sync_issue.py`).
 
 Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
 
-**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`) and `dev` is 1.1.0.9001 with the experimental ancestry tracts (#245) and sex chromosomes and mtDNA (#250). The review of the whole C++ code is in PR #253 (`codereview_cpp` into `dev`, 1.1.0.9002, not merged; tests and R CMD check clean), with every benchmarked function equal to `dev` or faster (KING up to 26%), except `indiv_*` with one thread on AADR-DG (up to 8%, a decision for Andrea). Handover: `dev_notes/handover.md` and `code_review_2026-11_cpp.md` on `codereview_cpp`.
+**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`) and `dev` is 1.1.0.9002 with the experimental ancestry tracts (#245), sex chromosomes and mtDNA (#250) and the C++ review (#253). The review of the whole C++ code is merged into `dev` (PR #253, 1.1.0.9002; CI clean on every OS; ASAN and UBSAN clean on the laptop and on macOS; valgrind finds nothing in tidypopgen), with every benchmarked function equal to the old code or faster (KING up to 26%), except `indiv_*` with one thread on AADR-DG (up to 8%, accepted for now; its memory layout may be looked at later). Handover: `dev_notes/handover.md` and `code_review_2026-11_cpp.md` on `dev`.
 
 The C++ review (28 Nov) merged the separate diploid and polyploid kernels
 into shared engines (per-locus counts, a bit-packed pairwise kernel, LD),
@@ -47,15 +47,16 @@ stored as homozygotes (as PLINK), and about 40 diploid-autosome functions
 leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
-- [ ] **P1** [review] Review and merge PR #253 (`codereview_cpp`, 125 commits): tick or revert the boxes of `code_review_2026-11_cpp.md` (section 4: behaviour changes); decide on `indiv_*` with one thread on AADR-DG (1.02-1.08 of `dev`, same instructions, more cycles): accept, or investigate first? Blocks other work on the C++ kernels.
+- [ ] **P2** [review] Tick or revert the boxes of `code_review_2026-11_cpp.md` (PR #253, merged), at leisure: a revert is a new commit on `dev`.
 - [ ] **P2** [andrea] Make a GitHub release for `v1.1.0` (blocked for Claude by a permission check): `gh release create v1.1.0 --verify-tag` with the 1.1.0 NEWS.
 - [ ] **P2** [desktop] Re-time the HGDP650 PCA/DAPC/pcadapt/LD benchmarks on the P-cores (scripts in `dev_notes/benchmarking/`): medians in `gt_pca.md`, `ld_missing.md`.
 - [ ] **P2** [claude] Keep optimising, after `codereview_cpp` is merged: pcadapt's t-scores, the GRM's count of shared loci, the DAPC regression, the other KING and VCF merge ideas: done when >5% faster with identical outputs.
 - [ ] **P3** [decide] The GRM diagonal of pseudohaploids in `gt_pca(method = "partial")`: coded 0/2 with the diploid scaling, their relationships are unbiased but their self-term is about 2 instead of 1; subtract their expected extra sampling variance from the diagonal (as GCTA does), never rescale them? Test on NORNE against projection (handover, task 5).
 - [ ] **P3** [decide] Sex chromosomes and mtDNA, phase 2: which sex-aware statistics first (frequencies and missingness on X, HWE on X, Fst on X/MT, heterozygous haploid counts)? Recommended: frequencies and missingness on X first, as most others build on them.
 - [ ] **P3** [claude] Speed up the pairwise kernels for many individuals (IBS, allele sharing, KING; after `codereview_cpp`, beyond its scope): super-chunks of loci so that the per-pair counts stay in cache (each 4,096-locus chunk re-reads all n^2 counts, ~1.2 GB per chunk at n = 17k), an AVX2 kernel for IBS and allele sharing (as KING has), matrices returned directly rather than through FBMs: done when faster on the full AADR (n = 17,468) with identical outputs.
-- [ ] **P3** [cleanup] After PR #253 is merged, its side branches (`cr_cpp_*`) and the worktree `wt_cr`, then tidypopgl's `indiv_missingness.gl_tbl()` (handover backlog); `revdep/` on the laptop's annex and the 27 Nov `R CMD check` output on manica01; ask before deleting the benchmark data and prototypes on the laptop's annex (`bench_*`, `test_timing/`, `proj_proto/`, `ld_src/`) and in `~/claude_work/tidypopgen/` on the desktop.
+- [ ] **P3** [cleanup] Delete the merged branches `codereview_cpp` (remote and local) and `cr_cpp_*`, and the worktree `wt_cr` (blocked for Claude by a permission check; handover task 1), then tidypopgl's `indiv_missingness.gl_tbl()` (handover backlog); `revdep/` on the laptop's annex and the 27 Nov `R CMD check` output on manica01; ask before deleting the benchmark data and prototypes on the laptop's annex (`bench_*`, `test_timing/`, `proj_proto/`, `ld_src/`) and in `~/claude_work/tidypopgen/` on the desktop.
 
 **Done**
-- Follow-ups to the review (37 commits: PCA and projection, ploidy label, parallel `indiv_*`), checked by verifiers, a stress test and a final window on manica01; `dev` merged in, version bumped, pushed, PR #253: 29 Nov.
+- PR #253 merged into `dev` (merge commit `d72ba056`): the C++ review and its follow-ups (PCA and projection, ploidy label, parallel `indiv_*`); CI clean on every OS; ASAN and UBSAN clean: 29 Nov.
+- Memory checks of #253 on rhub: macOS ASAN+UBSAN clean, valgrind with no error or leak in tidypopgen (only LEA's known invalid write and errors in R and system libraries): 29 Nov.
 - Code review of the C++ code on `codereview_cpp` (81 commits; `code_review_2026-11_cpp.md`, `benchmarking.md`); Andrea's five decisions implemented and verified; the package-split decision moved to the backlog of `handover.md`: 28 Nov.
