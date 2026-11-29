@@ -4,6 +4,15 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-11-29 (laptopX1): rhub memory checks of #253
+
+- rhub run 46249377471 (`ae7312f0`, the code of #253): macOS ASAN+UBSAN
+  (R-devel) Status OK, 5,702 test passes, no sanitizer report; valgrind
+  (R-devel) Status OK, no error and no leak in tidypopgen's code. The
+  valgrind job is marked failed by LEA's invalid write in `R_sNMF`
+  (already in the backlog), R's regex and printf code, fontconfig and
+  pango, udunits2 and libgomp's thread pool. No fix needed.
+
 ## 2026-11-29 (laptopX1): PR #253 merged; memory checks
 
 - **Done:** CI on the head of #253 passed on every OS; Andrea had the PR

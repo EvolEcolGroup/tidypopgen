@@ -27,7 +27,7 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 ## Next tasks
 
-### 1. **P1** [claude] Follow-ups of the merged C++ review (PR #253)
+### 1. **P2** [review] Boxes of the merged C++ review (PR #253)
 
 - **State:** PR #253 merged into `dev` on 29 Nov (merge commit
   `d72ba056`; `dev` is 1.1.0.9002). The report,
@@ -37,13 +37,14 @@ History is in `progress.md`; designs are in the topic documents listed in
 - **Decided (Andrea, 29 Nov):** the one-thread cost of `indiv_*` on
   AADR-DG (1.02-1.08) is accepted for now; the memory layout is in the
   backlog.
-- **Memory checks:** ASAN + UBSAN (CRAN's gcc flags) clean on the laptop.
-  rhub run 46249377471 (Actions tab, workflow R-hub, on `ae7312f0`):
-  valgrind and macOS ASAN+UBSAN were still running at the merge; check
-  their logs for "definitely lost" (valgrind) and "ERROR:
-  AddressSanitizer" / "runtime error" with tidypopgen frames. A fix goes
-  in a new PR into `dev`. The Linux sanitizer containers of rhub failed
-  installing dependencies (ape, terra), not on tidypopgen. To rerun ASAN
+- **Memory checks (done, 29 Nov):** nothing in tidypopgen. ASAN + UBSAN
+  (CRAN's gcc flags) clean on the laptop; rhub run 46249377471 on
+  `ae7312f0`: macOS ASAN+UBSAN clean, valgrind with no error and no leak
+  in tidypopgen's code. The rhub valgrind job is marked failed by errors
+  in other code (LEA's `R_sNMF`, R, fontconfig and pango, udunits2,
+  libgomp's thread pool: the report's verification table), and will be
+  until they are suppressed or skipped. The Linux sanitizer containers of
+  rhub failed installing dependencies (ape, terra). To rerun ASAN
   on the laptop: build with a private Makevars of CRAN's flags
   (`-g -O2 -fsanitize=address,undefined,bounds-strict
   -fno-omit-frame-pointer` for C, C++ and `LDFLAGS`), install with
@@ -301,7 +302,10 @@ The job `vcf_merge_king` ran them on 20 Nov (results in `vcf_merge.md` and
   an output of `gt_dapc()`: no, or `tidy(matrix = "structure")`; recommended
   no, until a user needs it (`gt_pca.md`, "Possible extra output").
 - [decide] `skip_on_cran()` for the `gt_snmf()` tests? Under valgrind, LEA's
-  `R_sNMF` has an invalid write.
+  `R_sNMF` has an invalid write of 8 bytes (`R_sNMF.c:64`, LEA 3.24;
+  seen again in rhub's valgrind run of 29 Nov, in the examples and the
+  tests). It is LEA's bug; CRAN's valgrind checks would list it under
+  tidypopgen.
 - [claude] Redraft and post the bigsnpr issue on the temporary FBMs left in
   `tempdir()` by `snp_clumping()` and `snp_autoSVD()`.
 - VCF merge, further candidates (`vcf_merge.md`): match while reading,
