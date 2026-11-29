@@ -75,6 +75,11 @@
   loci whose alleles are swapped (they were not changed to 2 - dosage)
 * `indiv_ploidy()` is `NA` for rows without an individual (e.g. added by a
   join), rather than the ploidy of the other individuals
+* `gt_impute_simple()` and `gt_impute_xgboost()` say that they need diploid
+  or pseudohaploid data when given polyploid or mixed-ploidy data (the error
+  spoke of an incompatible `code256`)
+* `gt_update_backingfile()` gives a clear error for a `gen_tibble` without
+  individuals or loci
 * `gt_as_plink(chromosomes_as_int = TRUE)`: fix the codes of X, Y, XY and MT,
   which now follow PLINK (23 to 26 in humans; MT was coded before X)
 * `loci_alt_freq()` and `loci_maf()`: loci without valid alleles are `NA`

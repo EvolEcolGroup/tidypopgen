@@ -50,6 +50,16 @@ gt_update_backingfile <- function(
   rm_unsorted_dist = TRUE,
   quiet = FALSE
 ) {
+  # a backing file needs at least one individual and one locus (bigstatsr
+  # would otherwise fail to map an empty file)
+  if (nrow(.x) == 0) {
+    stop("there are no individuals to write to a new backing file",
+      call. = FALSE
+    )
+  }
+  if (count_loci(.x) == 0) {
+    stop("there are no loci to write to a new backing file", call. = FALSE)
+  }
   # if the backingfile is null, create a name based on the current backing file
   if (is.null(backingfile)) {
     backingfile <- change_duplicated_file_name(gt_get_file_names(.x)[2])

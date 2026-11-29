@@ -170,6 +170,20 @@ test_that("gt_update_backingfile stores diploids of mixed data as diploid", {
   expect_equal(show_genotypes(mixed_new), mixed_genotypes)
 })
 
+test_that("gt_update_backingfile needs individuals and loci", {
+  test_gt <- load_example_gt("gen_tbl")
+  expect_error(
+    gt_update_backingfile(test_gt[0, ], backingfile = tempfile(), quiet = TRUE),
+    "no individuals to write"
+  )
+  expect_error(
+    gt_update_backingfile(select_loci(test_gt, integer(0)),
+      backingfile = tempfile(), quiet = TRUE
+    ),
+    "no loci to write"
+  )
+})
+
 test_that("gt_order_loci reorders and regenerates backingfiles", {
   test_indiv_meta <- data.frame(
     id = c("a", "b", "c"),

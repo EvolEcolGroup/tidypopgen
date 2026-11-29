@@ -90,6 +90,23 @@ test_that("the diploids of mixed data are imputed once stored as diploid", {
   attr(dip_gt$genotypes, "fbm")$code256 <- c(0:4, rep(NA, 251))
   attr(dip_gt$genotypes, "imputed") <- NULL
   expect_error(gt_impute_simple(dip_gt), "use gt_update_backingfile")
+  # polyploid and mixed-ploidy data are refused as such
+  expect_error(
+    gt_impute_simple(mixed_gt),
+    "only works on diploid or pseudohaploid data"
+  )
+  tetra_gt <- gen_tibble(
+    x = rbind(c(4, 3, NA, 1), c(0, 2, 1, 4)),
+    loci = test_loci,
+    indiv_meta = data.frame(id = c("t1", "t2"), population = "popA"),
+    ploidy = 4,
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  expect_error(
+    gt_impute_simple(tetra_gt),
+    "only works on diploid or pseudohaploid data"
+  )
 })
 
 test_that("impute the whole FBM if the gen_tibble has a subset of the loci", {

@@ -84,11 +84,11 @@ gt_impute_xgboost <- function(
     )
   }
 
-  # diploid individuals stored with the code256 of data of higher ploidy
-  # (e.g. selected from mixed-ploidy data) can be stored as diploid data
-  if (abs(show_ploidy(x)) == 2) {
-    stopifnot_diploid_code256(x)
-  }
+  # imputation needs diploid (or pseudohaploid) data; diploid individuals
+  # stored with the code256 of data of higher ploidy (e.g. selected from
+  # mixed-ploidy data) can be stored as diploid data
+  stopifnot_dip_pseudo(x)
+  stopifnot_diploid_code256(x)
   if (
     !identical(attr(x$genotypes, "fbm")$code256, bigsnpr::CODE_012)
   ) {
