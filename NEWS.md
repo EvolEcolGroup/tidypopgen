@@ -62,6 +62,9 @@
 * `rbind()`: fix wrong genotypes (e.g. missing genotypes read as dosages of 3)
   when the two `gen_tibble`s code their genotypes differently, as do the
   diploids of mixed-ploidy data and diploid data
+* `rbind()` of imputed data: imputed genotypes become missing, so that the
+  merged data can be imputed again (they could not when the first dataset
+  used its imputed values)
 * `gt_as_plink(chromosomes_as_int = TRUE)`: fix the codes of X, Y, XY and MT,
   which now follow PLINK (23 to 26 in humans; MT was coded before X)
 * `loci_alt_freq()` and `loci_maf()`: loci without valid alleles are `NA`

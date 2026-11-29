@@ -430,6 +430,57 @@ test_that("rbind translates genotypes between different code256", {
   )
 })
 
+test_that("rbind keeps only observed genotypes of imputed data", {
+  test_loci <- data.frame(
+    name = paste0("rs", 1:4),
+    chromosome = c(1, 1, 2, 2),
+    position = c(3, 5, 23, 456),
+    genetic_dist = as.double(rep(0, 4)),
+    allele_ref = c("A", "T", "C", "G"),
+    allele_alt = c("T", "C", "G", "A")
+  )
+  imp_genotypes <- rbind(c(NA, 1, 2, 0), c(2, 2, 0, 1), c(2, NA, 0, 1))
+  imp_gt <- gen_tibble(
+    x = imp_genotypes,
+    loci = test_loci,
+    indiv_meta = data.frame(id = c("i1", "i2", "i3"), population = "A"),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  imp_gt <- gt_impute_simple(imp_gt, method = "mode", n_cores = 1)
+  gt_set_imputed(imp_gt, set = TRUE)
+  plain_genotypes <- rbind(c(0, 1, NA, 2), c(1, 0, 2, NA))
+  plain_gt <- gen_tibble(
+    x = plain_genotypes,
+    loci = test_loci,
+    indiv_meta = data.frame(id = c("p1", "p2"), population = "B"),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  # the imputed genotypes of either dataset become missing, and the merged
+  # data are stored as plain diploid data (raw bytes 0 to 3)
+  for (merged_gt in list(
+    rbind(imp_gt, plain_gt, quiet = TRUE, backingfile = tempfile()),
+    rbind(plain_gt, imp_gt, quiet = TRUE, backingfile = tempfile())
+  )) {
+    expect_identical(.gt_get_fbm(merged_gt)$code256, bigsnpr::CODE_012)
+    expect_false(gt_has_imputed(merged_gt))
+    expected <- rbind(imp_genotypes, plain_genotypes)[
+      match(merged_gt$id, c("i1", "i2", "i3", "p1", "p2")),
+    ]
+    expect_equal(show_genotypes(merged_gt), expected, ignore_attr = TRUE)
+    raw_bytes <- .gt_get_fbm(merged_gt)$copy(code = as.numeric(0:255))[, ]
+    expect_true(all(raw_bytes %in% 0:3))
+    # and they can be imputed again
+    expect_no_error(gt_impute_simple(merged_gt, n_cores = 1))
+  }
+  # also if the imputed values are not used
+  gt_set_imputed(imp_gt, set = FALSE)
+  merged_gt <- rbind(plain_gt, imp_gt, quiet = TRUE, backingfile = tempfile())
+  raw_bytes <- .gt_get_fbm(merged_gt)$copy(code = as.numeric(0:255))[, ]
+  expect_true(all(raw_bytes %in% 0:3))
+})
+
 test_that("as_is is deprecated and ignored by rbind", {
   expect_warning(
     merged_as_is <- rbind(
