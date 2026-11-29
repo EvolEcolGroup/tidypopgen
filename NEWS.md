@@ -93,6 +93,9 @@
 * `gt_pca(method = "random")` and `gt_pca_randomSVD()` keep bigstatsr's check
   of two levels of parallelism when given `fun_prod` or `fun_cprod` on 3
   cores or more, as their workers run these functions
+* `is_loci_table_ordered()`, run by `loci_ld_prune()`, `loci_ld_clump()`,
+  `gt_update_backingfile()` and other functions, is much faster on data with
+  millions of chromosomes or contigs (e.g. RAD loci), named or integer
 
 ## Bug fixes
 

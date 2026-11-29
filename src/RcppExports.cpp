@@ -361,6 +361,17 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// chromosome_level_group_cpp
+SEXP chromosome_level_group_cpp(const CharacterVector& levels);
+RcppExport SEXP _tidypopgen_chromosome_level_group_cpp(SEXP levelsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const CharacterVector& >::type levels(levelsSEXP);
+    rcpp_result_gen = Rcpp::wrap(chromosome_level_group_cpp(levels));
+    return rcpp_result_gen;
+END_RCPP
+}
 // loci_qc_cpp
 List loci_qc_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool hwe, uint32_t midp, int ncores, int block_size);
 RcppExport SEXP _tidypopgen_loci_qc_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP hweSEXP, SEXP midpSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP) {
@@ -995,6 +1006,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_ld_prune_cpp", (DL_FUNC) &_tidypopgen_ld_prune_cpp, 12},
     {"_tidypopgen_unsorted_by_chromosome_cpp", (DL_FUNC) &_tidypopgen_unsorted_by_chromosome_cpp, 3},
     {"_tidypopgen_chromosomes_not_adjacent_cpp", (DL_FUNC) &_tidypopgen_chromosomes_not_adjacent_cpp, 2},
+    {"_tidypopgen_chromosome_level_group_cpp", (DL_FUNC) &_tidypopgen_chromosome_level_group_cpp, 1},
     {"_tidypopgen_loci_qc_cpp", (DL_FUNC) &_tidypopgen_loci_qc_cpp, 10},
     {"_tidypopgen_sidecar_index", (DL_FUNC) &_tidypopgen_sidecar_index, 3},
     {"_tidypopgen_sidecar_fetch", (DL_FUNC) &_tidypopgen_sidecar_fetch, 8},

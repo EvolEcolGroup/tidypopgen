@@ -1,4 +1,9 @@
 #include <Rcpp.h>
+#include <climits>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <unordered_map>
 #include <vector>
 using namespace Rcpp;
 
@@ -30,6 +35,70 @@ using namespace Rcpp;
 //   the same group as the missing chromosomes
 // Returns a named logical vector, c(unsorted, ties)
 
+// The same check when each level is its own group and each group is a single
+// run of adjacent loci (the usual case, and the one is_loci_table_ordered()
+// accepts): each run is then checked on its own, with a bit per level to
+// tell whether a level was seen in an earlier run, rather than the state of
+// every group, which with millions of chromosomes (e.g. the contigs of RAD
+// data) does not fit in cache and costs a cache miss per locus. Returns
+// false, without a result, as soon as a level (or the missing chromosome) is
+// found in a second run; the general loop must then be used.
+template <int RTYPE>
+bool unsorted_by_run(const Vector<RTYPE>& x, const IntegerVector& chromosome,
+                     int n_levels, bool& any_unsorted, bool& any_na,
+                     bool& ties) {
+  typedef typename traits::storage_type<RTYPE>::type stored_t;
+  const stored_t* p_x = x.begin();
+  const int* p_chr = chromosome.begin();
+  const R_xlen_t n_loci = x.size();
+  // a bit per level, and bit 0 for the missing chromosome
+  std::vector<uint64_t> seen(static_cast<std::size_t>(n_levels) / 64 + 1, 0);
+  any_unsorted = any_na = ties = false;
+  R_xlen_t i = 0;
+  while (i < n_loci) {
+    const int run_code = p_chr[i];
+    int code = run_code;
+    if (code == NA_INTEGER) {
+      code = 0;
+    } else if (code < 1 || code > n_levels) {
+      stop("chromosome should be a factor with the levels of level_group");
+    }
+    uint64_t& word = seen[code / 64];
+    const uint64_t bit = uint64_t(1) << (code % 64);
+    if (word & bit) return false;
+    word |= bit;
+    // the run of loci of this level, as one group (see unsorted_by_group())
+    R_xlen_t j = i;
+    bool has_na = false, unsorted = false, has_last = false;
+    double last = 0.0;
+    for (; j < n_loci && p_chr[j] == run_code; j++) {
+      if (traits::is_na<RTYPE>(p_x[j])) {
+        has_na = true;
+        continue;
+      }
+      double value = p_x[j];
+      if (has_last) {
+        if (value < last) {
+          unsorted = true;
+        } else if (value == last) {
+          ties = true;
+        }
+      }
+      last = value;
+      has_last = true;
+    }
+    if (j - i >= 2) {
+      if (has_na) {
+        any_na = true;
+      } else if (unsorted) {
+        any_unsorted = true;
+      }
+    }
+    i = j;
+  }
+  return true;
+}
+
 template <int RTYPE>
 LogicalVector unsorted_by_group(const Vector<RTYPE>& x,
                                 const IntegerVector& chromosome,
@@ -39,6 +108,21 @@ LogicalVector unsorted_by_group(const Vector<RTYPE>& x,
     stop("x and chromosome should have the same length");
   }
   int n_levels = level_group.size();
+  // each level its own group: try the check by runs first
+  bool identity = true;
+  for (int l = 0; l < n_levels && identity; l++) {
+    identity = level_group[l] == l + 1;
+  }
+  if (identity) {
+    bool any_unsorted, any_na, ties;
+    if (unsorted_by_run<RTYPE>(x, chromosome, n_levels, any_unsorted, any_na,
+                               ties)) {
+      return LogicalVector::create(
+        _["unsorted"] = any_unsorted ? TRUE : (any_na ? NA_LOGICAL : FALSE),
+        _["ties"] = ties
+      );
+    }
+  }
   // groups are 0 to n_levels - 1, and the missing chromosomes are group
   // n_levels
   int na_group = n_levels;
@@ -171,3 +255,105 @@ bool chromosomes_not_adjacent_cpp(const IntegerVector& chromosome,
 }
 
 /******************************************************************************/
+
+/******************************************************************************/
+// The groups of the levels of a factor of chromosomes: levels that are the
+// same chromosome once cast to integers by cast_chromosome_to_int() share a
+// group, the 1-based index of the first of them, as
+// match(levels_int, levels_int, incomparables = NA) with
+// levels_int <- cast_chromosome_to_int(levels).
+//
+// cast_chromosome_to_int() strips a prefix "chromosome_", "chr_",
+// "chromosome" or "chr" (ignoring case; the first of these that matches, as
+// the longest match of its regular expression), gives numeric names their
+// value, and codes other names by their stripped name. So levels share a
+// group if they have the same numeric value, or the same stripped name. With
+// millions of levels (e.g. the contigs of RAD data), the regular expressions
+// and the hash of every name cost seconds; here, names are read once, and
+// when no name is stripped, other names (unique, as the levels of a factor)
+// are each their own group, with no hashing.
+//
+// Returns NULL where the R code is needed: a numeric name beyond the integer
+// range (it casts to NA, with a warning), or a stripped name with non-ASCII
+// characters (match() compares strings in their encoding).
+
+// the length of the prefix stripped from a name (0 if none)
+static std::size_t chr_prefix_length(const char* s) {
+  static const char* prefixes[] = {"chromosome_", "chr_", "chromosome", "chr"};
+  for (const char* p : prefixes) {
+    std::size_t k = 0;
+    while (p[k] != '\0' && s[k] != '\0' &&
+           std::tolower(static_cast<unsigned char>(s[k])) == p[k]) {
+      k++;
+    }
+    if (p[k] == '\0') return k;
+  }
+  return 0;
+}
+
+// [[Rcpp::export]]
+SEXP chromosome_level_group_cpp(const CharacterVector& levels) {
+  const R_xlen_t n = levels.size();
+  // for each level: the length of its prefix, and its value if numeric (-1
+  // if not, -2 for a missing level)
+  std::vector<std::size_t> prefix(n, 0);
+  std::vector<long long> value(n, -1);
+  bool any_stripped = false, any_non_ascii = false, any_numeric = false;
+  for (R_xlen_t l = 0; l < n; l++) {
+    SEXP el = levels[l];
+    if (el == NA_STRING) {
+      value[l] = -2;
+      continue;
+    }
+    const char* s = CHAR(el);
+    const std::size_t k = chr_prefix_length(s);
+    prefix[l] = k;
+    if (k > 0) any_stripped = true;
+    // a numeric name: digits only, at least one
+    const char* r = s + k;
+    long long v = 0;
+    bool numeric = (*r != '\0');
+    for (const char* c = r; *c != '\0'; c++) {
+      if (*c < '0' || *c > '9') {
+        numeric = false;
+        break;
+      }
+      if (v <= INT_MAX) v = v * 10 + (*c - '0');
+    }
+    if (numeric) {
+      // (beyond the integer range: the R code gives NA, with a warning)
+      if (v > INT_MAX) return R_NilValue;
+      value[l] = v;
+      any_numeric = true;
+    }
+    if (!any_non_ascii) {
+      for (const char* c = s; *c != '\0'; c++) {
+        if (static_cast<unsigned char>(*c) >= 128) {
+          any_non_ascii = true;
+          break;
+        }
+      }
+    }
+  }
+  if (any_stripped && any_non_ascii) return R_NilValue;
+
+  IntegerVector group(n);
+  std::unordered_map<long long, int> first_numeric;
+  std::unordered_map<std::string, int> first_name;
+  for (R_xlen_t l = 0; l < n; l++) {
+    const int index = static_cast<int>(l) + 1;
+    if (value[l] == -2) {
+      group[l] = NA_INTEGER;
+    } else if (value[l] >= 0) {
+      group[l] = first_numeric.emplace(value[l], index).first->second;
+    } else if (!any_stripped) {
+      // a name that is not stripped, when no name is: unique
+      group[l] = index;
+    } else {
+      const std::string key(CHAR(levels[l]) + prefix[l]);
+      group[l] = first_name.emplace(key, index).first->second;
+    }
+  }
+  (void) any_numeric;
+  return group;
+}
