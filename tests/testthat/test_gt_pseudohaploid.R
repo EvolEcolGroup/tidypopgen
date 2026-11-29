@@ -385,6 +385,26 @@ test_that("any subset without pseudohaploids is diploid", {
     vctrs::vec_c(pseudo_gt$genotypes, .ptype = dip_gt$genotypes[0]),
     "pseudohaploid genotypes can not be cast"
   )
+  # (pseudohaploid genotypes without individuals add no pseudohaploid)
+  expect_equal(show_ploidy(dplyr::rows_append(dip_gt, pseudo_gt[0, ])), 2)
+  expect_equal(
+    show_ploidy(dplyr::rows_append(dip_gt, pseudo_gt[c(NA, NA), ])),
+    2
+  )
+  # the error suggests another order when the last pseudohaploid is updated
+  # away before an insert (rows_upsert() into pseudohaploid data)
+  upsert_y <- test_gt_pseudo[c(3, 4), c("id", "population", "genotypes")]
+  upsert_y$id <- c("b", "new")
+  expect_error(
+    dplyr::rows_upsert(pseudo_gt, upsert_y, by = "id"),
+    "rows_insert\\(\\) before dplyr::rows_update\\(\\)"
+  )
+  upserted <- dplyr::rows_upsert(
+    dplyr::rows_insert(pseudo_gt, upsert_y[2, ], by = "id"),
+    upsert_y[1, ],
+    by = "id"
+  )
+  expect_equal(show_ploidy(upserted), -2)
   # missing genotypes over the pseudohaploids (b, d, f) leave diploid data,
   # and over a diploid leave pseudohaploid data
   na_gt <- test_gt_pseudo

@@ -798,7 +798,8 @@ vec_ptype2.vctrs_bigSNP.vctrs_bigSNP <- function(x, y, ...) {
 # then be taken as haploids (individuals of ploidy 1, whose dosages are 0 or
 # 1, while those of pseudohaploids are 0 or 2), giving wrong allele
 # frequencies. The error names the ways that flag the result as
-# pseudohaploid.
+# pseudohaploid. Pseudohaploid genotypes without individuals (no rows, or
+# only missing rows) are cast, as they add no pseudohaploid.
 #' @exportS3Method vctrs::vec_cast
 #' @noRd
 vec_cast.vctrs_bigSNP.vctrs_bigSNP <- function(x, to, ...) {
@@ -809,7 +810,9 @@ vec_cast.vctrs_bigSNP.vctrs_bigSNP <- function(x, to, ...) {
     # `x` if they are identical to those of `to`)
     attr(x, "ploidy") <- to_ploidy
     out <- vctrs::vec_default_cast(x, to, ...)
-    if (x_ploidy == -2 && to_ploidy != -2) {
+    # (values without individuals, e.g. no rows, or only the missing rows
+    # added by a join, bring no pseudohaploid)
+    if (x_ploidy == -2 && to_ploidy != -2 && !all(is.na(unclass(x)))) {
       stop_cast_pseudohaploid()
     }
     # and keep the label of the individuals of x
@@ -829,7 +832,10 @@ stop_cast_pseudohaploid <- function() {
     "or assign them with `[<-` on the genotypes column (e.g. ",
     "x$genotypes[i] <- y$genotypes), which flag the result as pseudohaploid; ",
     "functions that cast their second argument to the type of the first ",
-    "(e.g. dplyr::rows_append()) work with the pseudohaploid data first",
+    "(e.g. dplyr::rows_append()) work with the pseudohaploid data first, and ",
+    "steps can be done in another order (e.g. dplyr::rows_insert() before ",
+    "dplyr::rows_update(), when the update would remove the last ",
+    "pseudohaploid)",
     call. = FALSE
   )
 }
