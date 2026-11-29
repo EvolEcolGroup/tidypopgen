@@ -114,44 +114,16 @@ snp_ibs <- function(
     }
     return(matrix(numeric(0), 0, 0))
   }
-  # the count FBMs are temporary unless they are returned (raw_counts): make
-  # them in a private directory, deleted on exit, so that their names cannot
-  # clash with other .bk files (see with_private_fbm_dir())
-  if (type != "raw_counts") {
-    local_private_fbm_dir()
-  }
-  # FBM matrix to count the IBS counts
-  IBS <- bigstatsr::FBM(n, n, init = 0) # nolint
-  # FBM matrix to store valid number of comparisons (i.e NOT NA)
-  IBS_valid_loci <- bigstatsr::FBM(n, n, init = 0) # nolint
   m <- length(ind.col)
-
-  if (weighted) {
-    # PLINK 1.9's integer weights of missing loci (see plink_missing_weights())
-    if (is.null(allele_freqs)) {
-      allele_freqs <- snp_alt_freq(X, ind.row = ind.row, ind.col = ind.col)
-    }
-    missing_wts <- plink_missing_weights(allele_freqs, m)
-    # FBM of the sums of the weights of the loci missing in both individuals
-    IBS_missing_wts <- bigstatsr::FBM(n, n, init = 0) # nolint
-  }
 
   # the genotypes of all the loci are packed into bits and compared with
   # popcounts in C++ (see src/pairwise_bitpacked.h), in a single pass; the
   # counts of each pair are exact integers
-  # (the weights of plink_missing_weights() sum to less than 2^32)
-  if (weighted) {
-    increment_ibs_counts_weighted(
-      IBS,
-      IBS_valid_loci,
-      IBS_missing_wts,
-      X,
-      ind.row,
-      ind.col,
-      wts = missing_wts,
-      ncores = n_cores
-    )
-  } else {
+  if (type == "raw_counts") {
+    # FBM matrix to count the IBS counts
+    IBS <- bigstatsr::FBM(n, n, init = 0) # nolint
+    # FBM matrix to store valid number of comparisons (i.e NOT NA)
+    IBS_valid_loci <- bigstatsr::FBM(n, n, init = 0) # nolint
     increment_ibs_counts(
       IBS,
       IBS_valid_loci,
@@ -160,23 +132,30 @@ snp_ibs <- function(
       ind.col,
       ncores = n_cores
     )
+    return(list(ibs = IBS, valid_n = IBS_valid_loci))
   }
 
   if (weighted) {
+    # PLINK 1.9's integer weights of missing loci (see plink_missing_weights())
+    if (is.null(allele_freqs)) {
+      allele_freqs <- snp_alt_freq(X, ind.row = ind.row, ind.col = ind.col)
+    }
+    missing_wts <- plink_missing_weights(allele_freqs, m)
     # PLINK 1.9's weighted correction: the number of alleles that differ,
     # scaled up by the total weight of all loci over the total weight of the
-    # loci genotyped in both individuals. The operations are those of PLINK
-    # (calc_distance() in plink_calc.c), so the values are identical to
-    # PLINK's if the weights are.
-    w_total <- sum(missing_wts)
-    w_missing <- IBS_missing_wts[]
-    w_missing_ind <- diag(w_missing)
-    # the weight of the loci genotyped in both individuals:
-    # all - missing in i - missing in j + missing in both
-    w_valid <- w_total - outer(w_missing_ind, w_missing_ind, "+") + w_missing
-    # number of alleles that differ (valid alleles - identical alleles)
-    n_differ <- IBS_valid_loci[] - IBS[]
-    ibs_dist <- (w_total / w_valid) * n_differ
+    # loci genotyped in both individuals (all - missing in i - missing in j +
+    # missing in both), computed in C++ from the counts of each pair. The
+    # operations are those of PLINK (calc_distance() in plink_calc.c), so the
+    # values are identical to PLINK's if the weights are (the weights of
+    # plink_missing_weights() sum to less than 2^32)
+    ibs_dist <- ibs_dist_weighted_cpp(
+      X,
+      ind.row,
+      ind.col,
+      wts = missing_wts,
+      w_total = sum(missing_wts),
+      ncores = n_cores
+    )
     if (type == "adjusted_counts") {
       return(ibs_dist)
     } else {
@@ -186,27 +165,16 @@ snp_ibs <- function(
     }
   }
 
-  if (type == "raw_counts") {
-    return(list(ibs = IBS, valid_n = IBS_valid_loci))
+  # IBS proportion: the alleles identical by state over the valid alleles
+  # of each pair (computed in C++ from the counts of each pair)
+  ibs_prop <- ibs_prop_cpp(X, ind.row, ind.col, ncores = n_cores)
+  if (type == "proportion") {
+    ibs_prop
   } else {
-    # IBS proportion
-    # get the means of each column
-    divide_sub <- function(X, ind, Y) (X[, ind] / Y[, ind]) # nolint
-    ibs_prop <- bigstatsr::big_apply(
-      IBS,
-      a.FUN = divide_sub,
-      Y = IBS_valid_loci,
-      a.combine = "cbind"
-    )
-    if (type == "proportion") {
-      return(ibs_prop)
-    } else {
-      # the allele count distance (as PLINK --distance flat-missing): the
-      # number of alleles that differ, scaled up to all m loci to correct for
-      # missing genotypes, i.e. 2 * m * (1 - ibs_prop)
-      ibs_dist <- 2 * m * (1 - ibs_prop)
-      return(ibs_dist)
-    }
+    # the allele count distance (as PLINK --distance flat-missing): the
+    # number of alleles that differ, scaled up to all m loci to correct for
+    # missing genotypes, i.e. 2 * m * (1 - ibs_prop)
+    2 * m * (1 - ibs_prop)
   }
 }
 

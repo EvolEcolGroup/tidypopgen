@@ -247,6 +247,9 @@
 * the C++ kernels of the GRM, the loadings and the projection of `gt_pca()`
   and of the locus regression of `gt_dapc()` run on one thread when given
   fewer than one core
+* `pairwise_ibs()` and `pairwise_allele_sharing()` compute their matrices in
+  C++ from the counts of each pair, rather than through temporary FBMs of
+  counts (IBS) or count matrices (allele sharing) divided in R
 
 # tidypopgen 1.1.0
 

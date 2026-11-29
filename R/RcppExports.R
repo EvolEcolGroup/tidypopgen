@@ -165,6 +165,10 @@ as_counts_cpp <- function(BM, rowInd, colInd, ncores) {
     .Call(`_tidypopgen_as_counts_cpp`, BM, rowInd, colInd, ncores)
 }
 
+allele_sharing_cpp <- function(BM, rowInd, colInd, ncores) {
+    .Call(`_tidypopgen_allele_sharing_cpp`, BM, rowInd, colInd, ncores)
+}
+
 as_counts_within_groups <- function(BM, rowInd, colInd, groupEnd, ncores) {
     .Call(`_tidypopgen_as_counts_within_groups`, BM, rowInd, colInd, groupEnd, ncores)
 }
@@ -173,8 +177,12 @@ increment_ibs_counts <- function(k, k2, BM, rowInd, colInd, ncores) {
     invisible(.Call(`_tidypopgen_increment_ibs_counts`, k, k2, BM, rowInd, colInd, ncores))
 }
 
-increment_ibs_counts_weighted <- function(k, k2, k3, BM, rowInd, colInd, wts, ncores) {
-    invisible(.Call(`_tidypopgen_increment_ibs_counts_weighted`, k, k2, k3, BM, rowInd, colInd, wts, ncores))
+ibs_prop_cpp <- function(BM, rowInd, colInd, ncores) {
+    .Call(`_tidypopgen_ibs_prop_cpp`, BM, rowInd, colInd, ncores)
+}
+
+ibs_dist_weighted_cpp <- function(BM, rowInd, colInd, wts, w_total, ncores) {
+    .Call(`_tidypopgen_ibs_dist_weighted_cpp`, BM, rowInd, colInd, wts, w_total, ncores)
 }
 
 king_matrix_cpp <- function(BM, rowInd, colInd, ncores) {

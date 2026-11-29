@@ -713,6 +713,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// allele_sharing_cpp
+NumericMatrix allele_sharing_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, int ncores);
+RcppExport SEXP _tidypopgen_allele_sharing_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(allele_sharing_cpp(BM, rowInd, colInd, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
 // as_counts_within_groups
 NumericMatrix as_counts_within_groups(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupEnd, int ncores);
 RcppExport SEXP _tidypopgen_as_counts_within_groups(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupEndSEXP, SEXP ncoresSEXP) {
@@ -743,21 +757,34 @@ BEGIN_RCPP
     return R_NilValue;
 END_RCPP
 }
-// increment_ibs_counts_weighted
-void increment_ibs_counts_weighted(Environment k, Environment k2, Environment k3, Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const NumericVector& wts, int ncores);
-RcppExport SEXP _tidypopgen_increment_ibs_counts_weighted(SEXP kSEXP, SEXP k2SEXP, SEXP k3SEXP, SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP wtsSEXP, SEXP ncoresSEXP) {
+// ibs_prop_cpp
+NumericMatrix ibs_prop_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, int ncores);
+RcppExport SEXP _tidypopgen_ibs_prop_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP ncoresSEXP) {
 BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Environment >::type k(kSEXP);
-    Rcpp::traits::input_parameter< Environment >::type k2(k2SEXP);
-    Rcpp::traits::input_parameter< Environment >::type k3(k3SEXP);
+    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(ibs_prop_cpp(BM, rowInd, colInd, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
+// ibs_dist_weighted_cpp
+NumericMatrix ibs_dist_weighted_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const NumericVector& wts, double w_total, int ncores);
+RcppExport SEXP _tidypopgen_ibs_dist_weighted_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP wtsSEXP, SEXP w_totalSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
     Rcpp::traits::input_parameter< const NumericVector& >::type wts(wtsSEXP);
+    Rcpp::traits::input_parameter< double >::type w_total(w_totalSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    increment_ibs_counts_weighted(k, k2, k3, BM, rowInd, colInd, wts, ncores);
-    return R_NilValue;
+    rcpp_result_gen = Rcpp::wrap(ibs_dist_weighted_cpp(BM, rowInd, colInd, wts, w_total, ncores));
+    return rcpp_result_gen;
 END_RCPP
 }
 // king_matrix_cpp
@@ -1029,9 +1056,11 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_sfs_project_cpp", (DL_FUNC) &_tidypopgen_sfs_project_cpp, 5},
     {"_tidypopgen_sfs_preview_cpp", (DL_FUNC) &_tidypopgen_sfs_preview_cpp, 4},
     {"_tidypopgen_as_counts_cpp", (DL_FUNC) &_tidypopgen_as_counts_cpp, 4},
+    {"_tidypopgen_allele_sharing_cpp", (DL_FUNC) &_tidypopgen_allele_sharing_cpp, 4},
     {"_tidypopgen_as_counts_within_groups", (DL_FUNC) &_tidypopgen_as_counts_within_groups, 5},
     {"_tidypopgen_increment_ibs_counts", (DL_FUNC) &_tidypopgen_increment_ibs_counts, 6},
-    {"_tidypopgen_increment_ibs_counts_weighted", (DL_FUNC) &_tidypopgen_increment_ibs_counts_weighted, 8},
+    {"_tidypopgen_ibs_prop_cpp", (DL_FUNC) &_tidypopgen_ibs_prop_cpp, 4},
+    {"_tidypopgen_ibs_dist_weighted_cpp", (DL_FUNC) &_tidypopgen_ibs_dist_weighted_cpp, 6},
     {"_tidypopgen_king_matrix_cpp", (DL_FUNC) &_tidypopgen_king_matrix_cpp, 4},
     {"_tidypopgen_king_counts_within_groups", (DL_FUNC) &_tidypopgen_king_counts_within_groups, 5},
     {"_tidypopgen_all_in_cpp", (DL_FUNC) &_tidypopgen_all_in_cpp, 2},
