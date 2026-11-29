@@ -753,6 +753,30 @@ test_that("engine 'auto' chooses from the BLAS library, without timing", {
   expect_identical(grm_engine("auto"), "blas_single")
 })
 
+test_that("the option tidypopgen.grm_engine sets the default engine", {
+  set.seed(9)
+  sim_gt <- gt_simulate_bn(n_indiv = c(10, 10), n_loci = 100, fst = 0.1)
+  pca <- gt_pca(sim_gt, k = 2, n_cores = 1)
+  expect_identical(pca$engine, grm_engine("auto"))
+  withr::local_options(tidypopgen.grm_engine = "internal")
+  expect_identical(gt_pca(sim_gt, k = 2, n_cores = 1)$engine, "internal")
+  # pairwise_grm() follows it too (the engine it gives to the GRM)
+  seen <- NULL
+  grm_plink_orig <- grm_plink
+  local_mocked_bindings(grm_plink = function(..., engine) {
+    seen <<- engine
+    grm_plink_orig(..., engine = engine)
+  })
+  pairwise_grm(sim_gt, method = "plink", n_cores = 1)
+  expect_identical(seen, "internal")
+  # an explicit engine wins, and an unknown one is an error
+  expect_identical(
+    gt_pca(sim_gt, k = 2, n_cores = 1, engine = "blas")$engine, "blas"
+  )
+  withr::local_options(tidypopgen.grm_engine = "fast")
+  expect_error(gt_pca(sim_gt, k = 2), "should be one of")
+})
+
 test_that("engine 'blas_single' matches the others, whatever the cores", {
   skip_if_not(grm_blas_single_available(), "R's BLAS is not OpenBLAS")
   set.seed(9)

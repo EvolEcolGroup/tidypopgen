@@ -11,7 +11,7 @@ gt_pca(
   fun_scaling = NULL,
   n_cores = tidypopgen_cores(),
   block_size = NULL,
-  engine = c("auto", "blas", "blas_single", "internal"),
+  engine = getOption("tidypopgen.grm_engine", "auto"),
   tol = 1e-04,
   verbose = FALSE,
   fun_prod = bigstatsr::big_prodVec,
@@ -49,9 +49,12 @@ bigstatsr's check of two levels of parallelism applies (see
 (each block takes 8 bytes per individual and locus). By default, blocks
 of about 128 MB (between 1,024 and 16,384 loci).}
 
-\item{engine}{for \code{"partial"}, the matrix products: \code{"auto"} (the
-default), \code{"blas"} (double precision), \code{"blas_single"} or \code{"internal"}
-(single precision; see Speed).}
+\item{engine}{for \code{"partial"}, the matrix products: \code{"auto"}, \code{"blas"}
+(double precision), \code{"blas_single"} or \code{"internal"} (single precision;
+see Speed). The default is the option \code{tidypopgen.grm_engine} if it is
+set (e.g. \code{options(tidypopgen.grm_engine = "blas")} for double precision
+in every call of the session, also in \code{\link[=pairwise_grm]{pairwise_grm()}}), and \code{"auto"}
+otherwise.}
 
 \item{tol}{for \code{"random"}, the precision parameter of \code{\link[RSpectra:svds]{RSpectra::svds()}}.
 Default is \code{1e-4}.}

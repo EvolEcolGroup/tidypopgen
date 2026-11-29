@@ -109,6 +109,8 @@
   changes results from about the 7th significant digit
 * `gt_pca()` returns the engine of its matrix products as `engine`
 * `pairwise_grm(method = "plink")` takes the `engine` of `gt_pca()`
+* the option `tidypopgen.grm_engine` sets the default `engine` of `gt_pca()`
+  and `pairwise_grm()` (e.g. `"blas"` for double precision)
 
 ## Bug fixes
 

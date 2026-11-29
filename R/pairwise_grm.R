@@ -36,9 +36,10 @@
 #'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param method the estimator: `"WG17"` (Weir and Goudet 2017, the default)
 #'   or `"plink"` (PLINK 1.9's variance-standardised matrix).
-#' @param engine with `method = "plink"`, the matrix products: `"auto"` (the
-#'   default), `"blas"` (double precision), `"blas_single"` or `"internal"`
-#'   (single precision), as in [gt_pca()] (see its Speed section).
+#' @param engine with `method = "plink"`, the matrix products: `"auto"`,
+#'   `"blas"` (double precision), `"blas_single"` or `"internal"` (single
+#'   precision), as in [gt_pca()] (see its Speed section). The default is the
+#'   option `tidypopgen.grm_engine` if it is set, and `"auto"` otherwise.
 #' @returns a matrix of GR between all pairs of individuals
 #' @export
 #' @seealso [hierfstat::beta.dosage()], [gt_pca()]
@@ -60,7 +61,7 @@ pairwise_grm <- function(
   block_size = lifecycle::deprecated(),
   n_cores = tidypopgen_cores(),
   method = c("WG17", "plink"),
-  engine = c("auto", "blas", "blas_single", "internal")
+  engine = getOption("tidypopgen.grm_engine", "auto")
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
@@ -76,7 +77,7 @@ pairwise_grm <- function(
   x <- .gt_autosomes_only(x)
   stopifnot_diploid(x)
   method <- match.arg(method)
-  engine <- match.arg(engine)
+  engine <- match.arg(engine, grm_engines)
   if (method == "plink") {
     if (!is.null(allele_sharing_mat)) {
       stop("'allele_sharing_mat' is only used with method = 'WG17'")

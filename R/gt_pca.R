@@ -144,9 +144,12 @@
 #' @param block_size for `"partial"`, the number of loci decoded at a time
 #'   (each block takes 8 bytes per individual and locus). By default, blocks
 #'   of about 128 MB (between 1,024 and 16,384 loci).
-#' @param engine for `"partial"`, the matrix products: `"auto"` (the
-#'   default), `"blas"` (double precision), `"blas_single"` or `"internal"`
-#'   (single precision; see Speed).
+#' @param engine for `"partial"`, the matrix products: `"auto"`, `"blas"`
+#'   (double precision), `"blas_single"` or `"internal"` (single precision;
+#'   see Speed). The default is the option `tidypopgen.grm_engine` if it is
+#'   set (e.g. `options(tidypopgen.grm_engine = "blas")` for double precision
+#'   in every call of the session, also in [pairwise_grm()]), and `"auto"`
+#'   otherwise.
 #' @param tol for `"random"`, the precision parameter of [RSpectra::svds()].
 #'   Default is `1e-4`.
 #' @param verbose for `"random"`, should some progress be printed? Default is
@@ -227,7 +230,7 @@
 gt_pca <- function(x, k = 10, method = c("partial", "random"),
                    fun_scaling = NULL, n_cores = tidypopgen_cores(),
                    block_size = NULL,
-                   engine = c("auto", "blas", "blas_single", "internal"),
+                   engine = getOption("tidypopgen.grm_engine", "auto"),
                    tol = 1e-4, verbose = FALSE,
                    fun_prod = bigstatsr::big_prodVec,
                    fun_cprod = bigstatsr::big_cprodVec,
@@ -239,7 +242,8 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
   x <- .gt_autosomes_only(x)
   stopifnot_dip_pseudo(x)
   method <- match.arg(method)
-  engine <- match.arg(engine)
+  # (the engine is checked here, and resolved for "partial" by grm_engine())
+  engine <- match.arg(engine, grm_engines)
   n_ind <- nrow(x)
   if (k < 1 || k > n_ind - 1) {
     stop("'k' should be between 1 and the number of individuals - 1")
@@ -592,6 +596,10 @@ grm_use_blas <- function(engine) {
   )
 }
 
+# The engines of the products of the PLINK relationship matrix (the argument
+# engine of gt_pca() and pairwise_grm())
+grm_engines <- c("auto", "blas", "blas_single", "internal")
+
 # The engine of the products of the PLINK relationship matrix of gt_pca() and
 # pairwise_grm(method = "plink") (see grm_rank_update() in
 # src/gt_grm_plink.cpp): "blas_single" (the single-precision products of R's
@@ -606,7 +614,7 @@ grm_use_blas <- function(engine) {
 # @keywords internal
 # @noRd
 grm_engine <- function(engine) {
-  engine <- match.arg(engine, c("auto", "blas", "blas_single", "internal"))
+  engine <- match.arg(engine, grm_engines)
   if (engine == "auto") {
     if (grm_blas_single_available()) {
       return("blas_single")
