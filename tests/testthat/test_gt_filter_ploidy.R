@@ -185,3 +185,10 @@ test_that("assigning individuals refreshes the ploidy label", {
   )
   expect_equal(show_ploidy(assigned), 0)
 })
+
+test_that("indiv_ploidy is NA for rows without an individual", {
+  test_gt <- mixed_ploidy_gt()
+  # (a row of NA, e.g. as added by a join)
+  expect_equal(indiv_ploidy(test_gt[c(1, NA), ]), c(2, NA))
+  expect_equal(indiv_ploidy(test_gt[c(1, 3, NA), ]), c(2, 4, NA))
+})

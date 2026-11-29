@@ -424,10 +424,13 @@ test_that("rbind translates genotypes between different code256", {
   # (the tetraploids are made to look diploid)
   bad_gt <- mixed_gt
   attr(bad_gt$genotypes, "fbm_ploidy") <- c(2, 2, 2, 2)
+  merged_file <- tempfile()
   expect_error(
-    rbind(dip_gt, bad_gt[3:4, ], quiet = TRUE, backingfile = tempfile()),
+    rbind(dip_gt, bad_gt[3:4, ], quiet = TRUE, backingfile = merged_file),
     "the target gen_tibble include a value \\(4"
   )
+  # (and the incomplete backing file is removed)
+  expect_false(file.exists(paste0(merged_file, ".bk")))
 })
 
 test_that("rbind keeps only observed genotypes of imputed data", {

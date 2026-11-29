@@ -120,10 +120,13 @@ gt_update_backingfile <- function(
       swap_lut = copy_lut,
       copy_lut = copy_lut
     )
-    # a dosage above 2 in individuals flagged as diploid (the new backing file
-    # is not complete)
+    # a dosage above 2 in individuals flagged as diploid: the new backing file
+    # is not complete, and is removed once the FBM is dropped and unmapped
+    # (see remove_fbm_files())
     if (bad_byte >= 0) {
-      unlink(new_bk_matrix$backingfile)
+      new_bk <- new_bk_matrix$backingfile
+      rm(new_bk_matrix)
+      remove_fbm_files(new_bk)
       stop_untranslatable_genotype(bad_byte, original_256code, "this")
     }
   }

@@ -8,6 +8,7 @@
 #'   `vctrs_bigSNP` (usually the `genotype` column of a [`gen_tibble`] object)
 #' @param ... currently unused.
 #' @returns a vector of ploidy, one per individuals in the [`gen_tibble`]
+#'   (`NA` for rows without an individual, e.g. added by a join)
 #' @rdname indiv_ploidy
 #' @export
 #' @examples
@@ -53,7 +54,10 @@ indiv_ploidy.data.frame <- function(.x, ...) {
 indiv_ploidy.vctrs_bigSNP <- function(.x, ...) {
   rlang::check_dots_empty()
   if ((show_ploidy(.x) != 0) && (show_ploidy(.x) != -2)) {
-    rep(show_ploidy(.x), length(.x))
+    ploidy <- rep(show_ploidy(.x), length(.x))
+    # missing rows (e.g. added by a join) are not individuals
+    ploidy[is.na(vctrs::vec_data(.x))] <- NA
+    ploidy
   } else {
     attr(.x, "fbm_ploidy")[vctrs::vec_data(.x)]
   }

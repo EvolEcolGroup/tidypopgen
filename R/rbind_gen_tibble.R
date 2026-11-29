@@ -373,8 +373,11 @@ rbind.gen_tbl <- function(
     copy_lut = ref_translation[ref_luts$copy + 1L]
   )
   if (bad_byte >= 0) {
-    # (the merged backing file is not complete)
-    unlink(merged_fbm$backingfile)
+    # the merged backing file is not complete: it is removed once the FBM is
+    # dropped and unmapped (see remove_fbm_files())
+    merged_bk <- merged_fbm$backingfile
+    rm(merged_fbm)
+    remove_fbm_files(merged_bk)
     stop_untranslatable_genotype(bad_byte, ref_code, "the reference")
   }
   bad_byte <- gt_copy_fbm(
@@ -389,7 +392,9 @@ rbind.gen_tbl <- function(
     copy_lut = target_translation[target_luts$copy + 1L]
   )
   if (bad_byte >= 0) {
-    unlink(merged_fbm$backingfile)
+    merged_bk <- merged_fbm$backingfile
+    rm(merged_fbm)
+    remove_fbm_files(merged_bk)
     stop_untranslatable_genotype(bad_byte, target_code, "the target")
   }
   # save the FBM (its .rds is used as fbm_file below)

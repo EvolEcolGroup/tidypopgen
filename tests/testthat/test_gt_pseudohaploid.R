@@ -391,6 +391,24 @@ test_that("any subset without pseudohaploids is diploid", {
   expect_equal(show_ploidy(dip_gt), -2)
 })
 
+test_that("gt_pseudohaploid tests individuals again as diploids", {
+  test_gt_pseudo <- gt_pseudohaploid(test_gt)
+  # reprocessing resets the label and the ploidy of the individuals to
+  # diploid while they are tested again (so that the label describes them)
+  seen <- NULL
+  local_mocked_bindings(identify_pseudohaploids = function(x, n_test) {
+    seen <<- list(
+      label = show_ploidy(x),
+      ploidy = attr(x$genotypes, "fbm_ploidy")[vctrs::vec_data(x$genotypes)]
+    )
+    rep(2, nrow(x))
+  })
+  test_gt_pseudo <- gt_pseudohaploid(test_gt_pseudo)
+  expect_equal(seen$label, 2)
+  expect_equal(seen$ploidy, rep(2, 7))
+  expect_equal(show_ploidy(test_gt_pseudo), 2)
+})
+
 test_that("gt_pseudohaploid keeps ploidy of individuals not in the tibble", {
   test_gt_pseudo <- gt_pseudohaploid(test_gt)
   sub_gt <- test_gt_pseudo %>% filter(id %in% c("a", "c"))

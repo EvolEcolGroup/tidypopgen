@@ -73,6 +73,8 @@
   used its imputed values)
 * `rbind()`: fix the dosages of data stored with `bigsnpr::CODE_DOSAGE` at
   loci whose alleles are swapped (they were not changed to 2 - dosage)
+* `indiv_ploidy()` is `NA` for rows without an individual (e.g. added by a
+  join), rather than the ploidy of the other individuals
 * `gt_as_plink(chromosomes_as_int = TRUE)`: fix the codes of X, Y, XY and MT,
   which now follow PLINK (23 to 26 in humans; MT was coded before X)
 * `loci_alt_freq()` and `loci_maf()`: loci without valid alleles are `NA`
