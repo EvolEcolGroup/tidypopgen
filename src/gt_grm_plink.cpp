@@ -283,7 +283,8 @@ static const std::size_t GRM_LOADINGS_TASK = 256;
  *   (grm_fill_block()), multiplies it by U with Eigen, in double precision
  *   and on that thread only, and writes the rows of its loci in V. The
  *   buffers are allocated before the parallel region, only for the threads
- *   that have tasks, so that running out of memory is an R error.
+ *   that have tasks (one set without OpenMP), so that running out of memory
+ *   is an R error.
  *
  *   The partition of the loci into tasks depends only on m, and each task's
  *   product is the same whatever thread runs it, so the loadings are
@@ -350,11 +351,17 @@ NumericMatrix grm_loadings_cpp(Environment BM,
   // the buffers of each thread used, allocated here, outside the parallel
   // region, so that running out of memory is an R error: the standardised
   // genotypes of a task (n x task, column-major) and their products with U
-  // (task x k)
-  std::vector<std::vector<double>> Z_threads(n_used,
+  // (task x k). Without OpenMP (e.g. CRAN's builds for macOS), only thread 0
+  // runs: one set of buffers
+#ifdef _OPENMP
+  const std::size_t n_buffers = n_used;
+#else
+  const std::size_t n_buffers = std::min<std::size_t>(n_used, 1);
+#endif
+  std::vector<std::vector<double>> Z_threads(n_buffers,
                                              std::vector<double>(n * task));
   std::vector<std::vector<double>> block_threads(
-    n_used, std::vector<double>(task * k));
+    n_buffers, std::vector<double>(task * k));
   // the number of tasks of a super-block: block_size loci, rounded up to
   // whole tasks, and at least one task per thread used
   const std::size_t super_tasks = std::max<std::size_t>(
