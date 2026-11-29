@@ -37,6 +37,9 @@
 #' - `stat_name`: the name of population a and b used in the pairwise Fst
 #'   calculation (e.g. "fst_pop1.pop2")
 #' - `value`: the pairwise Fst value for the population a and b
+#' @param n_cores number of cores to be used, it defaults to
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... other arguments passed to specific methods, currently
 #'   unused.
 #' @rdname windows_pairwise_pop_fst
@@ -66,8 +69,11 @@ windows_pairwise_pop_fst.gen_tbl <- function(
   size_unit = c("snp", "bp"),
   min_loci = 1,
   complete = FALSE,
+  n_cores = tidypopgen_cores(),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -123,7 +129,7 @@ windows_pairwise_pop_fst.gen_tbl <- function(
     n_windows = nrow(win$windows),
     both_valid = FALSE,
     block_size = 1024,
-    ncores = bigstatsr::nb_cores()
+    ncores = n_cores
   )
 
   # mean of the numerators (or denominators) in each window, as computed by

@@ -131,7 +131,8 @@
 #'   file next to the backing file (see [gen_tibble()] and
 #'   [gt_lookup_chromosomes()]). Default is FALSE.
 #' @param n_cores the number of cores used to decompress bgzipped files and to
-#'   parse the genotypes. Defaults to 1.
+#'   parse the genotypes. Defaults to [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param phased boolean: whether to store phased genotypes, giving a phased
 #'   `gen_tibble` (see `phased` in [gen_tibble()]). All the files must then be
 #'   phased: any unphased genotype (with '/') or individual that is not
@@ -173,10 +174,12 @@ gt_merge_vcfs <- function(
   allow_duplicates = FALSE,
   names_as_int = TRUE,
   chromosomes_as_int = FALSE,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   phased = FALSE,
   quiet = FALSE
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   variants <- match.arg(variants)
   alt_mismatch <- match.arg(alt_mismatch)
   ref_mismatch <- match.arg(ref_mismatch)

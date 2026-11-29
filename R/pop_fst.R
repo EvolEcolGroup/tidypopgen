@@ -14,6 +14,9 @@
 #' @param allele_sharing_mat optional, the matrix of Allele Sharing returned by
 #'   [pairwise_allele_sharing()] with `as_matrix=TRUE`. As a number of
 #'   statistics can be derived from the Allele Sharing matrix,
+#' @param n_cores number of cores to be used, it defaults to
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @returns a vector of population specific Fst (plus the global value if
 #'   `include_global=TRUE`)
 #' @export
@@ -31,7 +34,10 @@
 #' allele_sharing_mat <- pairwise_allele_sharing(example_gt, as_matrix = TRUE)
 #' example_gt %>% pop_fst(allele_sharing_mat = allele_sharing_mat)
 #'
-pop_fst <- function(.x, include_global = FALSE, allele_sharing_mat = NULL) {
+pop_fst <- function(.x, include_global = FALSE, allele_sharing_mat = NULL,
+                    n_cores = tidypopgen_cores()) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -40,7 +46,10 @@ pop_fst <- function(.x, include_global = FALSE, allele_sharing_mat = NULL) {
     stop(".x should be a grouped gen_tibble")
   }
   if (is.null(allele_sharing_mat)) {
-    allele_sharing_mat <- pairwise_allele_sharing(.x, as_matrix = TRUE)
+    allele_sharing_mat <- pairwise_allele_sharing(.x,
+      as_matrix = TRUE,
+      n_cores = n_cores
+    )
   }
 
   Mij <- allele_sharing_mat

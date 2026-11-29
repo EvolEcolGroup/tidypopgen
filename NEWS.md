@@ -64,9 +64,41 @@
   `gt_update_backingfile()` on such diploids (they gave unclear errors)
 * `indiv_het_obs()` and `indiv_missingness()` gain `n_cores` and count all
   the loci in one multi-threaded pass (they used a single core)
+* `n_cores = 0` uses all the available cores, and `n_cores` is checked in
+  every function (a negative or fractional value, or more cores than the
+  machine has, is an error)
+* new `tidypopgen_cores()` sets the number of cores that functions use by
+  default for the rest of the session (the default of `n_cores`, until set
+  `bigstatsr::nb_cores()`), and explains what `n_cores` controls
+* `n_cores` also limits the threads of the BLAS (e.g. OpenBLAS) during
+  `gt_pca()`, `pairwise_grm(method = "plink")`, `predict()` on a `gt_pca`,
+  `gt_pcadapt()` and `gt_dapc()`, which used all its threads whatever
+  `n_cores`
+* `predict()` on a `gt_pca` defaults to `n_cores = tidypopgen_cores()` (was
+  1); its OADP projection runs on one core (its parallel workers made it
+  slower)
+* `indiv_inbreeding()`, `pop_fst()`, `nwise_pop_pbs()`,
+  `windows_pairwise_pop_fst()`, `windows_nwise_pop_pbs()`,
+  `windows_pop_tajimas_d()`, `jackknife_pairwise_pop_fst()`,
+  `jackknife_nwise_pop_pbs()`, `jackknife_pop_tajimas_d()` and
+  `qc_report_indiv()` gain `n_cores` (they always used
+  `bigstatsr::nb_cores()`)
+* `gen_tibble()`, `gt_merge_vcfs()`, `gt_concat_vcfs()`, `loci_ld_clump()`,
+  `loci_ld_prune()`, `gt_impute_simple()`, `gt_impute_xgboost()`,
+  `gt_pca_autoSVD()`, `gt_pca_randomSVD()` and `gt_pcadapt()` default to
+  `n_cores = tidypopgen_cores()` (was 1): 1.2 to 2.3 times faster on 3 cores
+  of a laptop
+* `gt_snmf()` gains `n_cores`, the threads of LEA's sNMF (it always ran on
+  one)
+* `gt_pca(method = "random")` and `gt_pca_randomSVD()` keep bigstatsr's check
+  of two levels of parallelism when given `fun_prod` or `fun_cprod` on 3
+  cores or more, as their workers run these functions
 
 ## Bug fixes
 
+* `gt_impute_xgboost()`: fix xgboost (version 3) running parts of its work on
+  all the cores whatever `n_cores` (2.7 cores busy with `n_cores = 1` on a
+  4-core laptop, for about the same speed)
 * `rbind()`: fix wrong genotypes (e.g. missing genotypes read as dosages of 3)
   when the two `gen_tibble`s code their genotypes differently, as do the
   diploids of mixed-ploidy data and diploid data

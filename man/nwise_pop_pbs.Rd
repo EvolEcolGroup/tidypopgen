@@ -12,6 +12,7 @@ nwise_pop_pbs(.x, ...)
   type = c("tidy", "matrix"),
   fst_method = c("Hudson", "Nei87", "WC84"),
   return_fst = FALSE,
+  n_cores = tidypopgen_cores(),
   ...
 )
 }
@@ -31,6 +32,10 @@ Default is "tidy".}
 
 \item{return_fst}{A logical value indicating whether to return the Fst values
 along with the PBS values. Default is \code{FALSE}.}
+
+\item{n_cores}{number of cores to be used, it defaults to
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 Either a \link{matrix_int_names} with locus ID as row names (use

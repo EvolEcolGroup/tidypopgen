@@ -35,6 +35,7 @@
 #'   not be possible to assign a proportion of variance explained to the
 #'   components).
 #' @param n_cores Number of cores used (see [gt_pca()]).
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param tol Precision parameter of [svds][RSpectra::svds]. Default is `1e-4`.
 #' @param verbose Should some progress be printed? Default is `FALSE`.
 #' @param fun_prod Function that takes 6 arguments (in this order):
@@ -95,11 +96,13 @@ gt_pca_randomSVD <- function(
   fun_scaling = bigsnpr::snp_scaleBinom(),
   tol = 1e-4,
   verbose = FALSE,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   fun_prod = bigstatsr::big_prodVec,
   fun_cprod = bigstatsr::big_cprodVec,
   total_var = TRUE
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)

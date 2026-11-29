@@ -11,7 +11,8 @@
 #' that value. There is no need for the user to set it, but it is included to
 #' resolve certain tidyselect operations.
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()]
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param block_size maximum number of loci read at once.
 #' @param mid_p boolean on whether the mid-p value should be computed. Default
 #'   is TRUE, as in PLINK.
@@ -59,10 +60,12 @@ loci_hwe.tbl_df <- function(
   .x,
   .col = "genotypes",
   mid_p = TRUE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   stopifnot_has_genotypes(.x)
   .col <- rlang::enquo(.col) %>%
     rlang::quo_get_expr() %>%
@@ -84,10 +87,12 @@ loci_hwe.vctrs_bigSNP <- function(
   .x,
   .col = "genotypes",
   mid_p = TRUE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
   stopifnot_diploid(.x)
   # rows (individuals) that we want to use
@@ -127,11 +132,13 @@ loci_hwe.grouped_gen_tbl <- function(
   .x,
   .col = "genotypes",
   mid_p = TRUE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1), # nolint
   type = c("tidy", "list", "matrix"),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   stopifnot_diploid(.x)
 
   .col <- rlang::enquo(.col) %>%

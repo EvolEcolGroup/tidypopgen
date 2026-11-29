@@ -12,6 +12,7 @@ jackknife_pop_tajimas_d(.x, ...)
   type = c("matrix", "tidy", "list"),
   block_size,
   size_unit = c("snp", "cM", "bp"),
+  n_cores = tidypopgen_cores(),
   ...
 )
 }
@@ -35,6 +36,10 @@ output is sorted or plotted.}
 \item{size_unit}{Either "snp", "cM" or "bp". If "snp", the block size is in
 number of SNPs. If "cM", the block size is in centiMorgans. If "bp", the
 block size is in base pairs.}
+
+\item{n_cores}{number of cores to be used, it defaults to
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 if data is not grouped, a data frame with the following columns:

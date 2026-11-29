@@ -20,7 +20,7 @@ loci_ld_clump(.x, .col = "genotypes", ...)
   use_positions = TRUE,
   min_shared = 2,
   insufficient = c("keep", "remove"),
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   return_id = FALSE,
   ...
 )
@@ -69,7 +69,8 @@ undefined).}
 fewer than \code{min_shared} individuals: \code{"keep"} (the default) both loci,
 or \code{"remove"} the less important one, as if they were linked.}
 
-\item{n_cores}{number of cores to be used}
+\item{n_cores}{number of cores to be used.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{return_id}{boolean on whether the id of SNPs to keep should be
 returned. It defaults to FALSE, which returns a vector of booleans (TRUE or

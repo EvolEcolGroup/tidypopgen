@@ -400,6 +400,81 @@ local_no_bigstatsr_checks <- function(envir = parent.frame(), n_cores = NULL) {
   invisible(old_opts)
 }
 
+# The number of cores that a function will use, from its argument `n_cores`:
+# a whole number of at least 1, or 0 for all the cores available to the
+# process, as counted by parallelly::availableCores() (the logical CPUs that
+# the process may run on, limited by cgroups, job schedulers such as Slurm,
+# option mc.cores, and R CMD check's limit of 2 cores). More cores than
+# option bigstatsr.ncores.max (by default, all the cores of the machine) is
+# an error, as in bigstatsr. Every exported function with `n_cores` calls it
+# first, so that the OpenMP kernels (where num_threads(0) would mean all the
+# cores of the machine), bigstatsr and the BLAS always get at least 1.
+# @param n_cores the argument given by the user
+# @returns the number of cores, an integer of at least 1
+# @keywords internal
+# @noRd
+check_n_cores <- function(n_cores) {
+  # a single number, not missing, whole and not negative
+  valid <- is.numeric(n_cores) && length(n_cores) == 1 &&
+    !is.na(n_cores) && n_cores >= 0 && n_cores == round(n_cores)
+  if (!valid) {
+    stop(
+      "'n_cores' should be a whole number of at least 1, ",
+      "or 0 for all the available cores",
+      call. = FALSE
+    )
+  }
+  # 0: all the cores available to this process
+  if (n_cores == 0) {
+    n_cores <- parallelly::availableCores()
+  }
+  # at most the cores allowed by bigstatsr (option set by bigparallelr when
+  # it is loaded; all the cores of the machine by default)
+  max_cores <- getOption(
+    "bigstatsr.ncores.max",
+    parallelly::availableCores(methods = "system")
+  )
+  if (!is.na(max_cores) && n_cores > max_cores) {
+    stop(
+      "'n_cores' (", n_cores, ") is more than the ", max_cores,
+      " cores of this machine (option bigstatsr.ncores.max)",
+      call. = FALSE
+    )
+  }
+  as.integer(n_cores)
+}
+
+# Limit the threads of the BLAS that R uses to n_cores until `envir` exits,
+# so that its matrix products (e.g. dsyrk and dgemm in gt_pca() and
+# predict(), and eigen()) use no more cores than the function was given; a
+# BLAS already on at most n_cores threads is left as it is. The threads are
+# set with RhpcBLASctl (through bigparallelr), which knows OpenBLAS, Intel
+# MKL and FlexiBLAS; with other libraries (R's reference BLAS, on one thread;
+# Apple Accelerate, whose threads cannot be changed while R runs), it does
+# nothing. (With an OpenMP build of OpenBLAS, setting its threads also sets
+# the default number of OpenMP threads of the session, which is restored with
+# them; tidypopgen's OpenMP code always gives its number of threads.)
+# @param n_cores the number of cores the function uses (from check_n_cores())
+# @param envir the frame whose exit restores the BLAS threads
+# @returns the number of threads of the BLAS before, invisibly (NA if
+#   unknown)
+# @keywords internal
+# @noRd
+local_blas_threads <- function(n_cores, envir = parent.frame()) {
+  old <- tryCatch(bigparallelr::get_blas_ncores(), error = function(e) NA)
+  if (length(old) != 1 || is.na(old) || old <= n_cores) {
+    return(invisible(old))
+  }
+  bigparallelr::set_blas_ncores(n_cores)
+  # restore the threads when envir exits (add = TRUE keeps its own on.exit()
+  # code)
+  do.call(base::on.exit,
+    list(bquote(bigparallelr::set_blas_ncores(.(old))), add = TRUE),
+    envir = envir
+  )
+  invisible(old)
+}
+
 # The scaling of the SVDs of bigstatsr and bigsnpr (big_SVD(),
 # big_randomSVD() and snp_autoSVD()), computed once for all the loci of x and
 # then looked up, rather than computed by the SVD functions themselves:

@@ -4,7 +4,12 @@
 \alias{pop_fst}
 \title{Compute population specific Fst}
 \usage{
-pop_fst(.x, include_global = FALSE, allele_sharing_mat = NULL)
+pop_fst(
+  .x,
+  include_global = FALSE,
+  allele_sharing_mat = NULL,
+  n_cores = tidypopgen_cores()
+)
 }
 \arguments{
 \item{.x}{a grouped \code{\link{gen_tibble}} (as obtained by using
@@ -19,6 +24,10 @@ vector of n populations plus 1 (the global value)}
 \item{allele_sharing_mat}{optional, the matrix of Allele Sharing returned by
 \code{\link[=pairwise_allele_sharing]{pairwise_allele_sharing()}} with \code{as_matrix=TRUE}. As a number of
 statistics can be derived from the Allele Sharing matrix,}
+
+\item{n_cores}{number of cores to be used, it defaults to
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 a vector of population specific Fst (plus the global value if

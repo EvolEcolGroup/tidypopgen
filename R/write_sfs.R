@@ -214,10 +214,12 @@ write_sfs.gen_tbl <- function(
   bootstrap_size_unit = c("snp", "cM", "bp"),
   max_cells = 1e7,
   overwrite = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
   format <- match.arg(format)
   .sfs_write_set_files(

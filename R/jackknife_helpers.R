@@ -155,13 +155,15 @@
 #' @param method the method to use for calculating Fst
 #' @param block_id a vector of block ids, one per locus (integers from 1 to the
 #'   number of blocks, as returned by `.jackknife_block_ids()`)
+#' @param n_cores the number of cores
 #' @returns a list with `full` (a named vector of Fst based on all loci),
 #'   `loo` (a matrix of leave-one-out Fst, one row per block and one column per
 #'   pair of populations, named `fst_a.b`), and `m` (a matrix of the number of
 #'   loci used in each block)
 #' @keywords internal
 #' @noRd
-.jackknife_fst_blocks <- function(.x, method, block_id) {
+.jackknife_fst_blocks <- function(.x, method, block_id,
+                                  n_cores = tidypopgen_cores()) {
   # the same checks as in pairwise_pop_fst()
   if (!inherits(.x, "grouped_df")) {
     stop(".x should be a grouped df")
@@ -187,7 +189,7 @@
     n_windows = n_blocks,
     both_valid = TRUE,
     block_size = 1024,
-    ncores = bigstatsr::nb_cores()
+    ncores = n_cores
   )
   # name the statistics after the pairs of populations
   stat_names <- paste0("fst_", .pair_labels(groups$labels, pairwise_combn))

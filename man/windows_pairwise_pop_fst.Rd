@@ -16,6 +16,7 @@ windows_pairwise_pop_fst(.x, ...)
   size_unit = c("snp", "bp"),
   min_loci = 1,
   complete = FALSE,
+  n_cores = tidypopgen_cores(),
   ...
 )
 }
@@ -51,6 +52,10 @@ statistic will be NA.}
 \item{complete}{Should the function be evaluated on complete windows only? If
 FALSE, the default, then partial computations will be allowed at the end of
 the chromosome.}
+
+\item{n_cores}{number of cores to be used, it defaults to
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 either a data frame with the following columns:

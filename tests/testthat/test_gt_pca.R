@@ -599,6 +599,38 @@ test_that("the randomised SVDs use at most n_cores cores", {
   )
 })
 
+test_that("the check of two levels of parallelism is kept for user products", {
+  # (3 cores: not on CRAN, which allows 2)
+  skip_on_cran()
+  skip_if(getOption("bigstatsr.ncores.max") < 3, "fewer than 3 cores")
+  set.seed(7)
+  sim_gt <- gt_simulate_bn(n_indiv = c(10, 10), n_loci = 200, fst = 0.1)
+  sim_gt <- select_loci_if(sim_gt, loci_maf(genotypes) > 0)
+  my_prod <- function(X, x, ind.row, ind.col, center, scale) { # nolint
+    bigstatsr::big_prodVec(X, x, ind.row, ind.col,
+      center = center, scale = scale
+    )
+  }
+  # a BLAS on 2 threads in new R processes (bigparallelr's cached value, so
+  # that no process is started to find it)
+  withr::local_options(default.nproc.blas = 2)
+  # products given by the user run in n_cores - 1 workers, each with its BLAS
+  expect_error(
+    gt_pca(sim_gt, k = 2, method = "random", fun_prod = my_prod, n_cores = 3),
+    "Two levels of parallelism"
+  )
+  # bigstatsr's own products use no BLAS
+  expect_s3_class(
+    gt_pca(sim_gt, k = 2, method = "random", n_cores = 3),
+    "gt_pca"
+  )
+  # and with fewer than 3 cores, the products run in this process
+  expect_s3_class(
+    gt_pca(sim_gt, k = 2, method = "random", fun_prod = my_prod, n_cores = 2),
+    "gt_pca"
+  )
+})
+
 test_that("the loadings of gt_pca are the same whatever the number of cores", {
   set.seed(8)
   sim_gt <- gt_simulate_bn(
@@ -695,6 +727,44 @@ test_that("engine 'auto' chooses from the BLAS library, without timing", {
   )
   expect_true(grm_use_blas("blas"))
   expect_false(grm_use_blas("internal"))
+})
+
+test_that("the BLAS uses at most n_cores threads, restored afterwards", {
+  skip_if_not_installed("RhpcBLASctl")
+  # a BLAS whose threads can be set (not R's reference BLAS)
+  old_blas <- bigparallelr::set_blas_ncores(2)
+  withr::defer(bigparallelr::set_blas_ncores(old_blas))
+  skip_if(bigparallelr::get_blas_ncores() != 2, "BLAS threads cannot be set")
+  set.seed(7)
+  sim_gt <- gt_simulate_bn(n_indiv = c(10, 10), n_loci = 200, fst = 0.1)
+  sim_gt <- select_loci_if(sim_gt, loci_maf(genotypes) > 0)
+  # record the threads of the BLAS when the relationship matrix and the
+  # projection are computed
+  seen <- c()
+  grm_plink_orig <- grm_plink
+  pca_project_orig <- pca_project
+  local_mocked_bindings(
+    grm_plink = function(...) {
+      seen <<- c(seen, bigparallelr::get_blas_ncores())
+      grm_plink_orig(...)
+    },
+    pca_project = function(...) {
+      seen <<- c(seen, bigparallelr::get_blas_ncores())
+      pca_project_orig(...)
+    }
+  )
+  pca <- gt_pca(sim_gt, k = 2, engine = "blas", n_cores = 1)
+  projected <- predict(pca, new_data = sim_gt, n_cores = 1)
+  grm <- pairwise_grm(sim_gt, method = "plink", n_cores = 1)
+  expect_equal(seen, c(1, 1, 1))
+  # the threads are restored after each call
+  expect_equal(bigparallelr::get_blas_ncores(), 2)
+  # a BLAS on fewer threads than n_cores is left as it is
+  bigparallelr::set_blas_ncores(1)
+  seen <- c()
+  pca <- gt_pca(sim_gt, k = 2, engine = "blas", n_cores = 2)
+  expect_equal(seen, 1)
+  expect_equal(bigparallelr::get_blas_ncores(), 1)
 })
 
 test_that("the projection kernel counts values other than 0, 1, 2 as missing", {
@@ -1117,6 +1187,10 @@ test_that("missing genotypes not used are ignored by the parallel SVD", {
     )
   }
   environment(my_prod) <- baseenv()
+  # products given by the user on 3 cores keep bigstatsr's check of two
+  # levels of parallelism: say that new R processes (the workers) start with
+  # a BLAS on one thread, as bigparallelr::assert_cores() recommends
+  withr::local_options(default.nproc.blas = 1)
   set.seed(1)
   expect_s3_class(
     gt_pca(complete_gt,
@@ -1229,21 +1303,22 @@ test_that("the number of cores is checked, as bigstatsr did", {
   set.seed(7)
   sim_gt <- gt_simulate_bn(n_indiv = c(10, 10), n_loci = 200, fst = 0.1)
   sim_gt <- select_loci_if(sim_gt, loci_maf(genotypes) > 0)
-  # (bigstatsr's own checks are off, for the genotypes; this one is kept)
+  # (bigstatsr's own checks are off, for the genotypes; n_cores is checked
+  # by check_n_cores(), where 0 is all the available cores)
   expect_error(
-    gt_pca(sim_gt, k = 2, method = "random", n_cores = 0),
-    "'ncores' should be at least 1"
+    gt_pca(sim_gt, k = 2, method = "random", n_cores = -1),
+    "'n_cores' should be a whole number"
   )
   expect_error(
-    gt_pca_autoSVD(sim_gt, k = 2, roll_size = 0, verbose = FALSE, n_cores = 0),
-    "'ncores' should be at least 1"
+    gt_pca_autoSVD(sim_gt, k = 2, roll_size = 0, verbose = FALSE, n_cores = -1),
+    "'n_cores' should be a whole number"
   )
   expect_error(
     gt_pca(sim_gt,
       k = 2, method = "random",
       n_cores = getOption("bigstatsr.ncores.max") + 1
     ),
-    "more cores than allowed"
+    "is more than the"
   )
   expect_true(getOption("bigstatsr.check.args"))
 })

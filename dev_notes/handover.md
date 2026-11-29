@@ -1,6 +1,7 @@
 # tidypopgen: handover
 
-Updated 2026-11-29 (laptopX1 and manica01: code review of the C++ code,
+Updated 2026-11-29 (laptopX1: thread management, PR #254 open; earlier,
+laptopX1 and manica01: code review of the C++ code,
 merged into `dev` by PR #253; memory checks on the laptop and rhub.
 Earlier, laptopX1: 1.1.0 accepted by CRAN on 27 Nov, tagged
 `v1.1.0`; `main` is the release (#249); #245 and #250 (ancestry tracts,
@@ -19,6 +20,7 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
+| `thread_management` | thread management (PR #254, open): `tidypopgen_cores()`, `n_cores` checked and capping the BLAS, defaults; see task 1 | `dev` at `d72ba056` (`dev` merged in at `21a2c4b4`) | yes | no |
 | `codereview_cpp` | the code review of the C++ code; merged by PR #253 (`d72ba056`): delete (task 1) | `dev` at `29603e19` | yes | yes |
 | `cr_cpp_kernels`, `cr_cpp_pairwise`, `cr_cpp_readers`, `cr_cpp_ploidy_label`, `cr_cpp_indiv_threads` | the side branches of the review, all their commits in `dev` (cherry-picked with `-x` or fast-forwarded): delete (task 1) | `dev` / `codereview_cpp` | no | yes |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents; merge into `dev` (no code, `[skip ci]`) | `dev` at `e20145a2` | yes | no |
@@ -27,7 +29,25 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 ## Next tasks
 
-### 1. **P2** [review] Boxes of the merged C++ review (PR #253)
+### 1. **P2** [review] PR #254 (thread management), then the boxes of PR #253
+
+- **PR #254** (`thread_management`, 1.1.0.9003; 10 commits and a merge of
+  `dev`): every function checks `n_cores` (`check_n_cores()`, `0` = all
+  the available cores); new `tidypopgen_cores()` sets the default for the
+  session and is the default of every `n_cores`; `n_cores` caps the BLAS
+  (`local_blas_threads()`) in `gt_pca()`, `pairwise_grm("plink")`,
+  `predict()`, `gt_pcadapt()`, `gt_dapc()`; the ten functions without
+  `n_cores` gain it; the functions that defaulted to 1 now use
+  `tidypopgen_cores()` (except `gt_admixture()`, `gt_extract_f2()`,
+  `gt_snmf()`); xgboost's OpenMP default capped; two-levels check kept for
+  user products. Design, decisions and numbers: `thread_management.md`.
+- **Checks:** full test suite passes locally; CI on the PR to check. With
+  `n_cores = 1`, every function now uses at most 1.06 cores (laptop).
+- **To decide when reviewing:** squash or merge commit (the PR has no
+  `[skip ci]` commit, so either runs CI on `dev`).
+- **Open questions** (topic document): ADMIXTURE `-j` on larger data;
+  re-measure the speed table on manica01 (add to the desktop task 3).
+
 
 - **State:** PR #253 merged into `dev` on 29 Nov (merge commit
   `d72ba056`; `dev` is 1.1.0.9002). The report,
@@ -76,6 +96,11 @@ History is in `progress.md`; designs are in the topic documents listed in
 - Left: the HGDP650 PCA/DAPC/pcadapt/LD timings, not set up yet (desktop
   queue; the window scripts of `dev_notes/benchmarking/` can run them); and `gen_tibble()` on one large VCF with the parallel parsing of
   #240 (not timed).
+- Thread management (PR #254): the speed of 1 vs 8 P-cores of the
+  functions that now default to `tidypopgen_cores()`, and of ADMIXTURE
+  `-j` on HGDP650 (it was 0.75x with `-j3` on 800 x 20,000 loci on the
+  laptop): `dev_notes/thread_management/run_speed.sh` with the -O2
+  install of the PR (scripts' headers; data paths as arguments).
 
 ### 4. **P2** [claude] Keep optimising (Andrea)
 
@@ -142,6 +167,13 @@ History is in `progress.md`; designs are in the topic documents listed in
   HGDP-sized data.
 
 ### 7. **P3** [cleanup] Branches and scratch files
+
+- Thread management (29 Nov): `thread_management` after PR #254 is
+  merged; on the laptop, the measurement scratch in
+  `/media/andrea/annex/tmp/claude/tidypopgen/threads/` (the -O2 libraries
+  of `d72ba056` and `41430ff6`, their sources, the simulated data and logs)
+  and the VCFs on the SSD in `/tmp/claude/tidypopgen_vcf/` (rebuilt by
+  `prepare_data.R` and `prepare_vcf.R`): ask Andrea before deleting.
 
 - After `codereview_cpp` is merged: the area branches (task 1). The
   review's scratch (worktrees, -O2 libraries, the AADR-DG copy; about

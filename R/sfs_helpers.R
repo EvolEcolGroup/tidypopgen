@@ -357,7 +357,8 @@
 #'   a spectrum
 #' @param n_proj the projection of each group (named with the group labels)
 #' @param folded whether to fold the spectra
-#' @param n_cores the number of cores used to project the spectra
+#' @param n_cores the number of cores used to project the spectra.
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param weights a matrix with the weight of each block (columns) in each
 #'   bootstrap replicate (rows); by default, a single replicate with all loci
 #'   (a single block of weight 1)

@@ -25,7 +25,8 @@
 #' - 'mean0': the mean rounded to the nearest integer
 #' - 'random': randomly sample a genotype based on the observed
 #'    allele frequencies
-#' @param n_cores the number of cores to be used
+#' @param n_cores the number of cores to be used.
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @returns a [gen_tibble] with imputed genotypes
 #' @export
 #' @seealso [bigsnpr::snp_fastImputeSimple()] which this function wraps.
@@ -45,8 +46,10 @@
 gt_impute_simple <- function(
   x,
   method = c("mode", "mean0", "random"),
-  n_cores = 1
+  n_cores = tidypopgen_cores()
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   method <- match.arg(method)
 
   if (n_cores > 1) {

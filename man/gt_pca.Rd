@@ -9,7 +9,7 @@ gt_pca(
   k = 10,
   method = c("partial", "random"),
   fun_scaling = NULL,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = NULL,
   engine = c("auto", "blas", "internal"),
   tol = 1e-04,
@@ -33,13 +33,16 @@ scaling function (see Scaling).}
 genotypes, count the loci genotyped in both individuals, run the
 internal matrix products and compute the loadings of the loci (with
 either engine; the results are the same whatever the number of cores);
-the BLAS uses its own threads (see the \code{RhpcBLASctl} package to set
-them). With \code{"random"}, they run the
+the BLAS (\code{engine = "blas"}, and the eigenvectors) uses at most \code{n_cores}
+threads during the call. With \code{"random"}, they run the
 matrix products of \code{\link[bigstatsr:big_prodVec]{bigstatsr::big_prodVec()}} and
 \code{\link[bigstatsr:big_cprodVec]{bigstatsr::big_cprodVec()}} (in one process); with other \code{fun_prod} or
 \code{fun_cprod}, the parallel SVD of \code{\link[bigstatsr:big_randomSVD]{bigstatsr::big_randomSVD()}} runs on
 \code{n_cores - 1} workers and one more process that coordinates them (or on
-one core, with fewer than 3 cores).}
+one core, with fewer than 3 cores); as the workers run these functions,
+bigstatsr's check of two levels of parallelism applies (see
+\code{\link[bigparallelr:assert_cores]{bigparallelr::assert_cores()}}).
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{block_size}{for \code{"partial"}, the number of loci decoded at a time
 (each block takes 8 bytes per individual and locus). By default, blocks

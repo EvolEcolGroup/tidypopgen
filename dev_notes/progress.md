@@ -4,6 +4,22 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-11-29 (laptopX1): thread management, PR #254
+
+- **Audit** (two read-only searches, then CPU/elapsed of every parallel
+  function on the laptop): OpenMP, groups and bigstatsr workers stay within
+  `n_cores`; the BLAS did not (`pairwise_grm("plink")` 2.98 cores at
+  `n_cores = 1`, `gt_pca(engine = "blas")` 2.66, `predict()` 3.1), nor
+  xgboost 3 (2.7), and ten functions had no `n_cores`.
+- **Branch `thread_management`** (PR #254, 1.1.0.9003): `check_n_cores()`
+  (0 = all), `tidypopgen_cores()` (session setting, every default), BLAS
+  cap, `n_cores` for the ten, default-1 functions to `tidypopgen_cores()`
+  (1.2-2.3x on 3 cores), xgboost fix, `gt_snmf(n_cores)`, two-levels check
+  kept for user products. After: at most 1.06 cores at `n_cores = 1`.
+- **Decisions (Andrea):** all of the above; `nb_cores()` stays the default.
+- **Topic:** `thread_management.md` (new), scripts and CSVs in
+  `thread_management/`.
+
 ## 2026-11-29 (laptopX1): rhub memory checks of #253
 
 - rhub run 46249377471 (`ae7312f0`, the code of #253): macOS ASAN+UBSAN

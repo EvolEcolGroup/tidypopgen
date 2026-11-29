@@ -4,7 +4,7 @@
 \alias{gt_pcadapt}
 \title{pcadapt analysis on a \code{gen_tibble} object}
 \usage{
-gt_pcadapt(x, pca, k, n_cores = 1, max_missing = 0.5)
+gt_pcadapt(x, pca, k, n_cores = tidypopgen_cores(), max_missing = 0.5)
 }
 \arguments{
 \item{x}{A \code{gen_tibble} object.}
@@ -14,7 +14,9 @@ individuals of \code{x} (see Details for missing genotypes).}
 
 \item{k}{Number of principal components to use in the analysis.}
 
-\item{n_cores}{Number of cores to use.}
+\item{n_cores}{Number of cores to use (also the most threads of the BLAS
+during the call).
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{max_missing}{the largest fraction of missing genotypes at a locus for
 it to be tested (see Details); loci with more get \code{NA} statistics.

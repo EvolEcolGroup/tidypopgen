@@ -108,3 +108,15 @@ test_that("type argument delivers correct objects", {
     subset(test_pbs_tidy, test_pbs_tidy$stat_name == "pbs_pop1.pop2.pop3")
   expect_equal(pop1_pop2_pop3_tidy$value, as.vector(test_pbs_matrix[, 1]))
 })
+
+test_that("nwise_pop_pbs and pop_fst give the same values on 1 and 2 cores", {
+  grouped_gt <- load_example_gt("grouped_gen_tbl")
+  expect_equal(
+    nwise_pop_pbs(grouped_gt, n_cores = 2),
+    nwise_pop_pbs(grouped_gt, n_cores = 1)
+  )
+  expect_equal(
+    pop_fst(grouped_gt, include_global = TRUE, n_cores = 2),
+    pop_fst(grouped_gt, include_global = TRUE, n_cores = 1)
+  )
+})

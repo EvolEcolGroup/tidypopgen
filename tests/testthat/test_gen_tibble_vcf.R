@@ -1409,12 +1409,16 @@ test_that("the cpp parser rejects invalid genotypes and positions", {
   vcf_path <- write_merge_vcf(c("a", "b"), loci,
     genotypes = rbind(c("0/1", "0/0"), c("1/1", "0/1"))
   )
-  for (n_cores in list(0, NA, Inf, "2")) {
+  for (n_cores in list(-1, NA, 1.5, "2")) {
     expect_error(
       gen_tibble(vcf_path, n_cores = n_cores, backingfile = tempfile()),
-      "'n_cores' should be a positive integer"
+      "'n_cores' should be a whole number"
     )
   }
+  expect_error(
+    gen_tibble(vcf_path, n_cores = Inf, backingfile = tempfile()),
+    "is more than the"
+  )
   expect_error(
     tidypopgen:::vcf_to_bk(vcf_path, bk_file = "", n_threads = 0,
       read_genotypes = FALSE

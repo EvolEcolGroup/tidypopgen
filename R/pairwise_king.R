@@ -36,7 +36,8 @@
 #' @param block_size `r lifecycle::badge("deprecated")` not used: all the
 #'   loci are compared in a single pass, in chunks chosen internally.
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()]
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... other arguments passed to specific methods, currently unused.
 #' @returns a square symmetrical matrix of relationship coefficients between
 #'   individuals if `as_matrix` is TRUE, or a tidied tibble of coefficients if
@@ -69,9 +70,11 @@ pairwise_king.tbl_df <- function(
   x,
   as_matrix = FALSE,
   block_size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # block_size is deprecated (all the loci are compared in a single pass)
   if (lifecycle::is_present(block_size)) {
     lifecycle::deprecate_soft(
@@ -107,9 +110,11 @@ pairwise_king.vctrs_bigSNP <- function(
   x,
   as_matrix = FALSE,
   block_size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # block_size is deprecated (all the loci are compared in a single pass)
   if (lifecycle::is_present(block_size)) {
     lifecycle::deprecate_soft(
@@ -146,9 +151,11 @@ pairwise_king.grouped_df <- function(
   x,
   as_matrix = FALSE,
   block_size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # block_size is deprecated (all the loci are compared in a single pass)
   if (lifecycle::is_present(block_size)) {
     lifecycle::deprecate_soft(
@@ -195,7 +202,7 @@ pairwise_king.grouped_df <- function(
 # king_counts_within_groups()).
 .pairwise_king_by_group <- function(
   .x,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 ) {
   stopifnot_diploid(.x$genotypes)
   X <- attr(.x$genotypes, "fbm") # nolint

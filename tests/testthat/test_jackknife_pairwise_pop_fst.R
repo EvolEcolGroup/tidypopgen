@@ -84,3 +84,17 @@ test_that(".jackknife_fst_blocks matches the sums of num and den by locus", {
     expect_equal(unname(fst_blocks$m), unname(rowsum(valid * 1, block_id)))
   }
 })
+
+test_that("the jackknife statistics give the same values on 1 and 2 cores", {
+  grouped_gt <- load_example_gt("gen_tbl_gen_dist") %>%
+    group_by(population)
+  for (fun in list(
+    jackknife_pairwise_pop_fst, jackknife_nwise_pop_pbs,
+    jackknife_pop_tajimas_d
+  )) {
+    expect_equal(
+      fun(grouped_gt, block_size = 2, n_cores = 2),
+      fun(grouped_gt, block_size = 2, n_cores = 1)
+    )
+  }
+})

@@ -109,7 +109,8 @@ not to compute f2 (this is the default option in the original ADMIXTOOLS).}
 \item{apply_corr}{Apply small-sample-size correction when computing
 f2-statistics (default \code{TRUE})}
 
-\item{n_cores}{Parallelize computation across \code{n_cores} cores.}
+\item{n_cores}{Parallelize computation across \code{n_cores} cores.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{quiet}{Suppress printing of progress updates}
 }

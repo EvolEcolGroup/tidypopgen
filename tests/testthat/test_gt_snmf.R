@@ -291,3 +291,24 @@ test_that("gt_snmf returns the runs of the current call in a project", {
     )
   }
 })
+
+test_that("gt_snmf passes n_cores to LEA as CPU", {
+  # record the CPU given to LEA::snmf()
+  cpu <- NULL
+  lea_snmf <- LEA::snmf
+  local_mocked_bindings(
+    snmf = function(...) {
+      # (only CPU is evaluated: other arguments, such as I, can be missing)
+      cpu <<- ...elt(which(...names() == "CPU"))
+      lea_snmf(...)
+    },
+    .package = "LEA"
+  )
+  res <- gt_snmf(anole_gt,
+    k = 2, project = "force", n_runs = 1, seed = 1, alpha = 100,
+    n_cores = 2
+  )
+  expect_identical(cpu, 2L)
+  expect_s3_class(res, "gt_admix")
+  expect_error(gt_snmf(anole_gt, k = 2, n_cores = -1), "whole number")
+})

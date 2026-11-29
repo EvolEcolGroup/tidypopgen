@@ -12,7 +12,7 @@ loci_pi(.x, .col = "genotypes", n_cores, block_size, type, ...)
 \method{loci_pi}{tbl_df}(
   .x,
   .col = "genotypes",
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 )
@@ -20,7 +20,7 @@ loci_pi(.x, .col = "genotypes", n_cores, block_size, type, ...)
 \method{loci_pi}{vctrs_bigSNP}(
   .x,
   .col = "genotypes",
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 )
@@ -28,7 +28,7 @@ loci_pi(.x, .col = "genotypes", n_cores, block_size, type, ...)
 \method{loci_pi}{grouped_gen_tbl}(
   .x,
   .col = "genotypes",
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   type = c("tidy", "list", "matrix"),
   ...
@@ -44,7 +44,8 @@ that value. There is no need for the user to set it, but it is included to
 resolve certain tidyselect operations.}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{block_size}{maximum number of loci read at once.}
 

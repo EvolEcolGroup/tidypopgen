@@ -4,7 +4,11 @@
 \alias{gt_impute_simple}
 \title{Simple imputation based on allele frequencies}
 \usage{
-gt_impute_simple(x, method = c("mode", "mean0", "random"), n_cores = 1)
+gt_impute_simple(
+  x,
+  method = c("mode", "mean0", "random"),
+  n_cores = tidypopgen_cores()
+)
 }
 \arguments{
 \item{x}{a \link{gen_tibble} with missing data}
@@ -17,7 +21,8 @@ gt_impute_simple(x, method = c("mode", "mean0", "random"), n_cores = 1)
 allele frequencies
 }}
 
-\item{n_cores}{the number of cores to be used}
+\item{n_cores}{the number of cores to be used.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 a \link{gen_tibble} with imputed genotypes

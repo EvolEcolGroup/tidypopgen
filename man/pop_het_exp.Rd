@@ -9,14 +9,14 @@ pop_het_exp(
   .x,
   by_locus = FALSE,
   include_global = FALSE,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 )
 
 pop_gene_div(
   .x,
   by_locus = FALSE,
   include_global = FALSE,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 )
 }
 \arguments{
@@ -35,7 +35,8 @@ will return a vector of n populations plus 1 (the global value), or a
 matrix with n+1 columns if \code{by_locus=TRUE}.}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 a vector of mean population observed heterozygosities (if

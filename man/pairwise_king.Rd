@@ -13,7 +13,7 @@ pairwise_king(x, ...)
   x,
   as_matrix = FALSE,
   block_size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 
@@ -21,7 +21,7 @@ pairwise_king(x, ...)
   x,
   as_matrix = FALSE,
   block_size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 
@@ -29,7 +29,7 @@ pairwise_king(x, ...)
   x,
   as_matrix = FALSE,
   block_size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 }
@@ -47,7 +47,8 @@ symmetrical matrix (TRUE), or a tidied tibble (FALSE, the default)}
 loci are compared in a single pass, in chunks chosen internally.}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 a square symmetrical matrix of relationship coefficients between

@@ -236,7 +236,7 @@ test_that("gt_merge_vcfs checks its arguments", {
     gt_merge_vcfs(c(vcf_1, vcf_2), valid_alleles = c("A", "0")),
     "'0' cannot be a valid allele"
   )
-  expect_error(gt_merge_vcfs(c(vcf_1, vcf_2), n_cores = 0), "positive integer")
+  expect_error(gt_merge_vcfs(c(vcf_1, vcf_2), n_cores = -1), "whole number")
 
   # missing_to_ref is only used with the union of the sites; by default, the
   # backing files are next to the first file

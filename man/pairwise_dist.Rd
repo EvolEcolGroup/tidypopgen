@@ -16,7 +16,7 @@ pairwise_dist(x, ...)
   score = c("genotype", "nucleotide"),
   correction = c("log", "none", "jc"),
   block_size = lifecycle::deprecated(),
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 }
@@ -46,7 +46,8 @@ heterozygote, 1 for opposite homozygotes; or "nucleotide", the same but
 d of at least 0.75, with a warning).}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 a tidy tibble with one row per pair of individuals (columns

@@ -24,6 +24,9 @@
 #'   coefficient of 0.177 or more
 #'   - "second": removing second degree relatives, equivalent to a kinship
 #'   coefficient of 0.088 or more
+#' @param n_cores number of cores to be used, it defaults to
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... further arguments to pass
 #' @returns If no kings_threshold is provided, a tibble with 2 elements: het_obs
 #'   and missingness. If kings_threshold is provided, a tibble with 4 elements:
@@ -52,7 +55,10 @@ qc_report_indiv <- function(.x, ...) {
 
 #' @export
 #' @rdname qc_report_indiv
-qc_report_indiv.gen_tbl <- function(.x, kings_threshold = NULL, ...) {
+qc_report_indiv.gen_tbl <- function(.x, kings_threshold = NULL,
+                                    n_cores = tidypopgen_cores(), ...) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -62,7 +68,7 @@ qc_report_indiv.gen_tbl <- function(.x, kings_threshold = NULL, ...) {
     if (!is.null(kings_threshold)) {
       stop("KING kinship estimates are not supported for pseudohaploid data.")
     }
-    qc_report <- qc_report_indiv_pseudohaploid(.x)
+    qc_report <- qc_report_indiv_pseudohaploid(.x, n_cores = n_cores)
     return(qc_report)
   }
 
@@ -81,7 +87,7 @@ qc_report_indiv.gen_tbl <- function(.x, kings_threshold = NULL, ...) {
 
   n_loci <- nrow(show_loci(.x))
   qc_report <- .x %>%
-    indiv_het_obs(as_counts = TRUE) %>%
+    indiv_het_obs(as_counts = TRUE, n_cores = n_cores) %>%
     as_tibble() %>%
     reframe(
       het_obs = .data$het_n / (n_loci - .data$na_n),
@@ -89,7 +95,7 @@ qc_report_indiv.gen_tbl <- function(.x, kings_threshold = NULL, ...) {
     )
   if (!is.null(kings_threshold)) {
     # calculate the kinship matrix
-    king <- pairwise_king(.x, as_matrix = TRUE)
+    king <- pairwise_king(.x, as_matrix = TRUE, n_cores = n_cores)
 
     relatives <- filter_high_relatedness(
       matrix = king,
@@ -106,11 +112,11 @@ qc_report_indiv.gen_tbl <- function(.x, kings_threshold = NULL, ...) {
   return(qc_report)
 }
 
-qc_report_indiv_pseudohaploid <- function(.x, ...) {
+qc_report_indiv_pseudohaploid <- function(.x, n_cores) {
   qc_report <- .x %>%
     ungroup() %>%
     reframe(
-      missingness = indiv_missingness(.x),
+      missingness = indiv_missingness(.x, n_cores = n_cores),
       ploidy = indiv_ploidy(.x),
       id = .x$id
     )
@@ -121,7 +127,11 @@ qc_report_indiv_pseudohaploid <- function(.x, ...) {
 
 #' @export
 #' @rdname qc_report_indiv
-qc_report_indiv.grouped_gen_tbl <- function(.x, kings_threshold = NULL, ...) {
+qc_report_indiv.grouped_gen_tbl <- function(.x, kings_threshold = NULL,
+                                            n_cores = tidypopgen_cores(),
+                                            ...) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -131,7 +141,7 @@ qc_report_indiv.grouped_gen_tbl <- function(.x, kings_threshold = NULL, ...) {
     if (!is.null(kings_threshold)) {
       stop("KING kinship estimates are not supported for pseudohaploid data.")
     }
-    qc_report <- qc_report_indiv_pseudohaploid(.x)
+    qc_report <- qc_report_indiv_pseudohaploid(.x, n_cores = n_cores)
     return(qc_report)
   }
 
@@ -154,7 +164,7 @@ qc_report_indiv.grouped_gen_tbl <- function(.x, kings_threshold = NULL, ...) {
   n_loci <- nrow(show_loci(.x))
   qc_report <- .x %>%
     ungroup() %>%
-    indiv_het_obs(as_counts = TRUE) %>%
+    indiv_het_obs(as_counts = TRUE, n_cores = n_cores) %>%
     as_tibble() %>%
     reframe(
       het_obs = .data$het_n / (n_loci - .data$na_n),
@@ -174,7 +184,7 @@ qc_report_indiv.grouped_gen_tbl <- function(.x, kings_threshold = NULL, ...) {
     # calculate the kinship matrix for each population (packing the
     # genotypes of all individuals once, and comparing only the pairs within
     # each population)
-    king <- .pairwise_king_by_group(.x)
+    king <- .pairwise_king_by_group(.x, n_cores = n_cores)
     names(king) <- groups$labels
     king <- king[non_empty]
 

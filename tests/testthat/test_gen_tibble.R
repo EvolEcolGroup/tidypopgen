@@ -534,8 +534,8 @@ test_that("ped files: input checks and messages", {
     map_file
   )
   expect_error(
-    gen_tibble(ped_file, backingfile = tempfile(), n_cores = 0, quiet = TRUE),
-    "'n_cores' should be a positive integer"
+    gen_tibble(ped_file, backingfile = tempfile(), n_cores = -1, quiet = TRUE),
+    "'n_cores' should be a whole number"
   )
   # loci with no data (snp2) and monomorphic loci (snp3) are reported
   messages <- capture_messages(suppressWarnings(

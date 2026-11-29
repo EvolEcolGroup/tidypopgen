@@ -185,3 +185,20 @@ test_that("indiv_inbreeding on a grouped gen_tibble works within groups", {
   expect_equal(inb_list, expected)
   expect_length(inb_list[[3]], 0)
 })
+
+test_that("indiv_inbreeding gives the same values on 1 and 2 cores", {
+  example_gt <- load_example_gt("gen_tbl")
+  expect_equal(
+    indiv_inbreeding(example_gt, n_cores = 2),
+    indiv_inbreeding(example_gt, n_cores = 1)
+  )
+  expect_equal(
+    indiv_inbreeding(example_gt$genotypes, n_cores = 2),
+    indiv_inbreeding(example_gt$genotypes, n_cores = 1)
+  )
+  grouped_gt <- load_example_gt("grouped_gen_tbl")
+  expect_equal(
+    indiv_inbreeding(grouped_gt, n_cores = 2),
+    indiv_inbreeding(grouped_gt, n_cores = 1)
+  )
+})

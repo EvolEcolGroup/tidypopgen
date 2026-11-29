@@ -41,7 +41,8 @@
 #' @param .x a vector of class `vctrs_bigSNP` (usually the `genotypes` column of
 #'   a [`gen_tibble`] object), or a [`gen_tibble`].
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()]
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param block_size maximum number of loci read at once.
 #' @param ... other arguments passed to specific methods, currently unused.
 #' @returns A single numeric value (Tajima's D D) for the whole data set, `NA`
@@ -69,13 +70,15 @@ pop_tajimas_d.tbl_df <- function(
   .x,
   # multicore is used by openMP within the
   # freq cpp function
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   # the bigapply that splits in blocks is not
   # multithreaded, as we use the multiple threads
   # for openMP
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -90,10 +93,12 @@ pop_tajimas_d.tbl_df <- function(
 #' @rdname pop_tajimas_d
 pop_tajimas_d.vctrs_bigSNP <- function(
   .x,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -123,10 +128,12 @@ pop_tajimas_d.vctrs_bigSNP <- function(
 #' @rdname pop_tajimas_d
 pop_tajimas_d.grouped_gen_tbl <- function(
   .x,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -292,7 +299,7 @@ harmonic_sum <- function(n, power = 1) {
                             locus_first = integer(0),
                             locus_last = integer(0),
                             n_windows = 1L,
-                            n_cores = bigstatsr::nb_cores(),
+                            n_cores = tidypopgen_cores(),
                             block_size = bigstatsr::block_size(length(.x), 1)) {
   tajimas_d_window_sums_cpp(
     BM = attr(.x, "fbm"),

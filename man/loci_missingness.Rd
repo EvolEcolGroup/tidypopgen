@@ -11,7 +11,7 @@ loci_missingness(
   .x,
   .col = "genotypes",
   as_counts = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size,
   type,
   ...
@@ -21,7 +21,7 @@ loci_missingness(
   .x,
   .col = "genotypes",
   as_counts = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 )
@@ -30,7 +30,7 @@ loci_missingness(
   .x,
   .col = "genotypes",
   as_counts = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 )
@@ -39,7 +39,7 @@ loci_missingness(
   .x,
   .col = "genotypes",
   as_counts = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   type = c("tidy", "list", "matrix"),
   ...
@@ -59,7 +59,8 @@ rate) should be returned. It defaults to FALSE (i.e. rates are returned by
 default).}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{block_size}{maximum number of loci read at once.}
 

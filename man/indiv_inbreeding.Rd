@@ -9,15 +9,28 @@
 \usage{
 indiv_inbreeding(.x, ...)
 
-\method{indiv_inbreeding}{gen_tbl}(.x, method = c("WG17"), allele_sharing_mat = NULL, ...)
+\method{indiv_inbreeding}{gen_tbl}(
+  .x,
+  method = c("WG17"),
+  allele_sharing_mat = NULL,
+  n_cores = tidypopgen_cores(),
+  ...
+)
 
-\method{indiv_inbreeding}{vctrs_bigSNP}(.x, method = c("WG17"), allele_sharing_mat = NULL, ...)
+\method{indiv_inbreeding}{vctrs_bigSNP}(
+  .x,
+  method = c("WG17"),
+  allele_sharing_mat = NULL,
+  n_cores = tidypopgen_cores(),
+  ...
+)
 
 \method{indiv_inbreeding}{grouped_gen_tbl}(
   .x,
   method = c("WG17"),
   allele_sharing_mat = NULL,
   type = c("vector", "list"),
+  n_cores = tidypopgen_cores(),
   ...
 )
 }
@@ -34,6 +47,10 @@ of Allele Sharing returned by \code{\link[=pairwise_allele_sharing]{pairwise_all
 \code{as_matrix=TRUE}. As a number of statistics can be derived from the Allele
 Sharing matrix, it is sometimes more efficient to pre-compute this matrix.
 It is not possible to use this with grouped tibbles.}
+
+\item{n_cores}{number of cores to be used, it defaults to
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{type}{only for a grouped \code{\link{gen_tibble}}: "vector" (the default), one
 value per individual, in the order of the rows; or "list" (deprecated),

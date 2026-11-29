@@ -96,8 +96,9 @@
 #'   [loci_missingness()] when `data` is not set to use imputed genotypes.
 #'   Ignored with a PCA of complete or imputed genotypes.
 #' @param n_cores the number of cores used to estimate the loadings of the
-#'   loci of a PCA with missing genotypes. Default is
-#'   [bigstatsr::nb_cores()].
+#'   loci of a PCA with missing genotypes, and the most threads of the BLAS
+#'   during the call. Default is [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @returns an object of class [adegenet::dapc]
 #' @export
 #' @seealso [gt_cluster_pca()] [gt_cluster_pca_best_k()] [adegenet::dapc()]
@@ -162,8 +163,13 @@ gt_dapc <- function(
   loadings_by_locus = TRUE,
   data = NULL,
   max_missing = 0.5,
-  n_cores = bigstatsr::nb_cores()
+  n_cores = tidypopgen_cores()
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
+  # the BLAS (the discriminant analysis and the loadings) uses at most
+  # n_cores threads
+  local_blas_threads(n_cores)
   if (!inherits(x, "gt_pca")) {
     stop("'x' should be a 'gt_pca' object")
   }

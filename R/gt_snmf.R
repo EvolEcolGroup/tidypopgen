@@ -19,6 +19,9 @@
 #' @param ploidy the ploidy of the input data (defaults to 2)
 #' @param seed the seed for the random number generator, either a vector of
 #'   length `n_runs`, or -1 (the default) to use a random seed for each run
+#' @param n_cores the number of threads of LEA's sNMF (its argument `CPU`).
+#'   Defaults to 1, as in [LEA::snmf()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @return an object of class `gt_admix` consisting of a list with the following
 #'   elements:
 #' - `k` the number of clusters
@@ -53,8 +56,11 @@ gt_snmf <- function(
   I, # nolint
   iterations = 200,
   ploidy = 2,
-  seed = -1
+  seed = -1,
+  n_cores = 1
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
@@ -119,6 +125,7 @@ gt_snmf <- function(
       K = k,
       project = project,
       repetitions = n_runs,
+      CPU = n_cores,
       alpha = alpha,
       tolerance = tolerance,
       entropy = entropy,
@@ -134,6 +141,7 @@ gt_snmf <- function(
       K = k,
       project = project,
       repetitions = n_runs,
+      CPU = n_cores,
       alpha = alpha,
       tolerance = tolerance,
       I = I,

@@ -30,6 +30,9 @@
 #' @param size_unit Either "snp", "cM" or "bp". If "snp", the block size is in
 #'   number of SNPs. If "cM", the block size is in centiMorgans. If "bp", the
 #'   block size is in base pairs.
+#' @param n_cores number of cores to be used, it defaults to
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... other arguments passed to specific methods, currently unused.
 #' @returns either a data frame with the following columns:
 #' - `quantity`: the quantity reported in the row, one of `estimate` (computed
@@ -70,8 +73,11 @@ jackknife_nwise_pop_pbs.gen_tbl <- function(
   return_fst = FALSE,
   block_size,
   size_unit = c("snp", "cM", "bp"),
+  n_cores = tidypopgen_cores(),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -103,7 +109,8 @@ jackknife_nwise_pop_pbs.gen_tbl <- function(
   # compute Fst on all loci, and leaving out each block in turn
   fst_blocks <- .jackknife_fst_blocks(.x,
     method = fst_method,
-    block_id = block_id
+    block_id = block_id,
+    n_cores = n_cores
   )
 
   # fst on all loci (first row) and leaving out each block in turn (other

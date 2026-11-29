@@ -12,7 +12,7 @@ pop_sfs_preview(.x, ...)
 \method{pop_sfs_preview}{tbl_df}(
   .x,
   ancestral = NULL,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 )
@@ -20,7 +20,7 @@ pop_sfs_preview(.x, ...)
 \method{pop_sfs_preview}{vctrs_bigSNP}(
   .x,
   ancestral = NULL,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 )
@@ -28,7 +28,7 @@ pop_sfs_preview(.x, ...)
 \method{pop_sfs_preview}{grouped_gen_tbl}(
   .x,
   ancestral = NULL,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 )
@@ -44,7 +44,8 @@ all individuals as a single population), or a vector of class
 given, the loci whose ancestral allele is unknown are left out.}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{block_size}{maximum number of loci read at once.}
 }

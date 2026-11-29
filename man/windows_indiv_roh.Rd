@@ -19,7 +19,7 @@ windows_indiv_roh(.x, ...)
   max_gap_kb = 1000,
   max_het = Inf,
   subtract_1_from_lengths = FALSE,
-  n_cores = bigstatsr::nb_cores(),
+  n_cores = tidypopgen_cores(),
   ...
 )
 }
@@ -67,7 +67,8 @@ distance + 1, as in PLINK 1.9 (PLINK \verb{--homozyg subtract-1-from-lengths},
 which gives the lengths of PLINK 1.07)}
 
 \item{n_cores}{the number of cores to use (individuals are analysed in
-parallel)}
+parallel).
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 An \code{indiv_roh} object, a tibble with one row per run, ordered by

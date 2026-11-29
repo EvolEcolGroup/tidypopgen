@@ -20,7 +20,7 @@ gen_tibble(
   x,
   ...,
   parser = c("cpp", "vcfR"),
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   chunk_size = NULL,
   valid_alleles = c("A", "T", "C", "G"),
   missing_alleles = c("0", "."),
@@ -110,7 +110,8 @@ a PLINK \emph{.ped} file, the lines are split and the genotypes coded in
 parallel, for a PLINK \emph{.bed} file and a \emph{packedancestry} GENO file the
 genotypes are decoded in parallel, and for a \emph{packedancestry} TGENO file
 they are transposed in parallel. It is ignored for other formats and for
-\code{parser = "vcfR"}.}
+\code{parser = "vcfR"}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{chunk_size}{the number of loci or individuals (depending on the format)
 processed at a time (currently used if \code{x} is a vcf with parser "vcfR")}
