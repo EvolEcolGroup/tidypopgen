@@ -4,7 +4,11 @@
 \alias{gt_impute_simple}
 \title{Simple imputation based on allele frequencies}
 \usage{
-gt_impute_simple(x, method = c("mode", "mean0", "random"), n_cores = 1)
+gt_impute_simple(
+  x,
+  method = c("mode", "mean0", "random"),
+  n_cores = tidypopgen_cores()
+)
 }
 \arguments{
 \item{x}{a \link{gen_tibble} with missing data}

@@ -12,7 +12,7 @@ gt_concat_vcfs(
   allow_duplicates = FALSE,
   names_as_int = TRUE,
   chromosomes_as_int = FALSE,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   phased = FALSE,
   quiet = FALSE
 )
@@ -56,7 +56,7 @@ file next to the backing file (see \code{\link[=gen_tibble]{gen_tibble()}} and
 \code{\link[=gt_lookup_chromosomes]{gt_lookup_chromosomes()}}). Default is FALSE.}
 
 \item{n_cores}{the number of cores used to decompress bgzipped files and to
-parse the genotypes. Defaults to 1.
+parse the genotypes. Defaults to \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
 \code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 
 \item{phased}{boolean: whether to store phased genotypes, giving a phased

@@ -96,7 +96,7 @@ gt_pca_randomSVD <- function(
   fun_scaling = bigsnpr::snp_scaleBinom(),
   tol = 1e-4,
   verbose = FALSE,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   fun_prod = bigstatsr::big_prodVec,
   fun_cprod = bigstatsr::big_cprodVec,
   total_var = TRUE

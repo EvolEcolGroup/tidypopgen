@@ -16,7 +16,7 @@ gt_pca_autoSVD(
   alpha_tukey = 0.05,
   min_mac = 10,
   max_iter = 5,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   verbose = TRUE,
   total_var = TRUE
 )
@@ -59,8 +59,8 @@ Default is \code{10}.}
 \item{max_iter}{Maximum number of iterations of outlier detection. Default is
 \code{5}.}
 
-\item{n_cores}{Number of cores used. Default doesn't use parallelism. You may
-use \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}. As the randomised SVD of
+\item{n_cores}{Number of cores used, it defaults to \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+As the randomised SVD of
 \code{\link[bigsnpr:snp_autoSVD]{bigsnpr::snp_autoSVD()}} runs one more process than its number of cores
 (to coordinate the others), it is given \code{n_cores - 1} cores (or one,
 with fewer than 3 cores), so that at most \code{n_cores} are used; its

@@ -83,6 +83,11 @@
   `jackknife_nwise_pop_pbs()`, `jackknife_pop_tajimas_d()` and
   `qc_report_indiv()` gain `n_cores` (they always used
   `bigstatsr::nb_cores()`)
+* `gen_tibble()`, `gt_merge_vcfs()`, `gt_concat_vcfs()`, `loci_ld_clump()`,
+  `loci_ld_prune()`, `gt_impute_simple()`, `gt_impute_xgboost()`,
+  `gt_pca_autoSVD()`, `gt_pca_randomSVD()` and `gt_pcadapt()` default to
+  `n_cores = tidypopgen_cores()` (was 1): 1.2 to 2.3 times faster on 3 cores
+  of a laptop
 
 ## Bug fixes
 

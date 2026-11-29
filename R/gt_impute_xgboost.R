@@ -48,7 +48,7 @@ gt_impute_xgboost <- function(
   p_train = 0.8,
   n_cor = nrow(x),
   seed = NA,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   append_error = TRUE
 ) {
   # the number of cores (0 for all the available cores)

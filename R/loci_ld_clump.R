@@ -119,7 +119,7 @@ loci_ld_clump.vctrs_bigSNP <- function(
   use_positions = TRUE,
   min_shared = 2,
   insufficient = c("keep", "remove"),
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   return_id = FALSE,
   ...
 ) {

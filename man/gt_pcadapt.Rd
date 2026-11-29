@@ -4,7 +4,7 @@
 \alias{gt_pcadapt}
 \title{pcadapt analysis on a \code{gen_tibble} object}
 \usage{
-gt_pcadapt(x, pca, k, n_cores = 1, max_missing = 0.5)
+gt_pcadapt(x, pca, k, n_cores = tidypopgen_cores(), max_missing = 0.5)
 }
 \arguments{
 \item{x}{A \code{gen_tibble} object.}

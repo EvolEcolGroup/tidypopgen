@@ -11,7 +11,7 @@ gt_impute_xgboost(
   p_train = 0.8,
   n_cor = nrow(x),
   seed = NA,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   append_error = TRUE
 )
 }

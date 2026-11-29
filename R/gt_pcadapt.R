@@ -69,7 +69,8 @@
 #'
 #' # Create a gt_pcadapt object
 #' gt_pcadapt(lobsters, pca, k = 2)
-gt_pcadapt <- function(x, pca, k, n_cores = 1, max_missing = 0.5) {
+gt_pcadapt <- function(x, pca, k, n_cores = tidypopgen_cores(),
+                       max_missing = 0.5) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   # the BLAS (in bigsnpr's robust distances) uses at most n_cores threads

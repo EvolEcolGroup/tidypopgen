@@ -56,8 +56,8 @@
 #'   Default is `10`.
 #' @param max_iter Maximum number of iterations of outlier detection. Default is
 #'   `5`.
-#' @param n_cores Number of cores used. Default doesn't use parallelism. You may
-#'   use [bigstatsr::nb_cores()]. As the randomised SVD of
+#' @param n_cores Number of cores used, it defaults to [tidypopgen_cores()].
+#'   As the randomised SVD of
 #'   [bigsnpr::snp_autoSVD()] runs one more process than its number of cores
 #'   (to coordinate the others), it is given `n_cores - 1` cores (or one,
 #'   with fewer than 3 cores), so that at most `n_cores` are used; its
@@ -125,7 +125,7 @@ gt_pca_autoSVD <- function(
   alpha_tukey = 0.05,
   min_mac = 10,
   max_iter = 5,
-  n_cores = 1,
+  n_cores = tidypopgen_cores(),
   verbose = TRUE,
   total_var = TRUE
 ) {

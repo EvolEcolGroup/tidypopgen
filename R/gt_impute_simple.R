@@ -46,7 +46,7 @@
 gt_impute_simple <- function(
   x,
   method = c("mode", "mean0", "random"),
-  n_cores = 1
+  n_cores = tidypopgen_cores()
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)

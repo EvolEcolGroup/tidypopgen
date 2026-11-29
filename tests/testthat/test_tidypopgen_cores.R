@@ -33,3 +33,22 @@ test_that("functions use tidypopgen_cores() by default", {
     loci_alt_freq(example_gt, n_cores = 1)
   )
 })
+
+test_that("the functions that defaulted to 1 core use tidypopgen_cores()", {
+  example_gt <- load_example_gt("gen_tbl")
+  # an invalid option reaches their default (n_cores is checked first, before
+  # the other arguments are used)
+  withr::local_options(tidypopgen.n_cores = -1)
+  msg <- "'n_cores' should be a whole number"
+  expect_error(gen_tibble("file.bed"), msg)
+  expect_error(gt_merge_vcfs(c("a.vcf", "b.vcf")), msg)
+  expect_error(gt_concat_vcfs(c("a.vcf", "b.vcf")), msg)
+  expect_error(loci_ld_clump(example_gt$genotypes), msg)
+  expect_error(loci_ld_prune(example_gt$genotypes), msg)
+  expect_error(gt_impute_simple(example_gt), msg)
+  expect_error(gt_impute_xgboost(example_gt), msg)
+  expect_error(gt_pca_autoSVD(example_gt), msg)
+  expect_error(gt_pca_randomSVD(example_gt), msg)
+  expect_error(gt_pcadapt(example_gt, pca = NULL, k = 2), msg)
+  expect_error(predict(structure(list(), class = "gt_pca")), msg)
+})

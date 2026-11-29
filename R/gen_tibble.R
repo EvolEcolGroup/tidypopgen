@@ -261,7 +261,7 @@ gen_tibble.character <-
   function(x,
            ...,
            parser = c("cpp", "vcfR"),
-           n_cores = 1,
+           n_cores = tidypopgen_cores(),
            chunk_size = NULL,
            valid_alleles = c("A", "T", "C", "G"),
            missing_alleles = c("0", "."),

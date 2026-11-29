@@ -36,8 +36,9 @@ the system (e.g. 3 on a laptop with 4 cores, or 1 in a process limited to
 2 cores). \code{tidypopgen_cores(n_cores)} sets the option
 \code{tidypopgen.n_cores}, which can also be set directly (e.g. in an
 \code{.Rprofile}); \code{tidypopgen_cores(NULL)} goes back to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}. Functions that read files, and some others,
-default to 1 (see their help).
+\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}. A few functions run on one core unless given
+\code{n_cores} (\code{\link[=gt_admixture]{gt_admixture()}}, \code{\link[=gt_extract_f2]{gt_extract_f2()}}), as they were not faster
+with more.
 
 \code{n_cores} is the number of threads of tidypopgen's compiled code (with
 OpenMP), and the number of cores given to the functions of bigstatsr and
