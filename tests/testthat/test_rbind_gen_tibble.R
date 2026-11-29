@@ -384,8 +384,13 @@ test_that("rbind translates genotypes between different code256", {
     rbind(c(1, 2, NA, 1), c(0, NA, 1, 0), dip_genotypes),
     ignore_attr = TRUE
   )
-  # and the merged data are stored as diploid data
+  # and the merged data are stored as diploid data, with missing genotypes as
+  # byte 3 (the raw bytes; byte 5 decodes as missing with CODE_012, but as an
+  # imputed 1 once imputed)
   expect_identical(attr(merged_gt$genotypes, "fbm")$code256, bigsnpr::CODE_012)
+  merged_na <- is.na(show_genotypes(merged_gt))
+  raw_bytes <- .gt_get_fbm(merged_gt)$copy(code = as.numeric(0:255))[, ]
+  expect_true(all(raw_bytes[merged_na] == 3))
   merged_gt <- rbind(dip_gt, mixed_gt[1:2, ],
     quiet = TRUE, backingfile = tempfile()
   )
@@ -394,6 +399,27 @@ test_that("rbind translates genotypes between different code256", {
     rbind(dip_genotypes, c(1, 2, NA, 1), c(0, NA, 1, 0)),
     ignore_attr = TRUE
   )
+  raw_bytes <- .gt_get_fbm(merged_gt)$copy(code = as.numeric(0:255))[, ]
+  expect_true(all(raw_bytes[is.na(show_genotypes(merged_gt))] == 3))
+  # also with phased data, which are unphased
+  phased_gt <- gen_tibble(
+    x = rbind(c(0, 1, 1, NA), c(1, 0, 1, NA), c(NA, 1, 0, 0), c(NA, 1, 0, 1)),
+    phased = TRUE,
+    loci = test_loci,
+    indiv_meta = data.frame(id = c("p", "q"), population = "C"),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  utils::capture.output(suppressMessages(
+    merged_gt <- rbind(mixed_gt[1:2, ], phased_gt, backingfile = tempfile())
+  ))
+  expect_equal(
+    show_genotypes(merged_gt),
+    rbind(c(1, 2, NA, 1), c(0, NA, 1, 0), c(1, 1, 2, NA), c(NA, 2, 0, 1)),
+    ignore_attr = TRUE
+  )
+  raw_bytes <- .gt_get_fbm(merged_gt)$copy(code = as.numeric(0:255))[, ]
+  expect_true(all(raw_bytes[is.na(show_genotypes(merged_gt))] == 3))
   # a dosage that the code256 of the merged data can not store is an error
   # (the tetraploids are made to look diploid)
   bad_gt <- mixed_gt

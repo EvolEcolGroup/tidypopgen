@@ -528,13 +528,18 @@ rbind_byte_luts <- function(phased, keep_phase, n_blocks = 1L,
 # byte 3 with the code of diploid data (bigsnpr::CODE_012), but byte
 # max_ploidy + 1 with the code of data of higher ploidy (see
 # gt_write_fbm_from_dfs()), which also decodes byte 3 as a dosage of 3. The
-# translation is decided byte by byte:
-# - a byte that decodes to the same value (or to NA) with both codes is kept,
-#   so that identical codes give 0:255 (the bytes are copied as they are),
-#   and the bytes of imputed or phased genotypes are kept wherever `to_code`
+# translation is decided byte by byte (identical codes give 0:255, so that
+# the bytes are copied as they are):
+# - a byte that decodes to the same value with both codes is kept, so that
+#   the bytes of imputed or phased genotypes are kept wherever `to_code`
 #   decodes them in the same way;
-# - a byte that decodes to NA with `from_code` becomes the missing byte of
-#   `to_code` (its first byte that decodes to NA);
+# - every byte that decodes to NA with `from_code` becomes the missing byte
+#   of `to_code` (its first byte that decodes to NA), also if `to_code`
+#   decodes it to NA too: the bytes of missing genotypes (e.g. byte 5 with
+#   the code of data of ploidy up to 4) then take the byte that functions
+#   written for `to_code` expect (byte 3 with bigsnpr::CODE_012, which
+#   bigsnpr::CODE_IMPUTE_PRED, used after imputation, decodes as missing,
+#   while it decodes byte 5 as an imputed 1);
 # - any other byte becomes the first byte that decodes to the same value with
 #   `to_code` (e.g. an imputed dosage of 1, byte 5 of
 #   bigsnpr::CODE_IMPUTE_PRED, becomes byte 1 with bigsnpr::CODE_012), or -1
@@ -549,9 +554,9 @@ code256_translation_lut <- function(from_code, to_code) {
   if (identical(from_code, to_code)) {
     return(lut)
   }
-  # the bytes that decode in the same way with both codes are kept
-  same <- (is.na(from_code) & is.na(to_code)) |
-    (!is.na(from_code) & !is.na(to_code) & from_code == to_code)
+  # the bytes that decode to the same value with both codes are kept (the
+  # bytes that decode to NA all go to the missing byte, see below)
+  same <- !is.na(from_code) & !is.na(to_code) & from_code == to_code
   other <- which(!same)
   from_values <- from_code[other]
   # the byte of to_code that stores each value (the first one, NA if none)

@@ -146,6 +146,9 @@ test_that("gt_update_backingfile stores diploids of mixed data as diploid", {
   expect_identical(attr(dip_gt$genotypes, "fbm")$code256, bigsnpr::CODE_012)
   expect_equal(show_genotypes(dip_gt), mixed_genotypes[1:3, ])
   expect_equal(show_ploidy(dip_gt), 2)
+  # missing genotypes are byte 3 (the raw bytes), as in other diploid data
+  raw_bytes <- .gt_get_fbm(dip_gt)$copy(code = as.numeric(0:255))[, ]
+  expect_true(all(raw_bytes[is.na(mixed_genotypes[1:3, ])] == 3))
   # also with pseudohaploids
   pseudo_gt <- gt_pseudohaploid(mixed_gt[1:3, ], test_n_loci = 6)
   expect_equal(show_ploidy(pseudo_gt), -2)
