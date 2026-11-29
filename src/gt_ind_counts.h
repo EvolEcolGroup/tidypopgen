@@ -152,9 +152,10 @@ inline IntegerMatrix gt_ind_het_na_counts(Environment BM,
   // loops are parallelised over loci, as columns are contiguous in the
   // column-major FBM). They are allocated here, outside the parallel
   // regions, so that running out of memory is an R error, and each set is
-  // padded to whole cache lines (8 counters of 8 bytes), so that threads do
-  // not write to the same line. Without OpenMP (e.g. CRAN's builds for
-  // macOS), only thread 0 runs: one set of counters
+  // padded to whole cache lines (8 counters of 8 bytes), so that two
+  // threads share at most the one line at the boundary of their sets (the
+  // vector itself is not aligned to 64 bytes). Without OpenMP (e.g. CRAN's
+  // builds for macOS), only thread 0 runs: one set of counters
 #ifdef _OPENMP
   const std::size_t n_sets = n_used;
   // (the size of the team of each block; only for OpenMP)

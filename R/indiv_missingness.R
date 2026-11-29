@@ -18,7 +18,9 @@
 #' @param as_counts boolean defining whether the count of NAs (rather than the
 #'   rate) should be returned. It defaults to FALSE (i.e. rates are returned by
 #'   default).
-#' @param block_size maximum number of loci read at once.
+#' @param block_size number of loci in each block of the computation (user
+#'   interrupts are checked between blocks). It is rounded down to a
+#'   multiple of 4 loci per thread, with at least 4 loci per thread.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [bigstatsr::nb_cores()]
 #' @param ... currently unused.
