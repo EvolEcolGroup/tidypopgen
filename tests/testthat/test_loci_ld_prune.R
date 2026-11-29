@@ -108,6 +108,16 @@ test_that("loci_ld_prune keeps PLINK's loci whatever n_cores", {
       )
     }
   }
+  # a window larger than the chromosome: one slot per locus in the ring
+  # buffer (one core), or all the loci packed first (two cores)
+  expect_identical(
+    loci_ld_prune(chr1_gt,
+      window_size = 150, step_size = 10, thr_r2 = 0.2, n_cores = 1
+    ),
+    loci_ld_prune(chr1_gt,
+      window_size = 150, step_size = 10, thr_r2 = 0.2, n_cores = 2
+    )
+  )
 })
 
 test_that("r2 and pruning match PLINK with several words per locus", {

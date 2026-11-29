@@ -91,7 +91,7 @@
 * `gt_snmf()` gains `n_cores`, the threads of LEA's sNMF (it always ran on
   one)
 * `loci_ld_prune()` prunes the chromosomes in parallel (about twice as fast
-  on 4 cores), with less memory
+  on 4 cores), usually with less memory
 * `loci_ld_prune()` and `loci_ld_clump()` are much faster on data with many
   small chromosomes or contigs (e.g. RAD loci), which they no longer process
   one at a time from R
