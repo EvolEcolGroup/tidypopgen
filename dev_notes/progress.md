@@ -4,6 +4,19 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-11-29 (laptopX1): PR #253 merged; memory checks
+
+- **Done:** CI on the head of #253 passed on every OS; Andrea had the PR
+  merged (merge commit `d72ba056`, not squashed, so the review's commit
+  hashes stay in `dev`).
+- **Memory checks:** ASAN + UBSAN with CRAN's gcc flags on the laptop: the
+  full suite passes, no memory error or undefined behaviour, no leak in
+  tidypopgen. rhub's Linux sanitizer containers failed installing
+  dependencies (ape, terra); its valgrind and macOS ASAN+UBSAN runs were
+  still going at the merge (Andrea: merge now, fix later if needed).
+- **Left:** deleting `codereview_cpp` and the `cr_cpp_*` side branches
+  (blocked by a permission check: for Andrea).
+
 ## 2026-11-29 (laptopX1, manica01): review follow-ups, PR of `codereview_cpp`
 
 - **Done (Andrea's requests after the wrap-up, 37 commits):** PCA and

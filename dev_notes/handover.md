@@ -1,9 +1,7 @@
 # tidypopgen: handover
 
 Updated 2026-11-29 (laptopX1 and manica01: code review of the C++ code,
-125 commits on `codereview_cpp`, pushed, PR #253 into `dev`, not merged;
-this copy is on that branch, and `dev` keeps the previous one until it is
-merged.
+merged into `dev` by PR #253; memory checks on the laptop and rhub.
 Earlier, laptopX1: 1.1.0 accepted by CRAN on 27 Nov, tagged
 `v1.1.0`; `main` is the release (#249); #245 and #250 (ancestry tracts,
 sex chromosomes) merged into `dev`, now 1.1.0.9001; #251 (version-bump
@@ -21,40 +19,50 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `codereview_cpp` | the code review of the C++ code (`dev_notes/code_review_2026-11_cpp.md`): fixes, unified paths, speed fixes, Andrea's decisions and the follow-ups after the wrap-up; PR #253 | `dev` at `29603e19`, with `dev` `e6ab15a9` merged in | yes | no (PR #253) |
-| `cr_cpp_ploidy_label`, `cr_cpp_indiv_threads` | the follow-ups after the wrap-up (ploidy label; parallel `indiv_*`), cherry-picked or fast-forwarded into `codereview_cpp`; delete once it is merged | `codereview_cpp` at `ef0e99b6` / `a3088bc6` | no | via `codereview_cpp` |
-| `cr_cpp_kernels`, `cr_cpp_pairwise`, `cr_cpp_readers` | the area branches of the review, cherry-picked with `-x` into `codereview_cpp`; delete once it is merged | `dev` at `29603e19` | no | via `codereview_cpp` |
+| `codereview_cpp` | the code review of the C++ code; merged by PR #253 (`d72ba056`): delete (task 1) | `dev` at `29603e19` | yes | yes |
+| `cr_cpp_kernels`, `cr_cpp_pairwise`, `cr_cpp_readers`, `cr_cpp_ploidy_label`, `cr_cpp_indiv_threads` | the side branches of the review, all their commits in `dev` (cherry-picked with `-x` or fast-forwarded): delete (task 1) | `dev` / `codereview_cpp` | no | yes |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents; merge into `dev` (no code, `[skip ci]`) | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`); not in `dev`, no PR | `dev` | yes | no |
 | `as_fbm`, `skill` | `gt_as_fbm()` (Aug) and tooling to build a Claude skill (Oct); not in `dev`, kept (Andrea, 21 Nov) | old `dev` | yes | no |
 
 ## Next tasks
 
-### 1. **P1** [review] The code review of the C++ code (PR #253)
+### 1. **P1** [decide] Follow-ups of the merged C++ review (PR #253)
 
-- **Read:** `dev_notes/code_review_2026-11_cpp.md` on `codereview_cpp`:
-  section 4 (changes in behaviour), section 5 (one box per commit) and
-  section 6 (decisions taken, 23 findings not fixed); `benchmarking.md`
-  for the numbers.
-- **State:** 125 commits on `dev` `29603e19`, `dev` `e6ab15a9` merged in,
-  version 1.1.0.9002 (37 commits after the wrap-up of 28 Nov, at Andrea's
-  request: PCA and projection, ploidy label, parallel `indiv_*`). Full
-  suite on the final code 6,621 expectations, 0 failures; R CMD check
-  (examples, vignettes), lint and `document()` clean; on manica01 every
-  timed function within noise of `dev` or faster, except below.
+- **State:** PR #253 merged into `dev` on 29 Nov (merge commit
+  `d72ba056`; `dev` is 1.1.0.9002). The report,
+  `dev_notes/code_review_2026-11_cpp.md`, keeps one box per commit
+  (section 5) for Andrea to tick or revert; section 4 lists the behaviour
+  changes, section 6 the 23 findings not fixed.
 - **Decision pending:** `indiv_het_obs()` / `indiv_missingness()` with
-  `n_cores = 1` take 1.02-1.08 of `dev`'s time on AADR-DG (same
+  `n_cores = 1` take 1.02-1.08 of the old time on AADR-DG (same
   instructions, +8.7% cycles; HGDP 0.99, SGDP 0.73-0.83; 4 threads
-  0.27-0.70). Accept, or investigate first (4K aliasing of the counters,
-  their alignment; `counters_tip.txt`, `window_tip.sh`).
-- **Blocks:** other work on the C++ kernels on `dev` (it would conflict).
-- **After the merge:** delete `cr_cpp_kernels`, `cr_cpp_pairwise`,
-  `cr_cpp_readers`, `cr_cpp_ploidy_label` and `cr_cpp_indiv_threads`
-  (local branches of the laptop's annex repository) and the worktree
-  `/home/andrea/claude_scratch/tidypopgen_cr/wt_cr`; then tidypopgl's
-  `indiv_missingness.gl_tbl()` (backlog).
-- **Done when:** Andrea has ticked or reverted the boxes, and the PR is
-  merged.
+  0.27-0.70). Accept, or investigate (4K aliasing of the counters, their
+  alignment; `benchmarking/results_2026-11/counters_tip.txt`,
+  `benchmarking/window_tip.sh`).
+- **Memory checks:** ASAN + UBSAN (CRAN's gcc flags) clean on the laptop.
+  rhub run 46249377471 (Actions tab, workflow R-hub, on `ae7312f0`):
+  valgrind and macOS ASAN+UBSAN were still running at the merge; check
+  their logs for "definitely lost" (valgrind) and "ERROR:
+  AddressSanitizer" / "runtime error" with tidypopgen frames. A fix goes
+  in a new PR into `dev`. The Linux sanitizer containers of rhub failed
+  installing dependencies (ape, terra), not on tidypopgen. To rerun ASAN
+  on the laptop: build with a private Makevars of CRAN's flags
+  (`-g -O2 -fsanitize=address,undefined,bounds-strict
+  -fno-omit-frame-pointer` for C, C++ and `LDFLAGS`), install with
+  `--no-test-load`, run the tests with
+  `LD_PRELOAD=$(gcc -print-file-name=libasan.so)` and
+  `ASAN_OPTIONS=detect_leaks=1:log_path=<dir>/asan`, then read only the
+  reports with tidypopgen frames.
+- **Cleanup (for Andrea; Claude's attempt was blocked by a permission
+  check):** delete the merged branches: `git push origin --delete
+  codereview_cpp`, and the local `codereview_cpp`, `cr_cpp_kernels`,
+  `cr_cpp_pairwise`, `cr_cpp_readers`, `cr_cpp_ploidy_label`,
+  `cr_cpp_indiv_threads` (every commit is in `dev`, directly or as a
+  cherry-pick naming it), and the worktree
+  `/home/andrea/claude_scratch/tidypopgen_cr/wt_cr` (`git worktree
+  remove`).
+- **Then:** tidypopgl's `indiv_missingness.gl_tbl()` (backlog).
 
 ### 2. **P2** [andrea] A GitHub release for `v1.1.0`
 

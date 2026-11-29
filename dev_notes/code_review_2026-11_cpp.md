@@ -12,7 +12,9 @@ blocks and inline comments.
 ## 1. Summary
 
 - **Branch:** `codereview_cpp`, from `dev` `29603e19`, with `dev`
-  `e6ab15a9` merged in; pushed, PR #253 into `dev`.
+  `e6ab15a9` merged in; merged into `dev` by PR #253 on 29 Nov (merge
+  commit `d72ba056`, not squashed, so the hashes below are in the history
+  of `dev`).
 - **Commits:** 125. 58 were made on three area branches (`cr_cpp_kernels`
   17, `cr_cpp_pairwise` 24 for the pairwise kernels and LD,
   `cr_cpp_readers` 17) and cherry-picked with `-x`, so each commit message
@@ -67,6 +69,9 @@ blocks and inline comments.
 | Full test suite on the final code (`a16cddfa`; the later commits change only DESCRIPTION and notes), installed build | laptop | 6,621 expectations, 0 failures, 0 skips |
 | Final regression window against `dev` (`window_final.sh`, `370c0df4`: per-locus on HGDP, AADR-DG and SGDP, pairwise, grouped, `predict()`, `rbind()`, `gt_pca()` on AADR-DG, readers; 1 and 4 threads) | manica01 | within noise or faster, outputs identical (grouped: the intended NaN → NA), except `loci_maf()` on SGDP (1.11 and 1.24), fixed in `a16cddfa` |
 | Last window against `dev` (`window_tip.sh`, `a16cddfa`: per-locus suites on HGDP, AADR-DG and SGDP; `indiv_*` with `n_cores`; 1 and 4 threads) | manica01 | per-locus 0.97-1.03 (`loci_maf()` on SGDP 0.98 and 0.99); `indiv_*` with 4 threads 0.27-0.29 (HGDP, AADR-DG) and 0.35-0.70 (SGDP); with 1 thread 0.73-0.99, except AADR-DG (1.02 and 1.08: section 6) |
+| GitHub CI on the head of PR #253 (`fc1ec812`): R CMD check on macOS, Windows and Ubuntu (R devel, release, oldrel-1), no-suggests, lint, coverage, pkgdown | GitHub | all pass; codecov's patch target not reached (informational) |
+| AddressSanitizer + UBSAN (CRAN's gcc-ASAN flags: `-fsanitize=address,undefined,bounds-strict`, GCC 13.3, libasan preloaded into R): the full test suite on `fc1ec812` | laptop | 6,621 expectations, 0 failures; no ASAN error, no UBSAN runtime error; leak reports only from child processes (`sed`, `tr`, python) and fontconfig (loaded by systemfonts/ragg for plots), none from tidypopgen |
+| rhub: valgrind, gcc-ASAN, clang-ASAN, clang-UBSAN, macOS ASAN+UBSAN (`ae7312f0`, same code) | GitHub | the three Linux sanitizer containers failed while installing dependencies (ape: `libRlapack.so` missing; terra: GDAL link), before tidypopgen was built; valgrind and macOS: see the handover |
 | Compile warnings with `-Wall -pedantic` (GCC 13.3) | laptop | none from `src/` (only `-Wignored-attributes` inside the RcppEigen headers, as on `dev`) |
 
 Commits without a failing test: refactors and speed changes (identical
