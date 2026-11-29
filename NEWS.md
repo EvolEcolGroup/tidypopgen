@@ -82,6 +82,8 @@
   spoke of an incompatible `code256`)
 * `gt_update_backingfile()` gives a clear error for a `gen_tibble` without
   individuals or loci
+* `indiv_het_obs()` and `indiv_missingness()` stop with "There are no loci"
+  without loci (they failed in `bigstatsr`)
 * `gt_as_plink(chromosomes_as_int = TRUE)`: fix the codes of X, Y, XY and MT,
   which now follow PLINK (23 to 26 in humans; MT was coded before X)
 * `loci_alt_freq()` and `loci_maf()`: loci without valid alleles are `NA`

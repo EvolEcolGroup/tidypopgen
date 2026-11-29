@@ -22,7 +22,7 @@
  *   individuals to keep that path. All the loci are counted in one call, on
  *   ncores threads, in blocks of block_size loci, checking for user
  *   interrupts between blocks; the counts do not depend on ncores or
- *   block_size.
+ *   block_size. Stops if there are no loci.
  * @param BM the FBM.code256 of the genotypes
  * @param rowInd the (1-based) rows of the individuals
  * @param colInd the (1-based) columns of the loci

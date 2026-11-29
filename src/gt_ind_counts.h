@@ -94,7 +94,7 @@ inline void gt_ind_het_na_dispatch(bool all_rows, bool single_class,
  *   Each thread adds into its own counters (n x 8 bytes per thread),
  *   allocated once, before the first block, and summed after the last one.
  *   The counts are integers, so they do not depend on the number of threads
- *   or on the size of the blocks.
+ *   or on the size of the blocks. Stops if there are no loci.
  * @param BM the FBM.code256 of the genotypes
  * @param rowInd the (1-based) rows of the individuals
  * @param colInd the (1-based) columns of the loci
@@ -123,6 +123,11 @@ inline IntegerMatrix gt_ind_het_na_counts(Environment BM,
   std::size_t n = acc.nrow(); // number of individuals
   std::size_t m = acc.ncol(); // number of loci
 
+  // without loci, there is nothing to count (as in the pairwise kernels;
+  // rates would be 0 / 0)
+  if (m == 0) {
+    Rcpp::stop("There are no loci.");
+  }
   // each count is at most the number of loci, and must fit in its 32 bits of
   // the packed counters and in an R integer
   if (m > static_cast<std::size_t>(INT_MAX)) {

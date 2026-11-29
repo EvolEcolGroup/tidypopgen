@@ -298,6 +298,11 @@ test_that("indiv_het_obs works on grouped gen_tibbles", {
   # all individuals in a single pass, in the order of the rows
   expect_equal(indiv_het_obs(grouped_gt), het_obs)
   expect_identical(indiv_het_obs(grouped_gt, n_cores = 2), het_obs)
+  # without loci, a clear error (for every method)
+  no_loci_gt <- select_loci(grouped_gt, integer(0))
+  expect_error(indiv_het_obs(no_loci_gt), "There are no loci")
+  expect_error(indiv_het_obs(ungroup(no_loci_gt)), "There are no loci")
+  expect_error(indiv_het_obs(no_loci_gt$genotypes), "There are no loci")
   expect_equal(
     indiv_het_obs(grouped_gt, as_counts = TRUE),
     indiv_het_obs(test_gt, as_counts = TRUE)
