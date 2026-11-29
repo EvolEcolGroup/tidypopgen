@@ -14,8 +14,10 @@ files, SFS, CRAN checks) is described in the topic documents listed in
   tidypopgen. rhub's Linux sanitizer containers failed installing
   dependencies (ape, terra); its valgrind and macOS ASAN+UBSAN runs were
   still going at the merge (Andrea: merge now, fix later if needed).
-- **Left:** deleting `codereview_cpp` and the `cr_cpp_*` side branches
-  (blocked by a permission check: for Andrea).
+- **Decision (Andrea):** the one-thread cost of `indiv_*` on AADR-DG
+  (up to 8%) is accepted for now; their memory layout is in the backlog.
+- **Left:** deleting the merged branches `codereview_cpp` and `cr_cpp_*`
+  (approved by Andrea).
 
 ## 2026-11-29 (laptopX1, manica01): review follow-ups, PR of `codereview_cpp`
 

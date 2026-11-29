@@ -27,19 +27,16 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 ## Next tasks
 
-### 1. **P1** [decide] Follow-ups of the merged C++ review (PR #253)
+### 1. **P1** [claude] Follow-ups of the merged C++ review (PR #253)
 
 - **State:** PR #253 merged into `dev` on 29 Nov (merge commit
   `d72ba056`; `dev` is 1.1.0.9002). The report,
   `dev_notes/code_review_2026-11_cpp.md`, keeps one box per commit
   (section 5) for Andrea to tick or revert; section 4 lists the behaviour
   changes, section 6 the 23 findings not fixed.
-- **Decision pending:** `indiv_het_obs()` / `indiv_missingness()` with
-  `n_cores = 1` take 1.02-1.08 of the old time on AADR-DG (same
-  instructions, +8.7% cycles; HGDP 0.99, SGDP 0.73-0.83; 4 threads
-  0.27-0.70). Accept, or investigate (4K aliasing of the counters, their
-  alignment; `benchmarking/results_2026-11/counters_tip.txt`,
-  `benchmarking/window_tip.sh`).
+- **Decided (Andrea, 29 Nov):** the one-thread cost of `indiv_*` on
+  AADR-DG (1.02-1.08) is accepted for now; the memory layout is in the
+  backlog.
 - **Memory checks:** ASAN + UBSAN (CRAN's gcc flags) clean on the laptop.
   rhub run 46249377471 (Actions tab, workflow R-hub, on `ae7312f0`):
   valgrind and macOS ASAN+UBSAN were still running at the merge; check
@@ -264,6 +261,16 @@ The job `vcf_merge_king` ran them on 20 Nov (results in `vcf_merge.md` and
   populations and locus: precompute per-population terms as Hudson does);
   B2 (a genotype checked against the largest ploidy only), left as is by
   Andrea.
+- **P3** [claude] Memory layout of `indiv_het_obs()` /
+  `indiv_missingness()` (Andrea, 29 Nov: maybe later, not now). With one
+  thread they take 1.02-1.08 of the pre-#253 time on AADR-DG
+  (3,764 x 1.23M; HGDP 0.99, SGDP 0.73-0.83), with the same instructions
+  but 8.7% more cycles (`benchmarking/results_2026-11/counters_tip.txt`).
+  Candidates: 4K aliasing between the stores to the per-thread counters
+  and the loads of the four columns (the counters are now allocated once,
+  not per block of loci), and the alignment of the counters
+  (`src/gt_ind_counts.h`). Time with `benchmarking/window_tip.sh` (its
+  `wt_ind_*` phases and counters) against `d72ba056`.
 - [claude] tidypopgl, after PR #253 is merged: add
   `indiv_missingness.gl_tbl()` (as its `loci_missingness.gl_tbl()`), so
   that `indiv_missingness(gl_tibble)` keeps tidypopgl's one-core default;

@@ -29,8 +29,8 @@ blocks and inline comments.
   `dev` (`e6ab15a9`, DESCRIPTION authors) and the version bump to
   1.1.0.9002.
 - **Findings not fixed:** 23: 22 minor findings and speed opportunities,
-  and B2, left as is by decision. One decision is pending: the one-thread
-  cost of `indiv_*` on AADR-DG (section 6).
+  and B2, left as is by decision. No decision is pending (the one-thread
+  cost of `indiv_*` on AADR-DG was accepted for now; section 6).
 - **Experiments:** `6342dfaa` (`ld_pack()` without a branch per genotype)
   and `0e0e7537` (word loop of the pairwise row kernels unrolled twice) were
   kept on their benchmarks; `783116ec` (loops of the AVX2 KING kernel
@@ -508,8 +508,8 @@ identical to `a3088bc6`, over 5 kinds of data, every way of calling,
   of the four columns (the counter array is now allocated once, not per
   block), or the alignment of the counters. The default `n_cores`
   (`bigstatsr::nb_cores()`) gives several threads on most machines.
-  **Decision needed:** accept (multi-threaded runs are 3.5-7x faster), or
-  investigate the cycles before merging.
+  **Decision (Andrea, 29 Nov):** accepted for now; a look at the memory
+  layout of the counters may come later (backlog of `handover.md`).
 
 - `pairwise_pop_fst()` with Nei87 or WC84 spends about 17 ns per pair of
   populations and locus on the per-pair arithmetic (Hudson precomputes its

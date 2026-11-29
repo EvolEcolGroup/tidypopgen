@@ -10,7 +10,7 @@ steps are copied into the issue (`scripts/sync_issue.py`).
 
 Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
 
-**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`) and `dev` is 1.1.0.9001 with the experimental ancestry tracts (#245) and sex chromosomes and mtDNA (#250). The review of the whole C++ code is merged into `dev` (PR #253, 1.1.0.9002; CI clean on every OS, ASAN and UBSAN clean on the laptop, rhub's valgrind pending), with every benchmarked function equal to the old code or faster (KING up to 26%), except `indiv_*` with one thread on AADR-DG (up to 8%, a decision for Andrea). Handover: `dev_notes/handover.md` and `code_review_2026-11_cpp.md` on `codereview_cpp`.
+**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`) and `dev` is 1.1.0.9002 with the experimental ancestry tracts (#245), sex chromosomes and mtDNA (#250) and the C++ review (#253). The review of the whole C++ code is merged into `dev` (PR #253, 1.1.0.9002; CI clean on every OS, ASAN and UBSAN clean on the laptop, rhub's valgrind pending), with every benchmarked function equal to the old code or faster (KING up to 26%), except `indiv_*` with one thread on AADR-DG (up to 8%, accepted for now; its memory layout may be looked at later). Handover: `dev_notes/handover.md` and `code_review_2026-11_cpp.md` on `codereview_cpp`.
 
 The C++ review (28 Nov) merged the separate diploid and polyploid kernels
 into shared engines (per-locus counts, a bit-packed pairwise kernel, LD),
@@ -47,7 +47,7 @@ stored as homozygotes (as PLINK), and about 40 diploid-autosome functions
 leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
-- [ ] **P1** [decide] After the merge of PR #253: accept `indiv_*` with one thread on AADR-DG (1.02-1.08 of the old time, same instructions, more cycles), or investigate? Check rhub's valgrind and macOS sanitizer results (run 46249377471; a fix goes in a new PR); tick or revert the boxes of `code_review_2026-11_cpp.md` at leisure.
+- [ ] **P1** [claude] After the merge of PR #253: check rhub's valgrind and macOS sanitizer results (run 46249377471; a fix goes in a new PR); Andrea ticks or reverts the boxes of `code_review_2026-11_cpp.md` at leisure.
 - [ ] **P2** [andrea] Make a GitHub release for `v1.1.0` (blocked for Claude by a permission check): `gh release create v1.1.0 --verify-tag` with the 1.1.0 NEWS.
 - [ ] **P2** [desktop] Re-time the HGDP650 PCA/DAPC/pcadapt/LD benchmarks on the P-cores (scripts in `dev_notes/benchmarking/`): medians in `gt_pca.md`, `ld_missing.md`.
 - [ ] **P2** [claude] Keep optimising, after `codereview_cpp` is merged: pcadapt's t-scores, the GRM's count of shared loci, the DAPC regression, the other KING and VCF merge ideas: done when >5% faster with identical outputs.
