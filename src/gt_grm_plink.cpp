@@ -566,6 +566,14 @@ NumericMatrix grm_plink_cpp(Environment BM,
   // the block of standardised genotypes: doubles for dsyrk, floats for the
   // single-precision engines
   const bool single = (grm_engine != GRM_BLAS);
+  // with the single-precision engines, blocks of whole sub-blocks of
+  // GRM_FLOAT_LOCI loci: the products of each sub-block pass over the whole
+  // GRM, so the default block of 1,038 loci for 16,161 individuals (about
+  // 128 MB of doubles) cost about as much as two of 1,024 (an extra pass for
+  // 14 loci in each block)
+  if (single && bs > GRM_FLOAT_LOCI) {
+    bs = bs / GRM_FLOAT_LOCI * GRM_FLOAT_LOCI;
+  }
   std::vector<double> Z(single ? 0 : n * bs);
   std::vector<float> Zf(single ? n * bs : 0);
   // with "blas_single", a buffer of GRM_TILE x GRM_PANEL floats for the
