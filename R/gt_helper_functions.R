@@ -143,17 +143,30 @@ is_pseudohaploid <- function(x) {
 #   vec_cast.vctrs_bigSNP.vctrs_bigSNP()), so individuals of ploidy 1 added
 #   to diploids are haploids, and 0 is right.
 # With no individuals left (e.g. the prototypes of vctrs, which have no
-# rows), the label is left untouched. The cost is one lookup per individual
-# held (no pass over the genotypes).
+# rows), the label is left untouched. For an FBM whose rows all have the same
+# ploidy ("fbm_ploidy_single", see .gt_set_fbm_ploidy()), the label can not
+# be stale, and nothing is done (the standard diploid case costs nothing);
+# otherwise, the cost is one lookup per individual held (no pass over the
+# genotypes).
 .gt_refresh_ploidy <- function(x) {
+  # a single-ploidy FBM (computed here for objects without the flag, which
+  # gt_load() adds to objects saved before it existed)
+  single <- attr(x, "fbm_ploidy_single")
+  if (is.null(single)) {
+    single <- .gt_is_single_ploidy(attr(x, "fbm_ploidy"))
+  }
+  if (isTRUE(single)) {
+    return(x)
+  }
   ploidy <- attr(x, "ploidy")
   # a missing label is left as it is
   if (length(ploidy) != 1) {
     return(x)
   }
   # the ploidy of each individual held: fbm_ploidy covers all the rows of
-  # the FBM, and the data of the column are the rows it holds
-  remaining_ploidy <- attr(x, "fbm_ploidy")[vctrs::vec_data(x)]
+  # the FBM, and the data of the column are the rows it holds (unclass()
+  # gives them without the S3 dispatch of vctrs::vec_data())
+  remaining_ploidy <- attr(x, "fbm_ploidy")[unclass(x)]
   # missing rows (NA, e.g. added by a join) are not individuals
   remaining_ploidy <- remaining_ploidy[!is.na(remaining_ploidy)]
   if (length(remaining_ploidy) == 0) {

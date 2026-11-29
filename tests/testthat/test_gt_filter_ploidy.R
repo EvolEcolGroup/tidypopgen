@@ -192,3 +192,26 @@ test_that("indiv_ploidy is NA for rows without an individual", {
   expect_equal(indiv_ploidy(test_gt[c(1, NA), ]), c(2, NA))
   expect_equal(indiv_ploidy(test_gt[c(1, 3, NA), ]), c(2, 4, NA))
 })
+
+test_that("the label of single-ploidy FBMs is not refreshed", {
+  # "fbm_ploidy_single" flags FBMs whose rows all have the same ploidy, whose
+  # labels can not be stale
+  test_gt <- mixed_ploidy_gt()
+  expect_false(attr(test_gt$genotypes, "fbm_ploidy_single"))
+  dip_gt <- gt_update_backingfile(test_gt[1:2, ],
+    backingfile = tempfile(), quiet = TRUE
+  )
+  expect_true(attr(dip_gt$genotypes, "fbm_ploidy_single"))
+  # gt_pseudohaploid() updates it with the ploidy of the individuals
+  pseudo_gt <- gt_pseudohaploid(dip_gt, test_n_loci = 2)
+  expect_equal(indiv_ploidy(pseudo_gt), c(2, 1))
+  expect_false(attr(pseudo_gt$genotypes, "fbm_ploidy_single"))
+  expect_equal(show_ploidy(pseudo_gt[1, ]), 2)
+  # objects saved without it get it from gt_load(), and in the meantime it
+  # is computed when needed
+  old_gt <- test_gt
+  attr(old_gt$genotypes, "fbm_ploidy_single") <- NULL
+  expect_equal(show_ploidy(old_gt[1:2, ]), 2)
+  gt_file <- gt_save(old_gt, file_name = tempfile(), quiet = TRUE)[1]
+  expect_false(attr(gt_load(gt_file)$genotypes, "fbm_ploidy_single"))
+})

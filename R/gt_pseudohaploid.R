@@ -39,7 +39,9 @@ gt_pseudohaploid <- function(x, test_n_loci = 10000) {
   # (its individuals too, so that the label describes them while they are
   # tested again, see .gt_refresh_ploidy())
   if (attr(x$genotypes, "ploidy") == -2) {
-    attr(x$genotypes, "fbm_ploidy")[.gt_fbm_rows(x)] <- 2
+    fbm_ploidy <- attr(x$genotypes, "fbm_ploidy")
+    fbm_ploidy[.gt_fbm_rows(x)] <- 2
+    x$genotypes <- .gt_set_fbm_ploidy(x$genotypes, fbm_ploidy)
     attr(x$genotypes, "ploidy") <- 2
   }
 
@@ -55,12 +57,15 @@ gt_pseudohaploid <- function(x, test_n_loci = 10000) {
 
   # if fbm_ploidy is missing, initialise it for the whole FBM (it also covers
   # individuals not in the tibble, whose ploidy is kept as is)
-  if (is.null(attr(x$genotypes, "fbm_ploidy"))) {
-    attr(x$genotypes, "fbm_ploidy") <- rep(2, nrow(.gt_get_fbm(x)))
+  fbm_ploidy <- attr(x$genotypes, "fbm_ploidy")
+  if (is.null(fbm_ploidy)) {
+    fbm_ploidy <- rep(2, nrow(.gt_get_fbm(x)))
   }
 
-  attr(x$genotypes, "fbm_ploidy")[.gt_fbm_rows(x)] <-
+  fbm_ploidy[.gt_fbm_rows(x)] <-
     identify_pseudohaploids(x, n_test = test_n_loci)
+  # (with "fbm_ploidy_single", see .gt_set_fbm_ploidy())
+  x$genotypes <- .gt_set_fbm_ploidy(x$genotypes, fbm_ploidy)
 
   if (min(attr(x$genotypes, "fbm_ploidy")[.gt_fbm_rows(x)]) == 2) {
     # if all individuals are diploid, set ploidy to 2

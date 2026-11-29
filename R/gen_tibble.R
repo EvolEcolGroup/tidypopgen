@@ -656,8 +656,30 @@ new_vctrs_bigsnp <- function(fbm_obj, fbm_file, loci, indiv_id, ploidy = 2,
     ploidy = max_ploidy,
     class = "vctrs_bigSNP"
   )
-  attr(new_vectr, "fbm_ploidy") <- fbm_ploidy
-  new_vectr
+  .gt_set_fbm_ploidy(new_vectr, fbm_ploidy)
+}
+
+# set the per-row ploidies ("fbm_ploidy", for all the rows of the FBM) of a
+# vctrs_bigSNP, and "fbm_ploidy_single": whether they are all the same. A
+# single-ploidy FBM can not give a stale ploidy label, so vec_restore() skips
+# the refresh of the label for such data (the standard diploid case), at no
+# cost (see .gt_refresh_ploidy()). Always set "fbm_ploidy" with this
+# function, so that the two attributes agree; gt_load() adds
+# "fbm_ploidy_single" to objects saved before it existed.
+# @param x a vctrs_bigSNP
+# @param fbm_ploidy the ploidy of each row of the FBM (or NULL)
+# @returns x with the two attributes
+# @keywords internal
+# @noRd
+.gt_set_fbm_ploidy <- function(x, fbm_ploidy) {
+  attr(x, "fbm_ploidy") <- fbm_ploidy
+  attr(x, "fbm_ploidy_single") <- .gt_is_single_ploidy(fbm_ploidy)
+  x
+}
+
+# whether all the per-row ploidies of an FBM are the same (also with none)
+.gt_is_single_ploidy <- function(fbm_ploidy) {
+  length(fbm_ploidy) == 0 || isTRUE(all(fbm_ploidy == fbm_ploidy[1]))
 }
 
 #' @export
@@ -683,10 +705,24 @@ summary.vctrs_bigSNP <- function(object, ...) {
 #' @exportS3Method vctrs::vec_restore
 #' @noRd
 vec_restore.vctrs_bigSNP <- function(x, to, ...) {
-  # copy the attributes of `to` (the methods for vctrs_vctr)
-  out <- NextMethod()
-  # and refresh the ploidy label from the individuals held
-  .gt_refresh_ploidy(out)
+  # what the methods for vctrs_vctr do (vctrs:::vec_restore.vctrs_vctr() and
+  # the default method), written out because this runs on every subset, and
+  # NextMethod() would cost more than the restore itself: `x` (the rows) gets
+  # all the attributes of `to`, but keeps its own names
+  if (typeof(x) != typeof(to)) {
+    # (the method of vctrs_vctr gives the error)
+    return(NextMethod())
+  }
+  attrs <- attributes(to)
+  attrs[["names"]] <- names(x)
+  attributes(x) <- attrs
+  # a single-ploidy FBM (the standard diploid case) can not give a stale
+  # label: nothing else to do
+  if (isTRUE(attrs[["fbm_ploidy_single"]])) {
+    return(x)
+  }
+  # otherwise, refresh the ploidy label from the individuals held
+  .gt_refresh_ploidy(x)
 }
 
 # the common ploidy label of two vctrs_bigSNP of the same FBM, whose labels

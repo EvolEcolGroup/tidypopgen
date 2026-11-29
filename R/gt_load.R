@@ -56,6 +56,13 @@ gt_load <- function(file = NULL, reattach_to = NULL) {
   x <- readRDS(file)
   # update if we have old objects
   x <- update_old_bigsnp(x)
+  # objects saved before "fbm_ploidy_single" existed get it (see
+  # .gt_set_fbm_ploidy())
+  if (is.null(attr(x$genotypes, "fbm_ploidy_single"))) {
+    x$genotypes <- .gt_set_fbm_ploidy(
+      x$genotypes, attr(x$genotypes, "fbm_ploidy")
+    )
+  }
 
   # now deal with the backing files
   if (is.null(reattach_to)) {
@@ -117,7 +124,7 @@ update_old_bigsnp <- function(x) {
     } else {
       fbm_ploidy <- attr(x$genotypes, "bigsnp")$fam$ploidy
     }
-    attr(x$genotypes, "fbm_ploidy") <- fbm_ploidy
+    x$genotypes <- .gt_set_fbm_ploidy(x$genotypes, fbm_ploidy)
 
     # save it (we have to overwrite the old file, as rds and bk have to have
     # the same name)
