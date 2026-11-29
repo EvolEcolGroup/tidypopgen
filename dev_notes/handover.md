@@ -1,9 +1,10 @@
 # tidypopgen: handover
 
 Updated 2026-11-29 (laptopX1 and manica01: LD pruning and clumping across
-chromosomes on `ld_prune_parallel`, and the memory check; earlier, thread
-management merged by PR #254; the code review of the C++ code,
-merged into `dev` by PR #253; memory checks on the laptop and rhub.
+chromosomes and the memory check, merged by PR #255, and
+`is_loci_table_ordered()` on millions of contigs, merged by PR #256;
+earlier, thread management merged by PR #254; the code review of the C++
+code, merged into `dev` by PR #253; memory checks on the laptop and rhub.
 Earlier, laptopX1: 1.1.0 accepted by CRAN on 27 Nov, tagged
 `v1.1.0`; `main` is the release (#249); #245 and #250 (ancestry tracts,
 sex chromosomes) merged into `dev`, now 1.1.0.9001; #251 (version-bump
@@ -21,8 +22,7 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `ld_prune_parallel` | `loci_ld_prune()` with the chromosomes in parallel, `loci_ld_clump()` in one call, the memory check (PR #255, 1.1.0.9004); see task 1 | `dev` at `8f51b9a2` | yes | no |
-| `loci_order_contigs` | `is_loci_table_ordered()` fast on millions of chromosomes (PR #256, 1.1.0.9004); see task 1 | `dev` at `8f51b9a2` | yes | no |
+| `ld_prune_parallel`, `loci_order_contigs` | merged by PRs #255 and #256 (squash): delete, local and remote (task 7) | `dev` at `8f51b9a2` | yes | yes |
 | `thread_management` | thread management, merged by PR #254 (`8f51b9a2`): delete (task 7) | `dev` at `d72ba056` | yes | yes |
 | `codereview_cpp` | the code review of the C++ code; merged by PR #253 (`d72ba056`): delete (task 1) | `dev` at `29603e19` | yes | yes |
 | `cr_cpp_kernels`, `cr_cpp_pairwise`, `cr_cpp_readers`, `cr_cpp_ploidy_label`, `cr_cpp_indiv_threads` | the side branches of the review, all their commits in `dev` (cherry-picked with `-x` or fast-forwarded): delete (task 1) | `dev` / `codereview_cpp` | no | yes |
@@ -32,38 +32,20 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 ## Next tasks
 
-### 1. **P2** [review] PRs #255 and #256, then the boxes of PR #253
+### 1. **P2** [review] The boxes of PR #253
 
-- **Branch `ld_prune_parallel`** (1.1.0.9004): `60df9cc9` prunes the
-  chromosomes in parallel in one C++ call (ring buffer of packed loci per
-  thread; the old path when one chromosome dominates); `c1932dbb` clumps
-  all the chromosomes in one call (large ones as before, many small ones in
-  parallel); `a81a36f6` fixes an 8.6% slowdown of `c1932dbb` on SGDP
-  (positions read through `LdPos` in the window scan); dev-notes commits
-  (memory check, benchmark windows, numbers). Design, validation and
-  numbers: `ld_missing.md`; the memory check: `benchmarking/memory_check/`.
-- **Checks:** full test suite passes (6,693, laptop, 29 Nov); loci kept
-  identical to `dev` in 256 (pruning) and 152 (clumping) comparisons; lint
-  clean; manica01 A/B windows in `benchmarking/results_2026-11-29_ld/`.
-  CI on the PR to check.
-- **CodeRabbit's review of #255** (11 comments): addressed in `eb4e427d`
-  (buffers allocated before the parallel regions, interrupts polled across
-  chromosomes, ring memory bounded) and `87493950` (memory check and
-  benchmark scripts); summary comment on the PR.
-- **PR #256** (`loci_order_contigs`, from `dev`): the groups of chromosome
-  names in C++, and a check run by run when each level is its own
-  chromosome; RAD on manica01 4.85 -> 0.46 s (factor of names), 0.33 ->
-  0.27 s (integers); identical results; decided by Andrea to keep both
-  parts (29 Nov), as the second also helps integer chromosomes.
-- **To decide when reviewing:** squash or merge commit (no `[skip ci]`
-  commit in either branch); both PRs bump to 1.1.0.9004 and add NEWS
-  items, so the second to merge needs `dev` merged in and 1.1.0.9005.
-- **Open questions:** none for #255; on RAD, R's garbage collection with
-  30M strings (contig and locus names) remains (`chromosomes_as_int`,
-  `names_as_int`). Codecov's patch target: the lines left uncovered are
-  the versions compiled without POPCNT (never run on CI's CPUs), an
-  internal error that should not happen, and the mix of a chromosome
-  over 4 MB with many small ones (too large for test data).
+- **Merged on 29 Nov:** PR #255 (`3765485d`, squash; pruning in parallel
+  over chromosomes, clumping in one call, the memory check; design,
+  validation and numbers in `ld_missing.md`, the check in
+  `benchmarking/memory_check/`) and PR #256 (`da92c727`, squash;
+  `is_loci_table_ordered()` on millions of contigs: RAD on manica01 4.85 ->
+  0.46 s with contig names, 0.33 -> 0.27 s with integer chromosomes). CI
+  passed on both PRs and on `dev` after #255; `dev` is 1.1.0.9005.
+- **Left from them:** on RAD, R's garbage collection with 30M strings
+  (contig and locus names) remains: `chromosomes_as_int` and
+  `names_as_int` avoid it. Codecov leaves uncovered the versions compiled
+  without POPCNT, an internal error that should not happen, and the mix of
+  a chromosome over the small-chromosome limit with many small ones.
 
 - **State:** PR #253 merged into `dev` on 29 Nov (merge commit
   `d72ba056`; `dev` is 1.1.0.9002). The report,
@@ -184,8 +166,9 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 ### 7. **P3** [cleanup] Branches and scratch files
 
-- LD across chromosomes (29 Nov): `ld_prune_parallel` after its PR is
-  merged; on the laptop's annex, `tidypopgen/ld_prune_par/` (2.1 GB: the
+- LD across chromosomes (29 Nov): `ld_prune_parallel` and
+  `loci_order_contigs` (merged, squashed: their commits are not in `dev`,
+  delete them once nothing needs their history); on the laptop's annex, `tidypopgen/ld_prune_par/` (2.1 GB: the
   -O2 libraries of `dev`, `60df9cc9`, `c1932dbb`, `a81a36f6`, copies of
   HGDP650 complete and masked, scripts, the manica01 results) and
   `tidypopgen/memory_check/` (2.5 GB: the outputs of the memory checks;

@@ -4,6 +4,19 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-11-29 (laptopX1 and manica01): PRs #255 and #256 merged
+
+- **PR #255** merged (`3765485d`, squash, 1.1.0.9004) after two rounds of
+  CodeRabbit's review: buffers allocated before the parallel regions,
+  interrupts polled on R's thread throughout (also while it waits), ring
+  and small-chromosome buffers bounded (64 MB), rings sized for
+  max(window, step), memory-check and benchmark scripts report failures.
+  Loci kept still identical to `dev` (208 comparisons).
+- **PR #256** merged (`da92c727`, squash, 1.1.0.9005): `is_loci_table_ordered()`
+  groups chromosome names in C++ and checks run by run (Andrea: keep both
+  parts, as the second also helps integer chromosomes); RAD 4.85 -> 0.46 s.
+- **Topics:** `ld_missing.md`, `benchmarking/memory_check/README.md`.
+
 ## 2026-11-29 (laptopX1 and manica01): LD pruning and clumping across chromosomes; memory check
 
 - **Branch `ld_prune_parallel`** (from `dev` `8f51b9a2`): `loci_ld_prune()`
