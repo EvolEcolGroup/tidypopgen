@@ -243,8 +243,8 @@ test_that("loci_ld_clump excludes loci and checks the cores", {
     )
   )
   expect_error(
-    loci_ld_clump(complete_gt, thr_r2 = 0.2, size = 10, n_cores = 0),
-    "'ncores' should be at least 1"
+    loci_ld_clump(complete_gt, thr_r2 = 0.2, size = 10, n_cores = -1),
+    "'n_cores' should be a whole number"
   )
   # excluding the loci with missing genotypes gives the same clumps
   keep_excluded <- loci_ld_clump(missing_gt,

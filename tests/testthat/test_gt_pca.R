@@ -1267,21 +1267,22 @@ test_that("the number of cores is checked, as bigstatsr did", {
   set.seed(7)
   sim_gt <- gt_simulate_bn(n_indiv = c(10, 10), n_loci = 200, fst = 0.1)
   sim_gt <- select_loci_if(sim_gt, loci_maf(genotypes) > 0)
-  # (bigstatsr's own checks are off, for the genotypes; this one is kept)
+  # (bigstatsr's own checks are off, for the genotypes; n_cores is checked
+  # by check_n_cores(), where 0 is all the available cores)
   expect_error(
-    gt_pca(sim_gt, k = 2, method = "random", n_cores = 0),
-    "'ncores' should be at least 1"
+    gt_pca(sim_gt, k = 2, method = "random", n_cores = -1),
+    "'n_cores' should be a whole number"
   )
   expect_error(
-    gt_pca_autoSVD(sim_gt, k = 2, roll_size = 0, verbose = FALSE, n_cores = 0),
-    "'ncores' should be at least 1"
+    gt_pca_autoSVD(sim_gt, k = 2, roll_size = 0, verbose = FALSE, n_cores = -1),
+    "'n_cores' should be a whole number"
   )
   expect_error(
     gt_pca(sim_gt,
       k = 2, method = "random",
       n_cores = getOption("bigstatsr.ncores.max") + 1
     ),
-    "more cores than allowed"
+    "is more than the"
   )
   expect_true(getOption("bigstatsr.check.args"))
 })
