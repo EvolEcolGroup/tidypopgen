@@ -108,6 +108,7 @@
   when R uses OpenBLAS (also in `pairwise_grm(method = "plink")`), which
   changes results from about the 7th significant digit
 * `gt_pca()` returns the engine of its matrix products as `engine`
+* `pairwise_grm(method = "plink")` takes the `engine` of `gt_pca()`
 
 ## Bug fixes
 

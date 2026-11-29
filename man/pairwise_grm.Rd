@@ -9,7 +9,8 @@ pairwise_grm(
   allele_sharing_mat = NULL,
   block_size = lifecycle::deprecated(),
   n_cores = tidypopgen_cores(),
-  method = c("WG17", "plink")
+  method = c("WG17", "plink"),
+  engine = c("auto", "blas", "blas_single", "internal")
 )
 }
 \arguments{
@@ -33,6 +34,10 @@ allele sharing matrix, or of the relationship matrix with
 
 \item{method}{the estimator: \code{"WG17"} (Weir and Goudet 2017, the default)
 or \code{"plink"} (PLINK 1.9's variance-standardised matrix).}
+
+\item{engine}{with \code{method = "plink"}, the matrix products: \code{"auto"} (the
+default), \code{"blas"} (double precision), \code{"blas_single"} or \code{"internal"}
+(single precision), as in \code{\link[=gt_pca]{gt_pca()}} (see its Speed section).}
 }
 \value{
 a matrix of GR between all pairs of individuals
