@@ -188,6 +188,17 @@ test_that("loci_ld_clump uses pairs genotyped together in min_shared", {
   expect_error(clump_cpp(2:1, c(1L, 1L)), "permutation")
   expect_error(clump_cpp(2:1, 1L), "chrom_size")
   expect_error(clump_cpp(2:1, c(1L, 2L)), "chrom_size")
+  # positions must be numeric, with one per locus
+  clump_pos <- function(pos) {
+    ld_clump_cpp(.gt_get_fbm(pair_gt), .gt_fbm_rows(pair_gt),
+      .gt_fbm_cols(pair_gt),
+      chrom_size = 2L, ordInd = 2:1, pos = pos, size = 5000, thr = 0.2,
+      min_shared = 2, remove_insufficient = FALSE, ncores = 1
+    )
+  }
+  expect_identical(clump_pos(c(1000L, 2000L)), c(0L, 1L))
+  expect_error(clump_pos(c("1000", "2000")), "numeric vector")
+  expect_error(clump_pos(1000), "one value per locus")
 })
 
 test_that("loci_ld_clump windows include loci at their size", {

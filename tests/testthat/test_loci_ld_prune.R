@@ -181,6 +181,36 @@ test_that("loci_ld_prune checks its parameters as PLINK does", {
   )
 })
 
+test_that("the C++ pruning checks its chromosomes and vectors", {
+  # (the chromosomes must be ranges of loci that do not overlap: two
+  # threads must never prune the same locus)
+  n_loci <- count_loci(ld_gt)
+  prune_cpp <- function(chrom_start = c(0L, 100L), chrom_size = c(100L, 100L),
+                        pos = show_loci(ld_gt)$position, maf = rep(0.3, n_loci),
+                        window_size = 10L) {
+    ld_prune_cpp(.gt_get_fbm(ld_gt), .gt_fbm_rows(ld_gt), .gt_fbm_cols(ld_gt),
+      chrom_start = chrom_start, chrom_size = chrom_size, pos = pos,
+      window_size = window_size, window_kb = FALSE, step = 1L, thr = 0.5,
+      maf = maf, min_shared = 2L, remove_insufficient = FALSE, ncores = 1L
+    )
+  }
+  # positions as doubles give the same loci as integers
+  expect_identical(
+    prune_cpp(pos = as.double(show_loci(ld_gt)$position)),
+    prune_cpp()
+  )
+  # loci in no chromosome are not kept
+  expect_identical(prune_cpp(chrom_start = 0L, chrom_size = 100L)[101:200],
+                   rep(0L, 100))
+  expect_error(prune_cpp(pos = as.character(1:n_loci)), "numeric vector")
+  expect_error(prune_cpp(maf = 0.3), "one value per locus")
+  expect_error(prune_cpp(window_size = 0L), "should be positive")
+  expect_error(prune_cpp(chrom_size = 100L), "same length")
+  expect_error(prune_cpp(chrom_start = c(0L, 50L)), "do not overlap")
+  expect_error(prune_cpp(chrom_size = c(100L, 101L)), "do not overlap")
+  expect_error(prune_cpp(chrom_size = c(100L, NA)), "do not overlap")
+})
+
 test_that("loci_ld_prune treats pairs with few shared individuals as asked", {
   # with a minimum above the number of individuals, no pair has an r2: with
   # "keep", only the loci with no variance are pruned (as in PLINK: the
