@@ -112,7 +112,8 @@ joint spectrum of all populations; an error is raised for larger
 spectra.}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
+\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}.
+\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
 
 \item{block_size}{maximum number of loci read at once.}
 }

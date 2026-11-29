@@ -62,6 +62,7 @@
 #'   (to coordinate the others), it is given `n_cores - 1` cores (or one,
 #'   with fewer than 3 cores), so that at most `n_cores` are used; its
 #'   clumping also runs on these cores.
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @returns a `gt_pca` object, which is a subclass of `bigSVD`; this is an S3
 #'   list with elements: A named list (an S3 class "big_SVD") of
 #' - `d`, the eigenvalues (singular values, i.e. as variances),
@@ -128,6 +129,8 @@ gt_pca_autoSVD <- function(
   verbose = TRUE,
   total_var = TRUE
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)

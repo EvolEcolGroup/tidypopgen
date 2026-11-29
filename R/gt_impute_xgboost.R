@@ -17,7 +17,8 @@
 #' @param n_cor Number of rows that are used to estimate correlations.
 #'   Default uses them all.
 #' @param seed An integer, for reproducibility. Default doesn't use seeds.
-#' @param n_cores the number of cores to be used
+#' @param n_cores the number of cores to be used.
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param append_error boolean, should the xgboost error estimates be appended
 #' as an attribute to the genotype column of
 #' the gen_tibble. If TRUE (the default), a matrix of two rows (the number
@@ -50,6 +51,8 @@ gt_impute_xgboost <- function(
   n_cores = 1,
   append_error = TRUE
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   if (n_cores > 1) {
     # Remove checking for two levels of parallelism
     .old_opt <- getOption("bigstatsr.check.parallel.blas", TRUE)

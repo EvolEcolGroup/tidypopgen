@@ -36,6 +36,7 @@
 #'   individuals of `x` (see Details for missing genotypes).
 #' @param k Number of principal components to use in the analysis.
 #' @param n_cores Number of cores to use.
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param max_missing the largest fraction of missing genotypes at a locus for
 #'   it to be tested (see Details); loci with more get `NA` statistics.
 #'   Default is `0.5`. The fraction is that given by [loci_missingness()]
@@ -68,6 +69,8 @@
 #' # Create a gt_pcadapt object
 #' gt_pcadapt(lobsters, pca, k = 2)
 gt_pcadapt <- function(x, pca, k, n_cores = 1, max_missing = 0.5) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)

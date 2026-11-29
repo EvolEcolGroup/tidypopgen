@@ -64,6 +64,10 @@
   `gt_update_backingfile()` on such diploids (they gave unclear errors)
 * `indiv_het_obs()` and `indiv_missingness()` gain `n_cores` and count all
   the loci in one multi-threaded pass (they used a single core)
+* `n_cores = 0` uses all the available cores, and `n_cores` is checked in
+  every function (a negative or fractional value, or more cores than the
+  machine has, is an error); new `?tidypopgen_cores` explains what `n_cores`
+  controls
 
 ## Bug fixes
 

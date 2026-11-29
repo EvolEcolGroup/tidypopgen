@@ -183,6 +183,10 @@ reference:
         - mutate.grouped_gen_tbl
         - "$<-.gen_tbl"
         - vec_math.vctrs_bigSNP
+  - title: "Cores and threads"
+    desc: "How many cores the functions use (argument `n_cores`)."
+    contents:
+        - tidypopgen_cores
   - title: "`matrix_int_names`"
     desc: "Matrix class to store names as integers for big data, and associated functions"
     contents:

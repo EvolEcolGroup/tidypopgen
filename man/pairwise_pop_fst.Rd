@@ -46,7 +46,8 @@ compute the mean numerator and denominator within each window). Default is
 FALSE.}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
+\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}.
+\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
 }
 \value{
 if \code{type=tidy}, a tibble of genome-wide pairwise Fst values with

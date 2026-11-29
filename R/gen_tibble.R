@@ -125,6 +125,7 @@
 #'   genotypes are decoded in parallel, and for a *packedancestry* TGENO file
 #'   they are transposed in parallel. It is ignored for other formats and for
 #'   `parser = "vcfR"`.
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param valid_alleles a vector of valid allele values; it defaults to 'A','T',
 #'   'C' and 'G'.
 #' @param missing_alleles a vector of values in the BIM file/loci dataframe that
@@ -270,6 +271,8 @@ gen_tibble.character <-
            chromosomes_as_int = FALSE,
            phased = FALSE,
            quiet = FALSE) {
+    # the number of cores (0 for all the available cores)
+    n_cores <- check_n_cores(n_cores)
     # parser for vcf
     parser <- match.arg(parser)
     # check that valid alleles does not contain zero

@@ -70,6 +70,7 @@
 #'   [gt_lookup_chromosomes()]). Default is FALSE.
 #' @param n_cores the number of cores used to decompress bgzipped files and to
 #'   parse the genotypes. Defaults to 1.
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param phased boolean: whether to store phased genotypes, giving a phased
 #'   `gen_tibble` (see `phased` in [gen_tibble()]). All the files must then be
 #'   phased: any unphased genotype (with '/') or individual that is not
@@ -109,6 +110,8 @@ gt_concat_vcfs <- function(
   phased = FALSE,
   quiet = FALSE
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   files <- check_vcf_files_args(files, valid_alleles, n_cores)
   n_cores <- as.integer(n_cores)
   backingfile <- default_vcfs_backingfile(backingfile, files, "_concat")

@@ -20,6 +20,7 @@
 #'   Default is FALSE.
 #' @param n_cores the number of cores used to decompress a bgzipped vcf and to
 #'   parse the genotypes. Default is 1.
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param quiet whether to print messages.
 #' @param phased whether to store phased diploid genotypes (see
 #'   [gen_tibble()]), rather than alternate allele counts.

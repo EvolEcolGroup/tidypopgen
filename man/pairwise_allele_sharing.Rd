@@ -38,7 +38,8 @@ symmetrical matrix (TRUE), or a tidied tibble (FALSE, the default)}
 loci are compared in a single pass, in chunks chosen internally.}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
+\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}.
+\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
 }
 \value{
 a matrix of allele sharing between all pairs of individuals (the

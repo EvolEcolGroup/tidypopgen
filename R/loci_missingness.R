@@ -14,7 +14,8 @@
 #'   rate) should be returned. It defaults to FALSE (i.e. rates are returned by
 #'   default).
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()]
+#'   [bigstatsr::nb_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param block_size maximum number of loci read at once.
 #' @param type type of object to return, if using grouped method. One of "tidy",
 #'   "list", or "matrix". Default is "tidy".
@@ -77,6 +78,8 @@ loci_missingness.tbl_df <- function(
   block_size = bigstatsr::block_size(nrow(.x), 1), # nolint
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   stopifnot_has_genotypes(.x)
   .col <- rlang::enquo(.col) %>%
     rlang::quo_get_expr() %>%
@@ -105,6 +108,8 @@ loci_missingness.vctrs_bigSNP <- function(
   block_size = bigstatsr::block_size(length(.x), 1), # nolint
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
   # get the FBM
   geno_fbm <- .gt_get_fbm(.x)
@@ -154,6 +159,8 @@ loci_missingness.grouped_gen_tbl <- function(
   type = c("tidy", "list", "matrix"),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   .col <- rlang::enquo(.col) %>%
     rlang::quo_get_expr() %>%
     rlang::as_string()

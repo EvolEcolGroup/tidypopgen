@@ -25,7 +25,8 @@
 #' @param n_runs the number of runs for each k value (defaults to 1)
 #' @param crossval boolean, should cross validation be used to assess the fit
 #'   (defaults to FALSE)
-#' @param n_cores number of cores (defaults to 1)
+#' @param n_cores number of cores (defaults to 1).
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param seed the seed for the random number generator, either a vector of
 #'   length `n_runs` (used for each value of `k`) or of length `n_runs` *
 #'   `length(k)`. If NULL (the default), the runs for each value of `k` use
@@ -83,6 +84,8 @@ gt_admixture <- function(
   conda_env = "auto",
   outdir = NULL
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)

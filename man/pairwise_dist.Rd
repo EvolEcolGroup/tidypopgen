@@ -46,7 +46,8 @@ heterozygote, 1 for opposite homozygotes; or "nucleotide", the same but
 d of at least 0.75, with a warning).}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
+\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}.
+\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
 }
 \value{
 a tidy tibble with one row per pair of individuals (columns

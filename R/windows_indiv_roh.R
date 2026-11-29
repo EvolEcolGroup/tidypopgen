@@ -43,7 +43,8 @@
 #'   distance + 1, as in PLINK 1.9 (PLINK `--homozyg subtract-1-from-lengths`,
 #'   which gives the lengths of PLINK 1.07)
 #' @param n_cores the number of cores to use (individuals are analysed in
-#'   parallel)
+#'   parallel).
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param ... other arguments passed to specific methods. The method for
 #'   [`gen_tibble`] objects uses none: the arguments of the version of this
 #'   function based on `detectRUNS` (e.g. `window_size`) give an error: use
@@ -152,6 +153,8 @@ windows_indiv_roh.gen_tbl <- function(
   n_cores = bigstatsr::nb_cores(),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)

@@ -787,3 +787,34 @@ test_that("loci_alt_freq matches a reference for reordered indiv and loci", {
   expect_equal(loci_alt_freq(sub_grp, type = "matrix"), grp_mat)
   attr(sub_gt$genotypes, "fbm")$code256 <- bigsnpr::CODE_012
 })
+
+test_that("n_cores is checked, and 0 uses all the available cores", {
+  example_gt <- load_example_gt("gen_tbl")
+  # not a whole number of at least 0
+  for (bad in list(-1, 1.5, NA, c(1, 2), "2", NULL)) {
+    expect_error(
+      loci_alt_freq(example_gt, n_cores = bad),
+      "'n_cores' should be a whole number"
+    )
+  }
+  # more cores than the machine has
+  expect_error(
+    loci_alt_freq(
+      example_gt,
+      n_cores = getOption("bigstatsr.ncores.max") + 1
+    ),
+    "more than the"
+  )
+  # 0 is all the cores available to the process (at most 2 in the tests,
+  # whose option mc.cores is 2, see setup.R)
+  expect_identical(
+    check_n_cores(0),
+    as.integer(parallelly::availableCores())
+  )
+  expect_lte(check_n_cores(0), 2)
+  expect_identical(check_n_cores(2), 2L)
+  expect_identical(
+    loci_alt_freq(example_gt, n_cores = 0),
+    loci_alt_freq(example_gt, n_cores = 1)
+  )
+})

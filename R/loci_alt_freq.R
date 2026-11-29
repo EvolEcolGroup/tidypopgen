@@ -24,7 +24,8 @@
 #'   (i.e. total number) alleles (rather than the frequencies) should be
 #'   returned. It defaults to FALSE (i.e. frequencies are returned by default).
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()]
+#'   [bigstatsr::nb_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param block_size maximum number of loci read at once.
 #' @param type type of object to return, if using grouped method. One of "tidy",
 #'   "list", or "matrix". Default is "tidy".
@@ -116,6 +117,8 @@ loci_alt_freq.tbl_df <- function(
   # for openMP
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # dispatch on the genotypes column: vctrs_bigSNP for a gen_tibble, or the
   # genotypes of objects from other packages (e.g. genotype likelihoods)
   stopifnot_has_genotypes(.x)
@@ -143,6 +146,8 @@ loci_alt_freq.vctrs_bigSNP <- function(
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
   # rows (individuals) that we want to use
   rows_to_keep <- vctrs::vec_data(.x)
@@ -191,6 +196,8 @@ loci_alt_freq.grouped_gen_tbl <- function(
   type = c("tidy", "list", "matrix"),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   .col <- rlang::enquo(.col) %>%
     rlang::quo_get_expr() %>%
     rlang::as_string()
@@ -254,6 +261,8 @@ loci_maf.tbl_df <- function(
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # dispatch on the genotypes column (see loci_alt_freq.tbl_df)
   stopifnot_has_genotypes(.x)
   .col <- rlang::enquo(.col) %>%
@@ -275,6 +284,8 @@ loci_maf.vctrs_bigSNP <- function(
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   freq <- loci_alt_freq(.x, n_cores = n_cores, block_size = block_size, ...)
   # fold the frequencies above 0.5 (which() skips missing values, and only
   # stores the indices of the loci to fold, rather than creating several
@@ -294,6 +305,8 @@ loci_maf.grouped_gen_tbl <- function(
   type = c("tidy", "list", "matrix"),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   .col <- rlang::enquo(.col) %>%
     rlang::quo_get_expr() %>%
     rlang::as_string()

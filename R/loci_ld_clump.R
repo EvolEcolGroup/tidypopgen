@@ -60,7 +60,8 @@
 #' @param insufficient what to do with pairs of loci genotyped together in
 #'   fewer than `min_shared` individuals: `"keep"` (the default) both loci,
 #'   or `"remove"` the less important one, as if they were linked.
-#' @param n_cores number of cores to be used
+#' @param n_cores number of cores to be used.
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param return_id boolean on whether the id of SNPs to keep should be
 #'   returned. It defaults to FALSE, which returns a vector of booleans (TRUE or
 #'   FALSE)
@@ -122,6 +123,8 @@ loci_ld_clump.vctrs_bigSNP <- function(
   return_id = FALSE,
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
   stopifnot_diploid(.x)
   insufficient <- match.arg(insufficient)

@@ -30,7 +30,8 @@
 #'   Sharing matrix, it is sometimes more efficient to pre-compute this matrix.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [bigstatsr::nb_cores()] (for "WG17", to compute the allele sharing matrix
-#'   if it is not given, see [pairwise_allele_sharing()])
+#'   if it is not given, see [pairwise_allele_sharing()]).
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @returns a vector of population specific fis (plus the global value if
 #'   `include_global=TRUE`)
 #' @export
@@ -69,6 +70,8 @@ pop_fis <- function(
   allele_sharing_mat = NULL,
   n_cores = bigstatsr::nb_cores()
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)

@@ -74,6 +74,7 @@
 #' @param apply_corr Apply small-sample-size correction when computing
 #'   f2-statistics (default `TRUE`)
 #' @param n_cores Parallelize computation across `n_cores` cores.
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param quiet Suppress printing of progress updates
 #' @return SNP metadata (invisibly)
 #' @export
@@ -114,6 +115,8 @@ gt_extract_f2 <- function(
   n_cores = 1,
   quiet = FALSE
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -219,6 +222,7 @@ gt_extract_f2 <- function(
 #' inbreed: NO` option. Setting `adjust_pseudohaploid` to an integer `n`
 #' will check the first `n` SNPs instead of the first 1000 SNPs.
 #' @param n_cores Parallelize computation across `n_cores` cores.
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @returns a list of 3 elements: afs, counts, and snp
 #' @keywords internal
 #' @noRd

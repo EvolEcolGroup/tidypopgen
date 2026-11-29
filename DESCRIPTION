@@ -56,6 +56,7 @@ Imports:
     ggplot2 (>= 3.5.0),
     methods,
     MASS,
+    parallelly,
     patchwork,
     runner,
     rlang,

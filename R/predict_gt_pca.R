@@ -62,7 +62,8 @@
 #' @param block_size number of loci read simultaneously (larger values will
 #' speed up computation, but require more memory); by default, blocks of about
 #' 128 MB.
-#' @param n_cores number of cores
+#' @param n_cores number of cores.
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param as_matrix logical, whether to return the result as a matrix (default)
 #'   or a tibble.
 #' @param ... no used
@@ -143,6 +144,8 @@ predict.gt_pca <- function(
   as_matrix = TRUE,
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   if (n_cores > 1) {
     # Remove checking for two levels of parallelism
     .old_opt <- getOption("bigstatsr.check.parallel.blas", TRUE)

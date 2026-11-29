@@ -17,7 +17,8 @@
 #' @param block.size `r lifecycle::badge("deprecated")` not used: all the
 #'   loci are compared in a single pass, in chunks chosen internally.
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()]
+#'   [bigstatsr::nb_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @returns a square symmetrical matrix of relationship coefficients between
 #'  individuals
 #' @export
@@ -37,6 +38,8 @@ snp_king <- function(
   block.size = lifecycle::deprecated(),
   n_cores = bigstatsr::nb_cores()
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # nolint end
   # block.size is deprecated (all the loci are compared in a single pass)
   if (lifecycle::is_present(block.size)) {

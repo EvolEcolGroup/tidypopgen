@@ -52,7 +52,8 @@ interrupts are checked between blocks). It is rounded down to a
 multiple of 4 loci per thread, with at least 4 loci per thread.}
 
 \item{n_cores}{number of cores to be used, it defaults to
-\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}}
+\code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}}.
+\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
 
 \item{...}{currently unused.}
 }

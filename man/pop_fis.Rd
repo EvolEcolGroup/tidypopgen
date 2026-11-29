@@ -41,7 +41,8 @@ Sharing matrix, it is sometimes more efficient to pre-compute this matrix.}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[bigstatsr:nb_cores]{bigstatsr::nb_cores()}} (for "WG17", to compute the allele sharing matrix
-if it is not given, see \code{\link[=pairwise_allele_sharing]{pairwise_allele_sharing()}})}
+if it is not given, see \code{\link[=pairwise_allele_sharing]{pairwise_allele_sharing()}}).
+\code{0} uses all the available cores (see \link{tidypopgen_cores}).}
 }
 \value{
 a vector of population specific fis (plus the global value if

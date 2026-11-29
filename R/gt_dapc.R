@@ -98,6 +98,7 @@
 #' @param n_cores the number of cores used to estimate the loadings of the
 #'   loci of a PCA with missing genotypes. Default is
 #'   [bigstatsr::nb_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @returns an object of class [adegenet::dapc]
 #' @export
 #' @seealso [gt_cluster_pca()] [gt_cluster_pca_best_k()] [adegenet::dapc()]
@@ -164,6 +165,8 @@ gt_dapc <- function(
   max_missing = 0.5,
   n_cores = bigstatsr::nb_cores()
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   if (!inherits(x, "gt_pca")) {
     stop("'x' should be a 'gt_pca' object")
   }

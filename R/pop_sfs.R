@@ -96,7 +96,8 @@
 #' @param type the type of object to return, either "tidy" (the default) or
 #'   "array".
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()]
+#'   [bigstatsr::nb_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param block_size maximum number of loci read at once.
 #' @param ... other arguments passed to specific methods, currently unused.
 #' @returns If `type = "tidy"`, a tibble with one row per cell of the
@@ -166,6 +167,8 @@ pop_sfs.tbl_df <- function(
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -190,6 +193,8 @@ pop_sfs.vctrs_bigSNP <- function(
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -212,6 +217,8 @@ pop_sfs.grouped_gen_tbl <- function(
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -303,7 +310,8 @@ pop_sfs.grouped_gen_tbl <- function(
 #' @param ancestral the ancestral allele of each locus (see [pop_sfs()]): if
 #'   given, the loci whose ancestral allele is unknown are left out.
 #' @param n_cores number of cores to be used, it defaults to
-#'   [bigstatsr::nb_cores()]
+#'   [bigstatsr::nb_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param block_size maximum number of loci read at once.
 #' @param ... other arguments passed to specific methods, currently unused.
 #' @returns a tibble with columns `group` (or one column per grouping
@@ -346,6 +354,8 @@ pop_sfs_preview.tbl_df <- function(
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -364,6 +374,8 @@ pop_sfs_preview.vctrs_bigSNP <- function(
   block_size = bigstatsr::block_size(length(.x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
@@ -382,6 +394,8 @@ pop_sfs_preview.grouped_gen_tbl <- function(
   block_size = bigstatsr::block_size(nrow(.x), 1),
   ...
 ) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)

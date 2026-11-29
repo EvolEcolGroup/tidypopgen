@@ -119,6 +119,7 @@
 #'   `fun_cprod`, the parallel SVD of [bigstatsr::big_randomSVD()] runs on
 #'   `n_cores - 1` workers and one more process that coordinates them (or on
 #'   one core, with fewer than 3 cores).
+#'   `0` uses all the available cores (see [tidypopgen_cores]).
 #' @param block_size for `"partial"`, the number of loci decoded at a time
 #'   (each block takes 8 bytes per individual and locus). By default, blocks
 #'   of about 128 MB (between 1,024 and 16,384 loci).
@@ -206,6 +207,8 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
                    fun_prod = bigstatsr::big_prodVec,
                    fun_cprod = bigstatsr::big_cprodVec,
                    total_var = TRUE) {
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)

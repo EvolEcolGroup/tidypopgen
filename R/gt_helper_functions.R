@@ -400,6 +400,50 @@ local_no_bigstatsr_checks <- function(envir = parent.frame(), n_cores = NULL) {
   invisible(old_opts)
 }
 
+# The number of cores that a function will use, from its argument `n_cores`:
+# a whole number of at least 1, or 0 for all the cores available to the
+# process, as counted by parallelly::availableCores() (the logical CPUs that
+# the process may run on, limited by cgroups, job schedulers such as Slurm,
+# option mc.cores, and R CMD check's limit of 2 cores). More cores than
+# option bigstatsr.ncores.max (by default, all the cores of the machine) is
+# an error, as in bigstatsr. Every exported function with `n_cores` calls it
+# first, so that the OpenMP kernels (where num_threads(0) would mean all the
+# cores of the machine), bigstatsr and the BLAS always get at least 1.
+# @param n_cores the argument given by the user
+# @returns the number of cores, an integer of at least 1
+# @keywords internal
+# @noRd
+check_n_cores <- function(n_cores) {
+  # a single number, not missing, whole and not negative
+  valid <- is.numeric(n_cores) && length(n_cores) == 1 &&
+    !is.na(n_cores) && n_cores >= 0 && n_cores == round(n_cores)
+  if (!valid) {
+    stop(
+      "'n_cores' should be a whole number of at least 1, ",
+      "or 0 for all the available cores",
+      call. = FALSE
+    )
+  }
+  # 0: all the cores available to this process
+  if (n_cores == 0) {
+    n_cores <- parallelly::availableCores()
+  }
+  # at most the cores allowed by bigstatsr (option set by bigparallelr when
+  # it is loaded; all the cores of the machine by default)
+  max_cores <- getOption(
+    "bigstatsr.ncores.max",
+    parallelly::availableCores(methods = "system")
+  )
+  if (!is.na(max_cores) && n_cores > max_cores) {
+    stop(
+      "'n_cores' (", n_cores, ") is more than the ", max_cores,
+      " cores of this machine (option bigstatsr.ncores.max)",
+      call. = FALSE
+    )
+  }
+  as.integer(n_cores)
+}
+
 # The scaling of the SVDs of bigstatsr and bigsnpr (big_SVD(),
 # big_randomSVD() and snp_autoSVD()), computed once for all the loci of x and
 # then looked up, rather than computed by the SVD functions themselves:
