@@ -65,6 +65,8 @@
 * `rbind()` of imputed data: imputed genotypes become missing, so that the
   merged data can be imputed again (they could not when the first dataset
   used its imputed values)
+* `rbind()`: fix the dosages of data stored with `bigsnpr::CODE_DOSAGE` at
+  loci whose alleles are swapped (they were not changed to 2 - dosage)
 * `gt_as_plink(chromosomes_as_int = TRUE)`: fix the codes of X, Y, XY and MT,
   which now follow PLINK (23 to 26 in humans; MT was coded before X)
 * `loci_alt_freq()` and `loci_maf()`: loci without valid alleles are `NA`

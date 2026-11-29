@@ -338,11 +338,13 @@ rbind.gen_tbl <- function(
   # (there are none if both datasets are phased)
   ref_luts <- rbind_byte_luts(ref_phased,
     keep_phase = keep_phase,
-    n_blocks = ref_blocks, keep_extension = keep_extension
+    n_blocks = ref_blocks, keep_extension = keep_extension,
+    code256 = ref_observed$code
   )
   target_luts <- rbind_byte_luts(target_phased,
     keep_phase = keep_phase,
-    n_blocks = target_blocks, keep_extension = keep_extension
+    n_blocks = target_blocks, keep_extension = keep_extension,
+    code256 = target_observed$code
   )
   # the bytes of each dataset are then translated from the code256 of its
   # observed genotypes into the code256 of the merged FBM, which can store
@@ -500,8 +502,10 @@ add_missing_cols <- function(x, y) {
 # lookup tables used to copy the raw bytes of a dataset into the merged FBM of
 # rbind(): `copy` for the loci whose alleles are not swapped, and `swap` for
 # those whose alleles are swapped. For unphased data, bytes are copied as they
-# are, and swapping exchanges the dosages 0 <-> 2 (raw values 0 <-> 2, and
-# imputed values 4 <-> 6). Phased data (see code_phased) that stay phased
+# are, and swapping turns each dosage d into 2 - d, as given by the code256
+# of the data (see code256_swap_lut(); e.g. raw values 0 <-> 2, imputed
+# values 4 <-> 6, and the dosages of bigsnpr::CODE_DOSAGE, bytes 7 to 207,
+# b <-> 214 - b). Phased data (see code_phased) that stay phased
 # (keep_phase, when both datasets are phased) are copied as they are, and
 # never swapped (rbind() stops if any locus would need swapping), so both
 # tables leave the bytes unchanged. Phased data that are not kept phased
@@ -510,13 +514,15 @@ add_missing_cols <- function(x, y) {
 # swapped loci. For extended phased codes (n_blocks > 1, see ?phased_encoding)
 # that stay phased, the bytes are kept if keep_extension (both datasets use
 # the same code and labels), and otherwise recoded into the genotype they
-# store (bytes 0 to 4)
+# store (bytes 0 to 4). `code256` is the code256 of unphased data (the
+# default swaps 0 <-> 2 and 4 <-> 6, as for bigsnpr::CODE_IMPUTE_PRED)
 rbind_byte_luts <- function(phased, keep_phase, n_blocks = 1L,
-                            keep_extension = TRUE) {
+                            keep_extension = TRUE,
+                            code256 = bigsnpr::CODE_IMPUTE_PRED) {
   copy_lut <- 0:255
   swap_lut <- 0:255
   if (!phased) {
-    swap_lut[c(1, 3, 5, 7)] <- c(2L, 0L, 6L, 4L)
+    swap_lut <- code256_swap_lut(code256)
   } else if (!keep_phase) {
     copy_lut <- phased_byte_lut(function(h1, h2) {
       list(pmin(h1, h2), pmax(h1, h2))
@@ -620,6 +626,36 @@ stop_untranslatable_genotype <- function(byte, from_code, which) {
     "stored with the code256 of the new backing file",
     call. = FALSE
   )
+}
+
+# a lookup table (for bytes 0 to 255) that swaps the alleles of the raw bytes
+# of unphased diploid data whose code256 is `code256`: each byte that decodes
+# to a dosage d becomes the byte that decodes to 2 - d in the same block of
+# bytes, a block being a run of consecutive bytes whose decoded values
+# increase (bytes 0 to 2 of bigsnpr::CODE_012; also 4 to 6, the imputed
+# genotypes of bigsnpr::CODE_IMPUTE_PRED; and 7 to 207, the dosages 0 to 2 in
+# steps of 0.01 of bigsnpr::CODE_DOSAGE, so that byte b becomes 214 - b).
+# Bytes without such a counterpart (NA, or dosages above 2 in the code of
+# data of higher ploidy, which diploids do not have) are unchanged.
+# @param code256 the code256 (256 values) of the data
+# @returns an integer vector of 256 bytes, for bytes 0 to 255
+# @keywords internal
+# @noRd
+code256_swap_lut <- function(code256) {
+  lut <- 0:255
+  # a byte starts a new block if it, or the byte before it, decodes to NA, or
+  # if it does not decode to a larger value than the byte before it
+  previous <- c(NA, code256[-length(code256)])
+  new_block <- is.na(code256) | is.na(previous) | code256 <= previous
+  block <- cumsum(new_block)
+  for (this_block in unique(block[!is.na(code256)])) {
+    bytes <- which(block == this_block)
+    # the byte of the block that decodes to 2 - d (compared after rounding,
+    # as dosages in steps of 0.01 are not exact in binary)
+    mirrored <- match(round(2 - code256[bytes], 6), round(code256[bytes], 6))
+    lut[bytes[!is.na(mirrored)]] <- bytes[mirrored[!is.na(mirrored)]] - 1L
+  }
+  lut
 }
 
 # a lookup table (for bytes 0 to 255) that recodes each phased genotype h1|h2

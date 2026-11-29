@@ -481,6 +481,49 @@ test_that("rbind keeps only observed genotypes of imputed data", {
   expect_true(all(raw_bytes %in% 0:3))
 })
 
+test_that("rbind mirrors the dosages of CODE_DOSAGE at swapped loci", {
+  ref_loci <- data.frame(
+    name = paste0("rs", 1:3),
+    chromosome = 1,
+    position = c(3, 5, 23),
+    genetic_dist = as.double(rep(0, 3)),
+    allele_ref = c("A", "T", "C"),
+    allele_alt = c("T", "C", "G")
+  )
+  ref_gt <- gen_tibble(
+    x = rbind(c(0, 1, 2), c(1, 1, 0)),
+    loci = ref_loci,
+    indiv_meta = data.frame(id = c("r1", "r2"), population = "A"),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  # the alleles of rs2 are swapped in the target
+  target_loci <- ref_loci
+  target_loci$allele_ref[2] <- "C"
+  target_loci$allele_alt[2] <- "T"
+  target_genotypes <- rbind(c(0, 0, 2), c(2, 1, 1))
+  target_gt <- gen_tibble(
+    x = target_genotypes,
+    loci = target_loci,
+    indiv_meta = data.frame(id = c("t1", "t2"), population = "B"),
+    backingfile = tempfile(),
+    quiet = TRUE
+  )
+  # store the target's dosages with CODE_DOSAGE (dosage d is byte 7 + 100 d)
+  target_fbm <- .gt_get_fbm(target_gt)
+  target_fbm[] <- as.raw(7 + 100 * target_genotypes)
+  target_fbm$code256 <- bigsnpr::CODE_DOSAGE
+  expect_equal(show_genotypes(target_gt), target_genotypes, ignore_attr = TRUE)
+  merged_gt <- rbind(ref_gt, target_gt, quiet = TRUE, backingfile = tempfile())
+  # the dosages of the target at rs2 are mirrored (2 - d)
+  expect_equal(
+    show_genotypes(merged_gt)[3:4, ],
+    cbind(target_genotypes[, 1], 2 - target_genotypes[, 2],
+      target_genotypes[, 3]),
+    ignore_attr = TRUE
+  )
+})
+
 test_that("as_is is deprecated and ignored by rbind", {
   expect_warning(
     merged_as_is <- rbind(
