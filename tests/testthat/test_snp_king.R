@@ -196,6 +196,24 @@ test_that("the pairwise kernels are correct across chunks of 4096 loci", {
   test_ibs <- snp_ibs(test_fbm, type = "raw_counts", n_cores = 2)
   expect_equal(test_ibs$ibs[], 2 * n_both - differ(ge1) - differ(eq2))
   expect_equal(test_ibs$valid_n[], 2 * n_both)
+  # IBS with PLINK's weighted correction: the sums of the integer weights of
+  # the loci missing in both individuals are exact (as are these matrix
+  # products of integers), so the distances are identical
+  freqs <- colMeans(geno_mat, na.rm = TRUE) / 2
+  wts <- tidypopgen:::plink_missing_weights(freqs, n_loci)
+  missing <- 1 - valid
+  w_both <- missing %*% (wts * t(missing))
+  w_valid <- sum(wts) - outer(diag(w_both), diag(w_both), "+") + w_both
+  w_dist <- (sum(wts) / w_valid) * (differ(ge1) + differ(eq2))
+  for (n_cores in 1:2) {
+    expect_identical(
+      snp_ibs(test_fbm,
+        type = "adjusted_counts", missing_correction = "allele_freq",
+        allele_freqs = freqs, n_cores = n_cores
+      ),
+      w_dist
+    )
+  }
   # allele sharing: the sum of the products of the centred dosages
   centred <- geno_mat - 1
   centred[is.na(centred)] <- 0

@@ -101,6 +101,8 @@
 * `is_loci_table_ordered()`, run by `loci_ld_prune()`, `loci_ld_clump()`,
   `gt_update_backingfile()` and other functions, is much faster on data with
   millions of chromosomes or contigs (e.g. RAD loci), named or integer
+* `pairwise_ibs(missing_correction = "allele_freq")` is faster on data with
+  many missing genotypes (e.g. RAD loci)
 
 ## Bug fixes
 
