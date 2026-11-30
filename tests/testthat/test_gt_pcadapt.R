@@ -146,6 +146,15 @@ test_that("the robust distance of gt_pcadapt is bigutilsr's", {
   expect_identical(
     .dist_ogk(u[-1, 1:2], n_cores = 1), bigutilsr::dist_ogk(u[-1, 1:2])
   )
+  # a column whose regular sample (every 8th row) holds only outliers: the
+  # medians are found from all the values (in the buffer shared by the
+  # workers)
+  outl <- u[, 1]
+  outl[seq(1, 140000, by = 8)] <- outl[seq(1, 140000, by = 8)] + 1000
+  expect_identical(
+    .dist_ogk(cbind(u[, 2], outl), n_cores = 2),
+    bigutilsr::dist_ogk(cbind(u[, 2], outl))
+  )
 })
 
 test_that("gt_pcadapt does not test loci with many missing genotypes", {

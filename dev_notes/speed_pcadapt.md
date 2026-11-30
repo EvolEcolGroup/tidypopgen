@@ -95,7 +95,13 @@ order. As in `multLinReg()`, a code of 3 is missing for the t-scores
 ### Robust distance (`.dist_ogk()`, `ogk_step_cpp()`, `ogk_dist_cpp()`)
 
 - The tau-scales of each step are independent: they run in parallel
-  (OpenMP, one buffer of `m` doubles per thread).
+  (OpenMP). Each worker has a buffer of an eighth of the `m` values (at
+  least 131,072), and the workers share one buffer of `m` values for the
+  rare medians that need all of them (taken one worker at a time); the
+  number of workers is capped so that the buffers take at most max(16 `m`
+  bytes, 1 GB), and they are allocated before the parallel regions (first
+  version: one buffer of `m` doubles per thread, 5 GB with 20M loci and 32
+  threads; changed after the review of PR #258).
 - Each median takes one pass: two values from a regular sample (16,384
   values) bracket the order statistic with about 6 standard deviations of
   margin; one branch-free pass counts the values below and tied with the
