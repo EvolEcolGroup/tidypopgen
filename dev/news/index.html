@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9013</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9014</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -103,6 +103,10 @@
 <li>
 <code><a href="../reference/is_loci_table_ordered.html">is_loci_table_ordered()</a></code>, run by <code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code>, <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code>, <code><a href="../reference/gt_update_backingfile.html">gt_update_backingfile()</a></code> and other functions, is much faster on data with millions of chromosomes or contigs (e.g. RAD loci), named or integer</li>
 <li>the functions that use autosomal loci only (e.g. <code><a href="../reference/pop_het_obs.html">pop_het_obs()</a></code>, <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>), <code><a href="../reference/gt_chromosome_types.html">loci_chromosome_types()</a></code> and <code><a href="../reference/gt_chromosome_types.html">gt_chromosome_types()</a></code> find the types of chromosomes faster on data with millions of contigs (e.g. RAD loci)</li>
+<li>
+<code><a href="../reference/pairwise_pop_fst.html">pairwise_pop_fst()</a></code> with <code>method = "Nei87"</code> or <code>"WC84"</code>, and the windows, PBS and jackknife functions built on it, are 2 to 3 times faster with many populations (identical results)</li>
+<li>
+<code><a href="../reference/windows_pairwise_pop_fst.html">windows_pairwise_pop_fst()</a></code>, <code><a href="../reference/windows_nwise_pop_pbs.html">windows_nwise_pop_pbs()</a></code>, <code><a href="../reference/jackknife_pairwise_pop_fst.html">jackknife_pairwise_pop_fst()</a></code> and <code><a href="../reference/jackknife_nwise_pop_pbs.html">jackknife_nwise_pop_pbs()</a></code> are faster with every method (e.g. Hudson’s windows 1.6 times faster)</li>
 <li>
 <code><a href="../reference/gt_pca.html">gt_pca()</a></code> stops before computing the relationship matrix, rather than after it, when some pairs of individuals have no locus genotyped in both</li>
 <li>new <code>gt_pca(engine = "blas_single")</code> runs the matrix products in single precision with OpenBLAS, about twice as fast as <code>"blas"</code>; <code>"auto"</code> uses it when R uses OpenBLAS (also in <code>pairwise_grm(method = "plink")</code>), which changes results from about the 7th significant digit</li>

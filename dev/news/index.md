@@ -209,6 +209,16 @@
   [`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)
   find the types of chromosomes faster on data with millions of contigs
   (e.g. RAD loci)
+- [`pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_fst.md)
+  with `method = "Nei87"` or `"WC84"`, and the windows, PBS and
+  jackknife functions built on it, are 2 to 3 times faster with many
+  populations (identical results)
+- [`windows_pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_pairwise_pop_fst.md),
+  [`windows_nwise_pop_pbs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_nwise_pop_pbs.md),
+  [`jackknife_pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/jackknife_pairwise_pop_fst.md)
+  and
+  [`jackknife_nwise_pop_pbs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/jackknife_nwise_pop_pbs.md)
+  are faster with every method (e.g. Hudson’s windows 1.6 times faster)
 - [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
   stops before computing the relationship matrix, rather than after it,
   when some pairs of individuals have no locus genotyped in both
