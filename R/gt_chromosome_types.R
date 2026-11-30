@@ -149,17 +149,51 @@ gt_chromosome_types <- function(.x) {
   chr <- chromosome_index(.x, chromosome)
   locus_types <- loci_type_index(.x)
   # count the loci of each combination of chromosome and type (without a
-  # data frame of all loci)
+  # data frame of all loci), as a code (chromosome - 1) * n_types + type
   n_types <- length(chromosome_type_levels)
-  combination <- (chr$index - 1L) * n_types + locus_types
-  counts <- tabulate(combination, nbins = length(chr$names) * n_types)
-  present <- which(counts > 0)
+  # (as a double, which cannot overflow)
+  n_cells <- as.double(length(chr$names)) * n_types
+  if (n_cells <= length(locus_types)) {
+    # few chromosomes: a table of all the combinations
+    combination <- (chr$index - 1L) * n_types + locus_types
+    counts <- tabulate(combination, nbins = n_cells)
+    present <- which(counts > 0)
+    counts <- counts[present]
+  } else {
+    # many chromosomes (e.g. the millions of contigs of RAD loci), for which
+    # a table of all combinations would be larger than the loci table: the
+    # autosomal loci (usually all of them) are counted by chromosome, and
+    # only the loci of other types by combination
+    other <- which(locus_types != 1L)
+    if (length(other) == 0) {
+      auto_counts <- tabulate(chr$index, nbins = length(chr$names))
+    } else {
+      auto_counts <- tabulate(chr$index[-other], nbins = length(chr$names))
+    }
+    auto_present <- which(auto_counts > 0)
+    # (loci with a missing chromosome are autosomal, and not counted here)
+    other_codes <- (chr$index[other] - 1L) * n_types + locus_types[other]
+    other_present <- sort(unique(other_codes))
+    other_counts <- tabulate(match(other_codes, other_present),
+      nbins = length(other_present)
+    )
+    # all the combinations, in increasing order of code
+    present <- c((auto_present - 1L) * n_types + 1L, other_present)
+    counts <- c(auto_counts[auto_present], other_counts)
+    if (length(other) > 0) {
+      ord <- order(present)
+      present <- present[ord]
+      counts <- counts[ord]
+    }
+  }
   res <- tibble::tibble(
     chromosome = chr$names[(present - 1L) %/% n_types + 1L],
-    type = factor(chromosome_type_levels[(present - 1L) %% n_types + 1L],
-      levels = chromosome_type_levels
+    # (a factor built from the codes of the types)
+    type = structure((present - 1L) %% n_types + 1L,
+      levels = chromosome_type_levels,
+      class = "factor"
     ),
-    n_loci = counts[present]
+    n_loci = counts
   )
   # loci with a missing chromosome
   n_missing <- sum(is.na(chr$index))
