@@ -201,6 +201,10 @@ any_duplicated_strings_cpp <- function(x) {
     .Call(`_tidypopgen_any_duplicated_strings_cpp`, x)
 }
 
+chromosome_name_candidates_cpp <- function(chr_names, max_chars, declared) {
+    .Call(`_tidypopgen_chromosome_name_candidates_cpp`, chr_names, max_chars, declared)
+}
+
 tajimas_d_window_sums_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, locus_first, locus_last, n_windows, ncores, block_size) {
     .Call(`_tidypopgen_tajimas_d_window_sums_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, locus_first, locus_last, n_windows, ncores, block_size)
 }

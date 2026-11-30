@@ -101,6 +101,10 @@
 * `is_loci_table_ordered()`, run by `loci_ld_prune()`, `loci_ld_clump()`,
   `gt_update_backingfile()` and other functions, is much faster on data with
   millions of chromosomes or contigs (e.g. RAD loci), named or integer
+* the functions that use autosomal loci only (e.g. `pop_het_obs()`,
+  `pairwise_king()`), `loci_chromosome_types()` and `gt_chromosome_types()`
+  find the types of chromosomes faster on data with millions of contigs
+  (e.g. RAD loci)
 * `gt_pca()` stops before computing the relationship matrix, rather than
   after it, when some pairs of individuals have no locus genotyped in both
 * new `gt_pca(engine = "blas_single")` runs the matrix products in single

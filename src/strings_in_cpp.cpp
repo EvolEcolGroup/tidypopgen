@@ -1,6 +1,9 @@
 #include <Rcpp.h>
+#include <algorithm>
+#include <climits>
 #include <cstring>
 #include <cstdint>
+#include <functional>
 #include <vector>
 #include "shared_helpers.h"
 using namespace Rcpp;
@@ -192,3 +195,78 @@ double any_duplicated_strings_cpp(const CharacterVector& x) {
 }
 
 /******************************************************************************/
+
+/******************************************************************************/
+// The names of chromosomes whose type may be recognised from the name (sex
+// chromosomes, pseudo-autosomal regions, mtDNA) or declared with
+// gt_set_chromosome_types(), as increasing 1-based indices into chr_names,
+// for chromosome_name_special_types().
+//
+// A recognised name has at most max_chars characters (the longest is
+// "chromosome_PAR1"). A name has at most as many characters as bytes, and
+// exactly as many if it is ASCII, so the candidates are the (non-missing)
+// names of at most max_chars bytes, and the names with non-ASCII characters
+// (whose characters are then counted by nchar(), in R). The names that can be
+// declared are also candidates: R keeps a single CHARSXP for each ASCII
+// string, so an ASCII name equals a declared ASCII name only if it is the
+// same CHARSXP, and it never equals a non-ASCII one (whose translation to
+// UTF-8 is not ASCII); non-ASCII names are candidates anyway. The candidates
+// are then checked in R exactly as before (nchar(), the regular expression,
+// and match() with the declared names).
+//
+// With millions of chromosomes (e.g. the contigs of RAD loci assembled de
+// novo), this replaces nchar() and the logical vectors as long as chr_names
+// (which also make R collect garbage more often, at a cost of seconds with
+// millions of strings in memory) by a single pass that only reads the
+// length of each string (and its bytes, if it is longer than max_chars).
+
+namespace {
+// does a string of len bytes have only ASCII characters (bytes below 128)?
+inline bool bytes_are_ascii(const char* c, int len) {
+  uint64_t acc = 0;
+  int k = 0;
+  // eight bytes at a time
+  for (; k + 8 <= len; k += 8) {
+    uint64_t w;
+    std::memcpy(&w, c + k, 8);
+    acc |= w;
+  }
+  for (; k < len; k++) acc |= (unsigned char) c[k];
+  return (acc & 0x8080808080808080ULL) == 0;
+}
+} // namespace
+
+// [[Rcpp::export]]
+IntegerVector chromosome_name_candidates_cpp(const CharacterVector& chr_names,
+                                             int max_chars,
+                                             const CharacterVector& declared) {
+  R_xlen_t n = chr_names.size();
+  if (n > INT_MAX) {
+    Rcpp::stop("too many chromosome names");
+  }
+  // the CHARSXPs of the declared ASCII names, sorted for a binary search
+  std::vector<SEXP> declared_ascii;
+  for (R_xlen_t j = 0; j < declared.size(); j++) {
+    SEXP d = declared[j];
+    if (d != NA_STRING && bytes_are_ascii(CHAR(d), LENGTH(d))) {
+      declared_ascii.push_back(d);
+    }
+  }
+  std::sort(declared_ascii.begin(), declared_ascii.end(), std::less<SEXP>());
+  const bool any_declared = !declared_ascii.empty();
+  // read the elements directly (STRING_ELT() is a function call per element)
+  const SEXP* p = STRING_PTR_RO(chr_names);
+  std::vector<int> found;
+  for (R_xlen_t i = 0; i < n; i++) {
+    SEXP s = p[i];
+    if (s == NA_STRING) continue;
+    int len = LENGTH(s);
+    if ((len <= max_chars) || !bytes_are_ascii(CHAR(s), len) ||
+        (any_declared && std::binary_search(declared_ascii.begin(),
+                                            declared_ascii.end(), s,
+                                            std::less<SEXP>()))) {
+      found.push_back((int)(i + 1));
+    }
+  }
+  return IntegerVector(found.begin(), found.end());
+}
