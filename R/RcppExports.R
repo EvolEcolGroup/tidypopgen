@@ -129,6 +129,14 @@ pcadapt_tscores_cpp <- function(BM, rowInd, colInd, U, max_missing, ncores) {
     .Call(`_tidypopgen_pcadapt_tscores_cpp`, BM, rowInd, colInd, U, max_missing, ncores)
 }
 
+ogk_step_cpp <- function(X, ncores) {
+    .Call(`_tidypopgen_ogk_step_cpp`, X, ncores)
+}
+
+ogk_dist_cpp <- function(Z, ncores) {
+    .Call(`_tidypopgen_ogk_dist_cpp`, Z, ncores)
+}
+
 count_ped_individuals <- function(filename, n_threads = 1L) {
     .Call(`_tidypopgen_count_ped_individuals`, filename, n_threads)
 }

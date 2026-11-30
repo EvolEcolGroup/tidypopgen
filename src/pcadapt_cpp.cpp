@@ -365,3 +365,300 @@ NumericMatrix pcadapt_tscores_cpp(Environment BM,
 }
 
 /******************************************************************************/
+
+/******************************************************************************/
+// The robust distance of pcadapt: bigutilsr's dist_ogk() (the orthogonalised
+// Gnanadesikan-Kettenring estimate of Maronna and Zamar 2002, as
+// rrcov::CovOgk()), which snp_pcadapt() applies to the t-scores (loci x K).
+//
+// Each of its two steps (bigutilsr's ogk_step_r()) computes a robust scale
+// (scaleTau2) of each column, and of the sum and the difference of each pair
+// of scaled columns: K^2 scales of vectors of m values, each with two
+// medians. bigutilsr computes them one after the other, each median by
+// std::nth_element() on a copy of the vector; on 20M loci, this takes most of
+// the time of gt_pcadapt(). Here, the scales are computed in parallel (each
+// is independent of the others), and each median with one pass over the
+// values (see order_stats()). The medians are order statistics, which do not
+// depend on how they are found, and the other sums are made in the same
+// order as in bigutilsr, so the results are identical to bigutilsr's.
+/******************************************************************************/
+
+/**
+ * @brief The order statistics k and k + 1 (0-based, the smallest is 0) of n
+ *   values.
+ *
+ * @details In the manner of the Floyd-Rivest selection: two values lo <= hi
+ *   chosen from a regular sample of the values bracket the k-th smallest
+ *   with high probability; one pass over the values then counts those below
+ *   lo, equal to lo and equal to hi, keeps the smallest above hi, and copies
+ *   those strictly between lo and hi (a few % of them) into buf, where
+ *   std::nth_element() finds the order statistic. Values tied with lo or hi
+ *   (e.g. identical t-scores of many loci) are only counted. If the order
+ *   statistic is not in the bracket (unlikely), all the values are copied
+ *   into buf instead, as bigutilsr does. The order statistics are the same
+ *   whatever the method.
+ *
+ * @param x a function returning the i-th value (no NaN)
+ * @param n the number of values
+ * @param k the order statistic (k < n; k + 1 < n if both)
+ * @param both whether the order statistic k + 1 is also needed
+ * @param buf a buffer of at least n values
+ * @param v1,v2 the order statistics k and (if both) k + 1
+ */
+template <class X>
+static void order_stats(const X& x, std::size_t n, std::size_t k, bool both,
+                        double* buf, double& v1, double& v2) {
+  const std::size_t n_sample = 16384;
+  if (n >= 8 * n_sample) {
+    // a regular sample of the values, and the bracket of the order
+    // statistic: about 6 standard deviations of its rank in the sample on
+    // each side
+    const std::size_t step = n / n_sample;
+    for (std::size_t s = 0; s < n_sample; s++) buf[s] = x(s * step);
+    const double q = static_cast<double>(k) / static_cast<double>(n);
+    const double half = 6 * std::sqrt(static_cast<double>(n_sample) * 0.25);
+    const double r = q * static_cast<double>(n_sample);
+    const std::size_t r_lo =
+      (r - half > 0) ? static_cast<std::size_t>(r - half) : 0;
+    const std::size_t r_hi = std::min(
+      n_sample - 1, static_cast<std::size_t>(r + half) + 1);
+    std::nth_element(buf, buf + r_lo, buf + n_sample);
+    const double lo = buf[r_lo];
+    std::nth_element(buf + r_lo, buf + r_hi, buf + n_sample);
+    const double hi = buf[r_hi];
+    const bool same = !(lo < hi);
+    // one pass (without branches)
+    std::size_t n_below = 0, n_lo = 0, n_hi = 0, n_in = 0;
+    double min_above = R_PosInf;
+    for (std::size_t i = 0; i < n; i++) {
+      const double v = x(i);
+      n_below += (v < lo);
+      n_lo += (v == lo);
+      n_hi += (v == hi) & !same;
+      buf[n_in] = v;
+      n_in += (v > lo) & (v < hi);
+      min_above = std::min(min_above, (v > hi) ? v : R_PosInf);
+    }
+    // the order statistics, if they are in the bracket
+    const std::size_t e_lo = n_below + n_lo, e_in = e_lo + n_in,
+      e_hi = e_in + n_hi;
+    // (the smallest value from rank j on, for j in the bracket or just
+    // above it; for the ranks in buf, nth_element() has been called)
+    auto from_rank = [&](std::size_t j, std::size_t r_buf) -> double {
+      if (j < e_lo) return lo;
+      if (j < e_in) {
+        return (j - e_lo == r_buf) ? buf[r_buf] :
+          *std::min_element(buf + (j - e_lo), buf + n_in);
+      }
+      if (j < e_hi) return hi;
+      return min_above;
+    };
+    if (k >= n_below && k < e_hi) {
+      std::size_t r_buf = n_in;
+      if (k >= e_lo && k < e_in) {
+        r_buf = k - e_lo;
+        std::nth_element(buf, buf + r_buf, buf + n_in);
+      }
+      v1 = from_rank(k, r_buf);
+      // (the values after rank r_buf in buf are not smaller than buf[r_buf])
+      if (both) v2 = from_rank(k + 1, r_buf);
+      return;
+    }
+  }
+  // all the values (small vectors, or an order statistic out of the bracket)
+  for (std::size_t i = 0; i < n; i++) buf[i] = x(i);
+  std::nth_element(buf, buf + k, buf + n);
+  v1 = buf[k];
+  if (both) v2 = *std::min_element(buf + k + 1, buf + n);
+}
+
+/**
+ * @brief The median of n values, as bigutilsr's median_cpp() (the mean of
+ *   the two middle values for an even n).
+ */
+template <class X>
+static double ogk_median(const X& x, std::size_t n, double* buf) {
+  const bool is_even = (n % 2) == 0;
+  const std::size_t ind_mid = n / 2 - is_even;
+  double v1, v2 = 0;
+  order_stats(x, n, ind_mid, is_even, buf, v1, v2);
+  if (!is_even) return v1;
+  return (v1 + v2) / 2;
+}
+
+/**
+ * @brief The robust location and scale (tau-scale) of n values, as
+ *   bigutilsr's scaleTau2_vector_rcpp() (with the same arithmetic).
+ *
+ * @param x a function returning the i-th value
+ * @param n the number of values
+ * @param buf a buffer of at least n values
+ * @param mu,sigma0 the location and scale
+ */
+template <class X>
+static void scale_tau2(const X& x, std::size_t n, double* buf, double& mu,
+                       double& sigma0) {
+  const double c1 = 4.5;
+  const double c2 = 3.0;
+  const double c3 = 0.92471539217613152;
+  const double c4 = c2 * c2;
+  // the median of the values, and that of their absolute deviations from it
+  const double medx = ogk_median(x, n, buf);
+  sigma0 = ogk_median(
+    [&](std::size_t i) { return std::abs(x(i) - medx); }, n, buf
+  );
+  // the weighted mean
+  const double sigma0_c1 = sigma0 * c1;
+  mu = 0;
+  double w_tot = 0;
+  for (std::size_t i = 0; i < n; i++) {
+    const double dev = std::abs(x(i) - medx) / sigma0_c1;
+    double w_i = 1 - dev * dev;
+    if (w_i > 0) {
+      w_i *= w_i;
+      mu += x(i) * w_i;
+      w_tot += w_i;
+    }
+  }
+  mu /= w_tot;
+  // the scale
+  double sum_rho = 0;
+  for (std::size_t i = 0; i < n; i++) {
+    const double x_i_scaled = (x(i) - mu) / sigma0;
+    sum_rho += std::min(x_i_scaled * x_i_scaled, c4);
+  }
+  sigma0 *= ::sqrt(sum_rho / (static_cast<double>(n) * c3));
+}
+
+/**
+ * @brief One step of the OGK estimate (bigutilsr's ogk_step_r(), up to its
+ *   last product, made in R).
+ *
+ * @details Scales each column of X by its tau-scale, then computes the
+ *   tau-scales of the sum and of the difference of each pair of scaled
+ *   columns j > k (column j plus or minus column k), and from them the
+ *   robust covariance S[j, k] = (scale(sum)^2 - scale(difference)^2) / 4
+ *   (S[j, j] = 1). The scales are computed in parallel.
+ *
+ * @param X the m x p matrix (no missing values)
+ * @param ncores the number of OpenMP threads
+ * @return a list of the scaled columns (an m x p matrix) and S (p x p)
+ */
+// [[Rcpp::export]]
+List ogk_step_cpp(const NumericMatrix& X, int ncores) {
+  const std::size_t m = X.nrow();
+  const std::size_t p = X.ncol();
+  const double* p_X = X.begin();
+  NumericMatrix scaled(m, p);
+  double* p_sc = scaled.begin();
+  NumericMatrix S(p, p);
+  std::fill(S.begin(), S.end(), 1.0);
+  double* p_S = S.begin();
+#ifdef _OPENMP
+  const int n_threads = std::max(ncores, 1);
+#endif
+  // 1. the scale of each column, and the scaled columns
+  std::vector<double> sigma(p);
+  #pragma omp parallel num_threads(std::min<std::size_t>(n_threads, p))
+  {
+    std::vector<double> buf(m);
+    #pragma omp for schedule(dynamic, 1)
+    for (std::size_t j = 0; j < p; j++) {
+      const double* col = p_X + j * m;
+      double mu;
+      scale_tau2([&](std::size_t i) { return col[i]; }, m, buf.data(), mu,
+                 sigma[j]);
+    }
+  }
+  #pragma omp parallel for num_threads(n_threads) schedule(static)
+  for (std::size_t i = 0; i < m; i++) {
+    for (std::size_t j = 0; j < p; j++) {
+      p_sc[i + j * m] = p_X[i + j * m] / sigma[j];
+    }
+  }
+  // 2. the scales of the sums and differences of the pairs of scaled
+  // columns (two tasks per pair j > k)
+  std::vector<std::size_t> task_j, task_k;
+  for (std::size_t j = 0; j < p; j++) {
+    for (std::size_t k = 0; k < j; k++) {
+      task_j.push_back(j);
+      task_k.push_back(k);
+    }
+  }
+  const std::size_t n_pairs = task_j.size();
+  std::vector<double> sig_sum(n_pairs), sig_diff(n_pairs);
+  if (n_pairs > 0) {
+    #pragma omp parallel num_threads(std::min<std::size_t>(n_threads, \
+                                                           2 * n_pairs))
+    {
+      std::vector<double> buf(m);
+      #pragma omp for schedule(dynamic, 1)
+      for (std::size_t t = 0; t < 2 * n_pairs; t++) {
+        const std::size_t pr = t / 2;
+        const double* col_j = p_sc + task_j[pr] * m;
+        const double* col_k = p_sc + task_k[pr] * m;
+        double mu;
+        if (t % 2 == 0) {
+          scale_tau2([&](std::size_t i) { return col_j[i] + col_k[i]; }, m,
+                     buf.data(), mu, sig_sum[pr]);
+        } else {
+          scale_tau2([&](std::size_t i) { return col_j[i] - col_k[i]; }, m,
+                     buf.data(), mu, sig_diff[pr]);
+        }
+      }
+    }
+  }
+  for (std::size_t pr = 0; pr < n_pairs; pr++) {
+    const double s = (sig_sum[pr] * sig_sum[pr] -
+                      sig_diff[pr] * sig_diff[pr]) / 4;
+    p_S[task_j[pr] + task_k[pr] * p] = s;
+    p_S[task_k[pr] + task_j[pr] * p] = s;
+  }
+  return List::create(_["scaled"] = scaled, _["S"] = S);
+}
+
+/**
+ * @brief The squared distances of the rows of Z from their robust location,
+ *   in units of the robust scale of each column (bigutilsr's
+ *   dist_scaleTau2_matrix_rcpp()), with the scales of the columns computed
+ *   in parallel.
+ *
+ * @param Z the m x p matrix
+ * @param ncores the number of OpenMP threads
+ * @return the m distances
+ */
+// [[Rcpp::export]]
+NumericVector ogk_dist_cpp(const NumericMatrix& Z, int ncores) {
+  const std::size_t m = Z.nrow();
+  const std::size_t p = Z.ncol();
+  const double* p_Z = Z.begin();
+#ifdef _OPENMP
+  const int n_threads = std::max(ncores, 1);
+#endif
+  std::vector<double> mu(p), sigma(p);
+  #pragma omp parallel num_threads(std::min<std::size_t>(n_threads, p))
+  {
+    std::vector<double> buf(m);
+    #pragma omp for schedule(dynamic, 1)
+    for (std::size_t j = 0; j < p; j++) {
+      const double* col = p_Z + j * m;
+      scale_tau2([&](std::size_t i) { return col[i]; }, m, buf.data(), mu[j],
+                 sigma[j]);
+    }
+  }
+  // (summed over the columns in their order, as bigutilsr)
+  NumericVector d(m);
+  double* p_d = d.begin();
+  #pragma omp parallel for num_threads(n_threads) schedule(static)
+  for (std::size_t i = 0; i < m; i++) {
+    double di = 0;
+    for (std::size_t j = 0; j < p; j++) {
+      const double z = (p_Z[i + j * m] - mu[j]) / sigma[j];
+      di += z * z;
+    }
+    p_d[i] = di;
+  }
+  return d;
+}
+
+/******************************************************************************/

@@ -129,6 +129,22 @@ test_that("gt_pcadapt gives the statistics of bigsnpr's snp_pcadapt()", {
   expect_identical(dosage_pcadapt$score, sub_pcadapt$score)
 })
 
+test_that("the robust distance of gt_pcadapt is bigutilsr's", {
+  skip_if_not_installed("bigutilsr")
+  set.seed(1)
+  # more rows than the sample of the medians of .dist_ogk() (8 x 16384), with
+  # heavily tied values in the last column; an even, then an odd, number of
+  # rows
+  u <- cbind(
+    stats::rnorm(140000), stats::rt(140000, df = 3),
+    round(stats::rnorm(140000))
+  )
+  expect_identical(.dist_ogk(u, n_cores = 2), bigutilsr::dist_ogk(u))
+  expect_identical(
+    .dist_ogk(u[-1, 1:2], n_cores = 1), bigutilsr::dist_ogk(u[-1, 1:2])
+  )
+})
+
 test_that("gt_pcadapt does not test loci with many missing genotypes", {
   set.seed(2)
   sim_gt <- gt_simulate_bn(n_indiv = c(10, 10, 10), n_loci = 200, fst = 0.2)

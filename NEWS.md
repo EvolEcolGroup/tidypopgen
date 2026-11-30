@@ -105,6 +105,9 @@
   the genotypes that also counts the missing ones: 5 to 10 times faster than
   bigsnpr's (identical with complete genotypes, equal up to rounding
   otherwise)
+* `gt_pcadapt()` computes the robust distances of the t-scores in parallel,
+  with faster medians (identical to `bigutilsr::dist_ogk()`): about 3 times
+  faster on 20M loci on 4 cores
 
 ## Bug fixes
 

@@ -7,14 +7,16 @@
 #'
 #' The statistics are those of [bigsnpr::snp_pcadapt()]: for each locus, the
 #' t-scores of the regressions of its genotypes on each of the `k` principal
-#' components, their robust Mahalanobis distance ([bigutilsr::dist_ogk()]),
+#' components, their robust Mahalanobis distance (as [bigutilsr::dist_ogk()]),
 #' and the genomic control of the distances ([bigsnpr::snp_gc()]). tidypopgen
-#' computes the t-scores with its own code, which reads each genotype once,
-#' and sums the scores only over the individuals with a genotype other than 0
-#' and over those with a missing genotype (bigsnpr does 3 `k` multiply-adds
-#' for every genotype). They are identical to bigsnpr's for loci without
-#' missing genotypes; with missing genotypes, they are equal up to rounding
-#' (their sums are made in another order).
+#' computes them with its own code: the t-scores read each genotype once, and
+#' sum the scores only over the individuals with a genotype other than 0 and
+#' over those with a missing genotype (bigsnpr does 3 `k` multiply-adds for
+#' every genotype); the robust scales of the distance are computed in
+#' parallel, with faster medians. The distances are identical to bigutilsr's
+#' for the same t-scores, and the t-scores to bigsnpr's for loci without
+#' missing genotypes; with missing genotypes, the t-scores are equal up to
+#' rounding (their sums are made in another order).
 #'
 #' The genotypes tested are those that the PCA was computed on:
 #' - with a PCA of genotypes with missing values (the default method of
@@ -39,6 +41,10 @@
 #'   package to perform genome scans for selection based on principal
 #'   component analysis. Molecular Ecology Resources, 17(1), 67–77.
 #'   \doi{10.1111/1755-0998.12592}
+#'
+#'   Maronna, R. A., & Zamar, R. H. (2002). Robust estimates of location and
+#'   dispersion for high-dimensional datasets. Technometrics, 44(4), 307–317.
+#'   \doi{10.1198/004017002188618509}
 #' @param x A `gen_tibble` object.
 #' @param pca a [`gt_pca`] object, as returned by [gt_pca()], of the
 #'   individuals of `x` (see Details for missing genotypes).
@@ -207,7 +213,7 @@ gt_pcadapt <- function(x, pca, k, n_cores = tidypopgen_cores(),
   dist <- if (k == 1) {
     (drop(tscores) - stats::median(tscores))^2
   } else {
-    bigutilsr::dist_ogk(tscores)
+    .dist_ogk(tscores, n_cores = n_cores)
   }
   # (the function that bigsnpr builds, with k written in its body, so that
   # the object is the same as snp_pcadapt()'s)
@@ -261,4 +267,50 @@ stopifnot_variable_loci <- function(x, ind_row, ind_col,
       call. = FALSE
     )
   }
+}
+
+# The robust Mahalanobis (squared) distances of the rows of the t-scores, as
+# bigutilsr::dist_ogk() (with its defaults niter = 2 and beta = 0.9): the
+# distances from a reweighted estimate of the location and covariance,
+# after two steps of the orthogonalised Gnanadesikan-Kettenring (OGK)
+# estimate (Maronna and Zamar 2002). The robust scales of each step are
+# computed in parallel and with faster medians (ogk_step_cpp() and
+# ogk_dist_cpp()); the rest is bigutilsr's R code. The results are identical
+# to bigutilsr's.
+# @param tscores the loci x k matrix of t-scores (k > 1)
+# @param n_cores the number of cores
+# @keywords internal
+# @noRd
+.dist_ogk <- function(tscores, n_cores) {
+  # as bigutilsr's covrob_ogk() (whose argument is U)
+  if (anyNA(tscores)) {
+    stop("You can't have missing values in 'U'.", call. = FALSE)
+  }
+  z <- tscores
+  for (k in seq_len(2)) {
+    # a step of the estimate, as bigutilsr's ogk_step_r()
+    step <- ogk_step_cpp(z, ncores = n_cores)
+    if (anyNA(step$S)) {
+      bad_col <- unique(
+        which(is.na(step$S) & upper.tri(step$S), arr.ind = TRUE)[, 2]
+      )
+      stop(
+        sprintf(
+          "Problem with columns [%s] of 'U'.", paste(bad_col, collapse = ", ")
+        ),
+        call. = FALSE
+      )
+    }
+    z <- step$scaled %*% eigen(step$S, symmetric = TRUE)$vectors
+  }
+  # the reweighted estimate, from the distances of the last step
+  d <- ogk_dist_cpp(z, ncores = n_cores)
+  df <- ncol(tscores)
+  cdelta <- stats::median(d) / stats::qchisq(0.5, df)
+  quantile <- stats::qchisq(0.9, df)
+  # (with a single row, as in bigutilsr, this is not a matrix)
+  u_in <- tscores[d < (quantile * cdelta), ]
+  wcenter <- colMeans(u_in)
+  wcov <- crossprod(sweep(u_in, 2, wcenter, "-")) / nrow(u_in)
+  stats::mahalanobis(tscores, wcenter, wcov)
 }
