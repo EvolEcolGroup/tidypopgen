@@ -379,6 +379,11 @@ loci_lsq_loadings <- function(pca, data, n_pca, n_cores, max_missing = 1) {
   # grm_loci_lsq_cpp()) is about the individuals genotyped at a locus, not
   # about the scale of the scores
   u <- unclass(pca$u)[, pcs, drop = FALSE]
+  # loci with more than max_missing of their genotypes missing (as
+  # loci_missingness() computes the fraction) get NA, without being solved:
+  # estimated from few individuals, their loadings are noisy, and would top
+  # the rankings. The coefficients are rescaled to the scores u d:
+  # z = a + (u sqrt(n)) c = a + (u d) (c sqrt(n) / d)
   coefs <- grm_loci_lsq_cpp(
     BM = .gt_get_fbm(data),
     rowInd = .gt_fbm_rows(data),
@@ -386,21 +391,16 @@ loci_lsq_loadings <- function(pca, data, n_pca, n_cores, max_missing = 1) {
     center = pca$center,
     scale = pca$scale,
     S = u * sqrt(n_ind),
+    coef_scale = sqrt(n_ind) / pca$d[pcs],
+    max_missing = max_missing,
     ncores = n_cores
   )
-  # loci with more than max_missing of their genotypes missing (as
-  # loci_missingness() computes the fraction) get NA: estimated from few
-  # individuals, their loadings are noisy, and would top the rankings
   n_genotyped <- attr(coefs, "n_genotyped")
   attr(coefs, "n_genotyped") <- NULL
   too_sparse <- (n_ind - n_genotyped) / n_ind > max_missing
-  # rescale the coefficients to the scores u d:
-  # z = a + (u sqrt(n)) c = a + (u d) (c sqrt(n) / d)
-  coefs <- sweep(coefs, 2, sqrt(n_ind) / pca$d[pcs], "*")
   # (the other loci with NA loadings are genotyped in fewer than n_pca + 1
   # individuals, or have a nearly singular system)
   n_na <- sum(is.na(coefs[, 1]) & !too_sparse)
-  coefs[too_sparse, ] <- NA
   if (nrow(coefs) > 0 && all(is.na(coefs[, 1]))) {
     warning(
       "no locus is genotyped in enough individuals to estimate its loadings ",

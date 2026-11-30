@@ -101,6 +101,9 @@
 * `is_loci_table_ordered()`, run by `loci_ld_prune()`, `loci_ld_clump()`,
   `gt_update_backingfile()` and other functions, is much faster on data with
   millions of chromosomes or contigs (e.g. RAD loci), named or integer
+* `gt_dapc()` is faster with a PCA of missing genotypes, several times on
+  data with millions of loci (e.g. RAD loci), and copies the loadings of
+  the loci less
 
 ## Bug fixes
 

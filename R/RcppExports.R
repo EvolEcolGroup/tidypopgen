@@ -33,8 +33,8 @@ grm_loadings_cpp <- function(BM, rowInd, colInd, center, scale, U, d, block_size
     .Call(`_tidypopgen_grm_loadings_cpp`, BM, rowInd, colInd, center, scale, U, d, block_size, ncores)
 }
 
-grm_loci_lsq_cpp <- function(BM, rowInd, colInd, center, scale, S, ncores) {
-    .Call(`_tidypopgen_grm_loci_lsq_cpp`, BM, rowInd, colInd, center, scale, S, ncores)
+grm_loci_lsq_cpp <- function(BM, rowInd, colInd, center, scale, S, coef_scale, max_missing, ncores) {
+    .Call(`_tidypopgen_grm_loci_lsq_cpp`, BM, rowInd, colInd, center, scale, S, coef_scale, max_missing, ncores)
 }
 
 gt_grouped_pi <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size = 100000L) {

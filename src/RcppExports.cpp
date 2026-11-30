@@ -151,8 +151,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // grm_loci_lsq_cpp
-NumericMatrix grm_loci_lsq_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const NumericVector& center, const NumericVector& scale, const NumericMatrix& S, int ncores);
-RcppExport SEXP _tidypopgen_grm_loci_lsq_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP centerSEXP, SEXP scaleSEXP, SEXP SSEXP, SEXP ncoresSEXP) {
+NumericMatrix grm_loci_lsq_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const NumericVector& center, const NumericVector& scale, const NumericMatrix& S, const NumericVector& coef_scale, double max_missing, int ncores);
+RcppExport SEXP _tidypopgen_grm_loci_lsq_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP centerSEXP, SEXP scaleSEXP, SEXP SSEXP, SEXP coef_scaleSEXP, SEXP max_missingSEXP, SEXP ncoresSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -162,8 +162,10 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const NumericVector& >::type center(centerSEXP);
     Rcpp::traits::input_parameter< const NumericVector& >::type scale(scaleSEXP);
     Rcpp::traits::input_parameter< const NumericMatrix& >::type S(SSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type coef_scale(coef_scaleSEXP);
+    Rcpp::traits::input_parameter< double >::type max_missing(max_missingSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    rcpp_result_gen = Rcpp::wrap(grm_loci_lsq_cpp(BM, rowInd, colInd, center, scale, S, ncores));
+    rcpp_result_gen = Rcpp::wrap(grm_loci_lsq_cpp(BM, rowInd, colInd, center, scale, S, coef_scale, max_missing, ncores));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -996,7 +998,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_gt_copy_fbm", (DL_FUNC) &_tidypopgen_gt_copy_fbm, 9},
     {"_tidypopgen_grm_plink_cpp", (DL_FUNC) &_tidypopgen_grm_plink_cpp, 8},
     {"_tidypopgen_grm_loadings_cpp", (DL_FUNC) &_tidypopgen_grm_loadings_cpp, 9},
-    {"_tidypopgen_grm_loci_lsq_cpp", (DL_FUNC) &_tidypopgen_grm_loci_lsq_cpp, 7},
+    {"_tidypopgen_grm_loci_lsq_cpp", (DL_FUNC) &_tidypopgen_grm_loci_lsq_cpp, 9},
     {"_tidypopgen_gt_grouped_pi", (DL_FUNC) &_tidypopgen_gt_grouped_pi, 9},
     {"_tidypopgen_gt_ind_hetero", (DL_FUNC) &_tidypopgen_gt_ind_hetero, 6},
     {"_tidypopgen_pca_project_cpp", (DL_FUNC) &_tidypopgen_pca_project_cpp, 10},
