@@ -580,7 +580,8 @@ autosomal_loci <- function(.x) {
     }
   }
   types <- loci_type_index(.x)
-  keep <- types %in% keep_codes
+  # (a lookup by type code: faster than %in% on millions of loci)
+  keep <- (seq_along(chromosome_type_levels) %in% keep_codes)[types]
   if (all(keep)) {
     return(NULL)
   }
