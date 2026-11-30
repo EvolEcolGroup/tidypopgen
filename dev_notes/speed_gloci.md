@@ -119,4 +119,22 @@ RAD: two character columns of 69M strings (`rep()` sets each element with
 
 ## Timings on manica01
 
-(to be filled by the main session from `$B/gloci/window.sh`)
+manica01 (i9-13900), 30 Nov 2026 04:18-04:57, the other sessions' jobs
+paused (load 0.56 at the start); `dev` (`28d374d9`) against this branch
+(`1d24ad5d`), both -O2 installs; `$B/gloci/window.sh` (the six tidy
+grouped functions; HGDP650 at 1 and 8 threads, SGDP at 8, RAD at 4 and 8);
+A B B A A B, one R process per run, 1 thread on P-core 2, more on P-cores
+0-7. Medians in seconds, dev → new (ratio); every output identical in
+every run.
+
+| function (tidy) | HGDP650, 1 / 8 threads | SGDP, 8 threads | RAD, 4 / 8 threads |
+|---|---|---|---|
+| `loci_alt_freq()` | 1.04 → 0.89 (0.85) / 0.88 → 0.72 (0.82) | 1.61 → 1.31 (0.81) | 5.02 → 2.92 (0.58) / 5.01 → 2.89 (0.58) |
+| `loci_alt_freq(as_counts = TRUE)` | 1.17 → 0.64 (0.54) / 1.03 → 0.49 (0.47) | 2.75 → 1.41 (0.51) | 4.06 → 1.01 (0.25) / 4.08 → 1.01 (0.25) |
+| `loci_hwe()` | 1.30 → 1.22 (0.94) / 0.56 → 0.48 (0.86) | 1.47 → 1.23 (0.84) | 1.19 → 1.03 (0.87) / 1.06 → 0.91 (0.86) |
+| `loci_maf()` | 0.79 → 0.70 (0.89) / 0.64 → 0.54 (0.85) | 1.82 → 1.52 (0.83) | 1.64 → 1.48 (0.90) / 1.61 → 1.45 (0.90) |
+| `loci_missingness()` | 0.63 → 0.55 (0.87) / 0.49 → 0.40 (0.83) | 1.40 → 1.16 (0.83) | 1.00 → 0.84 (0.84) / 0.99 → 0.84 (0.85) |
+| `loci_pi()` | 0.65 → 0.57 (0.87) / 0.49 → 0.41 (0.83) | 1.40 → 1.16 (0.83) | 1.03 → 0.87 (0.85) / 1.00 → 0.85 (0.85) |
+
+The single smoke run of `loci_hwe()` on HGDP that looked slower (0.64 →
+0.71 s) was noise: 0.94 / 0.86 here.
