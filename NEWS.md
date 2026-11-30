@@ -122,6 +122,10 @@
   `loci_missingness()`, `loci_hwe()` and `loci_pi()` makes fewer copies of
   the data: faster on data with millions of loci (e.g. `loci_alt_freq()` 1.7
   times and `loci_alt_freq(as_counts = TRUE)` 4 times on 17M RAD loci)
+* `pop_tajimas_d()`, `windows_pop_tajimas_d()` and
+  `jackknife_pop_tajimas_d()` add the statistics of the loci faster, in
+  parallel across groups (e.g. the sums of `pop_tajimas_d()` 4 times faster
+  on 17M RAD loci at 4 cores)
 
 ## Bug fixes
 
