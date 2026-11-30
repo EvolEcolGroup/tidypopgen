@@ -147,8 +147,28 @@ same time), `bench_run.R` with the `autosomes` suite
 
 ### Timings on manica01
 
-(to be filled by the main session from the timing window,
-`$B/autosomes/window.sh`)
+manica01 (i9-13900), 30 Nov 2026 01:43-02:03, the other sessions' jobs
+paused (load 0.4 at the start); `dev` (`28d374d9`) against this branch
+(`352b5249`), both -O2 installs; suite of `$B/autosomes/bench_extra.R`;
+A B B A A B, one R process per run, 1 thread on P-core 2, 8 threads on
+P-cores 0-7. Medians in seconds; every output identical in every run.
+Ratio new / dev at 1 / 8 threads.
+
+| function | HGDP650 | SGDP | RAD (`rad_default`) |
+|---|---|---|---|
+| `.gt_autosomes_only()` | (under 1 ms) | 0.86 → 0.79 (0.92 / 0.92) | 0.47 → 0.07 (0.15 / 0.15) |
+| same, with a declared type | 0.038 → 0.022 (0.58 / 0.58) | 0.69 → 0.62 (0.90 / 0.90) | 6.02 → 3.44 (0.57 / 0.57) |
+| `gt_chromosome_types()` | 0.007 → 0.007 | 0.215 → 0.215 (1.00 / 1.00) | 2.10 → 0.57 (0.27 / 0.27) |
+| `loci_chromosome_types()` | 0.002 → 0.001 | 0.067 → 0.068 (1.0 / 1.0) | 0.44 → 0.09 (0.21 / 0.21) |
+| same, with a declared type | 0.002 → 0.001 | 0.067 → 0.067 (1.0 / 1.0) | 0.68 → 0.15 (0.22 / 0.21) |
+| `indiv_het_obs()` | 0.209 → 0.188 (0.90 / 0.97) | 1.10 → 0.99 (0.90 / 0.88) | 0.80 → 0.39 (0.49 / 0.27) |
+| `pairwise_king()` | 3.418 → 3.486 (1.02 / 0.99) | 1.36 → 1.26 (0.93 / 0.92) | 1.53 → 0.73 (0.48 / 0.38) |
+| `pop_het_obs()` | 0.667 → 0.668 (1.00 / 1.00) | 3.35 → 3.26 (0.97 / 0.96) | 11.23 → 10.83 (0.96 / 0.96) |
+
+(seconds at 1 thread, dev → new.) `pairwise_king()` on HGDP at 1 thread
+(1.02) does not run the changed code (all its loci are autosomal, which
+both builds find from the chromosome levels); `pop_het_obs()` on RAD is
+dominated by its kernel (`speed_popstats`).
 
 ### Open questions
 
