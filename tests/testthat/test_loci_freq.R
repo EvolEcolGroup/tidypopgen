@@ -702,10 +702,34 @@ test_that("grouped loci_ functions keep empty groups with .drop = FALSE", {
     expect_equal(unclass(keep_mat)[, 1:2], unclass(drop_mat))
     keep_tidy <- this_fun(keep_grp, type = "tidy")
     expect_equal(nrow(keep_tidy), 4 * 3)
+    # the tidy output, whose values the kernels return in the order of its
+    # rows (by_locus), is the matrix output pivoted (also for the empty
+    # group, which loci_hwe() sets to NA)
+    expect_identical(
+      keep_tidy,
+      format_grouped_output(
+        matrix(unclass(keep_mat), nrow = 4),
+        group_ids = c("p1", "p2", "p3"),
+        loci_names = loci_names(test_gt),
+        type = "tidy",
+        group_keys = dplyr::group_keys(keep_grp)
+      )
+    )
   }
   keep_counts <- loci_alt_freq(keep_grp, as_counts = TRUE, type = "matrix")
   expect_equal(ncol(keep_counts$n_alt), 3)
   expect_equal(unname(unclass(keep_counts$n_valid)[, 3]), rep(0, 4))
+  # the tidy counts (by_locus) are the two matrices, pivoted
+  expect_identical(
+    loci_alt_freq(keep_grp, as_counts = TRUE),
+    format_grouped_counts(
+      n_alt = matrix(unclass(keep_counts$n_alt), nrow = 4),
+      n_valid = matrix(unclass(keep_counts$n_valid), nrow = 4),
+      groups = .group_info(keep_grp),
+      loci_names = loci_names(test_gt),
+      type = "tidy"
+    )
+  )
 })
 
 test_that("format_grouped_output tidy is the pivoted matrix", {

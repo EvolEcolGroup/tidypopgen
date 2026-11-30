@@ -118,6 +118,10 @@
 * `pop_het_obs()`, `pop_het_exp()`, `pop_fis()` and `pop_global_stats()` are
   much faster on data with many missing genotypes (e.g. RAD loci), and now
   scale with `n_cores`
+* the tidy output (the default) of grouped `loci_alt_freq()`, `loci_maf()`,
+  `loci_missingness()`, `loci_hwe()` and `loci_pi()` makes fewer copies of
+  the data: faster on data with millions of loci (e.g. `loci_alt_freq()` 1.7
+  times and `loci_alt_freq(as_counts = TRUE)` 4 times on 17M RAD loci)
 
 ## Bug fixes
 

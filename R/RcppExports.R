@@ -9,16 +9,16 @@ write_dosage_matrix_cpp <- function(x, BM, na_byte) {
     invisible(.Call(`_tidypopgen_write_dosage_matrix_cpp`, x, BM, na_byte))
 }
 
-grouped_alt_freq_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size = 100000L, freq_only = FALSE) {
-    .Call(`_tidypopgen_grouped_alt_freq_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size, freq_only)
+grouped_alt_freq_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size = 100000L, freq_only = FALSE, by_locus = FALSE) {
+    .Call(`_tidypopgen_grouped_alt_freq_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size, freq_only, by_locus)
 }
 
 grouped_het_obs_polyploid <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, ncores, block_size = 100000L) {
     .Call(`_tidypopgen_grouped_het_obs_polyploid`, BM, rowInd, colInd, groupIds, ngroups, ploidy, ncores, block_size)
 }
 
-grouped_missingness_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts = TRUE, block_size = 100000L, int_counts = FALSE) {
-    .Call(`_tidypopgen_grouped_missingness_cpp`, BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts, block_size, int_counts)
+grouped_missingness_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts = TRUE, block_size = 100000L, int_counts = FALSE, by_locus = FALSE) {
+    .Call(`_tidypopgen_grouped_missingness_cpp`, BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts, block_size, int_counts, by_locus)
 }
 
 gt_copy_fbm <- function(BM_from, BM_to, rowInd, colInd, col_offset, row_offset, swap, swap_lut, copy_lut) {
@@ -41,8 +41,8 @@ grm_loci_lsq_cpp <- function(BM, rowInd, colInd, center, scale, S, ncores) {
     .Call(`_tidypopgen_grm_loci_lsq_cpp`, BM, rowInd, colInd, center, scale, S, ncores)
 }
 
-gt_grouped_pi <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size = 100000L) {
-    .Call(`_tidypopgen_gt_grouped_pi`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size)
+gt_grouped_pi <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size = 100000L, by_locus = FALSE) {
+    .Call(`_tidypopgen_gt_grouped_pi`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size, by_locus)
 }
 
 gt_ind_hetero <- function(BM, rowInd, colInd, ploidy, ncores, block_size) {
@@ -61,8 +61,8 @@ gt_write_text_by_indiv <- function(BM, rowInd, colInd, byte_cat, lut, n_cat, loc
     invisible(.Call(`_tidypopgen_gt_write_text_by_indiv`, BM, rowInd, colInd, byte_cat, lut, n_cat, locus_lut, prefix, sep, file, block_bytes))
 }
 
-gt_grouped_hwe <- function(BM, rowInd, colInd, groupIds, ngroups, midp, ncores = 1L, block_size = 100000L) {
-    .Call(`_tidypopgen_gt_grouped_hwe`, BM, rowInd, colInd, groupIds, ngroups, midp, ncores, block_size)
+gt_grouped_hwe <- function(BM, rowInd, colInd, groupIds, ngroups, midp, ncores = 1L, block_size = 100000L, by_locus = FALSE) {
+    .Call(`_tidypopgen_gt_grouped_hwe`, BM, rowInd, colInd, groupIds, ngroups, midp, ncores, block_size, by_locus)
 }
 
 ld_r2_pairs_cpp <- function(BM, rowInd, colInd, pairs) {

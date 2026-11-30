@@ -153,7 +153,10 @@ loci_hwe.grouped_gen_tbl <- function(
   type <- match.arg(type)
   # count genotypes and test HWE at each locus for each group (the cpp code
   # reads the FBM directly, in blocks of block_size loci, and fills a single
-  # matrix; openMP is used for parallelisation)
+  # matrix; openMP is used for parallelisation). For the tidy output, the
+  # kernel returns the p-values in the order of its rows (by_locus, see
+  # format_grouped_output())
+  by_locus <- type == "tidy"
   hwe_mat <- gt_grouped_hwe( # nolint
     BM = .gt_get_fbm(.x),
     rowInd = .gt_fbm_rows(.x),
@@ -162,21 +165,29 @@ loci_hwe.grouped_gen_tbl <- function(
     ngroups = dplyr::n_groups(.x),
     midp = mid_p,
     ncores = n_cores,
-    block_size = block_size
+    block_size = block_size,
+    by_locus = by_locus
   )
 
   groups <- .group_info(.x)
   # empty groups have no genotypes to test, so they are NA (rather than the
   # p-value of a test on zero counts)
   if (any(groups$sizes == 0)) {
-    hwe_mat[, groups$sizes == 0] <- NA_real_
+    if (by_locus) {
+      # the groups of each locus are next to each other, so the logical
+      # index of the empty groups is repeated over the loci
+      hwe_mat[rep_len(groups$sizes == 0, length(hwe_mat))] <- NA_real_
+    } else {
+      hwe_mat[, groups$sizes == 0] <- NA_real_
+    }
   }
   hwe_mat <- format_grouped_output(
     out_mat = hwe_mat,
     group_ids = groups$labels,
     loci_names = loci_names(.x),
     type = type,
-    group_keys = groups$keys
+    group_keys = groups$keys,
+    by_locus = by_locus
   )
   return(hwe_mat)
 }

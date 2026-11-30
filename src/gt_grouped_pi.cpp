@@ -37,12 +37,18 @@
  * @param is_pseudohaploid whether the dataset is flagged as pseudohaploid
  * @param ncores the number of OpenMP threads
  * @param block_size the number of loci in each block
- * @return a loci x groups matrix of pi. It is returned directly (not in a
- *   list), so that loci_pi() can drop its dimensions for ungrouped data in
- *   place, without copying it
+ * @param by_locus if TRUE, pi is returned as a plain vector (without
+ *   dimensions) with the groups of each locus next to each other (element
+ *   j * ngroups + g), the order of the rows of the tidy output of grouped
+ *   loci_pi(), which can then use it as its value column directly, rather
+ *   than transposing a copy of the matrix
+ * @return a loci x groups matrix of pi (or, if by_locus, a vector in the
+ *   order of the tidy output). It is returned directly (not in a list), so
+ *   that loci_pi() can drop its dimensions for ungrouped data in place,
+ *   without copying it
  */
 // [[Rcpp::export]]
-NumericMatrix gt_grouped_pi(Environment BM,
+NumericVector gt_grouped_pi(Environment BM,
                                     const IntegerVector& rowInd,
                                     const IntegerVector& colInd,
                                     const IntegerVector& groupIds,
@@ -50,7 +56,8 @@ NumericMatrix gt_grouped_pi(Environment BM,
                                     const NumericVector& ploidy,
                                     bool is_pseudohaploid,
                                     int ncores,
-                                    int block_size = 100000) {
+                                    int block_size = 100000,
+                                    bool by_locus = false) {
 
   FBMByteAcc acc(BM, rowInd, colInd);
 
@@ -67,8 +74,24 @@ NumericMatrix gt_grouped_pi(Environment BM,
   std::vector<double> weight, copies;
   allele_weights(ploidy, is_pseudohaploid, weight, copies);
 
-  NumericMatrix pi(m, ngroups);
+  // a loci x groups matrix or, with by_locus, a plain vector (in the order
+  // of the tidy output: the groups of each locus next to each other)
+  NumericVector pi = by_locus ? NumericVector(m * ngroups) :
+    NumericVector(NumericMatrix(m, ngroups));
   double* p_pi = pi.begin();
+
+  if (by_locus) {
+    // a separate call, so that the code of the matrix layout (also used for
+    // ungrouped data) does not change
+    size_t n_grp = ngroups;
+    alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores,
+                     block_size,
+                     [&](size_t j, size_t g, double alt, double valid) {
+                       p_pi[j * n_grp + g] =
+                         pi_from_counts(alt, valid, NA_REAL);
+                     });
+    return pi;
+  }
 
   alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores, block_size,
                    [&](size_t j, size_t g, double alt, double valid) {

@@ -198,6 +198,9 @@ loci_pi.grouped_gen_tbl <- function(
   # (NA at loci with fewer than two valid allele copies). Pseudohaploid
   # samples retain 0/2 dosage storage despite contributing one allele, which
   # the kernel accounts for (with is_pseudohaploid).
+  # For the tidy output, the kernel returns pi in the order of its rows
+  # (by_locus, see format_grouped_output())
+  by_locus <- type == "tidy"
   pi_mat <- gt_grouped_pi(
     BM = geno_fbm,
     rowInd = rows_to_keep,
@@ -207,7 +210,8 @@ loci_pi.grouped_gen_tbl <- function(
     ploidy = indiv_ploidy(.x),
     is_pseudohaploid = is_pseudohaploid(.x),
     ncores = n_cores,
-    block_size = block_size
+    block_size = block_size,
+    by_locus = by_locus
   )
 
   groups <- .group_info(.x)
@@ -216,7 +220,8 @@ loci_pi.grouped_gen_tbl <- function(
     group_ids = groups$labels,
     loci_names = loci_names(.x),
     type = type,
-    group_keys = groups$keys
+    group_keys = groups$keys,
+    by_locus = by_locus
   )
   return(pi_mat)
 }
