@@ -101,6 +101,10 @@
 * `is_loci_table_ordered()`, run by `loci_ld_prune()`, `loci_ld_clump()`,
   `gt_update_backingfile()` and other functions, is much faster on data with
   millions of chromosomes or contigs (e.g. RAD loci), named or integer
+* `pop_tajimas_d()`, `windows_pop_tajimas_d()` and
+  `jackknife_pop_tajimas_d()` add the statistics of the loci faster, in
+  parallel across groups (e.g. the sums of `pop_tajimas_d()` 4 times faster
+  on 17M RAD loci at 4 cores)
 
 ## Bug fixes
 
