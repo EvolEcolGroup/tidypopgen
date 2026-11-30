@@ -39,10 +39,35 @@ estimator gave errors independent of an individual's missingness (see
 ## How it works
 
 1. Alternate allele frequencies with `loci_alt_freq()`.
-2. Numerator: blocks of loci are decoded into standardised doubles (one
-   thread) and `G += Z Z^T` is accumulated (lower triangle), with one of two
-   engines (`engine` argument, `src/gt_grm_plink.cpp`):
-   - `"blas"`: `dsyrk` from the BLAS that R uses;
+2. Denominator first (since 29 Nov 2026, branch `grm_single_precision`): the
+   missing genotypes are counted in one parallel pass; if there are any,
+   `pw_bitpacked_counts<PwValid>` (popcount of the valid planes) counts the
+   loci genotyped in both individuals, and the pairs with none (attribute
+   `n_empty`). `gt_pca()` passes `stop_empty = TRUE`: with such pairs,
+   `grm_plink_cpp()` returns a 0 x 0 matrix at once and `gt_pca()` stops
+   with its error, before the products (on the full AADR, after about 90 s
+   rather than 825 s); `pairwise_grm()` keeps them as `NaN`.
+3. Numerator: blocks of loci are decoded into standardised values and
+   `G += Z Z^T` is accumulated (lower triangle), with one of three engines
+   (`engine` argument, `src/gt_grm_plink.cpp`):
+   - `"blas"`: `dsyrk` from the BLAS that R uses, in double precision, on
+     the BLAS's own threads; blocks decoded into doubles on one thread (an
+     OpenMP fill between BLAS calls left OpenMP threads spinning against
+     OpenBLAS's);
+   - `"blas_single"` (29 Nov 2026): OpenBLAS's `sgemm`, looked up at run time
+     (`dladdr()` on R's `dsyrk`, `dlopen(RTLD_NOLOAD)`, `dlsym()`) in the
+     library that provides R's `dsyrk`, only for OpenBLAS 0.3.10 or later in
+     a build for threads (`openblas_get_config()`,
+     `openblas_get_parallel()` 1 or 2); not on Windows. Single precision for
+     sub-blocks of 1,024 loci, added to the double accumulator, over tiles
+     of the lower triangle (256 columns x 256 rows, or 128 rows when that
+     gives fewer than 64 tiles: a function of n only), shared among the
+     package's OpenMP threads (dynamic schedule; at most OpenBLAS's
+     MAX_THREADS at once), each calling `sgemm` on one thread into its own
+     buffer and adding it to `G`; OpenBLAS's threads
+     are set to one meanwhile (`GrmBlasThreads`, restored afterwards, also
+     after an interrupt), as OpenBLAS advises for programs that call it from
+     several threads;
    - `"internal"`: Eigen's matrix products (RcppEigen, LinkingTo), in
      single precision for sub-blocks of 1,024 loci, added to the double
      accumulator; OpenMP over panels of 256 columns, each product on its
@@ -51,12 +76,18 @@ estimator gave errors independent of an individual's missingness (see
      product on threads of its own, and the GRM differed from that of more
      cores; its thread count is shared by every package in the process, so
      a call to `Eigen::setNbThreads()` elsewhere could change it).
-   `"auto"` uses `"blas"` when R's BLAS is a known optimised library
-   (`blas_is_optimised()` on `extSoftVersion()[["BLAS"]]`, symbolic links
-   resolved), and `"internal"` otherwise (until 28 Nov 2026 it timed both on
-   a 512 x 512 product once per session and kept the faster).
-3. Denominator: `pw_bitpacked_counts<PwValid>` (popcount of the valid
-   planes), skipped when no genotype is missing.
+   With the two single-precision engines, the blocks are decoded in
+   parallel straight into floats (since 29 Nov 2026), and the GRM is the
+   same whatever `n_cores`.
+   `"auto"` uses `"blas_single"` when it is available
+   (`grm_blas_single_available()`), otherwise `"blas"` when R's BLAS is a
+   known optimised library (`blas_is_optimised()` on
+   `extSoftVersion()[["BLAS"]]`, symbolic links resolved), and `"internal"`
+   otherwise (until 28 Nov 2026 it timed `"blas"` and `"internal"` on a
+   512 x 512 product once per session and kept the faster). The default of
+   `engine` is the option `tidypopgen.grm_engine`, or `"auto"`;
+   `pairwise_grm(method = "plink")` takes the same argument, and `gt_pca()`
+   returns the engine used as `engine`.
 4. Top-k eigenvectors with `RSpectra::eigs_sym(which = "LA")` (the matrix can
    have negative eigenvalues with missing data); full `eigen()` if
    `k > n / 4`.
@@ -612,15 +643,172 @@ the masked data in `prepared_miss` next to it).
 The article `vignettes/articles/missing_data.Rmd` shows the same contrast
 on simulated data.
 
+## Single precision with OpenBLAS, and the AADR (29 Nov 2026)
+
+Andrea asked for the next big speed gain, as `gt_pca()` took several
+minutes on the AADR. Branch `grm_single_precision` (from `dev` at
+`da92c727`); scripts in `dev_notes/gt_pca/`.
+
+### Where the time went
+
+manica01 (i9-13900, 8 P-cores pinned, OpenBLAS 0.3.26 pthreads, R 4.5.2),
+-O2 install of `dev` 1.1.0.9003, `k = 10`, one run each, phases timed from
+R (`pca_breakdown.R`) and split inside the GRM with `perf record`
+timestamps:
+
+| Step | AADR, all (17,468 x 1,233,013, 46.8% missing) | AADR, individuals with >= 30,000 loci genotyped (16,161, 42.5% missing) |
+|---|---|---|
+| allele frequencies | 3.6 s | 0.9 s |
+| GRM products (`dsyrk`, decoding on one thread) | 739 s | 685 s |
+| GRM count of loci genotyped in both (popcount) | 85 s | 73 s |
+| NaN check in R | 4.7 s | 3.9 s |
+| eigenvectors (RSpectra) | failed | 1.9 s |
+| loadings | | 14.8 s |
+| total | (825 s of GRM, then an error) | 782 s |
+
+- The products are 88% of the time; the popcount 9%. Their cost grows
+  with n^2 m (3.2e14 flops for 16,161 individuals: `dsyrk` ran at
+  470 GFLOPS, 82% of its rate in a stand-alone benchmark).
+- On all the individuals, 15,612 pairs among the 1,307 with fewer than
+  30,000 loci share no locus (`miss.R`; 52 individuals have fewer than
+  1,000 loci, the fewest 6): `gt_pca()` stops with its error, but only
+  after the whole GRM. Fixed by counting first (`e922e07a`).
+- Monomorphic loci are 0.4% of the AADR's: nothing to gain by skipping them.
+
+### Decisions
+
+| Decision | Alternatives | Why | Date | By |
+|---|---|---|---|---|
+| Single precision for the products, as a new engine `"blas_single"`, chosen by `"auto"` when available; `"blas"` stays double | keep double; an option only | 1.8x on the products, accuracy far below the sampling noise (below) | 29 Nov | Andrea |
+| `engine` also in `pairwise_grm(method = "plink")`, and the option `tidypopgen.grm_engine` | per call only | the same matrix; double precision once per session | 29 Nov | Andrea |
+| Count the loci genotyped in both first, stop on empty pairs before the products | a check of genotyped counts in R | exact, and the popcount is needed anyway | 29 Nov | Andrea (plan) |
+| Tiles shared among the package's OpenMP threads, each calling `sgemm` on one OpenBLAS thread | one `ssyrk` on OpenBLAS's threads; cap the BLAS at the P-cores of hybrid CPUs (the plan Andrea approved) | faster everywhere, uses the E-cores instead of being held up by them, needs no detection of core types, and the GRM is the same for any `n_cores` (the cap would also have lost on laptops with many more E- than P-cores) | 29 Nov | Claude; confirmed by Andrea, 30 Nov |
+| OpenBLAS >= 0.3.10, builds for threads only; not MKL, BLIS, Accelerate, FlexiBLAS, nor Windows | `ssyrk_` from any BLAS via `dlsym(RTLD_DEFAULT)` | concurrent calls are only known to be safe there (OpenBLAS fixed races between concurrent callers in 0.3.4-0.3.10, and in 0.3.34 between multi-threaded level-3 calls; single-threaded builds need `USE_LOCKING`); the threads of the others would need other controls | 29 Nov | Claude; confirmed by Andrea, 30 Nov |
+| Tiles of 256 x 256, or 128 rows below 64 tiles | panels of 256 columns (as Eigen); one tile size | with few individuals the panels were too few for the threads (below) | 29 Nov | Claude |
+| At most MAX_THREADS (from `openblas_get_config()`, else 25) threads call `sgemm` at once | no limit | OpenBLAS's pool of buffers (at least 50, and 2 x MAX_THREADS) is fixed, each single-threaded call holds one, and more calls than buffers stop the program: R would have died with `n_cores` above 128 on Debian's build (CodeRabbit, #257) | 30 Nov | Claude |
+
+### Numbers
+
+Stand-alone benchmarks on manica01 (`syrk_bench.c`, `eigen_bench.cpp`,
+`accum_bench.c`; blocks of 1,024 loci; GFLOPS of the useful products):
+
+| | 1 P-core | 8 P-cores | 23 threads (the default `n_cores` on manica01) | 16 E-cores |
+|---|---|---|---|---|
+| `dsyrk` (OpenBLAS's threads), 17,468 | 79 | 573 | 496 | 412 |
+| `ssyrk` (OpenBLAS's threads), 17,468 | 159 | 1018 | 930-960 | 748 |
+| Eigen float, SSE2 (the internal engine) | 44 | 312 | 538 | |
+| Eigen float, built with -mavx2 -mfma | 140 | 546 | 564 | |
+
+- P- and E-cores together are power-limited: `dsyrk` on the 8 P-cores
+  and, at the same time, on the 16 E-cores gave 345 + 290 GFLOPS, against
+  573 on the P-cores alone. OpenBLAS gives each thread an equal share, so
+  16 threads (8 P + 8 E) ran at 413 GFLOPS, slower than 8.
+- Adding single-precision products to the double GRM (`accum_bench.c`),
+  GFLOPS on 8 P-cores / 23 threads:
+
+  | individuals | `dsyrk` | `ssyrk` whole, then added | panels, BLAS threads | panels, own threads | tiles 256 | tiles 128 |
+  |---|---|---|---|---|---|---|
+  | 1,043 | 445 / 458 | | | 305 / 169 | 599 / 366 | 572 / 576 |
+  | 3,764 | 469 / 510 | | | 979 / 492 | 984 / 1193 | 862 / 1205 |
+  | 17,468 | 517-539 / 466-479 | 694 / 655 | 761 / 685 | 810-820 / 849-865 | 856 / 1108 | 827 / 1063 |
+
+- OpenBLAS's rounding depends on the shape of each product: the GRM's
+  checksums differ between panels and tiles and between tile sizes, and
+  are identical for any number of threads.
+- Accuracy (`acc_float.R`): the internal engine (single precision, the
+  scheme of `"blas_single"`) against `dsyrk` on the 16,161 AADR
+  individuals: GRM entries differ by at most 4.4e-7 (RMS 2.2e-9), about
+  1/2,000 of their sampling noise (1/sqrt(n_ij), median 1.8e-3);
+  eigenvalues 1-10 by at most 1.1e-8 (relative); PC scores by 2e-8 (PC1)
+  to 1.6e-6 (PC10) of each PC's standard deviation (1 - correlation at most
+  1e-14). The internal engine took 864 s on 23 threads (SSE2 Eigen),
+  slower than `dsyrk` on 8 P-cores.
+- A/B of `gt_pca(k = 10)` (`ab_window.sh`, `ab_run.R`, `compare.R`),
+  manica01, 29 Nov 21:48-23:03, the other sessions' jobs paused; -O2
+  installs of `dev` (`da92c727`) and the branch at `ee57b965` (before the
+  blocks of whole sub-blocks; the builds were made from the same code
+  before the branch was rebased onto `dev` `28d374d9`, which only added
+  notes); the AADR sets were rows of the full AADR (17,468 x 1,233,013)
+  read in place (`make_data.R` meant to make compact copies, but did not
+  keep the result of `gt_update_backingfile()`: found by CodeRabbit, fixed
+  in the script), as users filter it, so each pass over the genotypes
+  reads all 21.5 GB (the branch makes one more, to count the missing
+  genotypes first); HGDP650 a copy of the gen_tibble of the KING timings;
+  medians (min-max), A B B A A B where short:
+
+  | data | threads | `dev` (`"blas"`) | branch (`"blas_single"`) | ratio |
+  |---|---|---|---|---|
+  | HGDP650 (1,043 x 643,733) | 8 P | 3.09 s (3.07-3.09) | 2.31 s (2.29-2.31) | 0.75 |
+  | AADR, 4,000 of the 16,161 (1,233,013 loci) | 8 P | 56.8 s (56.5-57.5) | 34.6 s (34.2-34.7) | 0.61 |
+  | AADR, 16,161 (>= 30,000 loci) | 8 P | 781.5 s (781.3-781.8, 2 runs) | 537.1 s (536.6-537.5, 2 runs) | 0.69 |
+  | AADR, 16,161 | 23 (default `n_cores`) | 835.6 s (1 run) | 392.0 s (1 run) | 0.47 |
+
+  - The branch with `engine = "blas"` gave outputs identical to `dev` (HGDP,
+    4,000), and with `"internal"` too (3-7% faster: 9.30 -> 9.02 s, 83.5 ->
+    77.7 s, from the parallel decoding).
+  - Single precision against `dev`'s double: eigenvalues within 1.6e-8
+    (relative); scores within 1.7e-6 (HGDP), 8.7e-7 (4,000) and 5.7e-7
+    (16,161) of each PC's standard deviation.
+  - With 8 and 23 threads the branch's PCAs differ by 2e-15 (the eigen
+    solver's products, on OpenBLAS's threads); its GRM does not change.
+  - The 16,161 individuals took 537 s instead of about 420: their default
+    block, 1,038 loci, had a sub-block of 14 loci, a whole extra pass over
+    the GRM per block. Fixed in `22e00578` (blocks of whole sub-blocks of
+    1,024 loci with the single-precision engines; it changes the internal
+    engine's last digits when the block size is not a multiple of 1,024).
+    Re-timed in a second window:
+- Second A/B (`ab_window2.sh`, `compare2.R`), manica01, 29 Nov 23:07-23:47,
+  the other sessions' jobs paused; the branch at `22e00578` against the
+  same `dev` build; raw data in `gt_pca/results_2026-11-29/`:
+
+  | data | threads | `dev` (`"blas"`) | branch (`"blas_single"`) | ratio |
+  |---|---|---|---|---|
+  | HGDP650 | 8 P | 3.11 s (3.10-3.11) | 2.31 s (2.30-2.34) | 0.74 |
+  | AADR, 4,000 | 8 P | 57.3 s (55.8-57.4) | 34.0 s (33.7-34.0) | 0.59 |
+  | AADR, 16,161 | 8 P | 782.2 s (1 run) | 458.1 s (458.0-458.3, 2 runs) | 0.59 |
+  | AADR, 16,161 | 23 | 835.6 s (first window) | 310.7 s (1 run) | 0.37 |
+
+  `dev` on the 16,161 individuals took 781.3-782.2 s in the two windows
+  and the breakdown, so the 23-thread ratio across windows holds. Single
+  precision against double: eigenvalues within 1.9e-9 (relative) on the
+  AADR, scores within 1.5e-6 (HGDP), 1.2e-6 (4,000) and 6.1e-7 (16,161) of
+  each PC's standard deviation. Of the 458 s, the products take about
+  360 s by difference (3.2e14 flops at about 890 GFLOPS) and the count of loci
+  genotyped in both 73 s, now the next target.
+- PLINK 1.9 and 2 compute their GRM and eigenvectors in double precision
+  (1.9: lookup tables of doubles, `incr_dists_r()`, then LAPACK `dsyevr`;
+  2: `dsyrk`, with the same correction for missing genotypes, counted over
+  the loci with missing calls only), and write 6 significant digits.
+
 ## Open questions
 
-- Re-time on the desktop (manica01) and on Windows.
-- An AVX2 build of the internal engine with run-time dispatch would roughly
-  double it again on most CPUs, at the cost of a CRAN NOTE.
+- Re-time on Windows.
+- The internal engine (users with R's reference BLAS: Windows and CRAN's
+  macOS builds) is now the slowest: Eigen compiled for AVX2 and FMA ran at
+  140 GFLOPS on one core against 44 for SSE2, but only 546 on 8 cores (its
+  panels scale poorly). A hand-written AVX2/FMA single-precision kernel,
+  chosen at run time with the target attribute (as KING's), with tiles as
+  `"blas_single"`, would bring them to about OpenBLAS's speed without
+  compiler flags (Eigen cannot be dispatched at run time: its packet types
+  are chosen by macros, and an AVX2 copy in one file would share inline
+  functions with the others).
+- `"blas_single"` with MKL (threads per call with
+  `mkl_set_num_threads_local()`), Apple Accelerate, BLIS and FlexiBLAS
+  (Fedora's default), and on Windows (`GetProcAddress()` on `Rblas.dll`).
+- The count of loci genotyped in both (73 s of 782 s on the AADR; about
+  15% once the products are in single precision) uses the scalar popcount:
+  an AVX2 kernel for `PwValid`, as KING's, could halve it. PR #259
+  (`speed_pairwise`, 30 Nov) adds one (`PwAvx2Ops<PwValid>`, identical
+  counts); once #257 and #259 are both in `dev`, time the AADR's count
+  (`gt_pca/pca_breakdown.R`) against the 73 s above.
+- `"blas"` with the default `n_cores` on a hybrid CPU (23 threads on
+  manica01) runs `dsyrk` at 496 GFLOPS, against 573 on the 8 P-cores:
+  OpenBLAS's equal shares wait for the E-cores. Left as it is
+  (`"blas_single"` is the default where this matters).
 - The same popcount kernel serves `pairwise_ibs()`, `pairwise_king()` and
   `pairwise_allele_sharing()`; they were not re-profiled here.
-- With single-precision BLAS available (OpenBLAS, MKL), `ssyrk` would halve
-  the BLAS engine's time, but needs detecting the library at run time.
+- Done (29 Nov 2026): single precision with OpenBLAS, `"blas_single"` (see
+  "Single precision with OpenBLAS, and the AADR").
 - Least squares and `"plink"` were compared only with missingness random
   over loci; a simulation with missingness concentrated on loci with large
   loadings would show the expected advantage of least squares.

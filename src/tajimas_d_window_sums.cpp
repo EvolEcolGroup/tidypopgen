@@ -4,6 +4,45 @@
 
 /******************************************************************************/
 
+// Add the loci of a block to the sums of a group, when all loci are in a
+// single window (see tajimas_d_window_sums_cpp()). pi and valid point to the
+// first locus of the group in the block, with the next locus `stride` values
+// later. The sums are copied into local variables, so that they stay in
+// registers during the loop (an x87 addition to a long double in memory
+// needs a load and a store of 10 bytes, and the next locus waits for them),
+// and the loci are added in order, so the sums are the same as adding them
+// one by one. Loci with no valid allele copies are ignored: their pi is 0,
+// and so are their seg, theta_w and n, and adding +0 leaves these sums of
+// non-negative values (which start at +0) unchanged, so only n_loci needs
+// the test, and the loop has no branch on missing data.
+inline void add_block_single_window(const double* pi, const double* valid,
+                                    size_t stride, size_t n_loci_block,
+                                    const double* inv_a1,
+                                    long double& k_hat, double& seg,
+                                    long double& theta_w, double& n_sum,
+                                    double& n_loci) {
+  long double s_k_hat = k_hat, s_theta_w = theta_w;
+  double s_seg = seg, s_n_sum = n_sum, s_n_loci = n_loci;
+  for (size_t jj = 0; jj < n_loci_block; jj++) {
+    double this_pi = pi[jj * stride];
+    double n_x = valid[jj * stride];
+    // a segregating site (pi > 0) has at least two valid allele copies
+    bool is_seg = this_pi > 0;
+    s_k_hat += this_pi;
+    s_seg += is_seg ? 1.0 : 0.0;
+    s_theta_w += is_seg ? inv_a1[(size_t) n_x] : 0.0;
+    s_n_sum += n_x;
+    s_n_loci += (n_x > 0) ? 1.0 : 0.0;
+  }
+  k_hat = s_k_hat;
+  seg = s_seg;
+  theta_w = s_theta_w;
+  n_sum = s_n_sum;
+  n_loci = s_n_loci;
+}
+
+/******************************************************************************/
+
 /**
  * @brief Sums, in windows, of the quantities used to estimate Tajima's D, for
  *   each group.
@@ -37,10 +76,20 @@
  *   Each block of loci is summarised in parallel (keeping pi and n_x of the
  *   block for each group), and its loci are then added to their windows in the
  *   order of the loci, so the sums do not depend on the number of cores or on
- *   the block size. Sums are accumulated in long double, as R's sum() and
- *   colSums() do, so that they are identical to summing the values of
- *   tajimas_d_locus_terms() with colSums() (or window_sums_cpp() with
- *   long_double = TRUE).
+ *   the block size. The sums of pi and theta_w are accumulated in long
+ *   double, as R's sum() and colSums() do, so that they are identical to
+ *   summing the values of tajimas_d_locus_terms() with colSums() (or
+ *   window_sums_cpp() with long_double = TRUE). seg, n and n_loci are sums of
+ *   integers (the number of allele copies of an individual is its ploidy),
+ *   which double holds exactly (up to 2^53), so they are accumulated in
+ *   double, with the same results.
+ *
+ *   The sums of different groups are independent, so after each block the
+ *   groups are added in parallel (one task per group, each adding its loci in
+ *   order). With a single window (pop_tajimas_d()), the sums of a group stay
+ *   in registers during the block: x87 additions to long double values in
+ *   memory, a load and a store of 10 bytes each, made this serial loop the
+ *   slowest part of the kernel on data with millions of loci.
  *
  *   Returns a list of 5 matrices (windows x groups): k_hat, seg, theta_w, n and
  *   n_loci.
@@ -127,10 +176,13 @@ List tajimas_d_window_sums_cpp(Environment BM,
     inv_a1[k] = 1 / (double) a1;
   }
 
-  // sums for each window and group (element [g * n_windows + w])
+  // sums for each window and group (element [g * n_windows + w]): pi and
+  // theta_w in long double, and the sums of integers (seg, n and n_loci) in
+  // double, which holds them exactly
   size_t n_cells = (size_t) n_windows * ngroups;
-  std::vector<long double> k_hat(n_cells, 0.0), seg(n_cells, 0.0),
-    theta_w(n_cells, 0.0), n_sum(n_cells, 0.0), n_loci(n_cells, 0.0);
+  std::vector<long double> k_hat(n_cells, 0.0), theta_w(n_cells, 0.0);
+  std::vector<double> seg(n_cells, 0.0), n_sum(n_cells, 0.0),
+    n_loci(n_cells, 0.0);
 
   // pi and number of valid allele copies of the loci of the current block,
   // for each group (element [(j - j0) * ngroups + g]; blocks start at
@@ -148,11 +200,21 @@ List tajimas_d_window_sums_cpp(Environment BM,
                      b_valid[k] = this_valid_alleles;
                    },
                    [&](size_t j0, size_t j1) {
-                     // add the loci of the block to their windows, in order
-                     for (size_t j = j0; j < j1; j++) {
-                       int w_first = single_window ? 0 : p_first[j];
-                       int w_last = single_window ? 0 : p_last[j];
-                       for (size_t g = 0; g < (size_t) ngroups; g++) {
+                     // add the loci of the block to their windows: one task
+                     // per group (the groups have their own sums), each
+                     // adding its loci in order
+#pragma omp parallel for num_threads(ncores) schedule(dynamic, 1) \
+                     if (ngroups > 1)
+                     for (int g = 0; g < ngroups; g++) {
+                       if (single_window) {
+                         size_t cell = g * (size_t) n_windows;
+                         add_block_single_window(
+                           &b_pi[g], &b_valid[g], ngroups, j1 - j0,
+                           inv_a1.data(), k_hat[cell], seg[cell],
+                           theta_w[cell], n_sum[cell], n_loci[cell]);
+                         continue;
+                       }
+                       for (size_t j = j0; j < j1; j++) {
                          size_t k = (j - j0) * ngroups + g;
                          double n_x = b_valid[k];
                          // loci with no valid allele copies are ignored
@@ -160,7 +222,7 @@ List tajimas_d_window_sums_cpp(Environment BM,
                          double pi = b_pi[k];
                          double is_seg = (pi > 0) ? 1 : 0;
                          double theta = (pi > 0) ? inv_a1[(size_t) n_x] : 0;
-                         for (int w = w_first; w <= w_last; w++) {
+                         for (int w = p_first[j]; w <= p_last[j]; w++) {
                            size_t cell = g * (size_t) n_windows + w;
                            k_hat[cell] += pi;
                            seg[cell] += is_seg;
