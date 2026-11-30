@@ -615,23 +615,45 @@ List windows_pairwise_pop_fst_cpp(Environment BM,
         const double* den) {
       // the windows of this pair
       size_t offset = k * (size_t) n_windows;
-      for (size_t jj = 0; jj < nb; jj++) {
-        size_t j = j0 + jj;
-        bool num_valid = !std::isnan(num[jj]);
-        bool den_valid = !std::isnan(den[jj]);
-        if (both_valid) {
-          num_valid = den_valid = num_valid && den_valid;
+      // consecutive loci are usually in the same windows: for each run of
+      // loci with the same first and last window, the loci are added to
+      // each window in turn, keeping its sums in registers rather than
+      // reading and writing them in memory at every locus (each window
+      // still gets its loci in order, so the sums are the same)
+      size_t jj = 0;
+      while (jj < nb) {
+        // the windows of this locus (none if w_last < w_first), and the
+        // end of its run
+        int w_first = p_first[j0 + jj], w_last = p_last[j0 + jj];
+        size_t run_end = jj + 1;
+        while (run_end < nb && p_first[j0 + run_end] == w_first &&
+               p_last[j0 + run_end] == w_last) {
+          run_end++;
         }
-        for (int w = p_first[j]; w <= p_last[j]; w++) {
-          if (num_valid) {
-            p_sum_num[offset + w] += num[jj];
-            p_n_num[offset + w] += 1;
+        for (int w = w_first; w <= w_last; w++) {
+          double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
+          double s_den = p_sum_den[offset + w], c_den = p_n_den[offset + w];
+          for (size_t i = jj; i < run_end; i++) {
+            bool num_valid = !std::isnan(num[i]);
+            bool den_valid = !std::isnan(den[i]);
+            if (both_valid) {
+              num_valid = den_valid = num_valid && den_valid;
+            }
+            if (num_valid) {
+              s_num += num[i];
+              c_num += 1;
+            }
+            if (den_valid) {
+              s_den += den[i];
+              c_den += 1;
+            }
           }
-          if (den_valid) {
-            p_sum_den[offset + w] += den[jj];
-            p_n_den[offset + w] += 1;
-          }
+          p_sum_num[offset + w] = s_num;
+          p_n_num[offset + w] = c_num;
+          p_sum_den[offset + w] = s_den;
+          p_n_den[offset + w] = c_den;
         }
+        jj = run_end;
       }
     });
 

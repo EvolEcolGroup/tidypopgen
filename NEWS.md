@@ -104,6 +104,9 @@
 * `pairwise_pop_fst()` with `method = "Nei87"` or `"WC84"`, and the windows,
   PBS and jackknife functions built on it, are 2 to 3 times faster with many
   populations (identical results)
+* `windows_pairwise_pop_fst()`, `windows_nwise_pop_pbs()`,
+  `jackknife_pairwise_pop_fst()` and `jackknife_nwise_pop_pbs()` are faster
+  with every method (e.g. Hudson's windows 1.6 times faster)
 
 ## Bug fixes
 
