@@ -80,7 +80,8 @@ gt4[sample(length(gt4), 300)] <- NA
 tet <- gen_tibble(gt4, indiv_meta = sim %>% select(id, population),
                   loci = show_loci(sim)[1:200, ] %>% select(-big_index),
                   ploidy = 4, backingfile = file.path(tmp, "tet"), quiet = TRUE)
-out$tet <- run(gt_pcadapt(tet, ps_pca %||% gt_pca(pseudo, k = 4), k = 3))
+if (is.null(ps_pca)) ps_pca <- gt_pca(pseudo, k = 4)
+out$tet <- run(gt_pcadapt(tet, ps_pca, k = 3))
 saveRDS(out, args[2])
 unlink(tmp, recursive = TRUE)
 cat("cases:", length(out), "\n")

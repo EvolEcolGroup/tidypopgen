@@ -1,12 +1,14 @@
 # Compare the edge cases of two libraries: Rscript compare_edge.R <a.rds> <b.rds>
 args <- commandArgs(trailingOnly = TRUE)
+# the error message of a case, or "-" (without %||%, which needs R 4.4)
+err_text <- function(e) if (is.null(e)) "-" else substr(e, 1, 70)
 a <- readRDS(args[1]); b <- readRDS(args[2])
 stopifnot(identical(names(a), names(b)))
 for (nm in names(a)) {
   x <- a[[nm]]; y <- b[[nm]]
   if (!is.null(x$error) || !is.null(y$error)) {
-    cat(sprintf("%-16s errors: %s | %s\n", nm, substr(x$error %||% "-", 1, 70),
-                if (identical(x$error, y$error)) "same" else substr(y$error %||% "-", 1, 70)))
+    cat(sprintf("%-16s errors: %s | %s\n", nm, err_text(x$error),
+                if (identical(x$error, y$error)) "same" else err_text(y$error)))
     next
   }
   same_na <- identical(is.na(x$score), is.na(y$score))
