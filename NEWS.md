@@ -101,6 +101,9 @@
 * `is_loci_table_ordered()`, run by `loci_ld_prune()`, `loci_ld_clump()`,
   `gt_update_backingfile()` and other functions, is much faster on data with
   millions of chromosomes or contigs (e.g. RAD loci), named or integer
+* `pop_het_obs()`, `pop_het_exp()`, `pop_fis()` and `pop_global_stats()` are
+  much faster on data with many missing genotypes (e.g. RAD loci), and now
+  scale with `n_cores`
 
 ## Bug fixes
 
