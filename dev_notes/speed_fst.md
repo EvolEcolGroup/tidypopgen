@@ -201,4 +201,21 @@ populations, WC84 by locus on at most 10 populations, and on hgdp
 
 ## Timings on manica01
 
-(to be filled by the main session)
+manica01 (i9-13900), 30 Nov 2026 03:58-04:17, the other sessions' jobs
+paused (load 0.25 at the start); `dev` (`28d374d9`) against this branch
+(`cef12f65`), both -O2 installs; `$B/fst/window.sh` (suite above); A B B A
+A B, one R process per run, 1 thread on P-core 2, 8 threads on P-cores
+0-7. Medians in seconds at 1 / 8 threads, dev → new; every output
+identical in every run.
+
+| function | HGDP650 (51 populations) | SGDP (5 groups) | RAD (strata) |
+|---|---|---|---|
+| Hudson | 1.51 → 1.10 / 0.216 → 0.165 | 1.67 → 1.60 / 1.61 → 1.51 | 1.22 → 1.20 / 1.20 → 1.17 |
+| Nei87 | 5.96 → 1.71 / 0.776 → 0.249 | 2.63 → 1.75 / 2.57 → 1.59 | 1.77 → 1.61 / 1.81 → 1.43 |
+| WC84 | 6.03 → 2.01 / 0.780 → 0.331 | 2.65 → 1.74 / 2.61 → 1.62 | 1.79 → 1.73 / 1.78 → 1.59 |
+| WC84 by locus (10 populations) | 0.452 → 0.304 / 0.254 → 0.211 | 3.19 → 2.31 / 3.10 → 2.19 | 2.45 → 2.39 / 2.47 → 2.24 |
+| `windows_pairwise_pop_fst()` Nei87 | 9.05 → 2.66 / 1.228 → 0.429 | | |
+
+The SGDP Hudson slowdown of the smoke runs is gone (0.96 / 0.94). On SGDP
+and RAD, with few groups, most of each call is outside the per-pair
+arithmetic (the grouped counts and the autosome filter).
