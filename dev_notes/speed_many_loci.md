@@ -155,8 +155,28 @@ while a smoke run used the same cores, so dev's numbers are slightly high):
 
 ### Timings on manica01
 
-(to be filled by the main session from the timing window,
-`$B/popstats/window.sh`)
+manica01 (i9-13900), 30 Nov 2026 02:31-03:00, the other sessions' jobs
+paused (load 0.5 at the start); `dev` (`28d374d9`) against this branch
+(`05a0a4ec`), both -O2 installs; suite of `$B/popstats/bench_extra.R`
+(`kernel` is `pop_stats_dip_pseudo_cpp()` alone; the exported functions
+include `dev`'s autosome filter in both builds); A B B A A B, one R process
+per run, 1 thread on P-core 2, 8 threads on P-cores 0-7. Medians in seconds
+at 1 / 8 threads, dev → new; every output identical in every run.
+
+| function | HGDP650 (51 groups) | SGDP (5 groups) | RAD (4 groups) |
+|---|---|---|---|
+| kernel | 0.67 → 0.57 / 0.30 → 0.084 | 2.71 → 1.91 / 1.95 → 0.30 | 10.77 → 1.58 / 10.26 → 0.26 |
+| `pop_het_obs()` | 0.67 → 0.58 / 0.29 → 0.084 | 3.46 → 2.69 / 2.77 → 1.15 | 11.24 → 2.06 / 10.89 → 0.73 |
+| `pop_het_exp()` | 0.67 → 0.57 / 0.29 → 0.084 | 3.35 → 2.58 / 2.63 → 1.03 | 11.24 → 2.05 / 10.75 → 0.74 |
+| `pop_fis()` | 0.67 → 0.57 / 0.29 → 0.084 | 3.35 → 2.58 / 2.61 → 1.04 | 11.24 → 2.05 / 10.77 → 0.73 |
+| `pop_global_stats()` | 0.67 → 0.57 / 0.29 → 0.084 | 3.35 → 2.58 / 2.70 → 1.03 | 11.24 → 2.05 / 10.85 → 0.73 |
+| `pop_global_stats(by_locus = TRUE)` | 0.88 → 0.78 / 0.50 → 0.29 | 4.73 → 4.02 / 4.08 → 2.42 | 17.30 → 8.15 / 16.95 → 6.79 |
+| `pop_het_obs()` ungrouped | 0.26 → 0.14 / 0.17 → 0.028 | 2.42 → 1.65 / 2.17 → 0.87 | 3.49 → 1.39 / 3.27 → 0.64 |
+
+The single run of `pop_global_stats(by_locus = TRUE)` on HGDP that looked
+slower in the smoke runs (0.50 → 0.62 s) was noise: 0.89 / 0.58 here. What
+is left on SGDP and RAD is mostly the autosome filter (`speed_autosomes`)
+and, with `by_locus`, building the by-locus tibbles.
 
 ### Grouped `loci_*()` on RAD and SGDP
 
