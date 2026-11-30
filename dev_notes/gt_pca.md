@@ -797,8 +797,10 @@ Stand-alone benchmarks on manica01 (`syrk_bench.c`, `eigen_bench.cpp`,
   (Fedora's default), and on Windows (`GetProcAddress()` on `Rblas.dll`).
 - The count of loci genotyped in both (73 s of 782 s on the AADR; about
   15% once the products are in single precision) uses the scalar popcount:
-  an AVX2 kernel for `PwValid`, as KING's, could halve it (the pairwise
-  session of 29 Nov is looking at AVX2 for the other statistics).
+  an AVX2 kernel for `PwValid`, as KING's, could halve it. PR #259
+  (`speed_pairwise`, 30 Nov) adds one (`PwAvx2Ops<PwValid>`, identical
+  counts); once #257 and #259 are both in `dev`, time the AADR's count
+  (`gt_pca/pca_breakdown.R`) against the 73 s above.
 - `"blas"` with the default `n_cores` on a hybrid CPU (23 threads on
   manica01) runs `dsyrk` at 496 GFLOPS, against 573 on the 8 P-cores:
   OpenBLAS's equal shares wait for the E-cores. Left as it is
