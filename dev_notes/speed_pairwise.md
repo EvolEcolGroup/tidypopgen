@@ -133,7 +133,75 @@ test files of the kernels pass with and without `TIDYPOPGEN_NO_AVX2`.
 
 ## Timings on manica01
 
-(for the main session: `window.sh`, 1 and 8 threads, A B B A A B)
+First window (main session, 30 Nov 2026, 00:43-01:02): manica01 P-cores
+(1 thread on core 2, 8 threads on cores 0-7), dev `28d374d9` against
+`40cdd615`, A B B A A B, medians in seconds (range), ratio new / dev; every
+output identical. The suite then ran `pairwise_ibs_freq` second (see below
+for why it now runs last).
+
+| dataset | function | threads | dev | new | ratio | same |
+|---|---|---|---|---|---|---|
+| hgdp | `pairwise_ibs` | 1 | 3.424 (3.422-3.425) | 2.675 (2.675-2.676) | 0.78 | TRUE |
+| hgdp | `pairwise_ibs` | 8 | 0.489 (0.487-0.495) | 0.354 (0.354-0.354) | 0.72 | TRUE |
+| hgdp | `pairwise_ibs_freq` | 1 | 6.099 (6.097-6.102) | 3.121 (3.120-3.122) | 0.51 | TRUE |
+| hgdp | `pairwise_ibs_freq` | 8 | 1.638 (1.637-1.642) | 0.432 (0.432-0.433) | 0.26 | TRUE |
+| hgdp | `pairwise_allele_sharing` | 1 | 4.555 (4.531-4.613) | 3.120 (3.118-3.120) | 0.69 | TRUE |
+| hgdp | `pairwise_allele_sharing` | 8 | 0.594 (0.591-0.596) | 0.413 (0.412-0.437) | 0.69 | TRUE |
+| hgdp | `pairwise_king` | 1 | 3.427 (3.426-3.428) | 3.472 (3.471-3.473) | 1.01 | TRUE |
+| hgdp | `pairwise_king` | 8 | 0.453 (0.452-0.454) | 0.450 (0.450-0.490) | 0.99 | TRUE |
+| hgdp | `pairwise_king_grouped` | 1 | 0.311 (0.310-0.312) | 0.308 (0.308-0.308) | 0.99 | TRUE |
+| hgdp | `pairwise_king_grouped` | 8 | 0.051 (0.051-0.052) | 0.068 (0.051-0.103) | 1.33 | TRUE |
+| hgdp | `indiv_inbreeding_grouped` | 1 | 0.335 (0.334-0.336) | 0.295 (0.294-0.295) | 0.88 | TRUE |
+| hgdp | `indiv_inbreeding_grouped` | 8 | 0.055 (0.055-0.055) | 0.048 (0.047-0.158) | 0.87 | TRUE |
+| sgdp | `pairwise_ibs` | 1 | 1.485 (1.485-1.563) | 1.408 (1.407-1.410) | 0.95 | TRUE |
+| sgdp | `pairwise_ibs` | 8 | 1.307 (1.293-1.364) | 0.967 (0.967-0.968) | 0.74 | TRUE |
+| sgdp | `pairwise_ibs_freq` | 1 | 4.816 (4.815-4.817) | 2.290 (2.287-2.306) | 0.47 | TRUE |
+| sgdp | `pairwise_ibs_freq` | 8 | 4.634 (4.594-4.651) | 1.674 (1.672-1.675) | 0.36 | TRUE |
+| sgdp | `pairwise_allele_sharing` | 1 | 1.414 (1.412-1.415) | 1.304 (1.299-1.304) | 0.92 | TRUE |
+| sgdp | `pairwise_allele_sharing` | 8 | 1.184 (1.184-1.190) | 0.833 (0.831-0.836) | 0.70 | TRUE |
+| sgdp | `pairwise_king` | 1 | 1.338 (1.337-1.348) | 1.339 (1.339-1.340) | 1.00 | TRUE |
+| sgdp | `pairwise_king` | 8 | 1.107 (1.107-1.109) | 0.842 (0.837-0.848) | 0.76 | TRUE |
+| sgdp | `pairwise_king_grouped` | 1 | 1.130 (1.129-1.130) | 1.126 (1.126-1.127) | 1.00 | TRUE |
+| sgdp | `pairwise_king_grouped` | 8 | 0.887 (0.885-0.889) | 0.790 (0.786-0.791) | 0.89 | TRUE |
+| sgdp | `indiv_inbreeding_grouped` | 1 | 1.138 (1.137-1.138) | 1.108 (1.107-1.110) | 0.97 | TRUE |
+| sgdp | `indiv_inbreeding_grouped` | 8 | 0.916 (0.903-1.145) | 0.784 (0.784-0.785) | 0.86 | TRUE |
+| rad | `pairwise_ibs` | 1 | 1.985 (1.983-1.986) | 1.902 (1.900-1.903) | 0.96 | TRUE |
+| rad | `pairwise_ibs` | 8 | 1.803 (1.791-1.804) | 1.460 (1.458-1.461) | 0.81 | TRUE |
+| rad | `pairwise_ibs_freq` | 1 | 13.027 (13.027-13.028) | 4.447 (4.446-4.447) | 0.34 | TRUE |
+| rad | `pairwise_ibs_freq` | 8 | 12.926 (12.859-12.970) | 2.972 (2.963-2.974) | 0.23 | TRUE |
+| rad | `pairwise_allele_sharing` | 1 | 1.619 (1.618-1.621) | 1.933 (1.932-1.942) | 1.19 (order artefact) | TRUE |
+| rad | `pairwise_allele_sharing` | 8 | 1.420 (1.400-1.439) | 1.464 (1.460-1.464) | 1.03 | TRUE |
+| rad | `pairwise_king` | 1 | 1.534 (1.533-1.534) | 1.969 (1.969-1.976) | 1.28 (order artefact) | TRUE |
+| rad | `pairwise_king` | 8 | 1.518 (1.316-1.739) | 1.466 (1.466-1.474) | 0.97 | TRUE |
+| rad | `pairwise_king_grouped` | 1 | 0.885 (0.884-0.886) | 0.887 (0.887-0.888) | 1.00 | TRUE |
+| rad | `pairwise_king_grouped` | 8 | 0.648 (0.648-0.715) | 0.535 (0.534-0.537) | 0.83 | TRUE |
+| rad | `indiv_inbreeding_grouped` | 1 | 0.907 (0.907-0.907) | 0.871 (0.870-0.873) | 0.96 | TRUE |
+| rad | `indiv_inbreeding_grouped` | 8 | 0.680 (0.678-0.744) | 0.535 (0.533-0.589) | 0.79 | TRUE |
+
+On the P-cores the AVX2 kernels pay (IBS 0.78, allele sharing 0.69 on HGDP
+at one thread), unlike on the E-cores.
+
+**The RAD "regression" of allele sharing and KING at one thread is an
+artefact of the order of the suite**, not of the kernels (P-core 2, 30 Nov,
+01:05-01:20):
+
+- called directly, the kernels take the same time or less:
+  `king_matrix_cpp()` 0.59-0.61 s (dev) against 0.60-0.62 s (new),
+  `as_counts_cpp()` 0.67-0.68 s against 0.57-0.58 s (3 repeats each);
+- with the suite order of the window (`pairwise_ibs`, `pairwise_ibs_freq`,
+  then allele sharing and KING; two runs per build), dev's allele sharing
+  took 1.68 / 1.72 s and KING 1.55 / 1.66 s, new's 2.13 / 2.15 s and 2.09 /
+  2.17 s; with allele sharing and KING first, dev 2.05 / 2.29 s and 1.97 /
+  2.09 s, new 2.32 / 2.12 s and 2.02 / 2.04 s: the same.
+- Dev's `pairwise_ibs_freq` (14-16 s) allocates much more in R (the
+  frequencies through `bigstatsr::big_counts()`, R vectors over 17.3M
+  loci), which raises R's GC thresholds for the rest of the process; on
+  RAD, the R code of each call (`.gt_autosomes_only()` over 13M contigs)
+  triggers expensive full collections, so dev's next calls ran with fewer
+  of them. New's `pairwise_ibs_freq` (5 s) leaves the heap smaller.
+
+`bench_extra.R` therefore runs `pairwise_ibs_freq` last; the next window
+re-times the suite in that order.
 
 ## Open questions
 
