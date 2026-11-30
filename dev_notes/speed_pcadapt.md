@@ -155,7 +155,7 @@ filtered and reordered individuals and loci; identical with 1 and 2 cores
 and through the double path of non-integer codes; `.dist_ogk()` identical
 to `bigutilsr::dist_ogk()` on 140,000 rows (so that the bracketed medians
 are used), with ties, and odd and even numbers of rows. The first commit
-alone passes its 41. Full test suite with the final build (4 E-cores): 5,853 passed, 0 failed, 15 skipped, and 10 errors, all `gt_admixture()` tests (ADMIXTURE is not installed on manica01), where the summary reporter stopped; a rerun without that limit was under way on 30 Nov.
+alone passes its 41. Full test suite with the final build (4 E-cores, 30 Nov): 5,853 passed, 0 failed, 15 skipped, and 10 errors, all in `test_gt_admixture.R` and `test_gt_admix_methods.R` (ADMIXTURE is not installed on manica01; dev fails the same way).
 
 ## Smoke timings (E-cores 8-11 of manica01, indicative)
 
