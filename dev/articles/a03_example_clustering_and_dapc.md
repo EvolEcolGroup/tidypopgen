@@ -264,7 +264,7 @@ anole_pca
 #> Call ($call):gt_pca(x = ., k = 30)
 #> 
 #> Eigenvalues ($d):
-#>  368.183 197.144 116.402 104.697 90.059 84.124 ...
+#>  368.184 197.144 116.402 104.697 90.059 84.124 ...
 #> 
 #> Principal component scores ($u):
 #>  matrix with 46 rows (individuals) and 30 columns (axes) 

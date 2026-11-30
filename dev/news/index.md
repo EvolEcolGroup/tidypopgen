@@ -244,6 +244,14 @@
   (e.g. [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
   1.7 times and `loci_alt_freq(as_counts = TRUE)` 4 times on 17M RAD
   loci)
+- [`pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_tajimas_d.md),
+  [`windows_pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_pop_tajimas_d.md)
+  and
+  [`jackknife_pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/jackknife_pop_tajimas_d.md)
+  add the statistics of the loci faster, in parallel across groups
+  (e.g. the sums of
+  [`pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_tajimas_d.md)
+  4 times faster on 17M RAD loci at 4 cores)
 
 ### Bug fixes
 
