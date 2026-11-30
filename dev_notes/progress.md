@@ -4,6 +4,63 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-11-30 (laptopX1): PR #257's two changes from the plan confirmed
+
+- **Decision** (Andrea): `"blas_single"` only with OpenBLAS (>= 0.3.10,
+  threaded builds), and tiles of the GRM on the package's threads instead
+  of capping the BLAS at the P-cores; `gt_pca.md`'s decisions table updated.
+- **Branch `grm_single_precision`:** `dev`'s notes merged twice
+  (`054c6956`, `6ba1a8af`; the overnight PRs' commits on `dev` made #257
+  conflict in the living documents); PR #257 mergeable again. With
+  `git merge-tree`: #257 and #262 merge in `gt_grm_plink.cpp`, and
+  conflict in NEWS and `RcppExports`; #257 and #259 in NEWS only.
+
+## 2026-11-30 (laptopX1 and manica01): overnight speed-ups, one PR per area
+
+- **Asked by Andrea** (29 Nov, 21:20, unattended until 5am): work through
+  the speed-up list, one area per PR, each timed on HGDP650, SGDP and RAD
+  on manica01; the PCA/GRM left to the other session (tidypopgen-1d, #257).
+- **How:** seven agents, worktrees on the laptop SSD
+  (`~/claude_scratch/tidypopgen_overnight/tpg_<area>`), builds and tests on
+  manica01 (`~/project_temp/claude/tidypopgen/overnight/`); timing windows
+  one at a time from a queue (QUIET flag, load below 1, dev `28d374d9`
+  against the branch, A B B A A B, 1 and 8 threads), shared with
+  tidypopgen-1d's windows.
+- **PRs into `dev`** (outputs identical, pcadapt equal up to rounding):
+  #258 `gt_pcadapt()` 1.7-5x; #259 IBS/allele sharing AVX2, weighted IBS
+  2-4x; #260 autosome filter 6.7x on RAD; #261 `pop_*()` 5.5-15x on RAD;
+  #262 `gt_dapc()` 2.2-5x; #263 Nei87/WC84 Fst 2.4-3.5x; #264 grouped
+  `loci_*()` tidy output up to 4x; #265 Tajima's D sums 2-5x.
+- **Found:** x87 microcode assists on infinite values (popstats); R's GC
+  thresholds make a function's time depend on the one before it (RAD
+  pairwise suite); CI's binary bigsnpr rounds t-scores differently.
+- **Topics:** `speed_<area>.md` on each branch (`speed_many_loci.md` for
+  #260 and #261).
+
+## 2026-11-29 (laptopX1 and manica01): gt_pca() in single precision with OpenBLAS
+
+- **Question** (Andrea): the next big speed gain, as `gt_pca()` took
+  minutes on the AADR. On 16,161 AADR individuals (manica01, 8 P-cores):
+  782 s, of which the GRM's products (`dsyrk`) 685 s and the count of
+  loci genotyped in both 73 s; on all 17,468, an error after the GRM (pairs
+  with no shared locus).
+- **Branch `grm_single_precision`** (from `dev` `da92c727`): count first and
+  stop on empty pairs (`e922e07a`); `engine = "blas_single"`, OpenBLAS's
+  `sgemm` found at run time, tiles on the package's threads (`0e749d77`,
+  `ee57b965`, `22e00578`); `engine` in `pairwise_grm()` (`17a8d663`); option
+  `tidypopgen.grm_engine` (`73278037`). Suite passes (6,941, laptop).
+- **Numbers** (two A/B windows, manica01): AADR 16,161 on the default 23
+  threads 836 -> 311 s (0.37), on 8 P-cores 782 -> 458 s (0.59); 4,000
+  0.59, HGDP650 0.74; scores within 1.5e-6 of a PC's SD of double
+  precision.
+- **Decisions:** single precision by default where OpenBLAS is found,
+  `"blas"` stays double, the option, `engine` in `pairwise_grm()` (Andrea);
+  tiles on the package's threads instead of capping the BLAS at the P-cores,
+  OpenBLAS >= 0.3.10 threaded builds only (Claude, to confirm).
+- **Notes changed:** `gt_pca.md` (section "Single precision with OpenBLAS,
+  and the AADR"; scripts and results in `gt_pca/`), `handover.md`,
+  `summary.md`.
+
 ## 2026-11-29 (laptopX1 and manica01): PRs #255 and #256 merged
 
 - **PR #255** merged (`3765485d`, squash, 1.1.0.9004) after two rounds of

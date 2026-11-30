@@ -1,0 +1,26 @@
+== times (s): median (min-max), n runs
+    data  engine n_cores label                    elapsed
+ aadr30k default       8   dev 782.22 (782.22-782.22) n=1
+ aadr30k default       8  new2 458.15 (457.97-458.33) n=2
+ aadr30k default      23  new2 310.71 (310.71-310.71) n=1
+  aadr4k default       8   dev    57.26 (55.81-57.41) n=3
+  aadr4k default       8  new2    34.01 (33.69-34.04) n=3
+ hgdp650 default       8   dev       3.11 (3.10-3.11) n=3
+ hgdp650 default       8  new2       2.31 (2.30-2.34) n=3
+
+== ratios new/dev of the medians (default engine)
+hgdp650, 8 threads: 0.743 (dev 3.1 s, new 2.3 s)
+aadr4k, 8 threads: 0.594 (dev 57.3 s, new 34.0 s)
+aadr30k, 8 threads: 0.586 (dev 782.2 s, new 458.1 s)
+
+== identity
+hgdp650 : new 'blas' = dev default: NA ; new 'internal' = dev 'internal': NA ; new default 8 = 23 threads: NA 
+aadr4k : new 'blas' = dev default: NA ; new 'internal' = dev 'internal': NA ; new default 8 = 23 threads: NA 
+aadr30k : new 'blas' = dev default: NA ; new 'internal' = dev 'internal': NA ; new default 8 = 23 threads: FALSE 
+
+== single precision (new default) against double (dev default)
+hgdp650 : d relative diff, max 1.7e-08 ; scores, max |diff| / SD of the PC: 4.1e-08 4e-08 7e-08 1.1e-07 2.9e-07 7.1e-07 1.5e-06 2e-07 1.5e-06 9.1e-07 
+aadr4k : d relative diff, max 3.1e-09 ; scores, max |diff| / SD of the PC: 2.3e-08 3.1e-08 2.7e-08 1.2e-07 7.4e-08 1.6e-07 1.4e-07 1.1e-07 3.8e-07 1.2e-06 
+aadr30k : d relative diff, max 1.9e-09 ; scores, max |diff| / SD of the PC: 2e-08 2e-08 2.5e-08 2.9e-07 1.3e-07 2.4e-07 1.2e-07 2e-07 3.5e-07 6.1e-07 
+
+[exited with code 0]
