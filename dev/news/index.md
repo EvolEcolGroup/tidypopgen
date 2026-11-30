@@ -233,6 +233,17 @@
   [`pop_global_stats()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_global_stats.md)
   are much faster on data with many missing genotypes (e.g. RAD loci),
   and now scale with `n_cores`
+- the tidy output (the default) of grouped
+  [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),
+  [`loci_maf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),
+  [`loci_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_missingness.md),
+  [`loci_hwe()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_hwe.md)
+  and
+  [`loci_pi()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_pi.md)
+  makes fewer copies of the data: faster on data with millions of loci
+  (e.g. [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
+  1.7 times and `loci_alt_freq(as_counts = TRUE)` 4 times on 17M RAD
+  loci)
 
 ### Bug fixes
 

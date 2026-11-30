@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9008</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9009</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -116,6 +116,7 @@
 <li>
 <code><a href="../reference/pop_het_obs.html">pop_het_obs()</a></code>, <code><a href="../reference/pop_het_exp.html">pop_het_exp()</a></code>, <code><a href="../reference/pop_fis.html">pop_fis()</a></code> and <code><a href="../reference/pop_global_stats.html">pop_global_stats()</a></code> are much faster on data with many missing genotypes (e.g. RAD loci), and now scale with <code>n_cores</code>
 </li>
+<li>the tidy output (the default) of grouped <code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code>, <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code>, <code><a href="../reference/loci_missingness.html">loci_missingness()</a></code>, <code><a href="../reference/loci_hwe.html">loci_hwe()</a></code> and <code><a href="../reference/loci_pi.html">loci_pi()</a></code> makes fewer copies of the data: faster on data with millions of loci (e.g. <code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code> 1.7 times and <code>loci_alt_freq(as_counts = TRUE)</code> 4 times on 17M RAD loci)</li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>

@@ -183,18 +183,18 @@ concat_gt <- gt_concat_vcfs(c(vcf_chr1, vcf_chr2),
   names_as_int = FALSE,
   backingfile = tempfile("concat_")
 )
-#> reading the loci of /tmp/RtmptN0bD2/file1f711b21ddc2.vcf
-#> reading the loci of /tmp/RtmptN0bD2/file1f713a5a08c1.vcf
+#> reading the loci of /tmp/RtmpXOqqj3/file1f8c70f24228.vcf
+#> reading the loci of /tmp/RtmpXOqqj3/file1f8c78d3dc84.vcf
 #> concatenating 2 VCF files with 7 samples: 6 loci (biallelic SNPs)
-#> reading the genotypes of /tmp/RtmptN0bD2/file1f711b21ddc2.vcf
-#> reading the genotypes of /tmp/RtmptN0bD2/file1f713a5a08c1.vcf
+#> reading the genotypes of /tmp/RtmpXOqqj3/file1f8c70f24228.vcf
+#> reading the genotypes of /tmp/RtmpXOqqj3/file1f8c78d3dc84.vcf
 #> 
-#> gen_tibble saved to /tmp/RtmptN0bD2/concat_1f711200eaf.gt
-#> using FBM RDS: /tmp/RtmptN0bD2/concat_1f711200eaf.rds
-#> with FBM backing file: /tmp/RtmptN0bD2/concat_1f711200eaf.bk
+#> gen_tibble saved to /tmp/RtmpXOqqj3/concat_1f8c22c08fa1.gt
+#> using FBM RDS: /tmp/RtmpXOqqj3/concat_1f8c22c08fa1.rds
+#> with FBM backing file: /tmp/RtmpXOqqj3/concat_1f8c22c08fa1.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmptN0bD2/concat_1f711200eaf.gt')
+#> gt_load('/tmp/RtmpXOqqj3/concat_1f8c22c08fa1.gt')
 concat_gt
 #> # A gen_tibble: 6 loci
 #> # A tibble:     7 × 2
