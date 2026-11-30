@@ -13,7 +13,7 @@ the scalar one, so with all 24 threads the threads on E-cores ran the slower
 kernel. This document covers branch `speed_avx2_hybrid` (from
 `speed_pairwise` at `b9f5c64a`, PR #259), 30 Nov 2026: the kernel is now
 chosen per unit of work by the type of the core, and the work of each chunk
-is shared better between P- and E-cores.
+is shared better between P- and E-cores when a team uses both.
 
 ## The problem, measured
 
@@ -46,8 +46,8 @@ E-cores for every kernel, so the rule applies to all five.
 | The block's 4 words unrolled (`#pragma GCC unroll 4`), the planes of a word read through `PwBlk4Word` (`w[p]` is `p[4 p]`), the statistics' `add()` templated on the word accessor | gather the words of each plane into small arrays (GCC kept the arrays on the stack: a store and a reload per word); unroll 2 (an inner loop of two iterations per block: 1.4-1.6x the cycles of unroll 4 on E-core 20) | loads at fixed offsets, the same instructions as the word-major kernel; the existing scalar kernels compile to the same code (their loops in `loop_layout.py` are identical to #259's) | 2026-11-30 | Claude |
 | An unknown core type (not 0x20) uses AVX2 | scalar | the rule before this change, on any core that is not known to be an E-core | 2026-11-30 | Claude |
 | `TIDYPOPGEN_NO_AVX2` (scalar everywhere) kept; new `TIDYPOPGEN_AVX2_ALL_CORES` (AVX2 on every core, the rule before) and `TIDYPOPGEN_ALL_E_CORES` (every core treated as an E-core) | one variable with three values | presence tests like the existing variable; `TIDYPOPGEN_ALL_E_CORES` lets the tests check the new kernel on any CPU with AVX2 (CI) | 2026-11-30 | Claude |
-| The packing of each chunk (by tiles) in units of 4 (one word x 64 individuals each) taken as threads become free (`schedule(dynamic, 4)`), and the weight planes and missing words likewise (#257's lesson: share small units dynamically so that faster cores take more) | `schedule(static)` (equal shares: every thread waited for the E-cores at the barrier of every chunk); `guided` (the first, large, shares go to all threads, so the E-cores' first shares still end last); `dynamic, 1` (more atomic increments; the prefetch of the next block would rarely serve the same thread) | smoke: 1-3% on one P- and one E-core (below); the full effect needs the 24-thread window | 2026-11-30 | Claude (main session's request) |
-| With several threads, halve the tiles of pairs (down to 16) until each thread has 8 units per chunk; the diagonal units (half the pairs) last | tiles chosen for the cache only | with 24 threads, HGDP650 gave ~6 units per thread per chunk (KING: 153 units of 64), and an E-core takes twice as long on a unit, so the last units held up every chunk; **experimental** (`03f8c239`): kept only if the window's second block shows a gain | 2026-11-30 | Claude |
+| The packing of each chunk (by tiles) in units of 4 (one word x 64 individuals each) taken as threads become free (`schedule(dynamic, 4)`), and the weight planes and missing words likewise (#257's lesson: share small units dynamically so that faster cores take more), **only when the team has threads on both types of core** (read once per call, `bfba30b6`); otherwise the static schedules of #259 | always dynamic (`23b94dab`: 1-3% slower on 8 P-cores, 8-10% on grouped data, first window); `guided` (the first, large, shares go to all threads, so the E-cores' first shares still end last); units of 4 or 8 words x 64 individuals that never share a cache line of the planes, `dynamic, 1` or `2` (slower still on P-cores) | on 8 P-cores static was fastest (consecutive units per thread read whole columns and use the prefetch of the next block); with 8 P- and 4 E-cores dynamic was 17% faster on grouped KING, 1-2% on full matrices (below) | 2026-11-30 | Claude (main session's request) |
+| With several threads, halve the tiles of pairs (down to 16) until each thread has 8 units per chunk; the diagonal units (half the pairs) last | tiles chosen for the cache only | with 24 threads, HGDP650 gave ~6 units per thread per chunk (KING: 153 units of 64), and an E-core takes twice as long on a unit, so the last units held up every chunk; first window: 0.74-0.95x with 24 threads, 0.94-1.00x with 8 (`03f8c239`, kept) | 2026-11-30 | Claude (kept by the main session) |
 
 ## How it works
 
@@ -60,6 +60,10 @@ E-cores for every kernel, so the rule applies to all five.
   `use_avx2` if not `by_core`, otherwise whether the core is not an E-core.
   It is called once per tile of pairs (by tiles) or per chunk (by chunks),
   and `compare()` runs `PwAvx2<Stat>::run()` or `pw_row_popcnt_blk4<Stat>()`.
+- `mixed_cores`: by tiles on a hybrid CPU with several threads, a parallel
+  region at the start of each call counts the threads on E- and P-cores
+  (CPUID leaf 0x1A); the packing, the weight planes and the missing words
+  of each chunk use dynamic schedules only if both counts are positive.
 - `pw_row_body_blk4()` visits each block of 4 words of a pair (the 4 words
   of each plane are contiguous), calling `Stat::add()` for each word with
   `PwBlk4Word` accessors; padding words are 0. `PwIbsWeighted::pair_end()`
@@ -158,13 +162,94 @@ hgdp also grouped KING, grouped inbreeding and `pairwise_grm(method =
 e1 on hgdp); block 2: `23b94dab` against `03f8c239` (the shorter tiles), on
 hgdp, all24 and p8.
 
+**First window** (main session, 30 Nov 2026, 06:28-06:44): medians in
+seconds (range), ratio B / A; every output identical.
+
+Block 1, #259 (A) against `23b94dab` (B, per-core kernel and dynamic
+packing):
+
+| config | function | #259 | `23b94dab` | ratio |
+|---|---|---|---|---|
+| hgdp, 24 threads | `pairwise_ibs` | 0.281 (0.280-0.281) | 0.244 (0.244-0.282) | 0.87 |
+| hgdp, 24 threads | `pairwise_allele_sharing` | 0.307 (0.305-0.308) | 0.294 (0.294-0.349) | 0.96 |
+| hgdp, 24 threads | `pairwise_king` | 0.325 (0.325-0.335) | 0.298 (0.295-0.332) | 0.92 |
+| hgdp, 24 threads | `pairwise_king_grouped` | 0.061 (0.061-0.062) | 0.053 (0.053-0.085) | 0.87 |
+| hgdp, 24 threads | `indiv_inbreeding_grouped` | 0.057 (0.057-0.058) | 0.054 (0.052-0.086) | 0.95 |
+| hgdp, 24 threads | `pairwise_grm_plink` | 2.287 (2.271-2.350) | 2.214 (2.192-2.247) | 0.97 |
+| hgdp, 24 threads | `pairwise_ibs_freq` | 0.343 (0.341-0.363) | 0.301 (0.300-0.302) | 0.88 |
+| hgdp, 8 P-cores | `pairwise_ibs` | 0.354 (0.354-0.355) | 0.364 (0.362-0.742) | 1.03 |
+| hgdp, 8 P-cores | `pairwise_allele_sharing` | 0.412 (0.411-0.455) | 0.420 (0.419-0.424) | 1.02 |
+| hgdp, 8 P-cores | `pairwise_king` | 0.455 (0.450-0.461) | 0.460 (0.459-0.463) | 1.01 |
+| hgdp, 8 P-cores | `pairwise_king_grouped` | 0.051 (0.051-0.051) | 0.055 (0.055-0.055) | 1.08 |
+| hgdp, 8 P-cores | `indiv_inbreeding_grouped` | 0.048 (0.047-0.048) | 0.053 (0.053-0.053) | 1.10 |
+| hgdp, 8 P-cores | `pairwise_grm_plink` | 2.184 (2.170-2.185) | 2.180 (2.175-2.213) | 1.00 |
+| hgdp, 8 P-cores | `pairwise_ibs_freq` | 0.429 (0.427-0.429) | 0.435 (0.434-0.436) | 1.01 |
+| hgdp, 1 thread on E-core 20 | `pairwise_ibs` | 7.700 (7.507-7.702) | 5.765 (5.764-5.774) | 0.75 |
+| hgdp, 1 thread on E-core 20 | `pairwise_allele_sharing` | 8.054 (8.051-8.125) | 7.873 (7.752-8.266) | 0.98 |
+| hgdp, 1 thread on E-core 20 | `pairwise_king` | 9.532 (9.532-9.534) | 7.551 (7.543-7.555) | 0.79 |
+| hgdp, 1 thread on E-core 20 | `pairwise_ibs_freq` | 8.341 (8.312-8.345) | 6.532 (6.509-6.540) | 0.78 |
+| sgdp, 24 threads | `pairwise_king` | 0.810 (0.808-0.812) | 0.807 (0.806-0.808) | 1.00 |
+| sgdp, 8 P-cores | `pairwise_king` | 0.841 (0.838-0.842) | 0.840 (0.838-0.841) | 1.00 |
+
+On sgdp (24 and 8 threads) and rad (24 threads) every function was within
+0.5% (ratios 1.00): with 50-56 individuals, each thread takes whole
+chunks, and the R code around the kernels takes most of the time (KING on
+sgdp: 0.81 s with 24 threads, 0.84 s with 8: the E-cores add little there).
+
+Block 2, `23b94dab` (A) against `03f8c239` (B, shorter last tiles):
+
+| function | 24 threads | 8 P-cores |
+|---|---|---|
+| `pairwise_ibs` | 0.245 -> 0.226 (0.92) | 0.362 -> 0.363 (1.00) |
+| `pairwise_allele_sharing` | 0.295 -> 0.267 (0.91) | 0.419 -> 0.419 (1.00) |
+| `pairwise_king` | 0.300 -> 0.286 (0.95) | 0.460 -> 0.459 (1.00) |
+| `pairwise_king_grouped` | 0.053 -> 0.042 (0.79) | 0.055 -> 0.054 (0.98) |
+| `indiv_inbreeding_grouped` | 0.053 -> 0.039 (0.74) | 0.054 -> 0.051 (0.94) |
+| `pairwise_grm_plink` | 2.166 -> 2.042 (0.94) | 2.174 -> 2.140 (0.98) |
+| `pairwise_ibs_freq` | 0.303 -> 0.286 (0.94) | 0.435 -> 0.436 (1.00) |
+
+So `03f8c239` is kept. Overall, #259 -> `03f8c239` with 24 threads: IBS
+0.80, KING 0.88, allele sharing 0.87, GRM 0.89, grouped 0.68-0.69; but on
+the 8 P-cores the dynamic packing of `23b94dab` cost 1-3% on full matrices
+and 8-10% on grouped data, which `03f8c239` only partly recovered.
+
+**Where the cost on P-cores came from** (8 P-cores, cores 0-7, 8 threads,
+HGDP650, 40 calls of the grouped functions or 5 of the C++ full matrices
+per R process, 2 runs, 30 Nov 06:47-07:02, machine quiet; `p8.sh`,
+`pack.sh`, `kp8.R` in `$B/hybrid/kern/`): the per-unit CPUID of
+`d387e2bf` costs nothing (grouped KING 0.050-0.051 s, as #259); the
+dynamic packing does. With the packing schedule chosen by an environment
+variable in an experimental build (`lib_exp`, on top of `03f8c239`):
+
+| grouped KING | 8 P-cores | 8 P + 4 E-cores (cores 0-7, 16-19) |
+|---|---|---|
+| #259 | 0.0514-0.0516 s | 0.0655-0.0656 s |
+| static (as #259) | 0.0485-0.0486 | 0.0569-0.0575 |
+| dynamic, 4 units (`23b94dab`) | 0.0533-0.0534 | 0.0472-0.0474 |
+| units of 8 words x 64 individuals, dynamic 1 | 0.0581-0.0583 | 0.0476-0.0478 |
+| same units, static / dynamic 2 | 0.0518-0.0548 / 0.0589-0.0592 | |
+| units of 4 words x 64 individuals, dynamic 1 | 0.0583-0.0599 | 0.0481-0.0491 |
+
+Full matrices (KING, IBS), 8 P-cores: #259 0.455-0.468 / 0.373-0.384 s,
+static 0.469-0.470 / 0.369-0.375, dynamic 4 0.464-0.476 / 0.376-0.381; 8
+P + 4 E-cores: #259 0.441-0.445 / 0.349-0.352, static 0.419 / 0.331-0.332,
+dynamic 4 0.413-0.414 / 0.327-0.328. Hence `bfba30b6`: dynamic only when
+the team mixes the two types of core. (A later count on 8 P-cores with the
+fix, at 08:03, ran while the desktop was in use, load 1.2-6.8: discarded.)
+
+**Re-time window** (`$B/hybrid/window.sh`; the first is now
+`window1.sh`): hgdp only, 24 threads and 8 P-cores; block 1 #259 against
+`bfba30b6` (`lib_c4`), block 2 `03f8c239` (`lib_c3`) against `bfba30b6`.
+
 (To be filled by the main session.)
 
 ## Open questions
 
 - Do the E-cores help at all with 24 threads? #257 found P- and E-cores
-  together power-limited for `dsyrk`; the window compares 24 threads with 8
-  on the P-cores, for #259 and for the new build.
+  together power-limited for `dsyrk`. Here, on HGDP650, 24 threads took
+  0.62-0.75x the time of 8 P-cores with the new build (KING 0.286 against
+  0.459 s, IBS 0.226 against 0.363 s), but on sgdp only 0.96x (the R code
+  around the kernels dominates).
 - Newer E-cores (Skymont, in Lunar Lake and Arrow Lake) have four 128-bit
   vector units: AVX2 may not lose there. The rule covers every Atom core;
   only a measurement on such a CPU would tell whether to restrict it (e.g. by
@@ -172,8 +257,9 @@ hgdp, all24 and p8.
 - KING's new kernel is 5% slower than the word-major scalar kernel on
   E-cores (spilled counters, branch across a 64-byte line); a different
   unrolling or alignment might recover it.
-- Do the shorter tiles (`03f8c239`) pay with 24 threads, and cost nothing
-  with 8? Block 2 of the window decides whether to keep the commit.
+- The team composition is read once per call: threads that the OS moves
+  between core types afterwards (unbound threads) keep the schedule chosen
+  at the start; only the speed of the packing changes.
 - Timing both kernels on each thread's first units (no CPUID) was not tried.
 - Not tested on Windows (where the scheduler moves threads between core
   types more often; the per-unit check follows them) or in virtual machines
