@@ -94,8 +94,14 @@ History is in `progress.md`; designs are in the topic documents listed in
   scratch memory bounded to max(16 m bytes, 1 GB), docs, fixture), #259
   `b9f5c64a`. The -O2 check of #258's fixes on manica01 is
   `$B/pcadapt/review_check.log` (`REVIEW_DONE`; B below).
-- **Codecov:** #258 and #262 fail the patch target (fallback paths); the
-  rest of CI passes on every PR at the time of writing.
+- **CI:** #263 fails on the Ubuntu jobs (GCC 15.2): its new test of
+  independence from the block size finds last-bit differences between the
+  per-pair precomputed and the recompute paths (passes with GCC 13 on
+  manica01 and the laptop, macOS, Windows); likely FMA contraction or
+  vectorisation of the newer compiler: compute both paths through one
+  expression or turn off contraction in that file, and check with GCC 15
+  before merging. Codecov: #258 and #262 fail the patch target (fallback
+  paths). #264 and #265 were still running at 05:15.
 - **Scratch:** `B=~/project_temp/claude/tidypopgen/overnight` on manica01
   (16 GB: every library, the timing results in `$B/results/<area>_*`,
   the window scripts, cached PCAs and the masked HGDP copy); worktrees in
