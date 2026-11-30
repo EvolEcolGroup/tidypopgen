@@ -196,6 +196,24 @@ test_that("the pairwise kernels are correct across chunks of 4096 loci", {
   test_ibs <- snp_ibs(test_fbm, type = "raw_counts", n_cores = 2)
   expect_equal(test_ibs$ibs[], 2 * n_both - differ(ge1) - differ(eq2))
   expect_equal(test_ibs$valid_n[], 2 * n_both)
+  # IBS with PLINK's weighted correction: the sums of the integer weights of
+  # the loci missing in both individuals are exact (as are these matrix
+  # products of integers), so the distances are identical
+  freqs <- colMeans(geno_mat, na.rm = TRUE) / 2
+  wts <- tidypopgen:::plink_missing_weights(freqs, n_loci)
+  missing <- 1 - valid
+  w_both <- missing %*% (wts * t(missing))
+  w_valid <- sum(wts) - outer(diag(w_both), diag(w_both), "+") + w_both
+  w_dist <- (sum(wts) / w_valid) * (differ(ge1) + differ(eq2))
+  for (n_cores in 1:2) {
+    expect_identical(
+      snp_ibs(test_fbm,
+        type = "adjusted_counts", missing_correction = "allele_freq",
+        allele_freqs = freqs, n_cores = n_cores
+      ),
+      w_dist
+    )
+  }
   # allele sharing: the sum of the products of the centred dosages
   centred <- geno_mat - 1
   centred[is.na(centred)] <- 0
@@ -203,12 +221,30 @@ test_that("the pairwise kernels are correct across chunks of 4096 loci", {
     snp_allele_sharing(test_fbm, n_cores = 2),
     0.5 * (1 + (centred %*% t(centred)) / n_both)
   )
+  # with several cores, few individuals are compared chunk by chunk, each
+  # thread with its own counts (one core: by tiles of pairs), also within
+  # groups (here, of 2 and 4 individuals)
+  by_cores <- lapply(1:2, function(n_cores) {
+    ibs <- snp_ibs(test_fbm, type = "raw_counts", n_cores = n_cores)
+    list(
+      king = snp_king(test_fbm, n_cores = n_cores),
+      ibs = ibs$ibs[], valid_n = ibs$valid_n[],
+      allele_sharing = snp_allele_sharing(test_fbm, n_cores = n_cores),
+      king_groups = tidypopgen:::king_counts_within_groups(test_fbm,
+        1:n_ind, 1:n_loci, c(2, 2, 6, 6, 6, 6), n_cores
+      ),
+      as_groups = tidypopgen:::as_counts_within_groups(test_fbm,
+        1:n_ind, 1:n_loci, c(2, 2, 6, 6, 6, 6), n_cores
+      )
+    )
+  })
+  expect_identical(by_cores[[1]], by_cores[[2]])
 })
 
-test_that("snp_king gives the same results with and without AVX2", {
-  # more than 256 loci (a block of 4 words of the AVX2 kernel) and a partial
-  # block; TIDYPOPGEN_NO_AVX2 forces the scalar kernel (on CPUs without AVX2
-  # both calls use it)
+test_that("the pairwise kernels give the same results with and without AVX2", {
+  # more than 256 loci (a block of 4 words of the AVX2 kernels) and a partial
+  # block; TIDYPOPGEN_NO_AVX2 forces the scalar kernels (on CPUs without AVX2
+  # both calls use them)
   set.seed(42)
   geno_vals <- sample(c(0:2, NA), 70 * 600,
     replace = TRUE,
@@ -225,11 +261,25 @@ test_that("snp_king gives the same results with and without AVX2", {
     quiet = TRUE
   )
   test_fbm <- tidypopgen:::.gt_get_fbm(big_gt)
-  king_default <- snp_king(test_fbm, n_cores = 2)
+  # KING, IBS (raw counts, and with PLINK's weighted correction) and allele
+  # sharing
+  all_kernels <- function() {
+    ibs <- snp_ibs(test_fbm, type = "raw_counts", n_cores = 2)
+    list(
+      king = snp_king(test_fbm, n_cores = 2),
+      ibs = ibs$ibs[], valid_n = ibs$valid_n[],
+      ibs_freq = snp_ibs(test_fbm,
+        type = "adjusted_counts",
+        missing_correction = "allele_freq", n_cores = 2
+      ),
+      allele_sharing = snp_allele_sharing(test_fbm, n_cores = 2)
+    )
+  }
+  default <- all_kernels()
   withr::local_envvar(TIDYPOPGEN_NO_AVX2 = "1")
-  king_scalar <- snp_king(test_fbm, n_cores = 2)
-  expect_identical(king_default, king_scalar)
-  expect_equal(king_scalar, king_r(geno_mat), tolerance = 1e-12)
+  scalar <- all_kernels()
+  expect_identical(default, scalar)
+  expect_equal(scalar$king, king_r(geno_mat), tolerance = 1e-12)
 })
 
 test_that("snp_king decodes all bytes of the FBM through its code256", {

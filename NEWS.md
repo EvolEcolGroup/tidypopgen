@@ -129,6 +129,14 @@
 * `gt_dapc()` is faster with a PCA of missing genotypes, several times on
   data with millions of loci (e.g. RAD loci), and copies the loadings of
   the loci less
+* `pairwise_ibs(missing_correction = "allele_freq")` is faster on data with
+  many missing genotypes (e.g. RAD loci), and computes the allele
+  frequencies of its weights on `n_cores` threads
+* `pairwise_ibs()`, `pairwise_allele_sharing()` and `indiv_inbreeding()` are
+  faster on CPUs with AVX2, as `pairwise_king()` already was
+* `pairwise_king()`, `pairwise_ibs()`, `pairwise_allele_sharing()` and
+  `indiv_inbreeding()` use several cores better on data with few individuals
+  and many loci
 
 ## Bug fixes
 
@@ -270,6 +278,12 @@
 * the C++ kernels of the GRM, the loadings and the projection of `gt_pca()`
   and of the locus regression of `gt_dapc()` run on one thread when given
   fewer than one core
+* `pairwise_ibs()` and `pairwise_allele_sharing()` compute their matrices in
+  C++ from the counts of each pair, rather than through temporary FBMs of
+  counts (IBS) or count matrices (allele sharing) divided in R
+* the count of the loci valid in both individuals of each pair, for the GRM
+  of `gt_pca()` and `pairwise_grm()` with missing genotypes, has an AVX2
+  kernel
 
 # tidypopgen 1.1.0
 
