@@ -11,7 +11,8 @@ pairwise_grm(
   allele_sharing_mat = NULL,
   block_size = lifecycle::deprecated(),
   n_cores = tidypopgen_cores(),
-  method = c("WG17", "plink")
+  method = c("WG17", "plink"),
+  engine = getOption("tidypopgen.grm_engine", "auto")
 )
 ```
 
@@ -51,6 +52,15 @@ pairwise_grm(
 
   the estimator: `"WG17"` (Weir and Goudet 2017, the default) or
   `"plink"` (PLINK 1.9's variance-standardised matrix).
+
+- engine:
+
+  with `method = "plink"`, the matrix products: `"auto"`, `"blas"`
+  (double precision), `"blas_single"` or `"internal"` (single
+  precision), as in
+  [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+  (see its Speed section). The default is the option
+  `tidypopgen.grm_engine` if it is set, and `"auto"` otherwise.
 
 ## Value
 
@@ -135,13 +145,13 @@ example_gt %>% pairwise_grm(allele_sharing_mat = allele_sharing)
 # The variance-standardised matrix of PLINK 1.9, as used by gt_pca()
 example_gt %>% pairwise_grm(method = "plink")
 #>            a          b          c           d          e           f
-#> a  0.2669109  0.1183883 -0.2244689  0.15262515  0.1589744 -0.29304029
-#> b  0.1183883  0.8612454  0.3003663  0.39267399 -0.4225641 -0.69963370
-#> c -0.2244689  0.3003663  0.7088645 -0.29304029  0.1107692 -0.12820513
-#> d  0.1526252  0.3926740 -0.2930403  0.72405372 -0.6410256  0.04981685
-#> e  0.1589744 -0.4225641  0.1107692 -0.64102564  1.1811966 -0.36923077
-#> f -0.2930403 -0.6996337 -0.1282051  0.04981685 -0.3692308  0.98315018
-#> g -0.2950916 -0.7879121 -0.5498168 -0.43223443 -0.1579487  0.36446886
+#> a  0.2669109  0.1183883 -0.2244689  0.15262517  0.1589744 -0.29304030
+#> b  0.1183883  0.8612454  0.3003663  0.39267399 -0.4225641 -0.69963366
+#> c -0.2244689  0.3003663  0.7088645 -0.29304030  0.1107692 -0.12820508
+#> d  0.1526252  0.3926740 -0.2930403  0.72405370 -0.6410256  0.04981682
+#> e  0.1589744 -0.4225641  0.1107692 -0.64102562  1.1811966 -0.36923075
+#> f -0.2930403 -0.6996337 -0.1282051  0.04981682 -0.3692307  0.98315010
+#> g -0.2950916 -0.7879121 -0.5498168 -0.43223443 -0.1579487  0.36446887
 #>            g
 #> a -0.2950916
 #> b -0.7879121

@@ -19,7 +19,7 @@ algorithm of bigsnpr, which removes regions of long-range LD and outliers."><met
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9005</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9006</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -80,7 +80,7 @@ algorithm of <code>bigsnpr</code>, which removes regions of long-range LD and ou
 <span>  fun_scaling <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  n_cores <span class="op">=</span> <span class="fu"><a href="tidypopgen_cores.html">tidypopgen_cores</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  block_size <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  engine <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"blas"</span>, <span class="st">"internal"</span><span class="op">)</span>,</span>
+<span>  engine <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"tidypopgen.grm_engine"</span>, <span class="st">"auto"</span><span class="op">)</span>,</span>
 <span>  tol <span class="op">=</span> <span class="fl">1e-04</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  fun_prod <span class="op">=</span> <span class="fu">bigstatsr</span><span class="fu">::</span><span class="va"><a href="https://privefl.github.io/bigstatsr/reference/big_prodVec.html" class="external-link">big_prodVec</a></span>,</span>
@@ -116,7 +116,8 @@ genotypes, count the loci genotyped in both individuals, run the
 internal matrix products and compute the loadings of the loci (with
 either engine; the results are the same whatever the number of cores);
 the BLAS (<code>engine = "blas"</code>, and the eigenvectors) uses at most <code>n_cores</code>
-threads during the call. With <code>"random"</code>, they run the
+threads during the call (with <code>engine = "blas_single"</code>, one thread in
+each of the <code>n_cores</code> threads). With <code>"random"</code>, they run the
 matrix products of <code><a href="https://privefl.github.io/bigstatsr/reference/big_prodVec.html" class="external-link">bigstatsr::big_prodVec()</a></code> and
 <code><a href="https://privefl.github.io/bigstatsr/reference/big_cprodVec.html" class="external-link">bigstatsr::big_cprodVec()</a></code> (in one process); with other <code>fun_prod</code> or
 <code>fun_cprod</code>, the parallel SVD of <code><a href="https://privefl.github.io/bigstatsr/reference/big_randomSVD.html" class="external-link">bigstatsr::big_randomSVD()</a></code> runs on
@@ -134,8 +135,12 @@ of about 128 MB (between 1,024 and 16,384 loci).</p></dd>
 
 
 <dt id="arg-engine">engine<a class="anchor" aria-label="anchor" href="#arg-engine"></a></dt>
-<dd><p>for <code>"partial"</code>, the matrix products: <code>"auto"</code> (the
-default), <code>"blas"</code> or <code>"internal"</code> (see Speed).</p></dd>
+<dd><p>for <code>"partial"</code>, the matrix products: <code>"auto"</code>, <code>"blas"</code>
+(double precision), <code>"blas_single"</code> or <code>"internal"</code> (single precision;
+see Speed). The default is the option <code>tidypopgen.grm_engine</code> if it is
+set (e.g. <code>options(tidypopgen.grm_engine = "blas")</code> for double precision
+in every call of the session, also in <code><a href="pairwise_grm.html">pairwise_grm()</a></code>), and <code>"auto"</code>
+otherwise.</p></dd>
 
 
 <dt id="arg-tol">tol<a class="anchor" aria-label="anchor" href="#arg-tol"></a></dt>
@@ -180,6 +185,8 @@ and <code>"partial"</code>, \(Z^T u / d\), with missing genotypes as 0)</p></li>
 <li><p><code>center</code>, the centering vector</p></li>
 <li><p><code>scale</code>, the scaling vector</p></li>
 <li><p><code>method</code>, <code>"partial"</code> or <code>"random"</code></p></li>
+<li><p><code>engine</code>, with <code>"partial"</code>, the engine of the matrix products:
+<code>"blas_single"</code>, <code>"blas"</code> or <code>"internal"</code> (see Speed)</p></li>
 <li><p><code>call</code>, the call to the function</p></li>
 <li><p><code>loci</code>, the loci used</p></li>
 <li><p><code>square_frobenius</code>, the total variance (with <code>total_var = TRUE</code>; with
@@ -274,27 +281,48 @@ change the relationships between individuals.</p>
     </div>
     <div class="section level2">
     <h2 id="speed">Speed<a class="anchor" aria-label="anchor" href="#speed"></a></h2>
-    <p>With <code>method = "partial"</code>, the matrix products use either
-the BLAS library that R uses (<code>engine = "blas"</code>), which is fastest when
-it is an optimised one (OpenBLAS, MKL, Apple Accelerate), or the
-vectorised products of the Eigen library in parallel on <code>n_cores</code>
-(<code>engine = "internal"</code>), which do not depend on the BLAS and are many
-times faster than R's reference BLAS (the default on Windows and in the
-CRAN builds of R for macOS). The internal products are in single
-precision for blocks of up to 1,024 loci, summed in double precision
-(twice as fast; the relative error of the GRM is about 1e-7, well below
-the 6 significant digits that PLINK writes). <code>engine = "auto"</code> uses the
-BLAS when R uses a known optimised BLAS library (OpenBLAS, MKL, Apple
+    <p>With <code>method = "partial"</code>, the matrix products of the GRM
+take most of the time (their cost grows with the square of the number
+of individuals), and one of three engines runs them:</p><ul><li><p><code>engine = "blas_single"</code>: the single-precision products of the BLAS
+library that R uses, when it is OpenBLAS (version 0.3.10 or later,
+built for threads, as in most Linux distributions; not on Windows). The
+products of panels of the GRM are shared among <code>n_cores</code> threads (at
+most as many as OpenBLAS was built for, e.g. 64), each
+running OpenBLAS on one thread, so that cores of different speeds
+(e.g. the performance and efficiency cores of recent Intel CPUs) are
+all used, and the results are the same whatever the number of cores.</p></li>
+<li><p><code>engine = "blas"</code>: the double-precision products of the BLAS library
+that R uses, fastest when it is an optimised one (OpenBLAS, MKL, Apple
+Accelerate), but slow with R's reference BLAS (the default on Windows
+and in the CRAN builds of R for macOS).</p></li>
+<li><p><code>engine = "internal"</code>: the vectorised single-precision products of the
+Eigen library, on <code>n_cores</code> threads, which do not depend on the BLAS
+and are many times faster than R's reference BLAS.</p></li>
+</ul><p>The single-precision engines compute blocks of up to 1,024 loci, summed
+in double precision. They are about twice as fast as double precision,
+and change the GRM by about 1e-7 (relative), well below the 6
+significant digits that PLINK writes and far below the sampling noise of
+the GRM: on 16,161 individuals of the AADR (1.2 million loci, 42% of the
+genotypes missing), the scores of the first 10 components differed from
+those of double precision by at most 2e-6 of their standard deviation.
+<code>engine = "auto"</code> uses <code>"blas_single"</code> when it is available, otherwise
+<code>"blas"</code> when R uses a known optimised BLAS library (OpenBLAS, MKL, Apple
 Accelerate or vecLib, BLIS, ATLAS, Arm Performance Libraries, AMD AOCL,
-or FlexiBLAS, as named by <code><a href="https://rdrr.io/r/base/extSoftVersion.html" class="external-link">base::extSoftVersion()</a></code>), and the internal
-products otherwise: the choice depends only on the installation, so that
-it, and the last digits of the results, are the same in every session.
+or FlexiBLAS, as named by <code><a href="https://rdrr.io/r/base/extSoftVersion.html" class="external-link">base::extSoftVersion()</a></code>), and <code>"internal"</code>
+otherwise: the choice depends only on the installation, so that it, and
+the last digits of the results, are the same in every session. The
+engine used is returned in the element <code>engine</code> of the result.
 The number of loci genotyped in both individuals is counted on
-bit-packed genotypes, as in PLINK. On a laptop with 4 cores and
-OpenBLAS, 4,000 individuals and 100,000 loci with 45% missing genotypes
-took 32 s (62 s with PLINK 1.9), and 1,000 individuals and 300,000
-complete loci 7 s (8 s with PLINK, 11 s with the former
-<code><a href="gt_pca_partialSVD.html">gt_pca_partialSVD()</a></code>); with R's reference BLAS, 39 s and 12 s.</p>
+bit-packed genotypes, as in PLINK, before the products. On a laptop with
+4 cores and OpenBLAS (<code>engine = "blas"</code>), 4,000 individuals and 100,000
+loci with 45% missing genotypes took 32 s (62 s with PLINK 1.9), and
+1,000 individuals and 300,000 complete loci 7 s (8 s with PLINK, 11 s
+with the former <code><a href="gt_pca_partialSVD.html">gt_pca_partialSVD()</a></code>); with R's reference BLAS
+(<code>engine = "internal"</code>), 39 s and 12 s. On 16,161 individuals of the
+AADR (1.2 million loci, 42% of the genotypes missing), on an Intel
+i9-13900 with OpenBLAS, <code>k = 10</code> took 782 s with <code>"blas"</code> and 458 s with
+<code>"blas_single"</code> on its 8 performance cores, and 836 s and 311 s on all
+its 23 cores.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

@@ -20,7 +20,7 @@ gt_pca(
   fun_scaling = NULL,
   n_cores = tidypopgen_cores(),
   block_size = NULL,
-  engine = c("auto", "blas", "internal"),
+  engine = getOption("tidypopgen.grm_engine", "auto"),
   tol = 1e-04,
   verbose = FALSE,
   fun_prod = bigstatsr::big_prodVec,
@@ -55,8 +55,9 @@ gt_pca(
   products and compute the loadings of the loci (with either engine; the
   results are the same whatever the number of cores); the BLAS
   (`engine = "blas"`, and the eigenvectors) uses at most `n_cores`
-  threads during the call. With `"random"`, they run the matrix products
-  of
+  threads during the call (with `engine = "blas_single"`, one thread in
+  each of the `n_cores` threads). With `"random"`, they run the matrix
+  products of
   [`bigstatsr::big_prodVec()`](https://privefl.github.io/bigstatsr/reference/big_prodVec.html)
   and
   [`bigstatsr::big_cprodVec()`](https://privefl.github.io/bigstatsr/reference/big_cprodVec.html)
@@ -79,8 +80,13 @@ gt_pca(
 
 - engine:
 
-  for `"partial"`, the matrix products: `"auto"` (the default), `"blas"`
-  or `"internal"` (see Speed).
+  for `"partial"`, the matrix products: `"auto"`, `"blas"` (double
+  precision), `"blas_single"` or `"internal"` (single precision; see
+  Speed). The default is the option `tidypopgen.grm_engine` if it is set
+  (e.g. `options(tidypopgen.grm_engine = "blas")` for double precision
+  in every call of the session, also in
+  [`pairwise_grm()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_grm.md)),
+  and `"auto"` otherwise.
 
 - tol:
 
@@ -134,6 +140,9 @@ with elements:
 - `scale`, the scaling vector
 
 - `method`, `"partial"` or `"random"`
+
+- `engine`, with `"partial"`, the engine of the matrix products:
+  `"blas_single"`, `"blas"` or `"internal"` (see Speed)
 
 - `call`, the call to the function
 
@@ -254,29 +263,55 @@ individuals.
 
 ## Speed
 
-With `method = "partial"`, the matrix products use either the BLAS
-library that R uses (`engine = "blas"`), which is fastest when it is an
-optimised one (OpenBLAS, MKL, Apple Accelerate), or the vectorised
-products of the Eigen library in parallel on `n_cores`
-(`engine = "internal"`), which do not depend on the BLAS and are many
-times faster than R's reference BLAS (the default on Windows and in the
-CRAN builds of R for macOS). The internal products are in single
-precision for blocks of up to 1,024 loci, summed in double precision
-(twice as fast; the relative error of the GRM is about 1e-7, well below
-the 6 significant digits that PLINK writes). `engine = "auto"` uses the
-BLAS when R uses a known optimised BLAS library (OpenBLAS, MKL, Apple
-Accelerate or vecLib, BLIS, ATLAS, Arm Performance Libraries, AMD AOCL,
-or FlexiBLAS, as named by
+With `method = "partial"`, the matrix products of the GRM take most of
+the time (their cost grows with the square of the number of
+individuals), and one of three engines runs them:
+
+- `engine = "blas_single"`: the single-precision products of the BLAS
+  library that R uses, when it is OpenBLAS (version 0.3.10 or later,
+  built for threads, as in most Linux distributions; not on Windows).
+  The products of panels of the GRM are shared among `n_cores` threads
+  (at most as many as OpenBLAS was built for, e.g. 64), each running
+  OpenBLAS on one thread, so that cores of different speeds (e.g. the
+  performance and efficiency cores of recent Intel CPUs) are all used,
+  and the results are the same whatever the number of cores.
+
+- `engine = "blas"`: the double-precision products of the BLAS library
+  that R uses, fastest when it is an optimised one (OpenBLAS, MKL, Apple
+  Accelerate), but slow with R's reference BLAS (the default on Windows
+  and in the CRAN builds of R for macOS).
+
+- `engine = "internal"`: the vectorised single-precision products of the
+  Eigen library, on `n_cores` threads, which do not depend on the BLAS
+  and are many times faster than R's reference BLAS.
+
+The single-precision engines compute blocks of up to 1,024 loci, summed
+in double precision. They are about twice as fast as double precision,
+and change the GRM by about 1e-7 (relative), well below the 6
+significant digits that PLINK writes and far below the sampling noise of
+the GRM: on 16,161 individuals of the AADR (1.2 million loci, 42% of the
+genotypes missing), the scores of the first 10 components differed from
+those of double precision by at most 2e-6 of their standard deviation.
+`engine = "auto"` uses `"blas_single"` when it is available, otherwise
+`"blas"` when R uses a known optimised BLAS library (OpenBLAS, MKL,
+Apple Accelerate or vecLib, BLIS, ATLAS, Arm Performance Libraries, AMD
+AOCL, or FlexiBLAS, as named by
 [`base::extSoftVersion()`](https://rdrr.io/r/base/extSoftVersion.html)),
-and the internal products otherwise: the choice depends only on the
-installation, so that it, and the last digits of the results, are the
-same in every session. The number of loci genotyped in both individuals
-is counted on bit-packed genotypes, as in PLINK. On a laptop with 4
-cores and OpenBLAS, 4,000 individuals and 100,000 loci with 45% missing
-genotypes took 32 s (62 s with PLINK 1.9), and 1,000 individuals and
-300,000 complete loci 7 s (8 s with PLINK, 11 s with the former
+and `"internal"` otherwise: the choice depends only on the installation,
+so that it, and the last digits of the results, are the same in every
+session. The engine used is returned in the element `engine` of the
+result. The number of loci genotyped in both individuals is counted on
+bit-packed genotypes, as in PLINK, before the products. On a laptop with
+4 cores and OpenBLAS (`engine = "blas"`), 4,000 individuals and 100,000
+loci with 45% missing genotypes took 32 s (62 s with PLINK 1.9), and
+1,000 individuals and 300,000 complete loci 7 s (8 s with PLINK, 11 s
+with the former
 [`gt_pca_partialSVD()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca_partialSVD.md));
-with R's reference BLAS, 39 s and 12 s.
+with R's reference BLAS (`engine = "internal"`), 39 s and 12 s. On
+16,161 individuals of the AADR (1.2 million loci, 42% of the genotypes
+missing), on an Intel i9-13900 with OpenBLAS, `k = 10` took 782 s with
+`"blas"` and 458 s with `"blas_single"` on its 8 performance cores, and
+836 s and 311 s on all its 23 cores.
 
 ## References
 

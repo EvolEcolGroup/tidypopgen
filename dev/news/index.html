@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9005</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9006</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -102,6 +102,16 @@
 <code>gt_pca(method = "random")</code> and <code><a href="../reference/gt_pca_randomSVD.html">gt_pca_randomSVD()</a></code> keep bigstatsr’s check of two levels of parallelism when given <code>fun_prod</code> or <code>fun_cprod</code> on 3 cores or more, as their workers run these functions</li>
 <li>
 <code><a href="../reference/is_loci_table_ordered.html">is_loci_table_ordered()</a></code>, run by <code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code>, <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code>, <code><a href="../reference/gt_update_backingfile.html">gt_update_backingfile()</a></code> and other functions, is much faster on data with millions of chromosomes or contigs (e.g. RAD loci), named or integer</li>
+<li>
+<code><a href="../reference/gt_pca.html">gt_pca()</a></code> stops before computing the relationship matrix, rather than after it, when some pairs of individuals have no locus genotyped in both</li>
+<li>new <code>gt_pca(engine = "blas_single")</code> runs the matrix products in single precision with OpenBLAS, about twice as fast as <code>"blas"</code>; <code>"auto"</code> uses it when R uses OpenBLAS (also in <code>pairwise_grm(method = "plink")</code>), which changes results from about the 7th significant digit</li>
+<li>
+<code><a href="../reference/gt_pca.html">gt_pca()</a></code> returns the engine of its matrix products as <code>engine</code>
+</li>
+<li>
+<code>pairwise_grm(method = "plink")</code> takes the <code>engine</code> of <code><a href="../reference/gt_pca.html">gt_pca()</a></code>
+</li>
+<li>the option <code>tidypopgen.grm_engine</code> sets the default <code>engine</code> of <code><a href="../reference/gt_pca.html">gt_pca()</a></code> and <code><a href="../reference/pairwise_grm.html">pairwise_grm()</a></code> (e.g. <code>"blas"</code> for double precision)</li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>

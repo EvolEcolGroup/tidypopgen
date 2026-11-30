@@ -201,6 +201,23 @@
   [`gt_update_backingfile()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_update_backingfile.md)
   and other functions, is much faster on data with millions of
   chromosomes or contigs (e.g. RAD loci), named or integer
+- [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+  stops before computing the relationship matrix, rather than after it,
+  when some pairs of individuals have no locus genotyped in both
+- new `gt_pca(engine = "blas_single")` runs the matrix products in
+  single precision with OpenBLAS, about twice as fast as `"blas"`;
+  `"auto"` uses it when R uses OpenBLAS (also in
+  `pairwise_grm(method = "plink")`), which changes results from about
+  the 7th significant digit
+- [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+  returns the engine of its matrix products as `engine`
+- `pairwise_grm(method = "plink")` takes the `engine` of
+  [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+- the option `tidypopgen.grm_engine` sets the default `engine` of
+  [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+  and
+  [`pairwise_grm()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_grm.md)
+  (e.g. `"blas"` for double precision)
 
 ### Bug fixes
 
