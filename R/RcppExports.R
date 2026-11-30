@@ -25,8 +25,12 @@ gt_copy_fbm <- function(BM_from, BM_to, rowInd, colInd, col_offset, row_offset, 
     .Call(`_tidypopgen_gt_copy_fbm`, BM_from, BM_to, rowInd, colInd, col_offset, row_offset, swap, swap_lut, copy_lut)
 }
 
-grm_plink_cpp <- function(BM, rowInd, colInd, center, scale, block_size, ncores, use_blas) {
-    .Call(`_tidypopgen_grm_plink_cpp`, BM, rowInd, colInd, center, scale, block_size, ncores, use_blas)
+grm_blas_single_available <- function() {
+    .Call(`_tidypopgen_grm_blas_single_available`)
+}
+
+grm_plink_cpp <- function(BM, rowInd, colInd, center, scale, block_size, ncores, engine, stop_empty = FALSE) {
+    .Call(`_tidypopgen_grm_plink_cpp`, BM, rowInd, colInd, center, scale, block_size, ncores, engine, stop_empty)
 }
 
 grm_loadings_cpp <- function(BM, rowInd, colInd, center, scale, U, d, block_size, ncores) {
@@ -195,6 +199,10 @@ which_in_cpp <- function(x, table) {
 
 any_duplicated_strings_cpp <- function(x) {
     .Call(`_tidypopgen_any_duplicated_strings_cpp`, x)
+}
+
+chromosome_name_candidates_cpp <- function(chr_names, max_chars, declared) {
+    .Call(`_tidypopgen_chromosome_name_candidates_cpp`, chr_names, max_chars, declared)
 }
 
 tajimas_d_window_sums_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, locus_first, locus_last, n_windows, ncores, block_size) {
