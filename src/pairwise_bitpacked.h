@@ -1094,22 +1094,42 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   // pairs (i, j) with i in tile ti and j in tile tj (ti <= tj, j >= i), so
   // that the planes of the individuals of tile tj (~128KB) stay in cache
   // whilst the individuals of tile ti are compared with them; units
-  // without pairs (e.g. across groups) are skipped
-  const std::size_t tile = std::min<std::size_t>(256, std::max<std::size_t>(
+  // without pairs (e.g. across groups) are skipped. The threads take the
+  // units of a chunk as they become free, and wait for the last ones at
+  // the end of the chunk: with many threads, the tiles are halved (down to
+  // 16 individuals) until each thread has at least 8 units per chunk, so
+  // that the last units are short (on hybrid CPUs, a unit takes about twice
+  // as long on an E-core as on a P-core); the units on the diagonal (ti ==
+  // tj, half the pairs of the others) come last, for the same reason
+  std::size_t tile = std::min<std::size_t>(256, std::max<std::size_t>(
     16, (128 * 1024) / (8 * chunk_words * Stat::N_PLANES)));
-  const std::size_t n_tiles = (n + tile - 1) / tile;
-  std::vector<std::size_t> tile_max_end(n_tiles, 0);
-  for (std::size_t i = 0; i < n; i++) {
-    tile_max_end[i / tile] = std::max(tile_max_end[i / tile], pair_end[i]);
-  }
   std::vector<std::size_t> unit_ti, unit_tj;
-  for (std::size_t tj = 0; tj < n_tiles; tj++) {
-    for (std::size_t ti = 0; ti <= tj; ti++) {
-      if (tile_max_end[ti] > tj * tile) {
-        unit_ti.push_back(ti);
-        unit_tj.push_back(tj);
+  while (true) {
+    const std::size_t n_tiles = (n + tile - 1) / tile;
+    std::vector<std::size_t> tile_max_end(n_tiles, 0);
+    for (std::size_t i = 0; i < n; i++) {
+      tile_max_end[i / tile] = std::max(tile_max_end[i / tile], pair_end[i]);
+    }
+    unit_ti.clear();
+    unit_tj.clear();
+    // the units off the diagonal, then those on the diagonal
+    for (std::size_t tj = 0; tj < n_tiles; tj++) {
+      for (std::size_t ti = 0; ti < tj; ti++) {
+        if (tile_max_end[ti] > tj * tile) {
+          unit_ti.push_back(ti);
+          unit_tj.push_back(tj);
+        }
       }
     }
+    for (std::size_t t = 0; t < n_tiles; t++) {
+      unit_ti.push_back(t);
+      unit_tj.push_back(t);
+    }
+    if (ncores <= 1 || tile <= 16 ||
+        unit_ti.size() >= 8 * static_cast<std::size_t>(ncores)) {
+      break;
+    }
+    tile = std::max<std::size_t>(16, tile / 2);
   }
   const std::size_t n_units = unit_ti.size();
 
