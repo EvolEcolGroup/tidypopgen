@@ -1,6 +1,7 @@
 /******************************************************************************/
 
 #include "fbm_byte_acc.h"
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -510,16 +511,20 @@ List pairwise_pop_fst_cpp(Environment BM,
         const double* den) {
       // position of the first locus of the block in the output matrices
       size_t out_offset = k * m + j0;
+      if (by_locus && !return_num_dem) {
+        // Fst by locus (the loci are independent, so they are processed
+        // with SIMD instructions, which give the same results)
+        double* out = p_fst_locus + out_offset;
+#pragma omp simd
+        for (size_t jj = 0; jj < nb; jj++) {
+          out[jj] = num[jj] / den[jj];
+        }
+      } else if (by_locus) {
+        std::copy(num, num + nb, p_fst_locus + out_offset);
+        std::copy(den, den + nb, p_fst_locus_dem + out_offset);
+      }
       double s_num = sum_num[k], s_den = sum_den[k];
       for (size_t jj = 0; jj < nb; jj++) {
-        if (by_locus) {
-          if (!return_num_dem) {
-            p_fst_locus[out_offset + jj] = num[jj] / den[jj];
-          } else {
-            p_fst_locus[out_offset + jj] = num[jj];
-            p_fst_locus_dem[out_offset + jj] = den[jj];
-          }
-        }
         // only use loci for which both numerator and denominator are valid
         if (!std::isnan(num[jj]) && !std::isnan(den[jj])) {
           s_num += num[jj];
