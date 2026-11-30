@@ -89,6 +89,9 @@ struct GrmBlasSingle {
   grm_sgemm_t sgemm = nullptr;
   int (*get_threads)() = nullptr;
   void (*set_threads)(int) = nullptr;
+  // the largest number of threads that may call sgemm at once (see
+  // grm_find_blas_single())
+  int max_callers = 0;
 };
 
 // A pointer to a function from one to an object, and back (as dlsym() returns
@@ -141,6 +144,20 @@ static GrmBlasSingle grm_find_blas_single() {
         found.set_threads == nullptr) {
       found = GrmBlasSingle();
     }
+    // OpenBLAS keeps a fixed pool of memory buffers, at least 50 and twice
+    // its MAX_THREADS (e.g. 128 for the MAX_THREADS=64 of Debian's and
+    // Ubuntu's builds), and each call on one thread takes one of them while
+    // it runs; with more calls at once than buffers, OpenBLAS stops the
+    // program ("too many memory regions"). The package's threads that call
+    // sgemm at once are therefore at most MAX_THREADS (half the buffers),
+    // read from openblas_get_config(), or 25 when it does not say
+    const char* max_threads = std::strstr(config(), "MAX_THREADS=");
+    int max_callers = 25;
+    if (max_threads != nullptr &&
+        std::sscanf(max_threads, "MAX_THREADS=%d", &max_callers) != 1) {
+      max_callers = 25;
+    }
+    found.max_callers = std::max(max_callers, 1);
   }
   // (the library stays loaded: R uses it)
   dlclose(lib);
@@ -371,13 +388,20 @@ static void grm_rank_update_single(double* G, const float* Z, std::size_t n,
   }
   const Eigen::Index n_tasks = static_cast<Eigen::Index>(task_j0.size());
   const GrmBlasSingle& blas = grm_blas_single();
+#ifdef _OPENMP
+  // with OpenBLAS, at most blas.max_callers threads call sgemm at once (see
+  // grm_find_blas_single()); the tiles do not depend on the number of
+  // threads, so neither does the GRM
+  const int team = engine == GRM_BLAS_SINGLE ?
+    std::min(n_threads, blas.max_callers) : n_threads;
+#endif
   for (std::size_t s0 = 0; s0 < nb; s0 += GRM_FLOAT_LOCI) {
     const Eigen::Index ns =
       static_cast<Eigen::Index>(std::min(GRM_FLOAT_LOCI, nb - s0));
     // this sub-block of loci (n x ns, column-major)
     const float* p_zf = Z + s0 * n;
     Eigen::Map<const Eigen::MatrixXf> zf(p_zf, n_e, ns);
-    #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 1)
+    #pragma omp parallel for num_threads(team) schedule(dynamic, 1)
     for (Eigen::Index t = 0; t < n_tasks; t++) {
       const Eigen::Index j0 = task_j0[t], r0 = task_r0[t];
       const Eigen::Index w = std::min(panel, n_e - j0);

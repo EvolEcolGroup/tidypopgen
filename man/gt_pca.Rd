@@ -211,7 +211,8 @@ of individuals), and one of three engines runs them:
 \item \code{engine = "blas_single"}: the single-precision products of the BLAS
 library that R uses, when it is OpenBLAS (version 0.3.10 or later,
 built for threads, as in most Linux distributions; not on Windows). The
-products of panels of the GRM are shared among \code{n_cores} threads, each
+products of panels of the GRM are shared among \code{n_cores} threads (at
+most as many as OpenBLAS was built for, e.g. 64), each
 running OpenBLAS on one thread, so that cores of different speeds
 (e.g. the performance and efficiency cores of recent Intel CPUs) are
 all used, and the results are the same whatever the number of cores.
