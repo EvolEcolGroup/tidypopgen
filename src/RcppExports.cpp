@@ -542,6 +542,22 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// pcadapt_tscores_cpp
+NumericMatrix pcadapt_tscores_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const NumericMatrix& U, double max_missing, int ncores);
+RcppExport SEXP _tidypopgen_pcadapt_tscores_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP USEXP, SEXP max_missingSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type U(USEXP);
+    Rcpp::traits::input_parameter< double >::type max_missing(max_missingSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(pcadapt_tscores_cpp(BM, rowInd, colInd, U, max_missing, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
 // count_ped_individuals
 double count_ped_individuals(std::string filename, int n_threads);
 RcppExport SEXP _tidypopgen_count_ped_individuals(SEXP filenameSEXP, SEXP n_threadsSEXP) {
@@ -1019,6 +1035,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_sidecar_gather", (DL_FUNC) &_tidypopgen_sidecar_gather, 9},
     {"_tidypopgen_pairwise_pop_fst_cpp", (DL_FUNC) &_tidypopgen_pairwise_pop_fst_cpp, 12},
     {"_tidypopgen_windows_pairwise_pop_fst_cpp", (DL_FUNC) &_tidypopgen_windows_pairwise_pop_fst_cpp, 14},
+    {"_tidypopgen_pcadapt_tscores_cpp", (DL_FUNC) &_tidypopgen_pcadapt_tscores_cpp, 6},
     {"_tidypopgen_count_ped_individuals", (DL_FUNC) &_tidypopgen_count_ped_individuals, 2},
     {"_tidypopgen_ped_to_fbm", (DL_FUNC) &_tidypopgen_ped_to_fbm, 5},
     {"_tidypopgen_pop_stats_dip_pseudo_cpp", (DL_FUNC) &_tidypopgen_pop_stats_dip_pseudo_cpp, 12},

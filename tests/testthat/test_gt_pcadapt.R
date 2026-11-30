@@ -80,6 +80,55 @@ test_that("gt_pcadapt with a PCA of missing genotypes", {
   ))
 })
 
+test_that("gt_pcadapt gives the statistics of bigsnpr's snp_pcadapt()", {
+  # (bigsnpr's check for missing values samples the whole backing matrix)
+  withr::local_options(bigstatsr.check.args = FALSE)
+  # with complete (here imputed) genotypes, the statistics are identical
+  gt_set_imputed(missing_gt, set = TRUE)
+  ref_imputed <- bigsnpr::snp_pcadapt(
+    attr(missing_gt$genotypes, "fbm"),
+    U.row = missing_pca$u[, 1:3],
+    ind.row = vctrs::vec_data(missing_gt$genotypes),
+    ind.col = show_loci(missing_gt)$big_index
+  )
+  gt_set_imputed(missing_gt, set = FALSE)
+  imputed_pcadapt <- gt_pcadapt(missing_gt, missing_pca, k = 3)
+  expect_identical(imputed_pcadapt$score, ref_imputed$score)
+  expect_identical(
+    stats::predict(imputed_pcadapt), stats::predict(ref_imputed)
+  )
+  # with missing genotypes, individuals filtered and reordered (not
+  # consecutive rows of the backing matrix) and loci reordered, they are
+  # equal up to rounding (the sums of the t-scores are made in another
+  # order)
+  sub_gt <- missing_gt[c(20:1, 31:60, 200:150), ] %>%
+    select_loci(c(400:1, 401:500)) %>%
+    select_loci_if(loci_maf(genotypes) > 0.05)
+  sub_pca <- gt_pca(sub_gt, k = 3, n_cores = 1)
+  sub_pcadapt <- gt_pcadapt(sub_gt, sub_pca, k = 3, n_cores = 1)
+  sub_ref <- bigsnpr::snp_pcadapt(
+    attr(sub_gt$genotypes, "fbm"),
+    U.row = sub_pca$u,
+    ind.row = vctrs::vec_data(sub_gt$genotypes),
+    ind.col = show_loci(sub_gt)$big_index
+  )
+  expect_equal(sub_pcadapt$score, sub_ref$score, tolerance = 1e-12)
+  expect_equal(
+    stats::predict(sub_pcadapt), stats::predict(sub_ref), tolerance = 1e-8
+  )
+  # the same with 2 cores, and with codes that are not all integers (an
+  # unused byte decodes to a fractional dosage)
+  expect_identical(
+    gt_pcadapt(sub_gt, sub_pca, k = 3, n_cores = 2)$score, sub_pcadapt$score
+  )
+  fbm <- attr(sub_gt$genotypes, "fbm")
+  code256 <- fbm$code256
+  fbm$code256[256] <- 0.5
+  dosage_pcadapt <- gt_pcadapt(sub_gt, sub_pca, k = 3, n_cores = 1)
+  fbm$code256 <- code256
+  expect_identical(dosage_pcadapt$score, sub_pcadapt$score)
+})
+
 test_that("gt_pcadapt does not test loci with many missing genotypes", {
   set.seed(2)
   sim_gt <- gt_simulate_bn(n_indiv = c(10, 10, 10), n_loci = 200, fst = 0.2)
@@ -221,6 +270,7 @@ test_that("n_cores can be set", {
   one_core <- gt_pcadapt(missing_gt, missing_pca, k = 3, n_cores = 1)
   expect_true(getOption("bigstatsr.check.parallel.blas"))
   two_core <- gt_pcadapt(missing_gt, missing_pca, k = 3, n_cores = 2)
+  expect_identical(one_core$score, two_core$score)
   expect_true(getOption("bigstatsr.check.parallel.blas"))
 })
 

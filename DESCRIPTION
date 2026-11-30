@@ -49,6 +49,7 @@ Imports:
     bigparallelr,
     bigsnpr,
     bigstatsr,
+    bigutilsr,
     data.table,
     foreach,
     generics,

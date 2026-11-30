@@ -34,8 +34,16 @@ individuals. The method is described in Luu et al. (2017). See the R package
 \code{pcadapt}, which provides extensive documentation and examples.
 }
 \details{
-Internally, this function uses the \code{snp_pcadapt} function from the \code{bigsnpr}
-package.
+The statistics are those of \code{\link[bigsnpr:snp_pcadapt]{bigsnpr::snp_pcadapt()}}: for each locus, the
+t-scores of the regressions of its genotypes on each of the \code{k} principal
+components, their robust Mahalanobis distance (\code{\link[bigutilsr:dist_ogk]{bigutilsr::dist_ogk()}}),
+and the genomic control of the distances (\code{\link[bigsnpr:snp_gc]{bigsnpr::snp_gc()}}). tidypopgen
+computes the t-scores with its own code, which reads each genotype once,
+and sums the scores only over the individuals with a genotype other than 0
+and over those with a missing genotype (bigsnpr does 3 \code{k} multiply-adds
+for every genotype). They are identical to bigsnpr's for loci without
+missing genotypes; with missing genotypes, they are equal up to rounding
+(their sums are made in another order).
 
 The genotypes tested are those that the PCA was computed on:
 \itemize{
@@ -92,5 +100,5 @@ component analysis. Molecular Ecology Resources, 17(1), 67–77.
 \doi{10.1111/1755-0998.12592}
 }
 \seealso{
-\code{\link[bigsnpr:snp_pcadapt]{bigsnpr::snp_pcadapt()}} which this function wraps.
+\code{\link[bigsnpr:snp_pcadapt]{bigsnpr::snp_pcadapt()}}, whose statistics this function computes.
 }

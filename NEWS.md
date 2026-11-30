@@ -101,6 +101,10 @@
 * `is_loci_table_ordered()`, run by `loci_ld_prune()`, `loci_ld_clump()`,
   `gt_update_backingfile()` and other functions, is much faster on data with
   millions of chromosomes or contigs (e.g. RAD loci), named or integer
+* `gt_pcadapt()` computes its t-scores with its own kernel, in one pass over
+  the genotypes that also counts the missing ones: 5 to 10 times faster than
+  bigsnpr's (identical with complete genotypes, equal up to rounding
+  otherwise)
 
 ## Bug fixes
 

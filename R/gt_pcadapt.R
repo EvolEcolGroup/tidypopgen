@@ -5,8 +5,16 @@
 #' individuals. The method is described in Luu et al. (2017). See the R package
 #' `pcadapt`, which provides extensive documentation and examples.
 #'
-#' Internally, this function uses the `snp_pcadapt` function from the `bigsnpr`
-#' package.
+#' The statistics are those of [bigsnpr::snp_pcadapt()]: for each locus, the
+#' t-scores of the regressions of its genotypes on each of the `k` principal
+#' components, their robust Mahalanobis distance ([bigutilsr::dist_ogk()]),
+#' and the genomic control of the distances ([bigsnpr::snp_gc()]). tidypopgen
+#' computes the t-scores with its own code, which reads each genotype once,
+#' and sums the scores only over the individuals with a genotype other than 0
+#' and over those with a missing genotype (bigsnpr does 3 `k` multiply-adds
+#' for every genotype). They are identical to bigsnpr's for loci without
+#' missing genotypes; with missing genotypes, they are equal up to rounding
+#' (their sums are made in another order).
 #'
 #' The genotypes tested are those that the PCA was computed on:
 #' - with a PCA of genotypes with missing values (the default method of
@@ -45,7 +53,7 @@
 #'   used (with a PCA of complete or imputed genotypes, see Details).
 #' @returns An object of subclass `gt_pcadapt`, a subclass of `mhtest`.
 #' @export
-#' @seealso [bigsnpr::snp_pcadapt()] which this function wraps.
+#' @seealso [bigsnpr::snp_pcadapt()], whose statistics this function computes.
 #' @examplesIf all(rlang::is_installed(c("RhpcBLASctl", "data.table")))
 #' \dontshow{
 #' data.table::setDTthreads(2)
@@ -80,12 +88,6 @@ gt_pcadapt <- function(x, pca, k, n_cores = tidypopgen_cores(),
   x <- .gt_autosomes_only(x)
   stopifnot_gen_tibble(x)
   stopifnot_max_missing(max_missing)
-  if (n_cores > 1) {
-    # Remove checking for two levels of parallelism
-    .old_opt <- getOption("bigstatsr.check.parallel.blas", TRUE)
-    options(bigstatsr.check.parallel.blas = FALSE)
-    on.exit(options(bigstatsr.check.parallel.blas = .old_opt), add = TRUE)
-  }
   if (!inherits(pca, "gt_pca")) {
     stop("pca must be a gt_pca object")
   }
@@ -121,27 +123,30 @@ gt_pcadapt <- function(x, pca, k, n_cores = tidypopgen_cores(),
     gt_set_imputed(x, set = TRUE)
     on.exit(gt_set_imputed(x, set = FALSE), add = TRUE)
   }
-  # bigsnpr's check for missing values samples the whole backing matrix
-  # (including individuals and loci that x does not use), so turn it off
-  # (keeping bigstatsr's check of n_cores); missing genotypes are counted
-  # below
-  local_no_bigstatsr_checks(n_cores = n_cores)
-
   x_ind_col <- show_loci(x)$big_index
   x_ind_row <- vctrs::vec_data(x$genotypes)
 
-  # snp_pcadapt() tests each locus on the individuals genotyped at it (as
-  # the pcadapt package does); test only the loci genotyped in enough
-  # individuals: with at most a fraction max_missing of missing genotypes (as
-  # loci_missingness() computes it), and at least 3 individuals (the
-  # t-scores are of simple regressions on each component, with n - 2
-  # degrees of freedom); the others get NA.
+  # the t-scores of the regression of the genotypes of each locus on each of
+  # the k components, over the individuals genotyped at the locus (as the
+  # pcadapt package and bigsnpr's snp_pcadapt() do), in one pass over the
+  # genotypes that also counts the missing ones (see pcadapt_tscores_cpp()).
+  # Only the loci genotyped in enough individuals are tested: with at most a
+  # fraction max_missing of missing genotypes (as loci_missingness()
+  # computes it), and at least 3 individuals (the t-scores are of simple
+  # regressions on each component, with n - 2 degrees of freedom); the
+  # others get NA (the kernel applies the same rule).
   # (With complete or imputed genotypes, all the loci are tested.)
   n_ind <- length(x_ind_row)
-  n_missing <- .loci_n_missing(
-    .gt_get_fbm(x),
-    rows = x_ind_row, cols = x_ind_col, n_cores = n_cores
+  tscores <- pcadapt_tscores_cpp(
+    BM = .gt_get_fbm(x),
+    rowInd = x_ind_row,
+    colInd = x_ind_col,
+    U = pca$u[, 1:k, drop = FALSE],
+    max_missing = max_missing,
+    ncores = n_cores
   )
+  n_missing <- attr(tscores, "n_missing")
+  attr(tscores, "n_missing") <- NULL
   tested <- n_missing / n_ind <= max_missing & n_ind - n_missing >= 3
   if (!any(tested)) {
     stop(
@@ -150,22 +155,19 @@ gt_pcadapt <- function(x, pca, k, n_cores = tidypopgen_cores(),
       "individuals, are needed"
     )
   }
+  if (!all(tested)) {
+    tscores <- tscores[tested, , drop = FALSE]
+  }
 
-  # Run the analysis
+  # the statistics of the loci tested
   res <- tryCatch(
-    bigsnpr::snp_pcadapt(
-      G = .gt_get_fbm(x),
-      U.row = pca$u[, 1:k, drop = FALSE],
-      ind.row = x_ind_row,
-      ind.col = x_ind_col[tested],
-      ncores = n_cores
-    ),
+    .pcadapt_from_tscores(tscores, n_cores = n_cores),
     error = function(e) {
       # loci with the same genotype in every individual have no variance,
-      # and so undefined statistics, which snp_pcadapt() reports as "You
-      # can't have missing values in 'U'" (#179), or, with k = 1, as an
-      # error of its genomic control ("invalid 'xmin' value"): look for them
-      # (only after an error) and say which they are
+      # and so undefined (NA) t-scores, which the robust distance reports as
+      # "You can't have missing values in 'U'" (#179), or, with k = 1, the
+      # genomic control as "invalid 'xmin' value": look for them (only after
+      # an error) and say which they are
       stopifnot_variable_loci(x, x_ind_row, x_ind_col[tested],
         names = loci_names(x)[tested]
       )
@@ -190,11 +192,45 @@ gt_pcadapt <- function(x, pca, k, n_cores = tidypopgen_cores(),
   return(res)
 }
 
+# The statistics of pcadapt from the t-scores of the loci (the end of
+# bigsnpr's snp_pcadapt(), after its multLinReg()): the robust Mahalanobis
+# distance of the t-scores of each locus (with k = 1, the squared deviation
+# from their median), as an `mhtest` object whose `predict` attribute gives
+# the log10 p-values of a chi-squared distribution with k degrees of
+# freedom, with the genomic control of bigsnpr::snp_gc().
+# @param tscores the loci x k matrix of t-scores
+# @param n_cores the number of cores
+# @keywords internal
+# @noRd
+.pcadapt_from_tscores <- function(tscores, n_cores) {
+  k <- ncol(tscores)
+  dist <- if (k == 1) {
+    (drop(tscores) - stats::median(tscores))^2
+  } else {
+    bigutilsr::dist_ogk(tscores)
+  }
+  # (the function that bigsnpr builds, with k written in its body, so that
+  # the object is the same as snp_pcadapt()'s)
+  fun_pred <- eval(parse(text = sprintf(
+    "function(xtr) {
+       stats::pchisq(xtr, df = %d, lower.tail = FALSE, log.p = TRUE) / log(10)
+     }", k
+  )))
+  environment(fun_pred) <- baseenv()
+  bigsnpr::snp_gc(
+    structure(data.frame(score = dist),
+      class = c("mhtest", "data.frame"),
+      transfo = identity,
+      predict = fun_pred
+    )
+  )
+}
+
 # Stop if some loci have the same genotype in every individual genotyped
 # (monomorphic, or heterozygous in every individual, as heavy imputation can
 # make them), or are genotyped in fewer than 3 individuals: pcadapt can not
-# test them (their t-scores are NA in bigsnpr). It reads all the genotypes
-# (one pass), so it is only called after snp_pcadapt() has failed.
+# test them (their t-scores are NA). It reads all the genotypes (one pass),
+# so it is only called after the statistics have failed.
 # @param x a gen_tibble
 # @param ind_row,ind_col the rows and columns of its backing matrix
 # @param names the names of the loci of ind_col
