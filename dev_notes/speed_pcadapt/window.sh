@@ -21,6 +21,6 @@ for d in hgdp sgdp rad; do
   echo "$(date '+%F %T') end pcadapt_$d"
 done
 for d in hgdp sgdp rad; do
-  Rscript $B/scripts/bench_summary.R $B/results/pcadapt_$d dev new
+  Rscript $B/scripts/bench_summary.R $B/results/pcadapt_$d dev new || status=1
 done
 exit $status
