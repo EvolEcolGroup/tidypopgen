@@ -226,6 +226,13 @@
   and
   [`pairwise_grm()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_grm.md)
   (e.g. `"blas"` for double precision)
+- [`pop_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_het_obs.md),
+  [`pop_het_exp()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_het_exp.md),
+  [`pop_fis()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_fis.md)
+  and
+  [`pop_global_stats()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_global_stats.md)
+  are much faster on data with many missing genotypes (e.g. RAD loci),
+  and now scale with `n_cores`
 
 ### Bug fixes
 

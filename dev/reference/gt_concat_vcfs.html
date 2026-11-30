@@ -19,7 +19,7 @@ combine files with different samples, use gt_merge_vcfs()."><meta property="og:i
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9007</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9008</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -214,18 +214,18 @@ the chromosome and the position, as in <code><a href="gen_tibble.html">gen_tibbl
 <span class="r-in"><span>  names_as_int <span class="op">=</span> <span class="cn">FALSE</span>,</span></span>
 <span class="r-in"><span>  backingfile <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"concat_"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the loci of /tmp/RtmpWvFhoo/file1f6e71a4c0e7.vcf</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the loci of /tmp/RtmpWvFhoo/file1f6e4cc410b8.vcf</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the loci of /tmp/RtmptN0bD2/file1f711b21ddc2.vcf</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the loci of /tmp/RtmptN0bD2/file1f713a5a08c1.vcf</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> concatenating 2 VCF files with 7 samples: 6 loci (biallelic SNPs)</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /tmp/RtmpWvFhoo/file1f6e71a4c0e7.vcf</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /tmp/RtmpWvFhoo/file1f6e4cc410b8.vcf</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /tmp/RtmptN0bD2/file1f711b21ddc2.vcf</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /tmp/RtmptN0bD2/file1f713a5a08c1.vcf</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> gen_tibble saved to /tmp/RtmpWvFhoo/concat_1f6e2b40c85a.gt</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> using FBM RDS: /tmp/RtmpWvFhoo/concat_1f6e2b40c85a.rds</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> with FBM backing file: /tmp/RtmpWvFhoo/concat_1f6e2b40c85a.bk</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> gen_tibble saved to /tmp/RtmptN0bD2/concat_1f711200eaf.gt</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> using FBM RDS: /tmp/RtmptN0bD2/concat_1f711200eaf.rds</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> with FBM backing file: /tmp/RtmptN0bD2/concat_1f711200eaf.bk</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> make sure that you do NOT delete those files!</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> to reload the gen_tibble in another session, use:</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> gt_load('/tmp/RtmpWvFhoo/concat_1f6e2b40c85a.gt')</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> gt_load('/tmp/RtmptN0bD2/concat_1f711200eaf.gt')</span>
 <span class="r-in"><span><span class="va">concat_gt</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A gen_tibble: 6 loci</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble:     7 × 2</span></span>

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9007</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9008</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -113,6 +113,9 @@
 <code>pairwise_grm(method = "plink")</code> takes the <code>engine</code> of <code><a href="../reference/gt_pca.html">gt_pca()</a></code>
 </li>
 <li>the option <code>tidypopgen.grm_engine</code> sets the default <code>engine</code> of <code><a href="../reference/gt_pca.html">gt_pca()</a></code> and <code><a href="../reference/pairwise_grm.html">pairwise_grm()</a></code> (e.g. <code>"blas"</code> for double precision)</li>
+<li>
+<code><a href="../reference/pop_het_obs.html">pop_het_obs()</a></code>, <code><a href="../reference/pop_het_exp.html">pop_het_exp()</a></code>, <code><a href="../reference/pop_fis.html">pop_fis()</a></code> and <code><a href="../reference/pop_global_stats.html">pop_global_stats()</a></code> are much faster on data with many missing genotypes (e.g. RAD loci), and now scale with <code>n_cores</code>
+</li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
