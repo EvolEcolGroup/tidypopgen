@@ -15,6 +15,25 @@ files, SFS, CRAN checks) is described in the topic documents listed in
   `git merge-tree`: #257 and #262 merge in `gt_grm_plink.cpp`, and
   conflict in NEWS and `RcppExports`; #257 and #259 in NEWS only.
 
+## 2026-11-30 (laptopX1 and manica01): the overnight PRs merged; #266 on hybrid CPUs
+
+- **Merged into `dev`** (Andrea: one by one, after #257, starting with the
+  ones with no open issue): #260, #261, #264, #265, #262, #259, #258, #263
+  (squash, 1.1.0.9007-.9014); before each, `dev` merged into the branch
+  (NEWS, `RcppExports` regenerated, `speed_many_loci.md` add/add combined),
+  CI green (#258: codecov patch 95.0% only).
+- **Decisions (Andrea):** #258 refuses non-diploid data; #262 keeps the
+  one-locus `var.contr` name; last-bit differences across platforms are
+  fine, but not within a build across `n_cores` or block sizes.
+- **#263 on CI's GCC 15:** Ubuntu 26.04 compiles for x86-64-v3 (FMA); GCC
+  fused the products differently in the vector body and the scalar
+  epilogue, so results depended on the block size; contraction turned off
+  in the Fst kernel only (`7008334c`, reproduced with conda-forge GCC 15.2).
+- **Draft #266:** scalar pairwise kernels on hybrid CPUs' E-cores (AVX2
+  1.06-1.33x the cycles there), dynamic packing on mixed teams, shorter
+  tiles: 24 threads on HGDP 0.68-0.89; a P-core-only cost fixed, re-time
+  pending (`speed_avx2_hybrid.md`).
+
 ## 2026-11-30 (laptopX1 and manica01): overnight speed-ups, one PR per area
 
 - **Asked by Andrea** (29 Nov, 21:20, unattended until 5am): work through

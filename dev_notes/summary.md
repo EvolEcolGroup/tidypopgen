@@ -1,11 +1,8 @@
 # tidypopgen: summary
 
-Updated 2026-11-30 (laptopX1 and manica01: eight overnight speed-up PRs,
-#258-#265, timed on manica01 and waiting for review; the PCA in single
-precision, PR #257 (29 Nov), also waiting; earlier: LD pruning and
-clumping across chromosomes, PR #255; `is_loci_table_ordered()`, PR #256;
-thread management, PR #254; the C++ review, PR #253; 1.1.0 accepted by
-CRAN and tagged). One section: the package's issue in dramanica/claude_jobs,
+Updated 2026-11-30 (laptopX1 and manica01: PR #257 and the eight overnight
+speed-up PRs #258-#265 merged into `dev`, now 1.1.0.9014; the follow-up on
+hybrid CPUs is draft PR #266). One section: the package's issue in dramanica/claude_jobs,
 with the single list of its tasks. Its first paragraph, status and next
 steps are copied into the issue (`scripts/sync_issue.py`).
 
@@ -13,9 +10,9 @@ steps are copied into the issue (`scripts/sync_issue.py`).
 
 Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
 
-**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`) and `dev` is 1.1.0.9005 (CI passing); nine speed-up PRs wait for Andrea's review: the single-precision GRM of `gt_pca()` and `pairwise_grm()` (#257: the PCA of 16,161 AADR individuals 836 -> 311 s on manica01) and eight overnight PRs (#258-#265, one area each, outputs identical to `dev`; `pop_*()` statistics 5.5-15x faster on RAD). Handover: `dev_notes/handover.md` on `dev` (on `grm_single_precision` until #257 is merged).
+**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9014 with nine speed-up PRs merged on 30 Nov (#257 single-precision GRM, #258-#265 overnight), CI passing on each. Draft PR #266 (AVX2 kernels on hybrid CPUs' E-cores) waits for a 13-min re-time on manica01. Headline: `pop_*()` statistics 5.5-15x faster on RAD. Handover: `dev_notes/handover.md` on `dev`.
 
-PCA in single precision (29 Nov, branch `grm_single_precision`): on the
+PCA in single precision (29 Nov, PR #257, merged 30 Nov): on the
 AADR, `gt_pca()` spent 88% of its 13 minutes in the GRM's products
 (`dsyrk`) and 9% counting the loci genotyped in both individuals. A new
 engine, `"blas_single"`, takes OpenBLAS's single-precision products (found
@@ -30,7 +27,7 @@ HGDP650 0.74x (8 P-cores).
 `gt_pca()` also stops before the products when some pairs share no locus
 (the full AADR: after about 1.5 instead of 14 minutes).
 
-Overnight speed-ups (29-30 Nov, PRs #258-#265, not merged): one area per
+Overnight speed-ups (29-30 Nov, PRs #258-#265, merged 30 Nov): one area per
 PR, each timed on manica01's P-cores against `dev` on HGDP650, SGDP and
 RAD (A B B A A B, 1 and 8 threads, output digests compared in every run).
 `gt_pcadapt()` 1.7-5x (own t-scores, parallel robust distances; equal to
@@ -40,9 +37,13 @@ bigsnpr up to rounding), `gt_dapc()` 2.2-5x, Nei87/WC84 `pairwise_pop_fst()`
 0.23-0.51), the autosome filter of ~40 functions 6.7x on RAD's 13M contigs,
 `pop_het_obs()` & co. 5.5x (1 thread) to 15x (8 threads) on RAD (x87
 microcode assists on infinite values), grouped `loci_*()` tidy output up to
-4x, Tajima's D sums 2-5x. Each PR lists its open questions; they bump to
-the same 1.1.0.9006, so each merge after the first needs a re-bump (and
-`compileAttributes()` / NEWS merges).
+4x, Tajima's D sums 2-5x. Merged one by one with Andrea's answers (30
+Nov): `gt_pcadapt()` refuses non-diploid data (bigsnpr reads a dosage of 3
+as missing); DAPC's one-locus `var.contr` keeps its name; the Fst kernel
+turns off FMA contraction, after CI's GCC 15 (Ubuntu 26.04 compiles for
+x86-64-v3) made its results depend on the block size. Last-bit differences
+across platforms are acceptable (Andrea); within a build, results must not
+depend on `n_cores` or block size.
 
 LD across chromosomes (29 Nov, PRs #255 and #256, merged): pruning ran
 each chromosome from R with its packing in parallel and its window loop on
@@ -101,16 +102,17 @@ stored as homozygotes (as PLINK), and about 40 diploid-autosome functions
 leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
-- [ ] **P1** [review] Review and merge PR #257 (`gt_pca()` and `pairwise_grm()` in single precision with OpenBLAS, early stop on empty pairs; Andrea confirmed on 30 Nov the tiles on the package's threads instead of the P-core cap, and OpenBLAS only) and the overnight PRs #258-#265: answer the questions in each PR (pcadapt's dosage 3 in polyploids; DAPC's one-locus `var.contr` name; AVX2 on E-cores; FMA contraction in the Fst file); re-bump the version and merge NEWS, `RcppExports` and `speed_many_loci.md` after each merge; #263 first needs a fix for CI's GCC 15 (last-bit differences between block sizes).
+- [ ] **P1** [desktop] Re-time draft PR #266 (pairwise kernels on hybrid CPUs: scalar on E-cores; 11-32% faster on 24 threads) when manica01 is free (Andrea's break): `$B/run_window.sh hybrid`, ~13 min, HGDP 24 threads and 8 P-cores, then fill the PR and `speed_avx2_hybrid.md`, take it out of draft and merge if the 8 P-core runs are back to #259's times.
 - [ ] **P2** [review] Tick or revert the boxes of `code_review_2026-11_cpp.md` (PR #253, merged), at leisure: a revert is a new commit on `dev`.
 - [ ] **P2** [andrea] Make a GitHub release for `v1.1.0` (blocked for Claude by a permission check): `gh release create v1.1.0 --verify-tag` with the 1.1.0 NEWS.
-- [ ] **P2** [desktop] Re-time the speed of 1 vs 8 cores of PR #254's new defaults and of ADMIXTURE `-j` (`dev_notes/thread_management/run_speed.sh`), and `gen_tibble()` on one large VCF (#240): medians in `thread_management.md`. (pcadapt, DAPC, LD and the PCA were timed on the P-cores on 29-30 Nov.)
-- [ ] **P2** [claude] Next speed-ups found overnight (handover task 4): `windows_pop_tajimas_d()` on RAD (minutes, the window definition over 13M contigs in R), pcadapt's remaining R tail and `snp_gc()`, the loci-table slice of the autosome filter on SGDP (0.8 s per call), by-locus outputs (`Rcpp::no_init`), an AVX2 kernel for the internal PCA engine (users without OpenBLAS): done when >5% faster with identical outputs.
+- [ ] **P2** [desktop] Re-time the speed of 1 vs 8 cores of PR #254's new defaults and of ADMIXTURE `-j` (`dev_notes/thread_management/run_speed.sh`), and `gen_tibble()` on one large VCF (#240): medians in `thread_management.md`.
+- [ ] **P2** [claude] Next speed-ups (handover task 4): `windows_pop_tajimas_d()` on RAD (minutes, windows over 13M contigs in R), pcadapt's remaining R tail and `snp_gc()`, the loci-table slice of the autosome filter (0.8 s per call on SGDP), by-locus outputs (`Rcpp::no_init`), an AVX2 kernel for the internal PCA engine, the time of the AADR's shared-loci count now that #257 and #259 are both in `dev`: done when >5% faster with identical outputs.
 - [ ] **P3** [decide] The GRM diagonal of pseudohaploids in `gt_pca(method = "partial")`: coded 0/2 with the diploid scaling, their relationships are unbiased but their self-term is about 2 instead of 1; subtract their expected extra sampling variance from the diagonal (as GCTA does), never rescale them? Test on NORNE against projection (handover, task 5).
 - [ ] **P3** [decide] Sex chromosomes and mtDNA, phase 2: which sex-aware statistics first (frequencies and missingness on X, HWE on X, Fst on X/MT, heterozygous haploid counts)? Recommended: frequencies and missingness on X first, as most others build on them.
-- [ ] **P3** [cleanup] After the PRs are merged: for #257, the branch, the worktree `wt_grm_single` (laptop annex), and `grm_single/` (25 GB) and `pca_speed/` (4 GB) in `~/project_temp/claude/tidypopgen/` on manica01 (ask first); for the overnight PRs, their branches and the worktrees in `~/claude_scratch/tidypopgen_overnight/` (186 MB, laptop SSD), and `~/project_temp/claude/tidypopgen/overnight/` on manica01 (16 GB: libraries, masked HGDP, cached PCAs, perf data; ask first); earlier: `codereview_cpp` and `cr_cpp_*`, the worktree `wt_cr`, `revdep/`, the 27 Nov check output, and the older benchmark files (ask first).
+- [ ] **P3** [cleanup] Delete the merged branches `speed_*` (8, remote and local; ask first) and their worktrees in `~/claude_scratch/tidypopgen_overnight/` (laptop SSD); on manica01, `~/project_temp/claude/tidypopgen/overnight/` (16 GB) and `gcc15/` (3.1 GB, GCC 15 env to re-check FMA issues): ask first; Andrea keeps `grm_single/` (25 GB) and `pca_speed/` (4 GB); earlier: `codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, the 27 Nov check output and the older benchmark files (ask first).
 
 **Done**
+- PRs #257-#265 merged into `dev` one by one (squash; 1.1.0.9006-.9014), each with `dev` merged in and CI green: 30 Nov.
 - Overnight speed-ups: eight PRs opened and timed (#258-#265): 30 Nov.
 - PR #255 merged into `dev` (`3765485d`, squash; 1.1.0.9004): pruning in parallel over chromosomes, clumping in one call, the memory check; two rounds of CodeRabbit's review addressed: 29 Nov.
 - PR #256 merged into `dev` (`da92c727`, squash; 1.1.0.9005): `is_loci_table_ordered()` on RAD 4.85 -> 0.46 s: 29 Nov.
