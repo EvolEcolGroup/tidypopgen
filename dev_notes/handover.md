@@ -1,14 +1,11 @@
 # tidypopgen: handover
 
-Updated 2026-11-29 (laptopX1 and manica01: LD pruning and clumping across
-chromosomes and the memory check, merged by PR #255, and
-`is_loci_table_ordered()` on millions of contigs, merged by PR #256;
-earlier, thread management merged by PR #254; the code review of the C++
-code, merged into `dev` by PR #253; memory checks on the laptop and rhub.
-Earlier, laptopX1: 1.1.0 accepted by CRAN on 27 Nov, tagged
-`v1.1.0`; `main` is the release (#249); #245 and #250 (ancestry tracts,
-sex chromosomes) merged into `dev`, now 1.1.0.9001; #251 (version-bump
-check) merged). Rewritten on
+Updated 2026-11-30 (laptopX1 and manica01: eight overnight speed-up PRs,
+#258-#265, opened and timed on manica01, waiting for review; tidypopgen-1d's
+single-precision GRM is PR #257. Earlier, 29 Nov: LD pruning and clumping
+across chromosomes, merged by PR #255; `is_loci_table_ordered()`, PR #256;
+thread management, PR #254; the C++ review, PR #253. 27 Nov: 1.1.0
+accepted by CRAN, tagged `v1.1.0`; `main` is the release (#249)). Rewritten on
 `dev` from the copy of 26-27 Nov on `sex_chromosomes` (itself from the
 23 Nov copy on `split_plan`): merge the living documents by hand when those
 branches reach `dev`. Some documents named below are only on those
@@ -22,6 +19,14 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
+| `speed_pcadapt` | PR #258: `gt_pcadapt()` own t-scores and parallel robust distances (1.7-5x); `dev_notes/speed_pcadapt.md` | `dev` at `28d374d9` | yes | no |
+| `speed_pairwise` | PR #259: IBS / allele sharing AVX2, threads with few individuals, weighted IBS (2-4x); `speed_pairwise.md` | `dev` at `28d374d9` | yes | no |
+| `speed_autosomes` | PR #260: chromosome types of millions of contigs (autosome filter 6.7x on RAD); `speed_many_loci.md` | `dev` at `28d374d9` | yes | no |
+| `speed_popstats` | PR #261: `pop_*()` without x87 assists, parallel means (5.5-15x on RAD); `speed_many_loci.md` | `dev` at `28d374d9` | yes | no |
+| `speed_dapc` | PR #262: `gt_dapc()` loadings and `var.contr` (2.2-5x); `speed_dapc.md` | `dev` at `28d374d9` | yes | no |
+| `speed_fst` | PR #263: Nei87/WC84 per-population terms, windows in registers (2.4-3.5x); `speed_fst.md` | `dev` at `28d374d9` | yes | no |
+| `speed_gloci` | PR #264: grouped `loci_*()` tidy output without copies (up to 4x); `speed_gloci.md` | `dev` at `28d374d9` | yes | no |
+| `speed_x87` | PR #265: Tajima's D sums in registers, groups in parallel (2-5x); `speed_x87.md` | `dev` at `28d374d9` | yes | no |
 | `thread_management` | thread management, merged by PR #254 (`8f51b9a2`): delete (task 7) | `dev` at `d72ba056` | yes | yes |
 | `codereview_cpp` | the code review of the C++ code; merged by PR #253 (`d72ba056`): delete (task 1) | `dev` at `29603e19` | yes | yes |
 | `cr_cpp_kernels`, `cr_cpp_pairwise`, `cr_cpp_readers`, `cr_cpp_ploidy_label`, `cr_cpp_indiv_threads` | the side branches of the review, all their commits in `dev` (cherry-picked with `-x` or fast-forwarded): delete (task 1) | `dev` / `codereview_cpp` | no | yes |
@@ -30,6 +35,37 @@ History is in `progress.md`; designs are in the topic documents listed in
 | `as_fbm`, `skill` | `gt_as_fbm()` (Aug) and tooling to build a Claude skill (Oct); not in `dev`, kept (Andrea, 21 Nov) | old `dev` | yes | no |
 
 ## Next tasks
+
+### 0. **P1** [review] The overnight speed-up PRs #258-#265
+
+- **What:** eight PRs into `dev`, one area each, from the night of 29-30
+  Nov (Andrea: "work through the list of possible speed ups, one area of
+  speed up per PR, timed on hgdp, sgdp, radseq"); each PR description has
+  the changes, the manica01 timings (P-cores, A B B A A B against `dev`
+  `28d374d9`, 1 and 8 threads), the correctness checks and its questions.
+- **Questions waiting for Andrea** (in the PRs): #258 bigsnpr counts a
+  dosage of 3 as missing (polyploids), kept for parity; #258 equal to
+  bigsnpr up to rounding with missing genotypes (bit-identical costs ~2x on
+  those loci); #259 AVX2 is slower than scalar on hybrid CPUs' E-cores
+  (choose per core type?); #262 one-locus `var.contr` keeps its "LD1" name
+  (a fix?); #263 `-ffp-contract=off` for the Fst file (FMA on ARM or
+  `-march=native`)?
+- **Merging:** all bump to 1.1.0.9006: after the first merge, each needs a
+  re-bump (.9007, ...) and merges of NEWS (items at the same place),
+  `RcppExports` (`Rcpp::compileAttributes()`), and for #260/#261
+  `dev_notes/speed_many_loci.md` (add/add: keep both sections). #262 and
+  #257 both change `src/gt_grm_plink.cpp` (different functions).
+- **Review fixes after the timing** (not re-timed: they only change buffer
+  sizes or skip zero work): #258 `863c60cb`-`6f10ab75` (CodeRabbit: OGK
+  scratch memory bounded to max(16 m bytes, 1 GB), docs, fixture), #259
+  `b9f5c64a`. The -O2 check of #258's fixes on manica01 is
+  `$B/pcadapt/review_check.log` (`REVIEW_DONE`; B below).
+- **Codecov:** #258 and #262 fail the patch target (fallback paths); the
+  rest of CI passes on every PR at the time of writing.
+- **Scratch:** `B=~/project_temp/claude/tidypopgen/overnight` on manica01
+  (16 GB: every library, the timing results in `$B/results/<area>_*`,
+  the window scripts, cached PCAs and the masked HGDP copy); worktrees in
+  `~/claude_scratch/tidypopgen_overnight/` on the laptop SSD.
 
 ### 1. **P2** [review] The boxes of PR #253
 
@@ -90,35 +126,36 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 ### 3. **P2** [desktop] Re-time on the P-cores
 
-- Left: the HGDP650 PCA/DAPC/pcadapt/LD timings, not set up yet (desktop
-  queue; the window scripts of `dev_notes/benchmarking/` can run them); and `gen_tibble()` on one large VCF with the parallel parsing of
-  #240 (not timed).
+- Done on 29-30 Nov: pcadapt and DAPC against `dev` on HGDP650, SGDP and
+  RAD (PRs #258, #262), LD (#255), the PCA (tidypopgen-1d, #257). Left:
+  `gen_tibble()` on one large VCF with the parallel parsing of #240 (not
+  timed).
 - Thread management (PR #254): the speed of 1 vs 8 P-cores of the
   functions that now default to `tidypopgen_cores()`, and of ADMIXTURE
   `-j` on HGDP650 (it was 0.75x with `-j3` on 800 x 20,000 loci on the
   laptop): `dev_notes/thread_management/run_speed.sh` with the -O2
   install of the PR (scripts' headers; data paths as arguments).
 
-### 4. **P2** [claude] Keep optimising (Andrea)
+### 4. **P2** [claude] Next speed-ups (found overnight, 30 Nov)
 
-- **Branch:** a new branch from `dev`, once `codereview_cpp` is merged
-  (it changes most kernels).
-- **Read first:** `benchmarking.md` (procedure, scripts, numbers),
-  `gt_pca.md` ("Breakdown by operation", "Open questions"),
-  `ld_missing.md`, `pairwise_bitpacked.md` ("Comparison with PLINK 2"),
-  `vcf_merge.md` ("Open questions").
-- **Candidates:** pcadapt's t-scores (bigsnpr's `multLinReg`, ~5 of 7 s on
-  HGDP650 with 44% missing genotypes), which would also give the counts of
-  missing genotypes that `max_missing` now reads in an extra pass (+4%);
-  the GRM's count of loci genotyped in both individuals (~2-3 s with
-  missing genotypes); the DAPC regression (3.8 s); the other KING ideas
-  ranked in `pairwise_bitpacked.md`; the further VCF merge candidates.
-- **Check:** -O2 builds only (`pkgbuild::clean_dll()`,
-  `compile_dll(debug = FALSE)`, `load_all(compile = FALSE)`, or
-  `R CMD INSTALL` into a separate library); the benchmarking skill; the
-  scripts and data are in `/media/andrea/annex/tmp/claude/tidypopgen/bench_dapc/`
-  and `bench_ld/` on the laptop, and in `~/claude_work/tidypopgen/` on
-  manica01.
+- **Done overnight:** pcadapt's t-scores, the DAPC regression, the Fst
+  per-pair arithmetic, AVX2 for IBS and allele sharing, the autosome
+  filter, the population statistics, grouped tidy outputs, Tajima's D
+  (PRs #258-#265). The GRM's count of shared loci has an AVX2 kernel in
+  #259 (`PwValid`); the GRM itself is tidypopgen-1d's (#257).
+- **Candidates:** `windows_pop_tajimas_d()` / `jackknife_pop_tajimas_d()`
+  on RAD (more than 8 min in `dev`, probably the windows defined in R over
+  13M contigs); pcadapt's remaining R tail of the distance (~5 s on SGDP)
+  and `snp_gc()` (3 s); the slice of the loci table in the autosome filter
+  (0.8 s per call on SGDP: pass FBM columns instead, ~40 functions);
+  by-locus outputs of `pop_*()` (`Rcpp::no_init`, 5-7 s on RAD); the
+  pairwise kernels for many individuals (task 6); the VCF merge candidates
+  (`vcf_merge.md`).
+- **How:** the overnight set-up is reusable: `$B/scripts/` (copies of
+  `dev_notes/benchmarking/` with a `BENCH_EXTRA` hook for per-area suites),
+  `$B/run_window.sh` and `$B/run_fifo.sh` (queue of windows, QUIET flag,
+  gaps), and each area's `bench_extra.R` and `window.sh` (also in
+  `dev_notes/speed_<area>/` on some branches).
 - **Done when:** faster by more than 5%, with identical outputs.
 
 ### 5. **P3** [decide] The GRM diagonal of pseudohaploids
@@ -164,6 +201,14 @@ History is in `progress.md`; designs are in the topic documents listed in
   HGDP-sized data.
 
 ### 7. **P3** [cleanup] Branches and scratch files
+
+- Overnight speed-ups (30 Nov), after their PRs are merged: the branches
+  `speed_*` (8, pushed), the worktrees in
+  `~/claude_scratch/tidypopgen_overnight/` (laptop SSD, 186 MB, registered
+  in `/media/andrea/annex/git/tidypopgen`: `git worktree remove`), and
+  `~/project_temp/claude/tidypopgen/overnight/` on manica01 (16 GB; fst
+  6.7 GB and dapc 5.9 GB are mostly perf data, the masked HGDP copy and
+  cached PCAs): ask Andrea first.
 
 - Thread management (29 Nov): `thread_management` (merged by PR #254); on
   the laptop, the measurement scratch in
@@ -286,10 +331,7 @@ The job `vcf_merge_king` ran them on 20 Nov (results in `vcf_merge.md` and
 ## Backlog
 
 - [claude] The 23 findings not fixed of the C++ review
-  (`code_review_2026-11_cpp.md`, section 6), e.g. `pairwise_pop_fst()`
-  with Nei87 or WC84 (per-pair arithmetic, about 17 ns per pair of
-  populations and locus: precompute per-population terms as Hudson does);
-  B2 (a genotype checked against the largest ploidy only), left as is by
+  (`code_review_2026-11_cpp.md`, section 6), e.g. B2 (a genotype checked against the largest ploidy only), left as is by
   Andrea.
 - **P3** [claude] Memory layout of `indiv_het_obs()` /
   `indiv_missingness()` (Andrea, 29 Nov: maybe later, not now). With one

@@ -4,6 +4,28 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-11-30 (laptopX1 and manica01): overnight speed-ups, one PR per area
+
+- **Asked by Andrea** (29 Nov, 21:20, unattended until 5am): work through
+  the speed-up list, one area per PR, each timed on HGDP650, SGDP and RAD
+  on manica01; the PCA/GRM left to the other session (tidypopgen-1d, #257).
+- **How:** seven agents, worktrees on the laptop SSD
+  (`~/claude_scratch/tidypopgen_overnight/tpg_<area>`), builds and tests on
+  manica01 (`~/project_temp/claude/tidypopgen/overnight/`); timing windows
+  one at a time from a queue (QUIET flag, load below 1, dev `28d374d9`
+  against the branch, A B B A A B, 1 and 8 threads), shared with
+  tidypopgen-1d's windows.
+- **PRs into `dev`** (outputs identical, pcadapt equal up to rounding):
+  #258 `gt_pcadapt()` 1.7-5x; #259 IBS/allele sharing AVX2, weighted IBS
+  2-4x; #260 autosome filter 6.7x on RAD; #261 `pop_*()` 5.5-15x on RAD;
+  #262 `gt_dapc()` 2.2-5x; #263 Nei87/WC84 Fst 2.4-3.5x; #264 grouped
+  `loci_*()` tidy output up to 4x; #265 Tajima's D sums 2-5x.
+- **Found:** x87 microcode assists on infinite values (popstats); R's GC
+  thresholds make a function's time depend on the one before it (RAD
+  pairwise suite); CI's binary bigsnpr rounds t-scores differently.
+- **Topics:** `speed_<area>.md` on each branch (`speed_many_loci.md` for
+  #260 and #261).
+
 ## 2026-11-29 (laptopX1 and manica01): PRs #255 and #256 merged
 
 - **PR #255** merged (`3765485d`, squash, 1.1.0.9004) after two rounds of
