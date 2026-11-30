@@ -2,7 +2,9 @@
 # (the code of gt_pca() at 1.1.0.9003-9006). Environment: TPG_LIB (the -O2
 # library), GT (the .gt file), NC (n_cores), K (components, default 10),
 # MIN_GENO (keep the individuals with at least this many loci genotyped),
-# SAVE_GRM (a file for the GRM). The runs of 29 Nov 2026 (gt_pca.md) used
+# SAVE_GRM (a file for the GRM), ENGINE ("blas", the default, which gives the
+# double-precision reference that acc_float.R reads, as the runs of 29 Nov
+# did with dev's "auto"; "auto" for the current default). The runs of 29 Nov 2026 (gt_pca.md) used
 # dev 1.1.0.9003, whose grm_plink() took use_blas (from grm_use_blas())
 # instead of engine (from grm_engine()).
 suppressPackageStartupMessages(
@@ -32,7 +34,7 @@ cat("n =", nrow(x), " m =", nrow(show_loci(x)), " n_cores =", nc,
     " BLAS threads before:", bigparallelr::get_blas_ncores(), "\n")
 bigparallelr::set_blas_ncores(nc)
 bs <- ns$grm_block_size(nrow(x))
-engine <- ns$grm_engine("auto")
+engine <- ns$grm_engine(Sys.getenv("ENGINE", "blas"))
 cat("block_size =", bs, " engine =", engine, "\n")
 scaling <- tm("scaling (freqs)", ns$pca_scaling(x, NULL, nc))
 col_ind <- show_loci(x)$big_index
