@@ -63,8 +63,24 @@ test_that("pairwise_grm(method = 'plink') matches plink --make-rel", {
   expect_lt(max(abs(unclass(plink_grm) - plink_rel)), 1e-5)
   expect_s3_class(plink_grm, "pairwise_matrix")
   expect_equal(rownames(plink_grm), missing_gt$id)
-  # without the count of missing genotypes that gt_pca() uses
+  # without the counts of missing genotypes and empty pairs that gt_pca() uses
   expect_null(attr(plink_grm, "n_missing"))
+  expect_null(attr(plink_grm, "n_empty"))
+  # each engine of the matrix products (single precision with "internal" and
+  # "blas_single", if R uses OpenBLAS)
+  engines <- c("blas", "internal")
+  if (grm_blas_single_available()) engines <- c(engines, "blas_single")
+  for (engine in engines) {
+    engine_grm <- pairwise_grm(missing_gt,
+      method = "plink", engine = engine, n_cores = 2
+    )
+    expect_lt(max(abs(unclass(engine_grm) - plink_rel)), 1e-5)
+    expect_equal(unclass(engine_grm), unclass(plink_grm), tolerance = 1e-6)
+  }
+  expect_error(
+    pairwise_grm(missing_gt, method = "plink", engine = "fast"),
+    "should be one of"
+  )
   # the default estimator is unchanged, and differs from PLINK's
   expect_false(isTRUE(all.equal(
     unclass(pairwise_grm(missing_gt)), unclass(plink_grm),
