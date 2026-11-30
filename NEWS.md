@@ -101,6 +101,10 @@
 * `is_loci_table_ordered()`, run by `loci_ld_prune()`, `loci_ld_clump()`,
   `gt_update_backingfile()` and other functions, is much faster on data with
   millions of chromosomes or contigs (e.g. RAD loci), named or integer
+* the tidy output (the default) of grouped `loci_alt_freq()`, `loci_maf()`,
+  `loci_missingness()`, `loci_hwe()` and `loci_pi()` makes fewer copies of
+  the data: faster on data with millions of loci (e.g. `loci_alt_freq()` 1.7
+  times and `loci_alt_freq(as_counts = TRUE)` 4 times on 17M RAD loci)
 
 ## Bug fixes
 
