@@ -380,7 +380,7 @@ Here is a summary of the time taken (in seconds) to perform each step of
 the analyses:
 
     #>            step time
-    #> 1    read_plink    1
+    #> 1    read_plink 1.00
     #> 2   loci_report 0.13
     #> 3   filter_loci 0.02
     #> 4  indiv_report 0.04
