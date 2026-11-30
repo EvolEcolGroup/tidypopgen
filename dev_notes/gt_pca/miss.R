@@ -1,0 +1,12 @@
+suppressPackageStartupMessages(library(tidypopgen, lib.loc = Sys.getenv("TPG_LIB")))
+x <- gt_load(Sys.getenv("GT"))
+m <- nrow(show_loci(x))
+t0 <- proc.time()
+miss <- indiv_missingness(x, as_counts = TRUE, n_cores = 8)
+cat("indiv_missingness:", (proc.time() - t0)[["elapsed"]], "s\n")
+geno <- m - miss
+print(quantile(geno, c(0, 0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 1)))
+for (thr in c(1000, 5000, 10000, 20000, 30000, 50000, 100000)) cat("individuals with >=", thr, "loci genotyped:", sum(geno >= thr), "\n")
+f <- loci_alt_freq(x, n_cores = 8)
+cat("loci:", m, " monomorphic or no data:", sum(!is.finite(f) | f == 0 | f == 1), "\n")
+saveRDS(geno, "aadr_genotyped_per_indiv.rds")

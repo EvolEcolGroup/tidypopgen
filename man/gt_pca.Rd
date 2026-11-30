@@ -11,7 +11,7 @@ gt_pca(
   fun_scaling = NULL,
   n_cores = tidypopgen_cores(),
   block_size = NULL,
-  engine = c("auto", "blas", "internal"),
+  engine = getOption("tidypopgen.grm_engine", "auto"),
   tol = 1e-04,
   verbose = FALSE,
   fun_prod = bigstatsr::big_prodVec,
@@ -34,7 +34,8 @@ genotypes, count the loci genotyped in both individuals, run the
 internal matrix products and compute the loadings of the loci (with
 either engine; the results are the same whatever the number of cores);
 the BLAS (\code{engine = "blas"}, and the eigenvectors) uses at most \code{n_cores}
-threads during the call. With \code{"random"}, they run the
+threads during the call (with \code{engine = "blas_single"}, one thread in
+each of the \code{n_cores} threads). With \code{"random"}, they run the
 matrix products of \code{\link[bigstatsr:big_prodVec]{bigstatsr::big_prodVec()}} and
 \code{\link[bigstatsr:big_cprodVec]{bigstatsr::big_cprodVec()}} (in one process); with other \code{fun_prod} or
 \code{fun_cprod}, the parallel SVD of \code{\link[bigstatsr:big_randomSVD]{bigstatsr::big_randomSVD()}} runs on
@@ -48,8 +49,12 @@ bigstatsr's check of two levels of parallelism applies (see
 (each block takes 8 bytes per individual and locus). By default, blocks
 of about 128 MB (between 1,024 and 16,384 loci).}
 
-\item{engine}{for \code{"partial"}, the matrix products: \code{"auto"} (the
-default), \code{"blas"} or \code{"internal"} (see Speed).}
+\item{engine}{for \code{"partial"}, the matrix products: \code{"auto"}, \code{"blas"}
+(double precision), \code{"blas_single"} or \code{"internal"} (single precision;
+see Speed). The default is the option \code{tidypopgen.grm_engine} if it is
+set (e.g. \code{options(tidypopgen.grm_engine = "blas")} for double precision
+in every call of the session, also in \code{\link[=pairwise_grm]{pairwise_grm()}}), and \code{"auto"}
+otherwise.}
 
 \item{tol}{for \code{"random"}, the precision parameter of \code{\link[RSpectra:svds]{RSpectra::svds()}}.
 Default is \code{1e-4}.}
@@ -84,6 +89,8 @@ and \code{"partial"}, \eqn{Z^T u / d}, with missing genotypes as 0)
 \item \code{center}, the centering vector
 \item \code{scale}, the scaling vector
 \item \code{method}, \code{"partial"} or \code{"random"}
+\item \code{engine}, with \code{"partial"}, the engine of the matrix products:
+\code{"blas_single"}, \code{"blas"} or \code{"internal"} (see Speed)
 \item \code{call}, the call to the function
 \item \code{loci}, the loci used
 \item \code{square_frobenius}, the total variance (with \code{total_var = TRUE}; with
@@ -197,27 +204,52 @@ change the relationships between individuals.
 }
 
 \section{Speed}{
- With \code{method = "partial"}, the matrix products use either
-the BLAS library that R uses (\code{engine = "blas"}), which is fastest when
-it is an optimised one (OpenBLAS, MKL, Apple Accelerate), or the
-vectorised products of the Eigen library in parallel on \code{n_cores}
-(\code{engine = "internal"}), which do not depend on the BLAS and are many
-times faster than R's reference BLAS (the default on Windows and in the
-CRAN builds of R for macOS). The internal products are in single
-precision for blocks of up to 1,024 loci, summed in double precision
-(twice as fast; the relative error of the GRM is about 1e-7, well below
-the 6 significant digits that PLINK writes). \code{engine = "auto"} uses the
-BLAS when R uses a known optimised BLAS library (OpenBLAS, MKL, Apple
+ With \code{method = "partial"}, the matrix products of the GRM
+take most of the time (their cost grows with the square of the number
+of individuals), and one of three engines runs them:
+\itemize{
+\item \code{engine = "blas_single"}: the single-precision products of the BLAS
+library that R uses, when it is OpenBLAS (version 0.3.10 or later,
+built for threads, as in most Linux distributions; not on Windows). The
+products of panels of the GRM are shared among \code{n_cores} threads (at
+most as many as OpenBLAS was built for, e.g. 64), each
+running OpenBLAS on one thread, so that cores of different speeds
+(e.g. the performance and efficiency cores of recent Intel CPUs) are
+all used, and the results are the same whatever the number of cores.
+\item \code{engine = "blas"}: the double-precision products of the BLAS library
+that R uses, fastest when it is an optimised one (OpenBLAS, MKL, Apple
+Accelerate), but slow with R's reference BLAS (the default on Windows
+and in the CRAN builds of R for macOS).
+\item \code{engine = "internal"}: the vectorised single-precision products of the
+Eigen library, on \code{n_cores} threads, which do not depend on the BLAS
+and are many times faster than R's reference BLAS.
+}
+
+The single-precision engines compute blocks of up to 1,024 loci, summed
+in double precision. They are about twice as fast as double precision,
+and change the GRM by about 1e-7 (relative), well below the 6
+significant digits that PLINK writes and far below the sampling noise of
+the GRM: on 16,161 individuals of the AADR (1.2 million loci, 42\% of the
+genotypes missing), the scores of the first 10 components differed from
+those of double precision by at most 2e-6 of their standard deviation.
+\code{engine = "auto"} uses \code{"blas_single"} when it is available, otherwise
+\code{"blas"} when R uses a known optimised BLAS library (OpenBLAS, MKL, Apple
 Accelerate or vecLib, BLIS, ATLAS, Arm Performance Libraries, AMD AOCL,
-or FlexiBLAS, as named by \code{\link[base:extSoftVersion]{base::extSoftVersion()}}), and the internal
-products otherwise: the choice depends only on the installation, so that
-it, and the last digits of the results, are the same in every session.
+or FlexiBLAS, as named by \code{\link[base:extSoftVersion]{base::extSoftVersion()}}), and \code{"internal"}
+otherwise: the choice depends only on the installation, so that it, and
+the last digits of the results, are the same in every session. The
+engine used is returned in the element \code{engine} of the result.
 The number of loci genotyped in both individuals is counted on
-bit-packed genotypes, as in PLINK. On a laptop with 4 cores and
-OpenBLAS, 4,000 individuals and 100,000 loci with 45\% missing genotypes
-took 32 s (62 s with PLINK 1.9), and 1,000 individuals and 300,000
-complete loci 7 s (8 s with PLINK, 11 s with the former
-\code{\link[=gt_pca_partialSVD]{gt_pca_partialSVD()}}); with R's reference BLAS, 39 s and 12 s.
+bit-packed genotypes, as in PLINK, before the products. On a laptop with
+4 cores and OpenBLAS (\code{engine = "blas"}), 4,000 individuals and 100,000
+loci with 45\% missing genotypes took 32 s (62 s with PLINK 1.9), and
+1,000 individuals and 300,000 complete loci 7 s (8 s with PLINK, 11 s
+with the former \code{\link[=gt_pca_partialSVD]{gt_pca_partialSVD()}}); with R's reference BLAS
+(\code{engine = "internal"}), 39 s and 12 s. On 16,161 individuals of the
+AADR (1.2 million loci, 42\% of the genotypes missing), on an Intel
+i9-13900 with OpenBLAS, \code{k = 10} took 782 s with \code{"blas"} and 458 s with
+\code{"blas_single"} on its 8 performance cores, and 836 s and 311 s on all
+its 23 cores.
 }
 
 \examples{
