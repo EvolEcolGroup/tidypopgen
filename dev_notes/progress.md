@@ -18,6 +18,8 @@ files, SFS, CRAN checks) is described in the topic documents listed in
   identical), `%in%` -> lookup in the filter (`feae15d1`), articles
   re-knitted with the branch (`8d3011b4`; big_data steps 5.2 -> 3.5 s).
   Full suite 6,849 passes. Topics: `ld_missing.md`, `benchmarking.md`.
+- **Merged** into `dev` (squash `48761301`, Andrea's go-ahead); branch
+  deleted.
 
 ## 2026-11-30 (laptopX1): PR #257's two changes from the plan confirmed
 
