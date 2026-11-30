@@ -115,6 +115,9 @@
 * `pairwise_grm(method = "plink")` takes the `engine` of `gt_pca()`
 * the option `tidypopgen.grm_engine` sets the default `engine` of `gt_pca()`
   and `pairwise_grm()` (e.g. `"blas"` for double precision)
+* `pop_het_obs()`, `pop_het_exp()`, `pop_fis()` and `pop_global_stats()` are
+  much faster on data with many missing genotypes (e.g. RAD loci), and now
+  scale with `n_cores`
 
 ## Bug fixes
 
