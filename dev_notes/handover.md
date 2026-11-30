@@ -62,11 +62,12 @@ History is in `progress.md`; designs are in the topic documents listed in
   manica01: the AADR's 16,161 individuals 836 -> 311 s on 23 threads and
   782 -> 458 s on the 8 P-cores; 4,000 of them 0.59x, HGDP650 0.74x.
   CI passes on the PR (the `blas_single` tests skip without OpenBLAS).
-- **To decide when reviewing:** the change from the approved plan: tiles
-  on the package's threads (each calling OpenBLAS on one thread) instead of
-  capping the BLAS at the P-cores of hybrid CPUs; and `"blas_single"`
-  only with OpenBLAS (MKL, Accelerate, BLIS, FlexiBLAS and Windows left
-  for later, see `gt_pca.md`, open questions).
+- **Decided (Andrea, 30 Nov):** the two changes from the approved plan
+  stay: tiles on the package's threads (each calling OpenBLAS on one
+  thread) instead of capping the BLAS at the P-cores of hybrid CPUs; and
+  `"blas_single"` only with OpenBLAS (MKL, Accelerate, BLIS, FlexiBLAS
+  and Windows left for later, see `gt_pca.md`, open questions). Left:
+  Andrea's review and the merge.
 
 #### The overnight PRs #258-#265
 

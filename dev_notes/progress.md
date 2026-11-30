@@ -4,6 +4,17 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-11-30 (laptopX1): PR #257's two changes from the plan confirmed
+
+- **Decision** (Andrea): `"blas_single"` only with OpenBLAS (>= 0.3.10,
+  threaded builds), and tiles of the GRM on the package's threads instead
+  of capping the BLAS at the P-cores; `gt_pca.md`'s decisions table updated.
+- **Branch `grm_single_precision`:** `dev`'s notes merged twice
+  (`054c6956`, `6ba1a8af`; the overnight PRs' commits on `dev` made #257
+  conflict in the living documents); PR #257 mergeable again. With
+  `git merge-tree`: #257 and #262 merge in `gt_grm_plink.cpp`, and
+  conflict in NEWS and `RcppExports`; #257 and #259 in NEWS only.
+
 ## 2026-11-30 (laptopX1 and manica01): overnight speed-ups, one PR per area
 
 - **Asked by Andrea** (29 Nov, 21:20, unattended until 5am): work through
