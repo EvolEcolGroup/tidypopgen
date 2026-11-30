@@ -149,6 +149,10 @@ struct PwIbsWeighted {
       const std::size_t w = __builtin_ctzll(both);
       both &= both - 1; // clear the lowest set bit
       const uint64_t missing = ~(pi[w * N_PLANES] | pj[w * N_PLANES]);
+      // (both may have missing genotypes in the word, but at other loci)
+      if (missing == 0) {
+        continue;
+      }
       const uint64_t* wp = wt.planes + w * wt.n_bits;
       uint32_t s = 0;
       for (int k = wt.n_bits - 1; k >= 0; k--) {
@@ -636,6 +640,10 @@ void pw_row_ibs_weighted_avx2(std::size_t i, std::size_t j0, std::size_t j1,
             _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pi + b * 12)),
             _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pj + b * 12))),
           ones);
+        // (both may have missing genotypes in the block, but at other loci)
+        if (_mm256_testz_si256(missing, missing)) {
+          continue;
+        }
         const __m256i* wb =
           reinterpret_cast<const __m256i*>(wt.planes + b * 4 * wt.n_bits);
         __m256i sum = zero;
