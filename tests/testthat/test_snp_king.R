@@ -224,11 +224,15 @@ test_that("the pairwise kernels are correct across chunks of 4096 loci", {
   # with several cores, few individuals are compared chunk by chunk, each
   # thread with its own counts (one core: by tiles of pairs), also within
   # groups (here, of 2 and 4 individuals)
-  by_cores <- lapply(1:2, function(n_cores) {
+  all_kernels <- function(n_cores) {
     ibs <- snp_ibs(test_fbm, type = "raw_counts", n_cores = n_cores)
     list(
       king = snp_king(test_fbm, n_cores = n_cores),
       ibs = ibs$ibs[], valid_n = ibs$valid_n[],
+      ibs_freq = snp_ibs(test_fbm,
+        type = "adjusted_counts", missing_correction = "allele_freq",
+        allele_freqs = freqs, n_cores = n_cores
+      ),
       allele_sharing = snp_allele_sharing(test_fbm, n_cores = n_cores),
       king_groups = tidypopgen:::king_counts_within_groups(test_fbm,
         1:n_ind, 1:n_loci, c(2, 2, 6, 6, 6, 6), n_cores
@@ -237,14 +241,21 @@ test_that("the pairwise kernels are correct across chunks of 4096 loci", {
         1:n_ind, 1:n_loci, c(2, 2, 6, 6, 6, 6), n_cores
       )
     )
-  })
+  }
+  by_cores <- lapply(1:2, all_kernels)
   expect_identical(by_cores[[1]], by_cores[[2]])
+  # the same with the kernels of the E-cores of hybrid Intel CPUs, by tiles
+  # and by chunks: TIDYPOPGEN_ALL_E_CORES treats every core as an E-core
+  # (the scalar kernels on the planes of the AVX2 kernels; on CPUs without
+  # AVX2 the scalar kernels run anyway)
+  withr::local_envvar(TIDYPOPGEN_ALL_E_CORES = "1")
+  expect_identical(lapply(1:2, all_kernels), by_cores)
 })
 
 test_that("the pairwise kernels give the same results with and without AVX2", {
   # more than 256 loci (a block of 4 words of the AVX2 kernels) and a partial
   # block; TIDYPOPGEN_NO_AVX2 forces the scalar kernels (on CPUs without AVX2
-  # both calls use them)
+  # every call uses them)
   set.seed(42)
   geno_vals <- sample(c(0:2, NA), 70 * 600,
     replace = TRUE,
@@ -261,8 +272,9 @@ test_that("the pairwise kernels give the same results with and without AVX2", {
     quiet = TRUE
   )
   test_fbm <- tidypopgen:::.gt_get_fbm(big_gt)
-  # KING, IBS (raw counts, and with PLINK's weighted correction) and allele
-  # sharing
+  # KING, IBS (raw counts, and with PLINK's weighted correction), allele
+  # sharing, and the loci valid in both individuals of PLINK's relationship
+  # matrix
   all_kernels <- function() {
     ibs <- snp_ibs(test_fbm, type = "raw_counts", n_cores = 2)
     list(
@@ -272,10 +284,22 @@ test_that("the pairwise kernels give the same results with and without AVX2", {
         type = "adjusted_counts",
         missing_correction = "allele_freq", n_cores = 2
       ),
-      allele_sharing = snp_allele_sharing(test_fbm, n_cores = 2)
+      allele_sharing = snp_allele_sharing(test_fbm, n_cores = 2),
+      grm = pairwise_grm(big_gt, method = "plink", n_cores = 1)
     )
   }
   default <- all_kernels()
+  # on hybrid Intel CPUs, the E-cores use the scalar kernels on the planes of
+  # the AVX2 kernels: TIDYPOPGEN_AVX2_ALL_CORES uses the AVX2 kernels on
+  # every core, TIDYPOPGEN_ALL_E_CORES treats every core as an E-core
+  withr::with_envvar(
+    c(TIDYPOPGEN_AVX2_ALL_CORES = "1"),
+    expect_identical(all_kernels(), default)
+  )
+  withr::with_envvar(
+    c(TIDYPOPGEN_ALL_E_CORES = "1"),
+    expect_identical(all_kernels(), default)
+  )
   withr::local_envvar(TIDYPOPGEN_NO_AVX2 = "1")
   scalar <- all_kernels()
   expect_identical(default, scalar)
