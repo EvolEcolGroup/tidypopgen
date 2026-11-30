@@ -127,29 +127,59 @@ History is in `progress.md`; designs are in the topic documents listed in
   laptop): `dev_notes/thread_management/run_speed.sh` with the -O2
   install of the PR (scripts' headers; data paths as arguments).
 
-### 4. **P2** [claude] Next speed-ups (found overnight, 30 Nov)
+### 4. **P2** [claude] Next speed-ups (ranked list, 30 Nov)
 
-- **Done overnight:** pcadapt's t-scores, the DAPC regression, the Fst
-  per-pair arithmetic, AVX2 for IBS and allele sharing, the autosome
-  filter, the population statistics, grouped tidy outputs, Tajima's D
-  (PRs #258-#265). The GRM's count of shared loci has an AVX2 kernel in
-  #259 (`PwValid`); the GRM itself is tidypopgen-1d's (#257).
-- **Candidates:** `windows_pop_tajimas_d()` / `jackknife_pop_tajimas_d()`
-  on RAD (more than 8 min in `dev`, probably the windows defined in R over
-  13M contigs); pcadapt's remaining R tail of the distance (~5 s on SGDP)
-  and `snp_gc()` (3 s); the slice of the loci table in the autosome filter
-  (0.8 s per call on SGDP: pass FBM columns instead, ~40 functions);
-  by-locus outputs of `pop_*()` (`Rcpp::no_init`, 5-7 s on RAD); the
-  pairwise kernels for many individuals (task 6); the VCF merge candidates
-  (`vcf_merge.md`); for users without OpenBLAS, an AVX2/FMA
-  single-precision kernel for the internal PCA engine (`gt_pca.md`,
-  open questions, on `grm_single_precision` until #257 is merged).
-- **How:** the overnight set-up is reusable: `$B/scripts/` (copies of
-  `dev_notes/benchmarking/` with a `BENCH_EXTRA` hook for per-area suites),
-  `$B/run_window.sh` and `$B/run_fifo.sh` (queue of windows, QUIET flag,
-  gaps), and each area's `bench_extra.R` and `window.sh` (also in
-  `dev_notes/speed_<area>/` on some branches).
-- **Done when:** faster by more than 5%, with identical outputs.
+- **Where things stand (30 Nov):** the compiled kernels are close to
+  saturation (per-locus statistics at memory bandwidth, about 0.25 s per
+  pass on SGDP; pairwise kernels at popcount throughput, AVX2 on P-cores
+  and scalar on E-cores with #266; the GRM near OpenBLAS's peak in single
+  precision). What is left on data with tens of millions of loci and
+  millions of contigs is mostly R-level overhead (the loci table, garbage
+  collections over ~30M strings, building big tibbles) and file input.
+  Done on 29-30 Nov: PRs #257-#266 (`speed_<area>.md`).
+- **Leads, in order of value** (Andrea asked to keep this list, 30 Nov;
+  the first four first, as the smaller jobs where tidypopgen is slowest):
+  1. `windows_pop_tajimas_d()` / `jackknife_pop_tajimas_d()` on RAD: more
+     than 8 min in `dev`, probably the windows defined in R over 13M
+     contigs; seconds should be possible (`speed_x87.md`).
+  2. The autosome filter copies the loci table (0.8 s per call on SGDP,
+     in ~40 functions): pass the FBM columns of the autosomal loci to the
+     kernels instead of slicing the table (`speed_many_loci.md`, open
+     questions).
+  3. `gt_pcadapt()` on SGDP: bigutilsr's R tail of the robust distance
+     (~5 s) and `snp_gc()` (3 s) into C++ would about halve the 17 s left
+     (`speed_pcadapt.md`).
+  4. By-locus outputs: `pop_global_stats(by_locus = TRUE)` costs 5-7 s
+     more than the means on RAD (big tibbles; `Rcpp::no_init`, lighter
+     construction).
+  5. Reading and merging VCFs, which dominates the big_data and rad_seq
+     articles: libdeflate (2.2x inflate; set aside by Andrea on 8 Nov),
+     matching while reading, matching per chromosome in parallel
+     (`vcf_merge.md`, open questions).
+  6. Pairwise kernels for very many individuals (AADR, n = 17k): blocks of
+     loci that keep a tile of pair counts in cache; 1.5-2x there, nothing
+     on HGDP-sized data (task 6).
+  7. An AVX2/FMA single-precision kernel for the internal PCA engine, for
+     users without OpenBLAS (Windows, macOS): about 2-3x for them
+     (`gt_pca.md`, open questions).
+  8. Small: time the AADR's shared-loci count now that #257 and #259 are
+     both in `dev`; KING's E-core kernel is 5% slower than the old scalar
+     one (counters spilled; `speed_avx2_hybrid.md`); the memory layout of
+     the `indiv_*()` counters (2-8% on AADR-DG; backlog).
+  - **Changes outputs, Andrea's call:** the tidy grouped `loci_*()` still
+    build two character columns of 69M values on RAD (~0.7 s): factor
+    columns would be faster but change the output type.
+- **How:** -O2 builds of `dev` and the branch in their own libraries on
+  manica01; `dev_notes/benchmarking/bench_run.R` (suites, and per-area
+  suites through `BENCH_EXTRA`, e.g. `dev_notes/speed_pcadapt/bench_extra.R`)
+  and `bench_driver.sh` (A B B A A B, P-cores); `run_window.sh` and
+  `run_fifo.sh` (a queue of windows with a QUIET flag that pauses other
+  jobs, and gaps between windows) were used for the night of 29-30 Nov;
+  datasets HGDP650, SGDP and RAD (`benchmarking.md`). The overnight folder
+  on manica01 was deleted on 30 Nov: rebuild libraries and the HGDP650
+  gen_tibble (`prepare_data.R`).
+- **Done when:** faster by more than 5%, outputs identical to `dev` on the
+  same build (last-bit differences across platforms are fine).
 
 ### 5. **P3** [decide] The GRM diagonal of pseudohaploids
 

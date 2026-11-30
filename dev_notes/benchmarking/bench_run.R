@@ -210,6 +210,13 @@ if (dataset != "files") {
     pca_fit <- gt_pca(x_pr, k = 10, n_cores = nc)
   }
 }
+# extra suites (one R file per area, listed in BENCH_EXTRA, comma-separated):
+# each adds elements to `suites`, and may use x, xg, nc, dataset, data_dir
+# and art_dir (e.g. dev_notes/speed_pcadapt/bench_extra.R)
+extra_file <- Sys.getenv("BENCH_EXTRA")
+if (nzchar(extra_file)) {
+  for (f in strsplit(extra_file, ",")[[1]]) source(f, local = TRUE)
+}
 if (suite == "only") {
   only <- strsplit(Sys.getenv("BENCH_ONLY"), ",")[[1]]
   all_fns <- do.call(c, unname(suites))
