@@ -132,4 +132,19 @@ slowness is outside this change and worth a look.
 
 ## Timings on manica01
 
-(to be filled by the main session from `$B/x87/window.sh`)
+manica01 (i9-13900), 30 Nov 2026 04:57-05:09, the other sessions' jobs
+paused (load 0.6 at the start); `dev` (`28d374d9`) against this branch
+(`63e32d26`), both -O2 installs; `$B/x87/window.sh` (HGDP650 at 1 and 8
+threads, SGDP and RAD at 4 and 8); A B B A A B, one R process per run, 1
+thread on P-core 2, more on P-cores 0-7. Medians in seconds, dev → new
+(ratio); every output identical in every run.
+
+| function | HGDP650, 1 / 8 threads | SGDP, 4 / 8 threads | RAD, 4 / 8 threads |
+|---|---|---|---|
+| kernel (genome-wide sums by group) | 0.55 → 0.28 (0.51) / 0.38 → 0.053 (0.14) | 1.39 → 0.31 (0.23) / 1.34 → 0.22 (0.17) | 0.91 → 0.23 (0.25) / 0.89 → 0.18 (0.21) |
+| `pop_tajimas_d()` | 0.55 → 0.28 (0.51) / 0.38 → 0.054 (0.14) | 2.18 → 1.16 (0.53) / 2.16 → 1.06 (0.49) | 1.38 → 0.70 (0.50) / 1.34 → 0.65 (0.49) |
+| `windows_pop_tajimas_d()`, 100 SNPs, step 50 | 1.22 → 0.96 (0.79) / 1.06 → 0.52 (0.49) | | |
+| `jackknife_pop_tajimas_d()` | 0.59 → 0.45 (0.76) / 0.42 → 0.11 (0.26) | | |
+
+On SGDP and RAD, what is left of `pop_tajimas_d()` is mostly the autosome
+filter (`speed_autosomes`, PR #260).
