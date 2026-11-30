@@ -47,7 +47,7 @@
 #'   Maronna, R. A., & Zamar, R. H. (2002). Robust estimates of location and
 #'   dispersion for high-dimensional datasets. Technometrics, 44(4), 307–317.
 #'   \doi{10.1198/004017002188618509}
-#' @param x A `gen_tibble` object.
+#' @param x A `gen_tibble` object, of diploid or pseudohaploid individuals.
 #' @param pca a [`gt_pca`] object, as returned by [gt_pca()], of the
 #'   individuals of `x` (see Details for missing genotypes).
 #' @param k Number of principal components to use in the analysis.
@@ -95,6 +95,10 @@ gt_pcadapt <- function(x, pca, k, n_cores = tidypopgen_cores(),
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
   stopifnot_gen_tibble(x)
+  # the statistics are those of diploid dosages (0, 1 or 2), as is the PCA
+  # of gt_pca(); with higher ploidy, a dosage of 3 would be read as missing
+  # (as in bigsnpr, where the code 3 means a missing genotype)
+  stopifnot_dip_pseudo(x)
   stopifnot_max_missing(max_missing)
   if (!inherits(pca, "gt_pca")) {
     stop("pca must be a gt_pca object")

@@ -7,7 +7,7 @@
 gt_pcadapt(x, pca, k, n_cores = tidypopgen_cores(), max_missing = 0.5)
 }
 \arguments{
-\item{x}{A \code{gen_tibble} object.}
+\item{x}{A \code{gen_tibble} object, of diploid or pseudohaploid individuals.}
 
 \item{pca}{a \code{\link{gt_pca}} object, as returned by \code{\link[=gt_pca]{gt_pca()}}, of the
 individuals of \code{x} (see Details for missing genotypes).}

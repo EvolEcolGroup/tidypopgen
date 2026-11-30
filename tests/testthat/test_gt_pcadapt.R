@@ -383,3 +383,23 @@ test_that("gt_pcadapt 'U' error with heavily imputed SNPs", {
   anolis_pcadapt <- gt_pcadapt(anolis, anolis_pca, k = 2)
   expect_true(inherits(anolis_pcadapt, "gt_pcadapt"))
 })
+
+test_that("gt_pcadapt refuses data that are not diploid or pseudohaploid", {
+  # a dosage of 3 would be read as missing (the code 3 is a missing genotype
+  # for diploids, as in bigsnpr)
+  tetra_gt <- gen_tibble(
+    x = matrix(c(4, 3, NA, 1, 0, 2, 1, 4, 2, 2, 3, 0), nrow = 3, byrow = TRUE),
+    loci = data.frame(
+      name = paste0("rs", 1:4), chromosome = 1L, position = 1:4 * 100L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "T"
+    ),
+    indiv_meta = data.frame(id = c("t1", "t2", "t3"), population = "popA"),
+    ploidy = 4,
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  expect_error(
+    gt_pcadapt(tetra_gt, missing_pca, k = 2),
+    "only works on diploid or pseudohaploid data"
+  )
+})

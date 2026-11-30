@@ -110,6 +110,8 @@
 
 ## Bug fixes
 
+* `gt_pcadapt()`: refuse polyploid and mixed-ploidy data (a dosage of 3 was
+  read as missing, as in bigsnpr)
 * `gt_impute_xgboost()`: fix xgboost (version 3) running parts of its work on
   all the cores whatever `n_cores` (2.7 cores busy with `n_cores = 1` on a
   4-core laptop, for about the same speed)
