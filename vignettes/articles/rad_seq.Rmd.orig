@@ -424,7 +424,20 @@ benchmark_results <- data.frame(
 )
 benchmark_results$time_s <- round(benchmark_results$time_s, 2)
 benchmark_results$peak_memory_mb <- round(benchmark_results$peak_memory_mb)
-knitr::kable(benchmark_results)
+benchmark_table <- knitr::kable(benchmark_results,
+  format = "html",
+  table.attr = 'class="table"'
+)
+# shade the recommended way to read and load the data (both identifiers
+# stored as integers)
+for (step in c("read_both_as_int", "load_both_as_int")) {
+  benchmark_table <- sub(
+    paste0("<tr>(\\s*<td[^>]*> ", step, " </td>)"),
+    "<tr style=\"background-color: rgba(128, 128, 128, 0.2);\">\\1",
+    benchmark_table
+  )
+}
+knitr::asis_output(benchmark_table)
 ```
 
 `peak_memory_mb` is the memory used by R; the genotypes are in the backing

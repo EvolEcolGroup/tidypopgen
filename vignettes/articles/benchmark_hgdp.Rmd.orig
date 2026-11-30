@@ -294,7 +294,9 @@ for (i in seq_along(benchmark_results$step)) {
   this_step <- benchmark_results$step[i]
   benchmark_results$time[i] <- round(chunkhooks::benchmarks[[this_step]], 2)
 }
-total <- c("Total", sum(benchmark_results$time))
+total <- data.frame(step = "Total", time = sum(benchmark_results$time))
 benchmark_results <- rbind(benchmark_results, total)
+# every time with two decimals
+benchmark_results$time <- sprintf("%.2f", benchmark_results$time)
 benchmark_results
 ```

@@ -422,20 +422,77 @@ show_loci(rad_hits)
 
 
 
-|step                    | time_s| peak_memory_mb|
-|:-----------------------|------:|--------------:|
-|read_default            |  34.92|           3709|
-|read_names_as_int       |  19.16|           2553|
-|read_chromosomes_as_int |  19.65|           2411|
-|read_both_as_int        |  13.09|           1190|
-|load_default            |  17.78|           3757|
-|load_both_as_int        |   3.07|           1274|
-|loci_qc                 |   0.44|           1853|
-|scan                    |   0.07|            547|
-|lookup_first            |   0.66|            536|
-|lookup_again            |   0.11|            537|
-|lookup_chromosomes      |   0.02|            602|
-|restore                 |   0.37|            618|
+<table class="table">
+ <thead>
+  <tr>
+   <th style="text-align:left;"> step </th>
+   <th style="text-align:right;"> time_s </th>
+   <th style="text-align:right;"> peak_memory_mb </th>
+  </tr>
+ </thead>
+<tbody>
+  <tr>
+   <td style="text-align:left;"> read_default </td>
+   <td style="text-align:right;"> 34.92 </td>
+   <td style="text-align:right;"> 3709 </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> read_names_as_int </td>
+   <td style="text-align:right;"> 19.16 </td>
+   <td style="text-align:right;"> 2553 </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> read_chromosomes_as_int </td>
+   <td style="text-align:right;"> 19.65 </td>
+   <td style="text-align:right;"> 2411 </td>
+  </tr>
+  <tr style="background-color: rgba(128, 128, 128, 0.2);">
+   <td style="text-align:left;"> read_both_as_int </td>
+   <td style="text-align:right;"> 13.09 </td>
+   <td style="text-align:right;"> 1190 </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> load_default </td>
+   <td style="text-align:right;"> 17.78 </td>
+   <td style="text-align:right;"> 3757 </td>
+  </tr>
+  <tr style="background-color: rgba(128, 128, 128, 0.2);">
+   <td style="text-align:left;"> load_both_as_int </td>
+   <td style="text-align:right;"> 3.07 </td>
+   <td style="text-align:right;"> 1274 </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> loci_qc </td>
+   <td style="text-align:right;"> 0.44 </td>
+   <td style="text-align:right;"> 1853 </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> scan </td>
+   <td style="text-align:right;"> 0.07 </td>
+   <td style="text-align:right;"> 547 </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> lookup_first </td>
+   <td style="text-align:right;"> 0.66 </td>
+   <td style="text-align:right;"> 536 </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> lookup_again </td>
+   <td style="text-align:right;"> 0.11 </td>
+   <td style="text-align:right;"> 537 </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> lookup_chromosomes </td>
+   <td style="text-align:right;"> 0.02 </td>
+   <td style="text-align:right;"> 602 </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> restore </td>
+   <td style="text-align:right;"> 0.37 </td>
+   <td style="text-align:right;"> 618 </td>
+  </tr>
+</tbody>
+</table>
 
 
 
