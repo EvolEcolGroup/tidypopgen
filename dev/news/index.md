@@ -252,9 +252,16 @@
   (e.g. the sums of
   [`pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_tajimas_d.md)
   4 times faster on 17M RAD loci at 4 cores)
+- [`gt_dapc()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_dapc.md)
+  is faster with a PCA of missing genotypes, several times on data with
+  millions of loci (e.g. RAD loci), and copies the loadings of the loci
+  less
 
 ### Bug fixes
 
+- [`gt_dapc()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_dapc.md):
+  fix the column names of `var.contr` with a single locus (they were
+  dropped)
 - [`gt_impute_xgboost()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_xgboost.md):
   fix xgboost (version 3) running parts of its work on all the cores
   whatever `n_cores` (2.7 cores busy with `n_cores = 1` on a 4-core

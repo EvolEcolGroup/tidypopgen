@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9010</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9011</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -119,10 +119,14 @@
 <li>the tidy output (the default) of grouped <code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code>, <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code>, <code><a href="../reference/loci_missingness.html">loci_missingness()</a></code>, <code><a href="../reference/loci_hwe.html">loci_hwe()</a></code> and <code><a href="../reference/loci_pi.html">loci_pi()</a></code> makes fewer copies of the data: faster on data with millions of loci (e.g. <code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code> 1.7 times and <code>loci_alt_freq(as_counts = TRUE)</code> 4 times on 17M RAD loci)</li>
 <li>
 <code><a href="../reference/pop_tajimas_d.html">pop_tajimas_d()</a></code>, <code><a href="../reference/windows_pop_tajimas_d.html">windows_pop_tajimas_d()</a></code> and <code><a href="../reference/jackknife_pop_tajimas_d.html">jackknife_pop_tajimas_d()</a></code> add the statistics of the loci faster, in parallel across groups (e.g. the sums of <code><a href="../reference/pop_tajimas_d.html">pop_tajimas_d()</a></code> 4 times faster on 17M RAD loci at 4 cores)</li>
+<li>
+<code><a href="../reference/gt_dapc.html">gt_dapc()</a></code> is faster with a PCA of missing genotypes, several times on data with millions of loci (e.g. RAD loci), and copies the loadings of the loci less</li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
 <ul><li>
+<code><a href="../reference/gt_dapc.html">gt_dapc()</a></code>: fix the column names of <code>var.contr</code> with a single locus (they were dropped)</li>
+<li>
 <code><a href="../reference/gt_impute_xgboost.html">gt_impute_xgboost()</a></code>: fix xgboost (version 3) running parts of its work on all the cores whatever <code>n_cores</code> (2.7 cores busy with <code>n_cores = 1</code> on a 4-core laptop, for about the same speed)</li>
 <li>
 <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code>: fix wrong genotypes (e.g. missing genotypes read as dosages of 3) when the two <code>gen_tibble</code>s code their genotypes differently, as do the diploids of mixed-ploidy data and diploid data</li>
