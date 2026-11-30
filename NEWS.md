@@ -142,6 +142,17 @@
 
 * `gt_dapc()`: fix the column names of `var.contr` with a single locus (they
   were dropped)
+* `gt_pcadapt()` computes its t-scores with its own kernel, in one pass over
+  the genotypes that also counts the missing ones: 5 to 10 times faster than
+  bigsnpr's (equal up to rounding)
+* `gt_pcadapt()` computes the robust distances of the t-scores in parallel,
+  with faster medians (identical to `bigutilsr::dist_ogk()`): about 3 times
+  faster on 20M loci on 4 cores
+
+## Bug fixes
+
+* `gt_pcadapt()`: refuse polyploid and mixed-ploidy data (a dosage of 3 was
+  read as missing, as in bigsnpr)
 * `gt_impute_xgboost()`: fix xgboost (version 3) running parts of its work on
   all the cores whatever `n_cores` (2.7 cores busy with `n_cores = 1` on a
   4-core laptop, for about the same speed)

@@ -80,6 +80,88 @@ test_that("gt_pcadapt with a PCA of missing genotypes", {
   ))
 })
 
+test_that("gt_pcadapt gives the statistics of bigsnpr's snp_pcadapt()", {
+  # (bigsnpr's check for missing values samples the whole backing matrix)
+  withr::local_options(bigstatsr.check.args = FALSE)
+  # with complete (here imputed) genotypes, the statistics are those of
+  # bigsnpr (identical with the same compiler; the binary builds of bigsnpr,
+  # e.g. on CI, can round the t-scores differently in the last bits)
+  # (missing_gt is set back to its genotypes with missing values on leaving
+  # local(), even if snp_pcadapt() fails)
+  ref_imputed <- local({
+    gt_set_imputed(missing_gt, set = TRUE)
+    withr::defer(gt_set_imputed(missing_gt, set = FALSE))
+    bigsnpr::snp_pcadapt(
+      attr(missing_gt$genotypes, "fbm"),
+      U.row = missing_pca$u[, 1:3],
+      ind.row = vctrs::vec_data(missing_gt$genotypes),
+      ind.col = show_loci(missing_gt)$big_index
+    )
+  })
+  expect_false(gt_uses_imputed(missing_gt))
+  imputed_pcadapt <- gt_pcadapt(missing_gt, missing_pca, k = 3)
+  expect_equal(imputed_pcadapt$score, ref_imputed$score, tolerance = 1e-12)
+  expect_equal(
+    stats::predict(imputed_pcadapt), stats::predict(ref_imputed),
+    tolerance = 1e-12
+  )
+  # with missing genotypes, individuals filtered and reordered (not
+  # consecutive rows of the backing matrix) and loci reordered, they are
+  # equal up to rounding (the sums of the t-scores are made in another
+  # order)
+  sub_gt <- missing_gt[c(20:1, 31:60, 200:150), ] %>%
+    select_loci(c(400:1, 401:500)) %>%
+    select_loci_if(loci_maf(genotypes) > 0.05)
+  sub_pca <- gt_pca(sub_gt, k = 3, n_cores = 1)
+  sub_pcadapt <- gt_pcadapt(sub_gt, sub_pca, k = 3, n_cores = 1)
+  sub_ref <- bigsnpr::snp_pcadapt(
+    attr(sub_gt$genotypes, "fbm"),
+    U.row = sub_pca$u,
+    ind.row = vctrs::vec_data(sub_gt$genotypes),
+    ind.col = show_loci(sub_gt)$big_index
+  )
+  expect_equal(sub_pcadapt$score, sub_ref$score, tolerance = 1e-12)
+  expect_equal(
+    stats::predict(sub_pcadapt), stats::predict(sub_ref), tolerance = 1e-8
+  )
+  # the same with 2 cores, and with codes that are not all integers (an
+  # unused byte decodes to a fractional dosage)
+  expect_identical(
+    gt_pcadapt(sub_gt, sub_pca, k = 3, n_cores = 2)$score, sub_pcadapt$score
+  )
+  fbm <- attr(sub_gt$genotypes, "fbm")
+  code256 <- fbm$code256
+  fbm$code256[256] <- 0.5
+  dosage_pcadapt <- gt_pcadapt(sub_gt, sub_pca, k = 3, n_cores = 1)
+  fbm$code256 <- code256
+  expect_identical(dosage_pcadapt$score, sub_pcadapt$score)
+})
+
+test_that("the robust distance of gt_pcadapt is bigutilsr's", {
+  skip_if_not_installed("bigutilsr")
+  set.seed(1)
+  # more rows than the sample of the medians of .dist_ogk() (8 x 16384), with
+  # heavily tied values in the last column; an even, then an odd, number of
+  # rows
+  u <- cbind(
+    stats::rnorm(140000), stats::rt(140000, df = 3),
+    round(stats::rnorm(140000))
+  )
+  expect_identical(.dist_ogk(u, n_cores = 2), bigutilsr::dist_ogk(u))
+  expect_identical(
+    .dist_ogk(u[-1, 1:2], n_cores = 1), bigutilsr::dist_ogk(u[-1, 1:2])
+  )
+  # a column whose regular sample (every 8th row) holds only outliers: the
+  # medians are found from all the values (in the buffer shared by the
+  # workers)
+  outl <- u[, 1]
+  outl[seq(1, 140000, by = 8)] <- outl[seq(1, 140000, by = 8)] + 1000
+  expect_identical(
+    .dist_ogk(cbind(u[, 2], outl), n_cores = 2),
+    bigutilsr::dist_ogk(cbind(u[, 2], outl))
+  )
+})
+
 test_that("gt_pcadapt does not test loci with many missing genotypes", {
   set.seed(2)
   sim_gt <- gt_simulate_bn(n_indiv = c(10, 10, 10), n_loci = 200, fst = 0.2)
@@ -221,6 +303,7 @@ test_that("n_cores can be set", {
   one_core <- gt_pcadapt(missing_gt, missing_pca, k = 3, n_cores = 1)
   expect_true(getOption("bigstatsr.check.parallel.blas"))
   two_core <- gt_pcadapt(missing_gt, missing_pca, k = 3, n_cores = 2)
+  expect_identical(one_core$score, two_core$score)
   expect_true(getOption("bigstatsr.check.parallel.blas"))
 })
 
@@ -299,4 +382,24 @@ test_that("gt_pcadapt 'U' error with heavily imputed SNPs", {
   # and now it works
   anolis_pcadapt <- gt_pcadapt(anolis, anolis_pca, k = 2)
   expect_true(inherits(anolis_pcadapt, "gt_pcadapt"))
+})
+
+test_that("gt_pcadapt refuses data that are not diploid or pseudohaploid", {
+  # a dosage of 3 would be read as missing (the code 3 is a missing genotype
+  # for diploids, as in bigsnpr)
+  tetra_gt <- gen_tibble(
+    x = matrix(c(4, 3, NA, 1, 0, 2, 1, 4, 2, 2, 3, 0), nrow = 3, byrow = TRUE),
+    loci = data.frame(
+      name = paste0("rs", 1:4), chromosome = 1L, position = 1:4 * 100L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "T"
+    ),
+    indiv_meta = data.frame(id = c("t1", "t2", "t3"), population = "popA"),
+    ploidy = 4,
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  expect_error(
+    gt_pcadapt(tetra_gt, missing_pca, k = 2),
+    "only works on diploid or pseudohaploid data"
+  )
 })

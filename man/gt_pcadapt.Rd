@@ -7,7 +7,7 @@
 gt_pcadapt(x, pca, k, n_cores = tidypopgen_cores(), max_missing = 0.5)
 }
 \arguments{
-\item{x}{A \code{gen_tibble} object.}
+\item{x}{A \code{gen_tibble} object, of diploid or pseudohaploid individuals.}
 
 \item{pca}{a \code{\link{gt_pca}} object, as returned by \code{\link[=gt_pca]{gt_pca()}}, of the
 individuals of \code{x} (see Details for missing genotypes).}
@@ -34,8 +34,20 @@ individuals. The method is described in Luu et al. (2017). See the R package
 \code{pcadapt}, which provides extensive documentation and examples.
 }
 \details{
-Internally, this function uses the \code{snp_pcadapt} function from the \code{bigsnpr}
-package.
+The statistics are those of \code{\link[bigsnpr:snp_pcadapt]{bigsnpr::snp_pcadapt()}}: for each locus, the
+t-scores of the regressions of its genotypes on each of the \code{k} principal
+components, their robust Mahalanobis distance (as \code{\link[bigutilsr:dist_ogk]{bigutilsr::dist_ogk()}};
+with \code{k = 1}, the squared deviation of the t-score from the median of the
+t-scores of all the loci tested), and the genomic control of these
+statistics (\code{\link[bigsnpr:snp_gc]{bigsnpr::snp_gc()}}). tidypopgen computes them with its own
+code: the t-scores read each genotype once, and sum the scores only over
+the individuals with a genotype other than 0 and over those with a missing
+genotype (bigsnpr does 3 \code{k} multiply-adds for every genotype); the robust
+scales of the distance are computed in parallel, with faster medians. The
+distances are identical to bigutilsr's for the same t-scores, and the
+t-scores equal bigsnpr's up to rounding (with the same compiler, they are
+identical for loci without missing genotypes; with missing genotypes,
+their sums are made in another order).
 
 The genotypes tested are those that the PCA was computed on:
 \itemize{
@@ -90,7 +102,11 @@ Luu, K., Bazin, E., & Blum, M. G. B. (2017). pcadapt: an R
 package to perform genome scans for selection based on principal
 component analysis. Molecular Ecology Resources, 17(1), 67–77.
 \doi{10.1111/1755-0998.12592}
+
+Maronna, R. A., & Zamar, R. H. (2002). Robust estimates of location and
+dispersion for high-dimensional datasets. Technometrics, 44(4), 307–317.
+\doi{10.1198/004017002188618509}
 }
 \seealso{
-\code{\link[bigsnpr:snp_pcadapt]{bigsnpr::snp_pcadapt()}} which this function wraps.
+\code{\link[bigsnpr:snp_pcadapt]{bigsnpr::snp_pcadapt()}}, whose statistics this function computes.
 }
