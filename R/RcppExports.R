@@ -25,6 +25,10 @@ gt_copy_fbm <- function(BM_from, BM_to, rowInd, colInd, col_offset, row_offset, 
     .Call(`_tidypopgen_gt_copy_fbm`, BM_from, BM_to, rowInd, colInd, col_offset, row_offset, swap, swap_lut, copy_lut)
 }
 
+dapc_var_contr_cpp <- function(var_load, use_long_double) {
+    .Call(`_tidypopgen_dapc_var_contr_cpp`, var_load, use_long_double)
+}
+
 grm_plink_cpp <- function(BM, rowInd, colInd, center, scale, block_size, ncores, use_blas) {
     .Call(`_tidypopgen_grm_plink_cpp`, BM, rowInd, colInd, center, scale, block_size, ncores, use_blas)
 }

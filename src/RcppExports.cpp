@@ -113,6 +113,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// dapc_var_contr_cpp
+NumericMatrix dapc_var_contr_cpp(const NumericMatrix& var_load, bool use_long_double);
+RcppExport SEXP _tidypopgen_dapc_var_contr_cpp(SEXP var_loadSEXP, SEXP use_long_doubleSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type var_load(var_loadSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_long_double(use_long_doubleSEXP);
+    rcpp_result_gen = Rcpp::wrap(dapc_var_contr_cpp(var_load, use_long_double));
+    return rcpp_result_gen;
+END_RCPP
+}
 // grm_plink_cpp
 NumericMatrix grm_plink_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const NumericVector& center, const NumericVector& scale, int block_size, int ncores, bool use_blas);
 RcppExport SEXP _tidypopgen_grm_plink_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP centerSEXP, SEXP scaleSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP, SEXP use_blasSEXP) {
@@ -996,6 +1008,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_grouped_het_obs_polyploid", (DL_FUNC) &_tidypopgen_grouped_het_obs_polyploid, 8},
     {"_tidypopgen_grouped_missingness_cpp", (DL_FUNC) &_tidypopgen_grouped_missingness_cpp, 9},
     {"_tidypopgen_gt_copy_fbm", (DL_FUNC) &_tidypopgen_gt_copy_fbm, 9},
+    {"_tidypopgen_dapc_var_contr_cpp", (DL_FUNC) &_tidypopgen_dapc_var_contr_cpp, 2},
     {"_tidypopgen_grm_plink_cpp", (DL_FUNC) &_tidypopgen_grm_plink_cpp, 8},
     {"_tidypopgen_grm_loadings_cpp", (DL_FUNC) &_tidypopgen_grm_loadings_cpp, 9},
     {"_tidypopgen_grm_loci_lsq_cpp", (DL_FUNC) &_tidypopgen_grm_loci_lsq_cpp, 9},

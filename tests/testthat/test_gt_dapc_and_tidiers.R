@@ -507,6 +507,14 @@ test_that("gt_dapc gives NA loadings to loci with many missing genotypes", {
     unname(colSums(unclass(miss_dapc$var.contr), na.rm = TRUE)),
     rep(1, miss_dapc$n.da)
   )
+  # they are the squared loadings over the sum of the squared loadings of
+  # each function (computed in C++: the same values as in R)
+  var_load <- unclass(miss_dapc$var.load)
+  expect_identical(
+    unclass(miss_dapc$var.contr),
+    var_load * var_load /
+      rep(colSums(var_load * var_load, na.rm = TRUE), each = nrow(var_load))
+  )
   # with max_missing = 1, only the locus genotyped in fewer than n_pca + 1
   # individuals has NA loadings, with a warning; the other loci keep theirs
   expect_warning(
