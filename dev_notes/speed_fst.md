@@ -71,8 +71,9 @@ the same operations, in the same order, on the same values as `dev`.
 4. **SIMD over loci.** The loops over the loci of a pair are independent:
    `#pragma omp simd` (and always-inlined per-locus functions, macro
    `FST_ALWAYS_INLINE`) make GCC use packed SSE2 (`divpd`, `mulpd`), which
-   give the same results as the scalar instructions (no FMA at the default
-   x86-64 flags). Hudson's loop is vectorised too. On the E-cores `divpd`
+   give the same results as the scalar instructions, as long as no
+   multiply-add is fused (`FST_NO_FP_CONTRACT`; see "Fused multiply-adds"
+   below). Hudson's loop is vectorised too. On the E-cores `divpd`
    costs about twice `divsd` (WC84 gained nothing from SIMD alone there); on
    the P-cores (Golden Cove) both have the same throughput, so the P-core
    gain should be larger than the E-core smoke timings below.
@@ -160,10 +161,55 @@ jackknife helpers, multiple grouping variables, pseudohaploid, group order
 and autoplot test files; with the callback change, the Fst, windows, PBS,
 jackknife and pseudohaploid test files.
 
-Note: on platforms where the compiler fuses multiply-adds (aarch64, or x86
-built with `-march=native`), the SIMD and scalar paths could round
-differently in the last bit; results would still be deterministic for a
-given dataset (the path depends on the data, not on the cores).
+### Fused multiply-adds (the CI failure on Ubuntu 26.04)
+
+The first CI run of PR #263 failed on the Ubuntu jobs only (Ubuntu 26.04,
+GCC 15.2): blocks of one locus gave results different in the last bit
+from one block (`test_pairwise_pop_fst.R:481` and `:530`, Hudson, Nei87
+and WC84). Cause, found on 30 Nov 2026:
+
+- Ubuntu 26.04's GCC 15 targets x86-64-v3 by default: the `DW_AT_producer`
+  of the CI build (artifact of run 46352483965) reads `-mtune=generic
+  -march=x86-64-v3 -g -O2`, although the command line has no `-march`. So
+  FMA is available, and GCC fuses multiply-adds by default in the GNU
+  dialects (`-ffp-contract=fast`), across statements. Each instantiation
+  of `pairwise_fst_blocks()` had 93 FMA instructions.
+- GCC chooses the product to fuse separately in each copy of a loop. In
+  Hudson's loop, `den = fa1 * fr2 + fa2 * fr1` became
+  `fma(fa2, fr1, fa1 * fr2)` in the AVX2 body and `fma(fa1, fr2, fa2 * fr1)`
+  in the scalar epilogue (GCC 15 `-fdump-tree-widening_mul` of the loop
+  alone); a locus falls in the body or the epilogue depending on the block
+  size. For Nei87 and WC84, the reference, full and recompute paths are
+  further copies.
+- Reproduced on manica01 with conda-forge GCC 15.2 and `-march=x86-64-v3`
+  (the same 10 failures; `~/project_temp/claude/tidypopgen/gcc15/`, its
+  `Makevars_g15`). GCC 13.3 with `-march=x86-64-v3` also fuses in these
+  loops (93 FMA instructions too), but the test passed with it (laptop).
+  `__builtin_assoc_barrier()` does not stop the fusion.
+
+Fix: `pairwise_fst_blocks()` carries
+`__attribute__((optimize("fp-contract=off")))` for GCC (macro
+`FST_NO_FP_CONTRACT`); the per-locus functions and the callbacks are
+inlined into it and compiled with its options, and its OpenMP regions
+inherit them. The attribute is on this one function only: GCC does not
+inline a callee with an `optimize` attribute into callers without it, so a
+file-wide `#pragma GCC optimize` would stop the callback of
+`fst_block_terms()` being inlined into `block_sums()` (the 8.7% of item 7).
+For clang, `#pragma STDC FP_CONTRACT OFF` (clang fuses only within an
+expression by default, the same way in every copy, but its results then
+differ from those without FMA; the pragma has no effect if a user sets
+`-ffp-contract=fast`). No Makevars flag (`-ffp-contract=off` there is
+non-portable for CRAN). The per-group terms of `fst_block_terms()`, which
+is not always inlined into `pairwise_fst_blocks()`, have no product that
+could be fused (each product is stored), so it needs no attribute. Without
+contraction every value is rounded as written, so results are identical
+to builds without FMA, `dev` included, on every platform.
+
+Checks of the fix (manica01, E-cores 20-23): with GCC 15.2
+`-march=x86-64-v3`, no FMA is left in the Fst kernels (the AVX2 divisions
+remain), and the Fst, windows, PBS, jackknife and pseudohaploid test files
+pass; the 24 HGDP outputs of `cmp_run.R` are identical to `dev` (built
+with GCC 13) both for the GCC 13 build and for the GCC 15 x86-64-v3 build.
 
 ## Smoke timings (manica01 E-core 20, one thread, load 4-7; indicative)
 

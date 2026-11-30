@@ -14,6 +14,36 @@
 #define FST_ALWAYS_INLINE inline
 #endif
 
+// No fused multiply-adds (FMA) in the arithmetic of Fst. Where the target
+// has FMA instructions (e.g. GCC 15 on Ubuntu 26.04, which targets x86-64-v3
+// by default, or aarch64), compilers may fuse a product with the addition
+// that uses it ("contraction"), which skips the rounding of the product.
+// GCC contracts across statements by default (-ffp-contract=fast), and
+// chooses the product to fuse separately in each copy of a loop: in
+// fst_hudson_num_den(), GCC 15 fused fa2 * fr1 in the vectorised loop and
+// fa1 * fr2 in its scalar epilogue, so the results of a locus depended on
+// the block size (whether the locus fell in the vector or the scalar part),
+// as did those of the paths for Nei87 and WC84 (see pairwise_fst_blocks()).
+// Without contraction, every operation is rounded as written, so all the
+// copies and paths give the same results, on every platform. For GCC, the
+// optimize attribute sets -ffp-contract=off for pairwise_fst_blocks() only:
+// the per-locus functions and the callbacks are inlined into it and
+// compiled with its options (as are its OpenMP regions), while a function
+// with the attribute is not inlined into callers without it, so a pragma
+// for the whole file would stop, e.g., the callback of fst_block_terms()
+// being inlined into block_sums(). The terms stored by fst_block_terms()
+// have no product to fuse (each product is stored). Clang contracts only
+// within an expression by default, and the standard pragma below turns
+// that off too. (-ffp-contract=off in Makevars would not be portable.)
+#if defined(__GNUC__) && !defined(__clang__)
+#define FST_NO_FP_CONTRACT __attribute__((optimize("fp-contract=off")))
+#else
+#define FST_NO_FP_CONTRACT
+#endif
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#endif
+
 /******************************************************************************/
 // Numerator and denominator of pairwise Fst at a single locus, for each
 // method. The arithmetic follows, operation by operation, the previous
@@ -296,10 +326,11 @@ void fst_block_terms(const GroupedSummariesDipPseudo& summ, size_t j0,
  *   (unless there are many such loci, e.g. with much missing data). Loci
  *   are processed with SIMD instructions where possible. Every value is
  *   computed with the same operations on the same values as in the
- *   original formulae, so results are identical whatever the path, the
- *   block size and the number of cores. For each pair, consume(k, j0, nb,
- *   num, den) is then called with the numerators and denominators of the nb
- *   loci of the block (starting at locus j0); as each pair is handled by a
+ *   original formulae, without fused multiply-adds (see FST_NO_FP_CONTRACT),
+ *   so results are identical whatever the path, the block size and the
+ *   number of cores. For each pair, consume(k, j0, nb, num, den) is then
+ *   called with the numerators and denominators of the nb loci of the
+ *   block (starting at locus j0); as each pair is handled by a
  *   single thread, and blocks are processed in order, consume() sees the
  *   loci of each pair in order, so sums accumulated by it do not depend on
  *   the number of cores or on the block size. Memory use is limited to the
@@ -319,6 +350,7 @@ void fst_block_terms(const GroupedSummariesDipPseudo& summ, size_t j0,
  *   nb loci of a block starting at locus j0
  */
 template <class Consumer>
+FST_NO_FP_CONTRACT
 void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
                          const std::vector<int>& pop1,
                          const std::vector<int>& pop2,
