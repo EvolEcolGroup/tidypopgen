@@ -86,14 +86,19 @@ test_that("gt_pcadapt gives the statistics of bigsnpr's snp_pcadapt()", {
   # with complete (here imputed) genotypes, the statistics are those of
   # bigsnpr (identical with the same compiler; the binary builds of bigsnpr,
   # e.g. on CI, can round the t-scores differently in the last bits)
-  gt_set_imputed(missing_gt, set = TRUE)
-  ref_imputed <- bigsnpr::snp_pcadapt(
-    attr(missing_gt$genotypes, "fbm"),
-    U.row = missing_pca$u[, 1:3],
-    ind.row = vctrs::vec_data(missing_gt$genotypes),
-    ind.col = show_loci(missing_gt)$big_index
-  )
-  gt_set_imputed(missing_gt, set = FALSE)
+  # (missing_gt is set back to its genotypes with missing values on leaving
+  # local(), even if snp_pcadapt() fails)
+  ref_imputed <- local({
+    gt_set_imputed(missing_gt, set = TRUE)
+    withr::defer(gt_set_imputed(missing_gt, set = FALSE))
+    bigsnpr::snp_pcadapt(
+      attr(missing_gt$genotypes, "fbm"),
+      U.row = missing_pca$u[, 1:3],
+      ind.row = vctrs::vec_data(missing_gt$genotypes),
+      ind.col = show_loci(missing_gt)$big_index
+    )
+  })
+  expect_false(gt_uses_imputed(missing_gt))
   imputed_pcadapt <- gt_pcadapt(missing_gt, missing_pca, k = 3)
   expect_equal(imputed_pcadapt$score, ref_imputed$score, tolerance = 1e-12)
   expect_equal(
