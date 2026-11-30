@@ -1162,12 +1162,31 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   // AVX2).
   bool by_core = false;
   bool all_e_cores = false;
+  // whether the threads that pack the chunks (by tiles) run on both P- and
+  // E-cores (see the packing below)
+  bool mixed_cores = false;
 #ifdef PW_X86_AVX2
+  const bool hybrid = pw_cpu_is_hybrid();
   use_avx2 = PwAvx2<Stat>::available && __builtin_cpu_supports("avx2") &&
     std::getenv("TIDYPOPGEN_NO_AVX2") == nullptr;
   if (use_avx2 && std::getenv("TIDYPOPGEN_AVX2_ALL_CORES") == nullptr) {
     all_e_cores = std::getenv("TIDYPOPGEN_ALL_E_CORES") != nullptr;
-    by_core = all_e_cores || pw_cpu_is_hybrid();
+    by_core = all_e_cores || hybrid;
+  }
+  // each thread of a team reads the type of its core, once per call (the
+  // threads of the OpenMP runtime are kept between teams; one moved to the
+  // other type of core later on only changes the speed of the packing)
+  if (hybrid && !by_chunks && ncores > 1) {
+    int n_e = 0, n_p = 0;
+    #pragma omp parallel num_threads(ncores) reduction(+:n_e, n_p)
+    {
+      if (pw_on_e_core()) {
+        n_e++;
+      } else {
+        n_p++;
+      }
+    }
+    mixed_cores = n_e > 0 && n_p > 0;
   }
 #endif
   // whether the unit of work that the calling thread starts now uses the
@@ -1209,14 +1228,14 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
     }
     uint64_t loci_mask =
       (n_bits == 64) ? ~0ull : ((1ull << n_bits) - 1);
-    // prefetch the bytes of the next block of individuals (usually the next
-    // unit of this thread, which takes 4 at a time; by chunks, always) in
-    // these columns: the bytes of a block are fetched from memory column by
-    // column, a cache line from each of 64 columns, which the hardware does
-    // not prefetch well; the first and last rows of
-    // the block cover it if its rows are consecutive. They are prefetched
-    // into L2 (locality 1), which allows more misses in flight than L1
-    // (prefetching into L1, or two blocks ahead, was slower)
+    // prefetch the bytes of the next block of individuals (the next unit of
+    // this thread, except at the end of its grabs of 4 units when the team
+    // mixes P- and E-cores) in these columns: the bytes of a block are
+    // fetched from memory column by column, a cache line from each of 64
+    // columns, which the hardware does not prefetch well; the first and
+    // last rows of the block cover it if its rows are consecutive. They
+    // are prefetched into L2 (locality 1), which allows more misses in
+    // flight than L1 (prefetching into L1, or two blocks ahead, was slower)
 #if defined(__GNUC__)
     if (i0 + 64 < n) {
       std::size_t r_first = rows[pack_order[i0 + 64]];
@@ -1347,15 +1366,27 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
         // word and block is a unit of work, and the blocks of a word follow
         // one another, so that the 64 columns of a word are read from start
         // to end (rather than jumping to other columns after 64
-        // individuals). The units are taken 4 at a time as threads become
-        // free (a dynamic schedule): on hybrid CPUs, the E-cores pack more
-        // slowly, and with equal shares (a static schedule) every thread
-        // waited for them at the barrier below
+        // individuals). Each thread takes an equal share of consecutive
+        // units (a static schedule), except when the team mixes P- and
+        // E-cores (mixed_cores): the E-cores pack more slowly, and every
+        // thread waited for them at the barrier below, so the units are
+        // then taken 4 at a time as threads become free (a dynamic
+        // schedule). On P-cores alone the dynamic schedule was slower
+        // (grouped KING on HGDP650 with 8 threads: 0.053 s against 0.049
+        // s; with 8 P- and 4 E-cores, 0.047 s against 0.057 s)
         std::size_t n_blocks = (n + 63) / 64;
-        #pragma omp for schedule(dynamic, 4) reduction(|:any_missing)
-        for (std::size_t unit = 0; unit < n_blocks * n_words; unit++) {
-          any_missing |= pack_unit(l0, n_loci, stride, unit / n_blocks,
-                                   (unit % n_blocks) * 64, p_planes);
+        if (mixed_cores) {
+          #pragma omp for schedule(dynamic, 4) reduction(|:any_missing)
+          for (std::size_t unit = 0; unit < n_blocks * n_words; unit++) {
+            any_missing |= pack_unit(l0, n_loci, stride, unit / n_blocks,
+                                     (unit % n_blocks) * 64, p_planes);
+          }
+        } else {
+          #pragma omp for schedule(static) reduction(|:any_missing)
+          for (std::size_t unit = 0; unit < n_blocks * n_words; unit++) {
+            any_missing |= pack_unit(l0, n_loci, stride, unit / n_blocks,
+                                     (unit % n_blocks) * 64, p_planes);
+          }
         }
         // (implicit barrier) the padding words of the last block are 0
         if (ps > n_words) {
@@ -1367,14 +1398,24 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
         // the weight planes of the chunk (PwIbsWeighted), only if a
         // genotype of the chunk is missing (any_missing is final after the
         // barrier of the packing loop)
-        // (dynamic schedules, as for the packing, in grabs of 4 words and
-        // 64 individuals)
-        if (Stat::WEIGHTED && any_missing) {
+        // (with dynamic schedules if the team mixes P- and E-cores, as for
+        // the packing, in grabs of 4 words and 64 individuals)
+        if (Stat::WEIGHTED && any_missing && mixed_cores) {
           #pragma omp for schedule(dynamic, 4) nowait
           for (std::size_t w = 0; w < ps; w++) {
             weight_word(l0, w, n_words, p_wplanes);
           }
           #pragma omp for schedule(dynamic, 64)
+          for (std::size_t idx = 0; idx < n; idx++) {
+            p_word_missing[idx] =
+              missing_words(idx, n_loci, n_words, stride, p_planes);
+          }
+        } else if (Stat::WEIGHTED && any_missing) {
+          #pragma omp for schedule(static) nowait
+          for (std::size_t w = 0; w < ps; w++) {
+            weight_word(l0, w, n_words, p_wplanes);
+          }
+          #pragma omp for schedule(static)
           for (std::size_t idx = 0; idx < n; idx++) {
             p_word_missing[idx] =
               missing_words(idx, n_loci, n_words, stride, p_planes);
