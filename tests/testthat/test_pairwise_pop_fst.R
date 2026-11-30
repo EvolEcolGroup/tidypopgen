@@ -495,6 +495,44 @@ test_that("pairwise_pop_fst does not depend on blocks, cores or ordering", {
       }
     }
   }
+  # for Nei87 and WC84, the loci of a block share the terms computed from the
+  # most common sample size of each population, and the loci with other
+  # sample sizes are computed again (or all loci are computed on their own if
+  # there are many of them): with a few missing genotypes, or many, results
+  # are identical to those of blocks of one locus
+  set.seed(42)
+  n_loci <- 64
+  pops <- rep(c("pop1", "pop2", "pop3"), times = c(6, 8, 5))
+  geno <- matrix(rbinom(length(pops) * n_loci, 2, 0.3), nrow = length(pops))
+  few_na <- geno
+  few_na[cbind(c(1, 7, 15, 15), c(3, 10, 10, 40))] <- NA
+  many_na <- geno
+  many_na[sample(length(geno), length(geno) %/% 4)] <- NA
+  for (na_geno in list(few_na, many_na)) {
+    na_gt <- gen_tibble(
+      x = na_geno,
+      loci = data.frame(
+        name = paste0("rs", seq_len(n_loci)),
+        chromosome = "chr1",
+        position = seq_len(n_loci),
+        genetic_dist = 0,
+        allele_ref = "A",
+        allele_alt = "T"
+      ),
+      indiv_meta = data.frame(
+        id = paste0("i", seq_along(pops)),
+        population = pops
+      ),
+      quiet = TRUE
+    ) %>%
+      dplyr::group_by(population)
+    for (method in c("Nei87", "WC84")) {
+      expect_identical(
+        fst_cpp(na_gt, method, 1024, 2, TRUE),
+        fst_cpp(na_gt, method, 1, 1, TRUE)
+      )
+    }
+  }
 })
 
 test_that("type = pairwise", {

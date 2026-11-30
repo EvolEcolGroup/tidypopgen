@@ -5,6 +5,15 @@
 #include <string>
 
 /******************************************************************************/
+// The functions for a single locus are always inlined, so that the loops over
+// loci that call them can be vectorised (see pairwise_fst_blocks())
+#if defined(__GNUC__)
+#define FST_ALWAYS_INLINE inline __attribute__((always_inline))
+#else
+#define FST_ALWAYS_INLINE inline
+#endif
+
+/******************************************************************************/
 // Numerator and denominator of pairwise Fst at a single locus, for each
 // method. The arithmetic follows, operation by operation, the previous
 // vectorised implementations (one loop over all loci per pair of
@@ -12,94 +21,160 @@
 
 // Hudson's formulation (Bhatia et al 2013); h1 and h2 are the precomputed
 // within population terms (freq_alt * freq_ref) / (n - 1)
-inline void fst_hudson_num_den(double fa1, double fr1, double h1,
-                               double fa2, double fr2, double h2,
-                               double& num, double& den) {
+FST_ALWAYS_INLINE void fst_hudson_num_den(double fa1, double fr1, double h1,
+                                          double fa2, double fr2, double h2,
+                                          double& num, double& den) {
   double diff = fa1 - fa2;
   num = diff * diff - h1 - h2;
   den = fa1 * fr2 + fa2 * fr1;
 }
 
-// Nei 1987 (as in hierfstat::pairwise.neifst()); n is the number of valid
-// alleles, ho the observed heterozygosity
-inline void fst_nei87_num_den(double n1, double ho1, double fa1, double fr1,
-                              double n2, double ho2, double fa2, double fr2,
-                              double& num, double& den) {
-  // number of individuals
-  double n_pair[2] = {n1 / 2.0, n2 / 2.0};
-  double sho[2] = {ho1, ho2};
-  // sample size and het_obs means
-  int valid = 0;
-  double nsum = 0.0, inv_nsum = 0.0;
-  double ho_sum = 0.0;
-  for (int j = 0; j < 2; ++j) {
-    if (!std::isnan(n_pair[j])) {
-      valid++;
-      ho_sum += sho[j];
-      nsum += 1.0;
-      inv_nsum += 1.0 / n_pair[j];
-    }
-  }
-  double np = valid;
-  double mn = (inv_nsum > 0) ? nsum / inv_nsum : NA_REAL;
-  double mHo = ho_sum / valid;
+// Nei 1987 (as in hierfstat::pairwise.neifst()) and Weir and Cockerham
+// 1984 (as in hierfstat::pairwise.WCfst()).
+//
+// Each locus of a pair needs several divisions, which dominate the cost when
+// there are many pairs of populations. The terms that depend on a single
+// population (e.g. 1 / n, the squared frequencies) are computed once per
+// population and locus (see pairwise_fst_blocks()), and the arithmetic of
+// each pair is split into the terms that depend only on the sample sizes of
+// the two populations (fst_nei87_n_terms(), fst_wc84_n_terms()) and those
+// that depend on the frequencies (fst_nei87_num_den(), fst_wc84_num_den()).
+// Every value is computed with the same operations, in the same order and on
+// the same values as in the original formulae (a loop over the two
+// populations), so results are identical to the last bit. Some divisions are
+// replaced by exact equivalents: a division by a constant power of two by a
+// multiplication (x / 2.0 and x * 0.5 give the same double), and Nei87's
+// mHo / (2 * mn * np) by half of mHo / (2 * mn), as np = 2 (scaling by a
+// power of two commutes with rounding, except for subnormal numbers, which
+// these ratios of counts never are). Sample sizes are counts (never NaN), so
+// both populations always count as valid in the original loops (np = r = 2).
+
+// Nei87, terms that depend only on the sample sizes: inv1 and inv2 are
+// 1 / (n / 2), the inverse of the number of individuals of each population
+// (n is the number of valid alleles); returns 2 * mn and mn / (mn - 1),
+// where mn is the harmonic mean of the numbers of individuals
+FST_ALWAYS_INLINE void fst_nei87_n_terms(double inv1, double inv2,
+                                         double& two_mn, double& mn_ratio) {
+  // the original sums 1 / n_pair over the valid populations (both, as n is
+  // never NaN), starting from 0 (0 + x is x, as x > 0), and sets mn to NA if
+  // the sum is not positive, which never happens (1 / n_pair is positive,
+  // or infinite if n = 0)
+  double inv_nsum = inv1 + inv2;
+  double mn = 2.0 / inv_nsum;
+  mn_ratio = mn / (mn - 1.0);
+  two_mn = 2.0 * mn;
+}
+
+// Nei87, numerator and denominator from the terms of each population (ho
+// the observed heterozygosity, fa and fr the alternative and reference
+// allele frequencies, fa_sq and fr_sq their squares) and the sample size
+// terms of the pair (see fst_nei87_n_terms())
+FST_ALWAYS_INLINE void fst_nei87_num_den(double ho1, double fa1, double fr1,
+                                         double fa_sq1, double fr_sq1,
+                                         double ho2, double fa2, double fr2,
+                                         double fa_sq2, double fr_sq2,
+                                         double two_mn, double mn_ratio,
+                                         double& num, double& den) {
+  // mean observed heterozygosity (over the np = 2 populations)
+  double mHo = (ho1 + ho2) / 2.0;
   // mean sum of squared frequencies
-  double sp2a = fa1 * fa1 + fa2 * fa2;
-  double sp2r = fr1 * fr1 + fr2 * fr2;
+  double sp2a = fa_sq1 + fa_sq2;
+  double sp2r = fr_sq1 + fr_sq2;
   double sp2 = sp2a + sp2r;
   double msp2 = sp2 / 2.0;
   // squared mean frequencies
   double freqAm = (fa1 + fa2) / 2.0;
   double freqRm = (fr1 + fr2) / 2.0;
   double mp2 = freqAm * freqAm + freqRm * freqRm;
-  double mHs = mn / (mn - 1.0) * (1.0 - msp2 - mHo / (2.0 * mn));
-  double Ht = 1.0 - mp2 + mHs / (mn * np) - mHo / (2.0 * mn * np);
+  // mHo / (2 * mn), used twice: the original also divides mHo by
+  // 2 * mn * np, which is this value divided by 2 (exactly)
+  double ho_term = mHo / two_mn;
+  double mHs = mn_ratio * (1.0 - msp2 - ho_term);
+  // mn * np is 2 * mn
+  double Ht = 1.0 - mp2 + mHs / two_mn - ho_term / 2.0;
   double Dst = Ht - mHs;
-  double Dstp = (np / (np - 1.0)) * Dst;
+  // np / (np - 1) is 2
+  double Dstp = 2.0 * Dst;
   double Htp = mHs + Dstp;
   num = Dstp;
   den = Htp;
 }
 
-// Weir and Cockerham 1984 (as in hierfstat::pairwise.WCfst()); an is the
-// number of valid alleles, p the alternative allele frequency, and h the
-// observed heterozygosity
-inline void fst_wc84_num_den(double an1, double p1, double h1,
-                             double an2, double p2, double h2,
-                             double& num, double& den) {
-  const int r = 2; // number of populations
-  double n_ind[2] = {an1 / 2.0, an2 / 2.0};
-  double p[2] = {p1, p2};
-  double h[2] = {h1, h2};
-  double sum_n = 0.0, sum_sq = 0.0;
-  for (int j = 0; j < r; ++j) {
-    sum_n += n_ind[j];
-    sum_sq += n_ind[j] * n_ind[j];
-  }
-  double n_total = sum_n;
-  double n_bar = sum_n / r;
-  double n_c = (sum_n - sum_sq / sum_n) / (r - 1);
-  double sum_pn = 0.0, sum_sq_diff = 0.0, sum_h = 0.0;
-  for (int j = 0; j < r; ++j) {
-    sum_pn += p[j] * n_ind[j];
-    sum_h += h[j] * n_ind[j];
-  }
-  double p_bar = sum_pn / n_total;
-  double h_bar = sum_h / n_total;
-  for (int j = 0; j < r; ++j) {
-    double diff = p[j] - p_bar;
-    sum_sq_diff += diff * diff * n_ind[j];
-  }
-  double s2 = sum_sq_diff / (n_bar * (r - 1));
-  double a = n_bar / n_c * (s2 -
-    (1.0 / (n_bar - 1.0)) *
-    (p_bar * (1 - p_bar) - ((r - 1.0) / r) * s2 - h_bar / 4.0));
-  double b = n_bar / (n_bar - 1.0) *
-    (p_bar * (1 - p_bar) - ((r - 1.0) / r) * s2 -
-    ((2 * n_bar - 1.0) / (4.0 * n_bar)) * h_bar);
+// WC84, terms that depend only on the sample sizes: n1 and n2 are the
+// numbers of individuals (n / 2, where n is the number of valid alleles),
+// n_sq1 and n_sq2 their squares; returns their sum, their mean n_bar,
+// n_bar / n_c, 1 / (n_bar - 1), n_bar / (n_bar - 1) and
+// (2 * n_bar - 1) / (4 * n_bar)
+FST_ALWAYS_INLINE void fst_wc84_n_terms(double n1, double n2, double n_sq1,
+                                        double n_sq2, double& sum_n,
+                                        double& n_bar, double& nbar_nc,
+                                        double& inv_nbar1, double& nbar_nbar1,
+                                        double& h_coef) {
+  // the original sums over the r = 2 populations, starting from 0 (0 + x is
+  // x, as x >= 0)
+  sum_n = n1 + n2;
+  double sum_sq = n_sq1 + n_sq2;
+  n_bar = sum_n / 2.0;
+  // (r - 1) is 1
+  double n_c = sum_n - sum_sq / sum_n;
+  nbar_nc = n_bar / n_c;
+  inv_nbar1 = 1.0 / (n_bar - 1.0);
+  nbar_nbar1 = n_bar / (n_bar - 1.0);
+  h_coef = (2.0 * n_bar - 1.0) / (4.0 * n_bar);
+}
+
+// WC84, numerator and denominator from the terms of each population (n the
+// number of individuals, p the alternative allele frequency, pn = p * n and
+// hn = h * n, where h is the observed heterozygosity) and the sample size
+// terms of the pair (see fst_wc84_n_terms())
+FST_ALWAYS_INLINE void fst_wc84_num_den(double n1, double p1, double pn1,
+                                        double hn1, double n2, double p2,
+                                        double pn2, double hn2, double sum_n,
+                                        double n_bar, double nbar_nc,
+                                        double inv_nbar1, double nbar_nbar1,
+                                        double h_coef, double& num,
+                                        double& den) {
+  // means weighted by sample size
+  double p_bar = (pn1 + pn2) / sum_n;
+  double h_bar = (hn1 + hn2) / sum_n;
+  double diff1 = p1 - p_bar;
+  double diff2 = p2 - p_bar;
+  double sum_sq_diff = diff1 * diff1 * n1 + diff2 * diff2 * n2;
+  // (r - 1) is 1, and (r - 1) / r is 0.5
+  double s2 = sum_sq_diff / n_bar;
+  double a = nbar_nc * (s2 -
+    inv_nbar1 * (p_bar * (1 - p_bar) - 0.5 * s2 - h_bar / 4.0));
+  double b = nbar_nbar1 *
+    (p_bar * (1 - p_bar) - 0.5 * s2 - h_coef * h_bar);
   double c = h_bar / 2.0;
   num = a;
   den = a + b + c;
+}
+
+// Nei87 and WC84 at locus jj of a pair, from the terms of its two groups
+// (t1 and t2, with bs loci per term, as stored by pairwise_fst_blocks())
+FST_ALWAYS_INLINE void fst_nei87_locus(const double* t1, const double* t2,
+                                       size_t bs, size_t jj, double& num,
+                                       double& den) {
+  double two_mn, mn_ratio;
+  fst_nei87_n_terms(t1[jj], t2[jj], two_mn, mn_ratio);
+  fst_nei87_num_den(t1[bs + jj], t1[2 * bs + jj], t1[3 * bs + jj],
+                    t1[4 * bs + jj], t1[5 * bs + jj],
+                    t2[bs + jj], t2[2 * bs + jj], t2[3 * bs + jj],
+                    t2[4 * bs + jj], t2[5 * bs + jj],
+                    two_mn, mn_ratio, num, den);
+}
+
+FST_ALWAYS_INLINE void fst_wc84_locus(const double* t1, const double* t2,
+                                      size_t bs, size_t jj, double& num,
+                                      double& den) {
+  double sum_n, n_bar, nbar_nc, inv_nbar1, nbar_nbar1, h_coef;
+  fst_wc84_n_terms(t1[jj], t2[jj], t1[bs + jj], t2[bs + jj], sum_n, n_bar,
+                   nbar_nc, inv_nbar1, nbar_nbar1, h_coef);
+  fst_wc84_num_den(t1[jj], t1[2 * bs + jj], t1[3 * bs + jj], t1[4 * bs + jj],
+                   t2[jj], t2[2 * bs + jj], t2[3 * bs + jj], t2[4 * bs + jj],
+                   sum_n, n_bar, nbar_nc, inv_nbar1, nbar_nbar1, h_coef,
+                   num, den);
 }
 
 /******************************************************************************/
@@ -116,6 +191,17 @@ inline int fst_method_id(std::string method) {
   }
   stop("method should be one of 'Hudson', 'Nei87' or 'WC84'");
   return -1; // never reached
+}
+
+// the number of terms stored for each group and locus by each method (see
+// pairwise_fst_blocks())
+inline size_t fst_n_group_terms(int method_id) {
+  if (method_id == 0) {
+    return 3; // Hudson
+  } else if (method_id == 1) {
+    return 6; // Nei87
+  }
+  return 5; // WC84
 }
 
 // convert the pairs of groups to 0-based indices, checking them
@@ -142,19 +228,30 @@ inline void fst_pairs(const IntegerMatrix& pairwise_combn, size_t ngroups,
  *
  * @details Loci are processed in blocks of `block_size` loci: for each
  *   block, we first summarise the genotypes of each group (in parallel over
- *   loci, with GroupedSummariesDipPseudo::block_sums()), storing the
- *   frequencies, the number of valid alleles and the within-group term of
- *   each group, and then compute the numerator and denominator of Fst for
- *   every pair of groups (in parallel over pairs), with the method's
- *   formula (Hudson: Bhatia et al. 2013; Nei87: Nei 1987, as
- *   hierfstat::pairwise.neifst(); WC84: Weir & Cockerham 1984, as
- *   hierfstat::pairwise.WCfst()). For each pair, consume(k, j0, nb, num,
- *   den) is then called with the numerators and denominators of the nb loci
- *   of the block (starting at locus j0); as each pair is handled by a single
- *   thread, and blocks are processed in order, consume() sees the loci of
- *   each pair in order, so sums accumulated by it do not depend on the
- *   number of cores or on the block size. Memory use is limited to the block
- *   summaries, as we never store the full loci x groups summaries.
+ *   loci, with GroupedSummariesDipPseudo::block_sums()), storing the terms
+ *   of each group that the method needs (see fst_n_group_terms(): e.g. the
+ *   frequencies and the within-group term for Hudson; for Nei87 and WC84,
+ *   also the terms derived from the sample size, such as 1 / n, so that
+ *   they are computed once per group rather than once per pair), and then
+ *   compute the numerator and denominator of Fst for every pair of groups
+ *   (in parallel over pairs), with the method's formula (Hudson: Bhatia et
+ *   al. 2013; Nei87: Nei 1987, as hierfstat::pairwise.neifst(); WC84: Weir
+ *   & Cockerham 1984, as hierfstat::pairwise.WCfst()). For Nei87 and WC84,
+ *   most divisions are in the terms that depend only on the sample sizes of
+ *   the two groups, which are the same at most loci: these terms are
+ *   computed once per pair and block for the most common sample size of
+ *   each group, and again only at the loci where a sample size differs
+ *   (unless there are many such loci, e.g. with much missing data). Loci
+ *   are processed with SIMD instructions where possible. Every value is
+ *   computed with the same operations on the same values as in the
+ *   original formulae, so results are identical whatever the path, the
+ *   block size and the number of cores. For each pair, consume(k, j0, nb,
+ *   num, den) is then called with the numerators and denominators of the nb
+ *   loci of the block (starting at locus j0); as each pair is handled by a
+ *   single thread, and blocks are processed in order, consume() sees the
+ *   loci of each pair in order, so sums accumulated by it do not depend on
+ *   the number of cores or on the block size. Memory use is limited to the
+ *   block summaries, as we never store the full loci x groups summaries.
  *
  *   References: Bhatia G, Patterson N, Sankararaman S, Price AL (2013)
  *   Estimating and interpreting FST: the impact of rare variants. Genome
@@ -182,71 +279,181 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
   size_t ngroups = summ.ngroups();
   size_t n_combn = pop1.size();
 
-  // summaries of the current block of loci; each array is stored by group,
-  // with the loci of the block contiguous for each group (i.e. element
-  // [g * bs + jj] is group g, locus jj of the block)
+  // per-group terms of the current block of loci (see fst_n_group_terms()):
+  // the terms of each group are contiguous, and each term is stored for the
+  // loci of the block (i.e. element [(g * n_terms + t) * bs + jj] is term t
+  // of group g, locus jj of the block)
   size_t bs = std::min((size_t) block_size, std::max(m, (size_t) 1));
-  std::vector<double> b_freq_alt(ngroups * bs), b_freq_ref(ngroups * bs);
-  std::vector<double> b_n(ngroups * bs), b_het(ngroups * bs);
+  size_t n_terms = fst_n_group_terms(method_id);
+  std::vector<double> b_terms(ngroups * n_terms * bs);
+  // for Nei87 and WC84, the reference sample size term of each group in the
+  // block, and the loci where its sample size differs (see below)
+  std::vector<double> ref_size(ngroups);
+  std::vector<std::vector<size_t> > other_loci(ngroups);
 
   for (size_t j0 = 0; j0 < m; j0 += bs) {
     // number of loci in this block
     size_t nb = std::min(bs, m - j0);
 
     // summarise each locus in the block by group (in parallel), and store
-    // the summaries of locus j0 + jj from the sums of its groups
+    // the terms of each group at locus j0 + jj from its sums
     summ.block_sums(j0, nb, ncores, [&]() {
       return [&](size_t jj, const double* alt_sum, const double* n_alleles,
                  const double* het2) {
         for (size_t g = 0; g < ngroups; g++) {
-          size_t k = g * bs + jj;
+          // the terms of group g at this locus (one every bs elements)
+          double* t = &b_terms[g * n_terms * bs + jj];
           double freq_alt = alt_sum[g] / n_alleles[g];
           double freq_ref = 1 - freq_alt;
-          b_freq_alt[k] = freq_alt;
-          b_freq_ref[k] = freq_ref;
-          b_n[k] = n_alleles[g];
           if (method_id == 0) {
-            // for Hudson, we store the within population term
-            // (freq_alt * freq_ref) / (n - 1) instead of het_obs (which is
-            // not needed), so that it is computed once per group
-            b_het[k] = (freq_alt * freq_ref) / (n_alleles[g] - 1);
+            // Hudson: the frequencies and the within population term
+            // (freq_alt * freq_ref) / (n - 1)
+            t[0] = freq_alt;
+            t[bs] = freq_ref;
+            t[2 * bs] = (freq_alt * freq_ref) / (n_alleles[g] - 1);
+          } else if (method_id == 1) {
+            // Nei87: the inverse of the number of individuals, the observed
+            // heterozygosity, the frequencies and their squares
+            t[0] = 1.0 / (n_alleles[g] / 2.0);
+            t[bs] = het2[g] / n_alleles[g];
+            t[2 * bs] = freq_alt;
+            t[3 * bs] = freq_ref;
+            t[4 * bs] = freq_alt * freq_alt;
+            t[5 * bs] = freq_ref * freq_ref;
           } else {
-            b_het[k] = het2[g] / n_alleles[g];
+            // WC84: the number of individuals and its square, the
+            // frequency, and the frequency and the observed heterozygosity
+            // multiplied by the number of individuals
+            double n_ind = n_alleles[g] / 2.0;
+            t[0] = n_ind;
+            t[bs] = n_ind * n_ind;
+            t[2 * bs] = freq_alt;
+            t[3 * bs] = freq_alt * n_ind;
+            t[4 * bs] = (het2[g] / n_alleles[g]) * n_ind;
           }
         }
       };
     });
 
-    // now compute fst for each pair of groups; each pair is handled by a
-    // single thread
+    // now compute fst for each pair of groups
 #pragma omp parallel num_threads(ncores)
 {
     // per-thread buffers for the numerators and denominators of the block
     std::vector<double> num(bs), den(bs);
-#pragma omp for schedule(dynamic, 16)
-    for (size_t k = 0; k < n_combn; k++) {
-      const double* fa1 = &b_freq_alt[pop1[k] * bs];
-      const double* fa2 = &b_freq_alt[pop2[k] * bs];
-      const double* fr1 = &b_freq_ref[pop1[k] * bs];
-      const double* fr2 = &b_freq_ref[pop2[k] * bs];
-      const double* n1 = &b_n[pop1[k] * bs];
-      const double* n2 = &b_n[pop2[k] * bs];
-      const double* h1 = &b_het[pop1[k] * bs];
-      const double* h2 = &b_het[pop2[k] * bs];
-      for (size_t jj = 0; jj < nb; jj++) {
-        if (method_id == 0) {
-          fst_hudson_num_den(fa1[jj], fr1[jj], h1[jj], fa2[jj], fr2[jj],
-                             h2[jj], num[jj], den[jj]);
-        } else if (method_id == 1) {
-          fst_nei87_num_den(n1[jj], h1[jj], fa1[jj], fr1[jj],
-                            n2[jj], h2[jj], fa2[jj], fr2[jj],
-                            num[jj], den[jj]);
-        } else {
-          fst_wc84_num_den(n1[jj], fa1[jj], h1[jj], n2[jj], fa2[jj], h2[jj],
-                           num[jj], den[jj]);
+    double* p_num = num.data();
+    double* p_den = den.data();
+
+    if (method_id != 0) {
+      // Nei87 and WC84: the terms of a pair that depend only on the sample
+      // sizes take most of the divisions, and sample sizes are the same at
+      // most loci (all those with no missing genotypes). For each group, we
+      // find the sample size of most loci of the block (term 0 is a
+      // function of the sample size; Boyer-Moore majority vote), and the
+      // loci where it differs: pairs then compute the sample size terms
+      // once for these reference sizes, and again only at the loci listed
+      // for either group (see below)
+#pragma omp for
+      for (size_t g = 0; g < ngroups; g++) {
+        const double* t0 = &b_terms[g * n_terms * bs];
+        double cand = t0[0];
+        size_t votes = 0;
+        for (size_t jj = 0; jj < nb; jj++) {
+          if (votes == 0) {
+            cand = t0[jj];
+            votes = 1;
+          } else if (t0[jj] == cand) {
+            votes++;
+          } else {
+            votes--;
+          }
+        }
+        ref_size[g] = cand;
+        other_loci[g].clear();
+        for (size_t jj = 0; jj < nb; jj++) {
+          if (t0[jj] != cand) other_loci[g].push_back(jj);
         }
       }
-      consume(k, j0, nb, num.data(), den.data());
+      // (implicit barrier: every group is done before the pairs start)
+    }
+
+    // each pair is handled by a single thread
+#pragma omp for schedule(dynamic, 16)
+    for (size_t k = 0; k < n_combn; k++) {
+      // the terms of the two groups of the pair
+      const double* t1 = &b_terms[pop1[k] * n_terms * bs];
+      const double* t2 = &b_terms[pop2[k] * n_terms * bs];
+      // loci where the sample size of either group differs from its
+      // reference size
+      const std::vector<size_t>& other1 = other_loci[pop1[k]];
+      const std::vector<size_t>& other2 = other_loci[pop2[k]];
+      // use the terms of the reference sizes unless more than an eighth of
+      // the loci would need to be computed again (each locus then costs
+      // about twice as much)
+      bool use_ref = (other1.size() + other2.size()) <= nb / 8;
+      if (method_id == 0) {
+#pragma omp simd
+        for (size_t jj = 0; jj < nb; jj++) {
+          fst_hudson_num_den(t1[jj], t1[bs + jj], t1[2 * bs + jj],
+                             t2[jj], t2[bs + jj], t2[2 * bs + jj],
+                             p_num[jj], p_den[jj]);
+        }
+      } else if (method_id == 1 && use_ref) {
+        // the sample size terms of the reference sizes, used at every locus
+        // (loci are independent, so they are processed with SIMD
+        // instructions, which give the same results)
+        double two_mn, mn_ratio;
+        fst_nei87_n_terms(ref_size[pop1[k]], ref_size[pop2[k]], two_mn,
+                          mn_ratio);
+#pragma omp simd
+        for (size_t jj = 0; jj < nb; jj++) {
+          fst_nei87_num_den(t1[bs + jj], t1[2 * bs + jj], t1[3 * bs + jj],
+                            t1[4 * bs + jj], t1[5 * bs + jj],
+                            t2[bs + jj], t2[2 * bs + jj], t2[3 * bs + jj],
+                            t2[4 * bs + jj], t2[5 * bs + jj],
+                            two_mn, mn_ratio, p_num[jj], p_den[jj]);
+        }
+        // then computed again where a sample size differs (a locus listed
+        // for both groups is computed twice, with the same result)
+        for (size_t jj : other1) {
+          fst_nei87_locus(t1, t2, bs, jj, p_num[jj], p_den[jj]);
+        }
+        for (size_t jj : other2) {
+          fst_nei87_locus(t1, t2, bs, jj, p_num[jj], p_den[jj]);
+        }
+      } else if (method_id == 1) {
+        // the sample size terms of every locus
+#pragma omp simd
+        for (size_t jj = 0; jj < nb; jj++) {
+          fst_nei87_locus(t1, t2, bs, jj, p_num[jj], p_den[jj]);
+        }
+      } else if (use_ref) {
+        // WC84, as Nei87 above
+        double sum_n, n_bar, nbar_nc, inv_nbar1, nbar_nbar1, h_coef;
+        double n1 = ref_size[pop1[k]], n2 = ref_size[pop2[k]];
+        fst_wc84_n_terms(n1, n2, n1 * n1, n2 * n2, sum_n, n_bar, nbar_nc,
+                         inv_nbar1, nbar_nbar1, h_coef);
+#pragma omp simd
+        for (size_t jj = 0; jj < nb; jj++) {
+          fst_wc84_num_den(t1[jj], t1[2 * bs + jj], t1[3 * bs + jj],
+                           t1[4 * bs + jj],
+                           t2[jj], t2[2 * bs + jj], t2[3 * bs + jj],
+                           t2[4 * bs + jj],
+                           sum_n, n_bar, nbar_nc, inv_nbar1, nbar_nbar1,
+                           h_coef, p_num[jj], p_den[jj]);
+        }
+        for (size_t jj : other1) {
+          fst_wc84_locus(t1, t2, bs, jj, p_num[jj], p_den[jj]);
+        }
+        for (size_t jj : other2) {
+          fst_wc84_locus(t1, t2, bs, jj, p_num[jj], p_den[jj]);
+        }
+      } else {
+#pragma omp simd
+        for (size_t jj = 0; jj < nb; jj++) {
+          fst_wc84_locus(t1, t2, bs, jj, p_num[jj], p_den[jj]);
+        }
+      }
+      consume(k, j0, nb, p_num, p_den);
     }
 }
   }

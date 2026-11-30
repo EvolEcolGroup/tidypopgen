@@ -101,6 +101,9 @@
 * `is_loci_table_ordered()`, run by `loci_ld_prune()`, `loci_ld_clump()`,
   `gt_update_backingfile()` and other functions, is much faster on data with
   millions of chromosomes or contigs (e.g. RAD loci), named or integer
+* `pairwise_pop_fst()` with `method = "Nei87"` or `"WC84"`, and the windows,
+  PBS and jackknife functions built on it, are 2 to 3 times faster with many
+  populations (identical results)
 
 ## Bug fixes
 
