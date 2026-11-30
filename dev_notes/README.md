@@ -16,7 +16,7 @@ They were in `data-raw/dev_notes/` until 19 Nov 2026. Start with
 
 | File | What it is |
 |---|---|
-| `gt_pca.md` | `gt_pca()` and `predict()`: PCA and projection with missing genotypes as PLINK 1.9 and by least squares, the two engines (BLAS and Eigen), the timings against PLINK and `gt_pca_partialSVD()`; the analyses that need complete genotypes and the missing-genotype checks; DAPC and pcadapt on the PCA of missing genotypes (locus loadings by regression), with the HGDP650 benchmarks. |
+| `gt_pca.md` | `gt_pca()` and `predict()`: PCA and projection with missing genotypes as PLINK 1.9 and by least squares, the engines (BLAS in double precision, OpenBLAS and Eigen in single precision) and where the time goes on the AADR, the timings against PLINK and `gt_pca_partialSVD()` (scripts and results in `gt_pca/`); the analyses that need complete genotypes and the missing-genotype checks; DAPC and pcadapt on the PCA of missing genotypes (locus loadings by regression), with the HGDP650 benchmarks. |
 | `ld_missing.md` | `loci_ld_clump()` and `loci_ld_prune()` with missing genotypes (r^2 over the individuals genotyped at both loci, as PLINK): decisions, the bit-packed kernel, the chromosomes in parallel (one C++ call, ring buffer for pruning), validation against PLINK and bigsnpr, HGDP650, SGDP and RAD numbers. |
 
 ## Reviews

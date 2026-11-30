@@ -1,0 +1,34 @@
+== times (s): median (min-max), n runs
+    data   engine n_cores label                    elapsed
+ aadr30k  default       8   dev 781.55 (781.28-781.82) n=2
+ aadr30k  default       8   new 537.07 (536.62-537.52) n=2
+ aadr30k  default      23   dev 835.60 (835.60-835.60) n=1
+ aadr30k  default      23   new 392.02 (392.02-392.02) n=1
+  aadr4k     blas       8   new    56.58 (56.58-56.58) n=1
+  aadr4k  default       8   dev    56.78 (56.53-57.45) n=3
+  aadr4k  default       8   new    34.59 (34.16-34.73) n=3
+  aadr4k internal       8   dev    83.48 (83.48-83.48) n=1
+  aadr4k internal       8   new    77.65 (77.65-77.65) n=1
+ hgdp650     blas       8   new       3.21 (3.21-3.21) n=1
+ hgdp650  default       8   dev       3.09 (3.07-3.09) n=3
+ hgdp650  default       8   new       2.31 (2.29-2.31) n=3
+ hgdp650 internal       8   dev       9.30 (9.30-9.30) n=1
+ hgdp650 internal       8   new       9.02 (9.02-9.02) n=1
+
+== ratios new/dev of the medians (default engine)
+hgdp650, 8 threads: 0.748 (dev 3.1 s, new 2.3 s)
+aadr4k, 8 threads: 0.609 (dev 56.8 s, new 34.6 s)
+aadr30k, 8 threads: 0.687 (dev 781.5 s, new 537.1 s)
+aadr30k, 23 threads: 0.469 (dev 835.6 s, new 392.0 s)
+
+== identity
+hgdp650 : new 'blas' = dev default: TRUE ; new 'internal' = dev 'internal': TRUE ; new default 8 = 23 threads: NA 
+aadr4k : new 'blas' = dev default: TRUE ; new 'internal' = dev 'internal': TRUE ; new default 8 = 23 threads: NA 
+aadr30k : new 'blas' = dev default: NA ; new 'internal' = dev 'internal': NA ; new default 8 = 23 threads: FALSE 
+
+== single precision (new default) against double (dev default)
+hgdp650 : d relative diff, max 1.6e-08 ; scores, max |diff| / SD of the PC: 3.7e-08 3.6e-08 6.9e-08 1.2e-07 2.8e-07 7.6e-07 1.6e-06 1.3e-07 1.7e-06 1e-06 
+aadr4k : d relative diff, max 2.9e-09 ; scores, max |diff| / SD of the PC: 1.6e-08 1.9e-08 2.3e-08 8.4e-08 3.3e-08 2.4e-07 1e-07 1.3e-07 4e-07 8.7e-07 
+aadr30k : d relative diff, max 1.8e-09 ; scores, max |diff| / SD of the PC: 1.4e-08 1.3e-08 2.4e-08 1.4e-07 2e-07 2.4e-07 1.7e-07 2e-07 3.5e-07 5.7e-07 
+
+[exited with code 0]

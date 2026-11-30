@@ -1,11 +1,12 @@
 # tidypopgen: handover
 
 Updated 2026-11-30 (laptopX1 and manica01: eight overnight speed-up PRs,
-#258-#265, opened and timed on manica01, waiting for review; tidypopgen-1d's
-single-precision GRM is PR #257. Earlier, 29 Nov: LD pruning and clumping
-across chromosomes, merged by PR #255; `is_loci_table_ordered()`, PR #256;
-thread management, PR #254; the C++ review, PR #253. 27 Nov: 1.1.0
-accepted by CRAN, tagged `v1.1.0`; `main` is the release (#249)). Rewritten on
+#258-#265, opened and timed on manica01, waiting for review; the PCA in
+single precision with OpenBLAS, PR #257 (29 Nov), also waiting. Earlier,
+29 Nov: LD pruning and clumping across chromosomes, merged by PR #255;
+`is_loci_table_ordered()`, PR #256; thread management, PR #254; the C++
+review, PR #253. 27 Nov: 1.1.0 accepted by CRAN, tagged `v1.1.0`; `main`
+is the release (#249)). Rewritten on
 `dev` from the copy of 26-27 Nov on `sex_chromosomes` (itself from the
 23 Nov copy on `split_plan`): merge the living documents by hand when those
 branches reach `dev`. Some documents named below are only on those
@@ -19,6 +20,7 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
+| `grm_single_precision` | `gt_pca()` and `pairwise_grm()` in single precision with OpenBLAS (`engine = "blas_single"`), early stop on empty pairs (PR #257, 1.1.0.9006); see task 0 | `dev` at `28d374d9` | yes | no |
 | `speed_pcadapt` | PR #258: `gt_pcadapt()` own t-scores and parallel robust distances (1.7-5x); `dev_notes/speed_pcadapt.md` | `dev` at `28d374d9` | yes | no |
 | `speed_pairwise` | PR #259: IBS / allele sharing AVX2, threads with few individuals, weighted IBS (2-4x); `speed_pairwise.md` | `dev` at `28d374d9` | yes | no |
 | `speed_autosomes` | PR #260: chromosome types of millions of contigs (autosome filter 6.7x on RAD); `speed_many_loci.md` | `dev` at `28d374d9` | yes | no |
@@ -36,7 +38,38 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 ## Next tasks
 
-### 0. **P1** [review] The overnight speed-up PRs #258-#265
+### 0. **P1** [review] PR #257 and the overnight speed-up PRs #258-#265
+
+#### PR #257 (`grm_single_precision`, tidypopgen-1d)
+
+- **Branch `grm_single_precision`** (PR #257, from `dev` `28d374d9`, 1.1.0.9006;
+  design, decisions and numbers in `gt_pca.md`, "Single precision with
+  OpenBLAS, and the AADR"; scripts and results in `dev_notes/gt_pca/`):
+  - `e922e07a` counts the loci genotyped in both individuals before the
+    products, and `gt_pca()` stops at once on pairs with none (the full
+    AADR has 15,612: the error came after 825 s of products);
+  - `0e749d77`, `ee57b965`, `22e00578`: `engine = "blas_single"`,
+    OpenBLAS's `sgemm` found at run time in R's BLAS library (OpenBLAS
+    0.3.10 or later, threaded builds; not on Windows), on tiles of the GRM
+    shared among the package's threads, single precision over blocks of
+    1,024 loci summed in double; `"auto"` chooses it; `"blas"` stays
+    double;
+  - `17a8d663` gives `pairwise_grm(method = "plink")` the same `engine`;
+    `73278037` the option `tidypopgen.grm_engine`.
+- **Checks:** full suite passes (6,941, laptop); identical outputs to
+  `dev` with `"blas"` and (before `22e00578`) `"internal"`; single
+  precision within 1.5e-6 of a PC's SD on HGDP650 and the AADR; A/B on
+  manica01: the AADR's 16,161 individuals 836 -> 311 s on 23 threads and
+  782 -> 458 s on the 8 P-cores; 4,000 of them 0.59x, HGDP650 0.74x.
+  CI passes on the PR (the `blas_single` tests skip without OpenBLAS).
+- **Decided (Andrea, 30 Nov):** the two changes from the approved plan
+  stay: tiles on the package's threads (each calling OpenBLAS on one
+  thread) instead of capping the BLAS at the P-cores of hybrid CPUs; and
+  `"blas_single"` only with OpenBLAS (MKL, Accelerate, BLIS, FlexiBLAS
+  and Windows left for later, see `gt_pca.md`, open questions). Left:
+  Andrea's review and the merge.
+
+#### The overnight PRs #258-#265
 
 - **What:** eight PRs into `dev`, one area each, from the night of 29-30
   Nov (Andrea: "work through the list of possible speed ups, one area of
@@ -54,7 +87,9 @@ History is in `progress.md`; designs are in the topic documents listed in
   re-bump (.9007, ...) and merges of NEWS (items at the same place),
   `RcppExports` (`Rcpp::compileAttributes()`), and for #260/#261
   `dev_notes/speed_many_loci.md` (add/add: keep both sections). #262 and
-  #257 both change `src/gt_grm_plink.cpp` (different functions).
+  #257 both change `src/gt_grm_plink.cpp` (different functions: git
+  merges them; #257 conflicts with #262 in NEWS and `RcppExports`, with
+  #259 in NEWS only, as checked on 30 Nov with `git merge-tree`).
 - **Review fixes after the timing** (not re-timed: they only change buffer
   sizes or skip zero work): #258 `863c60cb`-`6f10ab75` (CodeRabbit: OGK
   scratch memory bounded to max(16 m bytes, 1 GB), docs, fixture), #259
@@ -156,7 +191,9 @@ History is in `progress.md`; designs are in the topic documents listed in
   (0.8 s per call on SGDP: pass FBM columns instead, ~40 functions);
   by-locus outputs of `pop_*()` (`Rcpp::no_init`, 5-7 s on RAD); the
   pairwise kernels for many individuals (task 6); the VCF merge candidates
-  (`vcf_merge.md`).
+  (`vcf_merge.md`); for users without OpenBLAS, an AVX2/FMA
+  single-precision kernel for the internal PCA engine (`gt_pca.md`,
+  open questions, on `grm_single_precision` until #257 is merged).
 - **How:** the overnight set-up is reusable: `$B/scripts/` (copies of
   `dev_notes/benchmarking/` with a `BENCH_EXTRA` hook for per-area suites),
   `$B/run_window.sh` and `$B/run_fifo.sh` (queue of windows, QUIET flag,
@@ -207,6 +244,18 @@ History is in `progress.md`; designs are in the topic documents listed in
   HGDP-sized data.
 
 ### 7. **P3** [cleanup] Branches and scratch files
+
+- PCA in single precision (29 Nov): the branch `grm_single_precision`
+  and its worktree `/media/andrea/annex/tmp/claude/tidypopgen/wt_grm_single`
+  after its PR is merged; on manica01, `~/project_temp/claude/tidypopgen/
+  grm_single/` (25 GB: the -O2 libraries of `dev` `da92c727`, `ee57b965`
+  and `22e00578`, backing files of the AADR's 16,161 and 4,000 that the
+  timings did not use (they read the full AADR in place), HGDP650, the
+  windows' results) and `pca_speed/` (4 GB:
+  the double and single GRMs of the 16,161 AADR individuals, perf
+  recordings, the stand-alone benchmarks); on the laptop's annex,
+  `tidypopgen/grm_single/` (test logs). Ask Andrea before deleting
+  (benchmark files).
 
 - Overnight speed-ups (30 Nov), after their PRs are merged: the branches
   `speed_*` (8, pushed), the worktrees in
