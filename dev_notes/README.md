@@ -37,6 +37,7 @@ They were in `data-raw/dev_notes/` until 19 Nov 2026. Start with
 | File | What it is |
 |---|---|
 | `speed_review_2026-11.md` | The November 2026 speed work (`speed`, `speed_extra`, `roh`): each commit, its timings and the further ideas. |
+| `speed_many_loci.md` | Overheads on data with millions of loci and contigs (overnight job of 29-30 Nov 2026): the classification of chromosome names and `gt_chromosome_types()` (`speed_autosomes`), and the population statistics kernel, whose x87 sums of infinite values took microcode assists (`speed_popstats`); design, checks, timings. |
 | `benchmarking.md` | How tidypopgen's compiled code is benchmarked: -O2 builds from `git archive`, the datasets (HGDP650, AADR-DG, SGDP, RAD, reader files), timing windows on manica01 (A B B A A B, pinned to the P-cores, output digests), instruction counts and hardware counters, code and data placement; the numbers of the C++ review; the memory check, a whole workflow on HGDP650 in 1 GB (`benchmarking/memory_check/`). Scripts and every result in `benchmarking/`. |
 | `thread_management.md` | How many threads a call uses (OpenMP, bigstatsr workers, the BLAS, xgboost): the audit of November 2026, the decisions (`tidypopgen_cores()`, `n_cores = 0`, the BLAS cap, which functions default to one core), and CPU/elapsed per function before and after, with the speed of 1 vs 3 cores (PR #254). Scripts and CSVs in `thread_management/`. |
 | `speed_accessors_guide.md` | A developer guide to the fast C++ accessors of the genotypes and how to write new kernels. |
