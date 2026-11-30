@@ -181,6 +181,9 @@ Loops limited by memory loads (the per-locus lookup-table engine
 popcounts per word) do not: between the builds of the review their loops
 moved, some from clean to straddling a line, with timings within 3% (LD
 clump and prune identical in windows 1 and 4).
+The window scan of clumping is the exception with few individuals (SGDP,
+50 genomes): there it was ~85% of the time and branch-bound, and placement
+moved it by 9%; since PR #267 it has no branch per locus (`ld_missing.md`).
 
 - When a kernel you did not change is slower, compare
   `perf stat -e cycles:u,instructions:u` and the disassembly of the two

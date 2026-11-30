@@ -95,6 +95,8 @@
 * `loci_ld_prune()` and `loci_ld_clump()` are much faster on data with many
   small chromosomes or contigs (e.g. RAD loci), which they no longer process
   one at a time from R
+* `loci_ld_clump()` is faster with few individuals (2.2-2.6 times on 50 SGDP
+  genomes) and with many loci per window (1.3 times on HGDP650)
 * `gt_pca(method = "random")` and `gt_pca_randomSVD()` keep bigstatsr's check
   of two levels of parallelism when given `fun_prod` or `fun_cprod` on 3
   cores or more, as their workers run these functions

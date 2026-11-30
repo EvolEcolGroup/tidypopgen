@@ -20,6 +20,7 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
+| `speed_clump_scan` | PR #267: LD clumping window scan without a branch per locus, lookup in the autosome filter, the four timed articles re-knitted (30 Nov): review and merge (squash) | `dev` at `e94dbd79` | yes | no |
 | `speed_pcadapt`, `speed_pairwise`, `speed_autosomes`, `speed_popstats`, `speed_dapc`, `speed_fst`, `speed_gloci`, `speed_x87` | PRs #258-#265, merged into `dev` (squash) on 30 Nov: delete (task 7; worktrees in `~/claude_scratch/tidypopgen_overnight/`) | `dev` at `28d374d9` | yes | yes |
 | `thread_management` | thread management, merged by PR #254 (`8f51b9a2`): delete (task 7) | `dev` at `d72ba056` | yes | yes |
 | `codereview_cpp` | the code review of the C++ code; merged by PR #253 (`d72ba056`): delete (task 1) | `dev` at `29603e19` | yes | yes |

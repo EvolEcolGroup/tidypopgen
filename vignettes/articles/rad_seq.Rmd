@@ -128,10 +128,10 @@ which is held in memory and saved in the `.gt` file:
 
 |options            | time_s| peak_memory_mb| loci_table_mb| bk_mb| gt_mb| sidecars_mb|
 |:------------------|------:|--------------:|-------------:|-----:|-----:|-----------:|
-|default            |   35.3|           3708|          2846|   924|   165|           0|
-|names_as_int       |   19.0|           2552|          1756|   924|   108|         748|
-|chromosomes_as_int |   19.7|           2410|          1751|   924|   125|         407|
-|both               |   13.1|           1188|           660|   924|    68|        1155|
+|default            |   34.9|           3709|          2846|   924|   165|           0|
+|names_as_int       |   19.2|           2553|          1756|   924|   108|         748|
+|chromosomes_as_int |   19.7|           2411|          1751|   924|   125|         407|
+|both               |   13.1|           1190|           660|   924|    68|        1155|
 
 
 
@@ -424,18 +424,18 @@ show_loci(rad_hits)
 
 |step                    | time_s| peak_memory_mb|
 |:-----------------------|------:|--------------:|
-|read_default            |  35.33|           3708|
-|read_names_as_int       |  19.05|           2552|
-|read_chromosomes_as_int |  19.65|           2410|
-|read_both_as_int        |  13.09|           1188|
-|load_default            |  17.82|           3755|
-|load_both_as_int        |   3.08|           1273|
-|loci_qc                 |   0.43|           1852|
-|scan                    |   0.07|            546|
-|lookup_first            |   0.69|            534|
-|lookup_again            |   0.11|            536|
-|lookup_chromosomes      |   0.02|            601|
-|restore                 |   0.40|            617|
+|read_default            |  34.92|           3709|
+|read_names_as_int       |  19.16|           2553|
+|read_chromosomes_as_int |  19.65|           2411|
+|read_both_as_int        |  13.09|           1190|
+|load_default            |  17.78|           3757|
+|load_both_as_int        |   3.07|           1274|
+|loci_qc                 |   0.44|           1853|
+|scan                    |   0.07|            547|
+|lookup_first            |   0.66|            536|
+|lookup_again            |   0.11|            537|
+|lookup_chromosomes      |   0.02|            602|
+|restore                 |   0.37|            618|
 
 
 

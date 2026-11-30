@@ -213,6 +213,17 @@ and a rerun of clumping; summaries and logs in
   pruning +43 -> +15 MB; clumping +63 -> +60 MB, and +73 -> +42 MB in
   contigs of 5 loci. The memory check (`benchmarking/memory_check/`)
   passes in 1 GB with identical hashes.
+- **Window scan without a branch per locus** (30 Nov, PR #267, `761bed39`):
+  with few individuals (one word per locus) clumping is ~85% window scan,
+  whose branch on the rank of each locus was mispredicted about half the
+  time (SGDP chr 1-2: 967M branch misses; dev 9% more cycles than
+  `e812c8d3` on a P-core with 5% fewer instructions). The extent of the
+  window is found first, then the loci are listed in the same order
+  without a branch. manica01, -O2, A B B A, identical loci kept: SGDP
+  (article, after MAF) 8 threads 8.5 -> 3.3 s, 20 threads 4.35 -> 2.0 s;
+  HGDP650 1/8/20 threads 1.94/0.31/0.21 -> 1.46/0.24/0.17 s; RAD and
+  AADR unchanged (2.8 s; 15.6-15.8 and 11.6 s). Scripts:
+  `~/project_temp/claude/tidypopgen/articles_2026-11-30/prof/` on manica01.
 
 ## Open questions
 

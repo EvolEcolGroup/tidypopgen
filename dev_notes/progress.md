@@ -4,6 +4,21 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-11-30 (manica01): articles re-timed; LD clumping window scan, PR #267
+
+- **Articles** (Andrea's request): benchmark_hgdp, big_data, rad_seq and
+  roh_hgdp knitted with dev (`e94dbd79`) against the 22 Nov build
+  (`e812c8d3`), A B B A: hgdp faster (3.3 -> 2.3 s), rad and roh the same,
+  big_data slower in `ld_clump` (+6%) and `indiv_report` (+0.15 s).
+- **Cause:** clumping's window scan (branch on each locus's rank, placement
+  sensitive on P-cores); `indiv_report`, the #250 autosome filter copying
+  the 20.7M-row loci table (accepted: Andrea, sub-second on huge data).
+- **Branch `speed_clump_scan`, PR #267** (1.1.0.9016): scan without a
+  branch (`761bed39`; SGDP 2.2-2.6x, HGDP 1.3x, RAD/AADR the same, loci
+  identical), `%in%` -> lookup in the filter (`feae15d1`), articles
+  re-knitted with the branch (`8d3011b4`; big_data steps 5.2 -> 3.5 s).
+  Full suite 6,849 passes. Topics: `ld_missing.md`, `benchmarking.md`.
+
 ## 2026-11-30 (laptopX1): PR #257's two changes from the plan confirmed
 
 - **Decision** (Andrea): `"blas_single"` only with OpenBLAS (>= 0.3.10,

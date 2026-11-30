@@ -381,20 +381,19 @@ List ld_r2_pairs_cpp(Environment BM,
  *   are set to -1.
  *
  * @param j0 the (0-based) locus to decide
- * @param ind_to_check the loci to compare it with
+ * @param ind_to_check,nb_check the loci to compare it with, and their number
  * @param lp,n the packed loci and the number of individuals (see ld_r2())
  * @param thr,min_shared,remove_insufficient see ld_linked()
  * @param p_keep the decisions (-1: not decided yet, 0: removed, 1: kept),
  *   read atomically
  * @return true if j0 is kept
  */
-PW_ALWAYS_INLINE bool ld_clump_decide_body(int j0,
-                                           std::vector<int>& ind_to_check,
-                                           const LdPlanes& lp, int64_t n,
-                                           double thr, int min_shared,
+PW_ALWAYS_INLINE bool ld_clump_decide_body(int j0, int* ind_to_check,
+                                           int nb_check, const LdPlanes& lp,
+                                           int64_t n, double thr,
+                                           int min_shared,
                                            bool remove_insufficient,
                                            int* p_keep) {
-  const int nb_check = ind_to_check.size();
   bool keep_j0 = true;
   bool all_checked = false;
   while (!all_checked) {
@@ -427,25 +426,25 @@ PW_ALWAYS_INLINE bool ld_clump_decide_body(int j0,
 
 // the decision on one locus, without and with POPCNT (the same code, see
 // ld_clump_decide_body()), chosen once per call of ld_clump_cpp()
-typedef bool (*LdClumpDecide)(int, std::vector<int>&, const LdPlanes&,
-                              int64_t, double, int, bool, int*);
+typedef bool (*LdClumpDecide)(int, int*, int, const LdPlanes&, int64_t,
+                              double, int, bool, int*);
 
-static bool ld_clump_decide_generic(int j0, std::vector<int>& ind_to_check,
+static bool ld_clump_decide_generic(int j0, int* ind_to_check, int nb_check,
                                     const LdPlanes& lp, int64_t n, double thr,
                                     int min_shared, bool remove_insufficient,
                                     int* p_keep) {
-  return ld_clump_decide_body(j0, ind_to_check, lp, n, thr, min_shared,
-                              remove_insufficient, p_keep);
+  return ld_clump_decide_body(j0, ind_to_check, nb_check, lp, n, thr,
+                              min_shared, remove_insufficient, p_keep);
 }
 
 #ifdef PW_X86_POPCNT
 __attribute__((target("popcnt")))
-static bool ld_clump_decide_popcnt(int j0, std::vector<int>& ind_to_check,
+static bool ld_clump_decide_popcnt(int j0, int* ind_to_check, int nb_check,
                                    const LdPlanes& lp, int64_t n, double thr,
                                    int min_shared, bool remove_insufficient,
                                    int* p_keep) {
-  return ld_clump_decide_body(j0, ind_to_check, lp, n, thr, min_shared,
-                              remove_insufficient, p_keep);
+  return ld_clump_decide_body(j0, ind_to_check, nb_check, lp, n, thr,
+                              min_shared, remove_insufficient, p_keep);
 }
 #endif
 
@@ -498,13 +497,39 @@ static void ld_done_polling(bool on_r_thread, int* n_done, int* stop_flag) {
 }
 
 /**
+ * @brief Adds locus j to the loci to compare with j0 if it is more
+ *   important (its rank r_j below r0) and not removed.
+ *
+ * @details Without a branch: j is always written at ind_to_check[nb], and
+ *   the count grows only if it qualifies. Whether a locus of the window is
+ *   more important is random, so a branch on it would be mispredicted about
+ *   half the time (this scan takes most of the time of clumping when there
+ *   are few individuals, e.g. 50 SGDP genomes).
+ *
+ * @return the new number of loci to compare with
+ */
+PW_ALWAYS_INLINE int ld_clump_candidate(int j, int r0, const int* p_rank,
+                                        const int* p_keep, int* ind_to_check,
+                                        int nb) {
+  int kj;
+  #pragma omp atomic read
+  kj = p_keep[j];
+  ind_to_check[nb] = j;
+  return nb + static_cast<int>((p_rank[j] < r0) & (kj != 0));
+}
+
+/**
  * @brief The decision of clumping on one locus of a chromosome (see
  *   ld_clump_cpp()).
  *
  * @details The more important loci within the window of j0 that are not
- *   removed (as bigsnpr's which_to_check()) are listed, and j0 is compared
- *   with them (see ld_clump_decide_body()); the decision is written to
- *   p_keep[j0]. All indices are within the chromosome.
+ *   removed (as bigsnpr's which_to_check()) are listed, nearest first and,
+ *   at each distance, the following locus before the preceding one; then j0
+ *   is compared with them (see ld_clump_decide_body()), and the decision is
+ *   written to p_keep[j0]. All indices are within the chromosome. The
+ *   extent of the window on each side is found first, so that the loop that
+ *   lists the loci has no test of positions, and no branch on each locus
+ *   (see ld_clump_candidate()).
  *
  * @param j0 the (0-based) locus to decide
  * @param m the number of loci of the chromosome
@@ -516,7 +541,8 @@ static void ld_done_polling(bool on_r_thread, int* n_done, int* stop_flag) {
  *   reads many of them for each locus), and the half width of the window
  * @param thr,min_shared,remove_insufficient see ld_linked()
  * @param p_keep the decisions (-1: not decided yet, 0: removed, 1: kept)
- * @param ind_to_check a buffer for the loci to compare j0 with
+ * @param ind_to_check a buffer for the loci to compare j0 with (at least
+ *   m - 1 values)
  * @param decide the decision on a locus, compiled for this CPU
  */
 PW_ALWAYS_INLINE void ld_clump_locus(int j0, int m, const LdPlanes& lp,
@@ -524,38 +550,38 @@ PW_ALWAYS_INLINE void ld_clump_locus(int j0, int m, const LdPlanes& lp,
                                      const double* pos, double size,
                                      double thr, int min_shared,
                                      bool remove_insufficient, int* p_keep,
-                                     std::vector<int>& ind_to_check,
+                                     int* ind_to_check,
                                      LdClumpDecide decide) {
-  // the more important loci within the window that are not removed (as
-  // bigsnpr's which_to_check())
-  ind_to_check.clear();
+  // the number of loci within the window after and before j0 (the loci of
+  // the window are those up to the first one out of it on each side)
   const double pos_min = pos[j0] - size;
   const double pos_max = pos[j0] + size;
-  bool not_min = true, not_max = true;
-  for (int d = 1; not_max || not_min; d++) {
-    if (not_max) {
-      const int j = j0 + d;
-      not_max = (j < m) && (pos[j] <= pos_max);
-      if (not_max && (p_rank[j0] > p_rank[j])) {
-        int kj;
-        #pragma omp atomic read
-        kj = p_keep[j];
-        if (kj != 0) ind_to_check.push_back(j);
-      }
-    }
-    if (not_min) {
-      const int j = j0 - d;
-      not_min = (j >= 0) && (pos[j] >= pos_min);
-      if (not_min && (p_rank[j0] > p_rank[j])) {
-        int kj;
-        #pragma omp atomic read
-        kj = p_keep[j];
-        if (kj != 0) ind_to_check.push_back(j);
-      }
-    }
+  int n_after = 0;
+  while ((j0 + n_after + 1 < m) && (pos[j0 + n_after + 1] <= pos_max)) {
+    n_after++;
+  }
+  int n_before = 0;
+  while ((j0 - n_before - 1 >= 0) && (pos[j0 - n_before - 1] >= pos_min)) {
+    n_before++;
+  }
+  // the more important loci within the window that are not removed (as
+  // bigsnpr's which_to_check()), in its order: at each distance d, j0 + d
+  // then j0 - d
+  const int r0 = p_rank[j0];
+  const int n_both = std::min(n_after, n_before);
+  int nb = 0;
+  for (int d = 1; d <= n_both; d++) {
+    nb = ld_clump_candidate(j0 + d, r0, p_rank, p_keep, ind_to_check, nb);
+    nb = ld_clump_candidate(j0 - d, r0, p_rank, p_keep, ind_to_check, nb);
+  }
+  for (int d = n_both + 1; d <= n_after; d++) {
+    nb = ld_clump_candidate(j0 + d, r0, p_rank, p_keep, ind_to_check, nb);
+  }
+  for (int d = n_both + 1; d <= n_before; d++) {
+    nb = ld_clump_candidate(j0 - d, r0, p_rank, p_keep, ind_to_check, nb);
   }
   // compare j0 with them
-  const bool keep_j0 = decide(j0, ind_to_check, lp, n, thr, min_shared,
+  const bool keep_j0 = decide(j0, ind_to_check, nb, lp, n, thr, min_shared,
                               remove_insufficient, p_keep);
   #pragma omp atomic write
   p_keep[j0] = keep_j0;
@@ -703,13 +729,17 @@ IntegerVector ld_clump_cpp(Environment BM,
     const int* c_rank = rank.data() + l0;
     int* c_keep = keep.data() + l0;
     // (a window holds fewer loci than the chromosome)
-    for (int th = 0; th < ncores; th++) to_check[th].reserve(mc);
+    for (int th = 0; th < ncores; th++) {
+      if (to_check[th].size() < static_cast<std::size_t>(mc)) {
+        to_check[th].resize(mc);
+      }
+    }
     #pragma omp parallel num_threads(ncores)
     {
 #ifdef _OPENMP
-      std::vector<int>& ind_to_check = to_check[omp_get_thread_num()];
+      int* ind_to_check = to_check[omp_get_thread_num()].data();
 #else
-      std::vector<int>& ind_to_check = to_check[0];
+      int* ind_to_check = to_check[0].data();
 #endif
       #pragma omp for schedule(dynamic, 1)
       for (int k = 0; k < mc; k++) {
@@ -743,7 +773,7 @@ IntegerVector ld_clump_cpp(Environment BM,
       small_lp[th].sum.resize(max_small);
       small_lp[th].ssq.resize(max_small);
       small_pos[th].resize(max_small);
-      to_check[th].reserve(max_small);
+      if (to_check[th].size() < max_small) to_check[th].resize(max_small);
     }
     #pragma omp parallel num_threads(ncores)
     {
@@ -755,7 +785,7 @@ IntegerVector ld_clump_cpp(Environment BM,
       const bool on_r_thread = th == 0;
       LdPlanes& lp = small_lp[th];
       std::vector<double>& cpos = small_pos[th];
-      std::vector<int>& ind_to_check = to_check[th];
+      int* ind_to_check = to_check[th].data();
       std::size_t n_decided = 0;
       #pragma omp for schedule(dynamic, 1) nowait
       for (std::size_t s = 0; s < small.size(); s++) {
