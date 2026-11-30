@@ -62,6 +62,60 @@
 #if defined(__GNUC__) && defined(__x86_64__)
 #define PW_X86_AVX2 1
 #include <immintrin.h>
+#include <cpuid.h>
+#endif
+
+#ifdef PW_X86_AVX2
+// Hybrid Intel CPUs (12th generation Core and later, Core Ultra) have cores
+// of two types: performance cores (P-cores) and efficient cores (E-cores,
+// Atom microarchitectures such as Gracemont). The E-cores run 256-bit AVX2
+// instructions as two 128-bit halves, and run the AVX2 kernels below more
+// slowly than the scalar ones (on an i9-13900, KING took 9.6 s with AVX2
+// against 7.2 s with the scalar kernel on one E-core of HGDP650, while a
+// P-core took 3.5 s with AVX2 against 4.7 s). The kernel is therefore
+// chosen for each unit of work (a tile of pairs, or a chunk of loci), by the
+// type of the core that runs it, see pw_bitpacked_counts().
+
+/**
+ * @brief Whether the CPU is a hybrid Intel one, which reports the type of
+ *   each core.
+ *
+ * @details CPUID.(EAX=7,ECX=0):EDX[15] (hybrid), with the core type leaf 0x1A
+ *   (Intel Software Developer's Manual, vol. 2A, CPUID). False on other CPUs
+ *   (AMD, Intel CPUs with one type of core), on which the bit is 0, and on
+ *   CPUs without leaf 0x1A.
+ *
+ * @return true on a hybrid CPU
+ */
+inline bool pw_cpu_is_hybrid() {
+  unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
+  if (__get_cpuid_max(0, nullptr) < 0x1A) {
+    return false;
+  }
+  if (!__get_cpuid_count(7, 0, &eax, &ebx, &ecx, &edx)) {
+    return false;
+  }
+  return ((edx >> 15) & 1u) != 0;
+}
+
+/**
+ * @brief Whether the calling thread runs on an E-core of a hybrid Intel CPU.
+ *
+ * @details The core type is in bits 31-24 of EAX of CPUID leaf 0x1A, for the
+ *   core that executes the instruction: 0x20 for an Intel Atom core (E-core),
+ *   0x40 for an Intel Core (P-core). Only called on hybrid CPUs (see
+ *   pw_cpu_is_hybrid()); costs a CPUID instruction (~100-200 cycles), so it
+ *   is called once per unit of work. The thread may be moved to another core
+ *   during the unit: the counts are the same with either kernel, only the
+ *   speed of that unit changes.
+ *
+ * @return true on an E-core (false on any other type)
+ */
+inline bool pw_on_e_core() {
+  unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
+  __cpuid_count(0x1A, 0, eax, ebx, ecx, edx);
+  return (eax >> 24) == 0x20;
+}
 #endif
 
 /******************************************************************************/
@@ -74,7 +128,9 @@
 // - planes(g): a bitmask (bit p set if plane p is 1) for genotype g (0, 1 or
 //   2); missing genotypes have no bit set (not even the valid plane)
 // - add(wi, wj, c): add the counts for one word (64 loci) of individuals
-//   i and j (wi, wj point at their N_PLANES words) to c
+//   i and j (wi[p] and wj[p] are the words of plane p of each: wi and wj
+//   point at their N_PLANES words in layout blk = 1, or are PwBlk4Word in
+//   layout blk = 4, see pw_word_offset()) to c
 
 // IBS: planes are valid, (g >= 1) and (g == 2); counts are the number of loci
 // valid in both individuals, and the sum of |g_i - g_j| over those loci
@@ -87,8 +143,8 @@ struct PwIbs {
   static uint8_t planes(int g) {
     return 1 | ((g >= 1) << 1) | ((g == 2) << 2);
   }
-  static PW_ALWAYS_INLINE void add(const uint64_t* wi, const uint64_t* wj,
-                                   uint32_t* c) {
+  template <class W>
+  static PW_ALWAYS_INLINE void add(W wi, W wj, uint32_t* c) {
     uint64_t valid = wi[0] & wj[0];
     c[0] += pw_popcount(valid);
     c[1] += pw_popcount((wi[1] ^ wj[1]) & valid) +
@@ -132,15 +188,19 @@ struct PwIbsWeighted {
   static uint8_t planes(int g) {
     return PwIbs::planes(g);
   }
-  static PW_ALWAYS_INLINE void add(const uint64_t* wi, const uint64_t* wj,
-                                   uint32_t* c) {
+  template <class W>
+  static PW_ALWAYS_INLINE void add(W wi, W wj, uint32_t* c) {
     PwIbs::add(wi, wj, c);
   }
-  // pi and pj are the planes of individuals i and j (layout blk = 1)
+  // pi and pj are the planes of individuals i and j, in layout blk (see
+  // pw_word_offset(): 1 for the scalar kernels, 4 for those of E-cores, see
+  // pw_row_body_blk4()); blk is a constant where this is inlined, so that
+  // its arithmetic is folded away
   static PW_ALWAYS_INLINE void pair_end(const uint64_t* pi,
                                         const uint64_t* pj, std::size_t i,
                                         std::size_t j, uint32_t* c,
-                                        const PwWeights& wt) {
+                                        const PwWeights& wt,
+                                        std::size_t blk) {
     if (wt.planes == nullptr) {
       return;
     }
@@ -148,15 +208,19 @@ struct PwIbsWeighted {
     while (both != 0) {
       const std::size_t w = __builtin_ctzll(both);
       both &= both - 1; // clear the lowest set bit
-      const uint64_t missing = ~(pi[w * N_PLANES] | pj[w * N_PLANES]);
+      // word w of the valid plane (pw_word_offset(w, 0, blk))
+      const std::size_t v = (w / blk) * blk * N_PLANES + w % blk;
+      const uint64_t missing = ~(pi[v] | pj[v]);
       // (both may have missing genotypes in the word, but at other loci)
       if (missing == 0) {
         continue;
       }
-      const uint64_t* wp = wt.planes + w * wt.n_bits;
+      // word w of the weight planes (n_bits planes, in the same layout)
+      const uint64_t* wp =
+        wt.planes + (w / blk) * blk * wt.n_bits + w % blk;
       uint32_t s = 0;
       for (int k = wt.n_bits - 1; k >= 0; k--) {
-        s = 2 * s + pw_popcount(missing & wp[k]);
+        s = 2 * s + pw_popcount(missing & wp[blk * k]);
       }
       c[2] += s;
     }
@@ -169,22 +233,24 @@ struct PwIbsWeighted {
  *   specialisation below). (A function template, as `if constexpr` would
  *   need C++17.)
  *
- * @param pi,pj the planes of individuals i and j (layout blk = 1)
+ * @param pi,pj the planes of individuals i and j (layout blk)
  * @param i,j the individuals
  * @param c the counts of the pair
  * @param wt the weights of the chunk (PwIbsWeighted only)
+ * @param blk the layout of the planes (see pw_word_offset())
  */
 template <class Stat>
 PW_ALWAYS_INLINE void pw_pair_end(const uint64_t*, const uint64_t*,
                                   std::size_t, std::size_t, uint32_t*,
-                                  const PwWeights&) {}
+                                  const PwWeights&, std::size_t) {}
 template <>
 PW_ALWAYS_INLINE void pw_pair_end<PwIbsWeighted>(const uint64_t* pi,
                                                  const uint64_t* pj,
                                                  std::size_t i,
                                                  std::size_t j, uint32_t* c,
-                                                 const PwWeights& wt) {
-  PwIbsWeighted::pair_end(pi, pj, i, j, c, wt);
+                                                 const PwWeights& wt,
+                                                 std::size_t blk) {
+  PwIbsWeighted::pair_end(pi, pj, i, j, c, wt, blk);
 }
 
 // KING: planes are valid, heterozygous (g == 1), homozygous reference (g == 0)
@@ -199,8 +265,8 @@ struct PwKing {
   static uint8_t planes(int g) {
     return 1 | ((g == 1) << 1) | ((g == 0) << 2) | ((g == 2) << 3);
   }
-  static PW_ALWAYS_INLINE void add(const uint64_t* wi, const uint64_t* wj,
-                                   uint32_t* c) {
+  template <class W>
+  static PW_ALWAYS_INLINE void add(W wi, W wj, uint32_t* c) {
     c[0] += pw_popcount(wi[1] & wj[1]);
     c[1] += pw_popcount((wi[2] & wj[3]) | (wi[3] & wj[2]));
     c[2] += pw_popcount(wi[1] & wj[0]);
@@ -220,8 +286,8 @@ struct PwAlleleSharing {
   static uint8_t planes(int g) {
     return 1 | ((g == 0) << 1) | ((g == 2) << 2);
   }
-  static PW_ALWAYS_INLINE void add(const uint64_t* wi, const uint64_t* wj,
-                                   uint32_t* c) {
+  template <class W>
+  static PW_ALWAYS_INLINE void add(W wi, W wj, uint32_t* c) {
     c[0] += pw_popcount((wi[1] & wj[1]) | (wi[2] & wj[2]));
     c[1] += pw_popcount((wi[1] & wj[2]) | (wi[2] & wj[1]));
     c[2] += pw_popcount(wi[0] & wj[0]);
@@ -238,8 +304,8 @@ struct PwValid {
   static uint8_t planes(int) {
     return 1;
   }
-  static PW_ALWAYS_INLINE void add(const uint64_t* wi, const uint64_t* wj,
-                                   uint32_t* c) {
+  template <class W>
+  static PW_ALWAYS_INLINE void add(W wi, W wj, uint32_t* c) {
     c[0] += pw_popcount(wi[0] & wj[0]);
   }
 };
@@ -254,7 +320,10 @@ struct PwValid {
 // (w / blk) * blk * N_PLANES + blk * p + w % blk. The number of words of an
 // individual, ps, is the number of words of the chunk rounded up to a
 // multiple of blk, and the padding words are 0. (The scalar kernels read the
-// blocked layout of blk = 4 at half the speed, hence the two layouts.)
+// blocked layout of blk = 4 at half the speed when they compute the offset
+// of each word, hence the two layouts; pw_row_body_blk4() reads it block by
+// block instead, for the E-cores of hybrid CPUs, which share the planes of
+// the AVX2 kernel with the P-cores.)
 template <class Stat>
 PW_ALWAYS_INLINE std::size_t pw_word_offset(std::size_t w, int p,
                                             std::size_t blk) {
@@ -281,7 +350,51 @@ PW_ALWAYS_INLINE void pw_row_body(std::size_t i, std::size_t j0,
     for (std::size_t w = 0; w < n_words; w++) {
       Stat::add(pi + w * Stat::N_PLANES, pj + w * Stat::N_PLANES, c);
     }
-    pw_pair_end<Stat>(pi, pj, i, j, c, wt);
+    pw_pair_end<Stat>(pi, pj, i, j, c, wt, 1);
+    uint32_t* cnt_ij = cnt_i + (j - i) * Stat::N_COUNTS;
+    for (int k = 0; k < Stat::N_COUNTS; k++) {
+      cnt_ij[k] += c[k];
+    }
+  }
+}
+
+// One word (64 loci) of an individual in layout blk = 4 (see
+// pw_word_offset()), for Stat::add(): w[p] is the word of plane p (p points
+// at the word in plane 0; the planes of a block are 4 words apart), so that
+// each read is a load at a fixed offset once add() is inlined
+struct PwBlk4Word {
+  const uint64_t* p;
+  PW_ALWAYS_INLINE uint64_t operator[](int plane) const {
+    return p[4 * plane];
+  }
+};
+
+// The same counts from the planes in the layout of the AVX2 kernels (blk =
+// 4, ps words per plane, a multiple of 4), for the E-cores of hybrid CPUs
+// (see pw_cpu_is_hybrid()): a block (4 words of each plane, contiguous) at a
+// time, its 4 words one after the other (the loop over them is unrolled).
+// The padding words of the last block are 0 and add nothing.
+template <class Stat>
+PW_ALWAYS_INLINE void pw_row_body_blk4(std::size_t i, std::size_t j0,
+                                       std::size_t j1, std::size_t ps,
+                                       const uint64_t* planes,
+                                       uint32_t* cnt_i,
+                                       const PwWeights& wt) {
+  const std::size_t stride = ps * Stat::N_PLANES;
+  const std::size_t n_blocks = ps / 4;
+  const uint64_t* pi = planes + i * stride;
+  for (std::size_t j = j0; j < j1; j++) {
+    const uint64_t* pj = planes + j * stride;
+    uint32_t c[Stat::N_COUNTS] = {0};
+    for (std::size_t b = 0; b < n_blocks; b++) {
+      const uint64_t* bi = pi + b * 4 * Stat::N_PLANES;
+      const uint64_t* bj = pj + b * 4 * Stat::N_PLANES;
+#pragma GCC unroll 4
+      for (int k = 0; k < 4; k++) {
+        Stat::add(PwBlk4Word{bi + k}, PwBlk4Word{bj + k}, c);
+      }
+    }
+    pw_pair_end<Stat>(pi, pj, i, j, c, wt, 4);
     uint32_t* cnt_ij = cnt_i + (j - i) * Stat::N_COUNTS;
     for (int k = 0; k < Stat::N_COUNTS; k++) {
       cnt_ij[k] += c[k];
@@ -343,6 +456,19 @@ void pw_row_popcnt(std::size_t i, std::size_t j0, std::size_t j1,
                    std::size_t n_words, const uint64_t* planes,
                    uint32_t* cnt_i, PwWeights wt) {
   pw_row_body<Stat>(i, j0, j1, n_words, planes, cnt_i, wt);
+}
+#endif
+
+#ifdef PW_X86_AVX2
+// the scalar kernel for the layout of the AVX2 kernels (pw_row_body_blk4()),
+// for the E-cores of hybrid CPUs; compiled for POPCNT only, which every CPU
+// with AVX2 has
+template <class Stat>
+__attribute__((target("popcnt"))) PW_ALIGN_LOOPS
+void pw_row_popcnt_blk4(std::size_t i, std::size_t j0, std::size_t j1,
+                        std::size_t ps, const uint64_t* planes,
+                        uint32_t* cnt_i, PwWeights wt) {
+  pw_row_body_blk4<Stat>(i, j0, j1, ps, planes, cnt_i, wt);
 }
 #endif
 
@@ -968,22 +1094,42 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   // pairs (i, j) with i in tile ti and j in tile tj (ti <= tj, j >= i), so
   // that the planes of the individuals of tile tj (~128KB) stay in cache
   // whilst the individuals of tile ti are compared with them; units
-  // without pairs (e.g. across groups) are skipped
-  const std::size_t tile = std::min<std::size_t>(256, std::max<std::size_t>(
+  // without pairs (e.g. across groups) are skipped. The threads take the
+  // units of a chunk as they become free, and wait for the last ones at
+  // the end of the chunk: with many threads, the tiles are halved (down to
+  // 16 individuals) until each thread has at least 8 units per chunk, so
+  // that the last units are short (on hybrid CPUs, a unit takes about twice
+  // as long on an E-core as on a P-core); the units on the diagonal (ti ==
+  // tj, half the pairs of the others) come last, for the same reason
+  std::size_t tile = std::min<std::size_t>(256, std::max<std::size_t>(
     16, (128 * 1024) / (8 * chunk_words * Stat::N_PLANES)));
-  const std::size_t n_tiles = (n + tile - 1) / tile;
-  std::vector<std::size_t> tile_max_end(n_tiles, 0);
-  for (std::size_t i = 0; i < n; i++) {
-    tile_max_end[i / tile] = std::max(tile_max_end[i / tile], pair_end[i]);
-  }
   std::vector<std::size_t> unit_ti, unit_tj;
-  for (std::size_t tj = 0; tj < n_tiles; tj++) {
-    for (std::size_t ti = 0; ti <= tj; ti++) {
-      if (tile_max_end[ti] > tj * tile) {
-        unit_ti.push_back(ti);
-        unit_tj.push_back(tj);
+  while (true) {
+    const std::size_t n_tiles = (n + tile - 1) / tile;
+    std::vector<std::size_t> tile_max_end(n_tiles, 0);
+    for (std::size_t i = 0; i < n; i++) {
+      tile_max_end[i / tile] = std::max(tile_max_end[i / tile], pair_end[i]);
+    }
+    unit_ti.clear();
+    unit_tj.clear();
+    // the units off the diagonal, then those on the diagonal
+    for (std::size_t tj = 0; tj < n_tiles; tj++) {
+      for (std::size_t ti = 0; ti < tj; ti++) {
+        if (tile_max_end[ti] > tj * tile) {
+          unit_ti.push_back(ti);
+          unit_tj.push_back(tj);
+        }
       }
     }
+    for (std::size_t t = 0; t < n_tiles; t++) {
+      unit_ti.push_back(t);
+      unit_tj.push_back(t);
+    }
+    if (ncores <= 1 || tile <= 16 ||
+        unit_ti.size() >= 8 * static_cast<std::size_t>(ncores)) {
+      break;
+    }
+    tile = std::max<std::size_t>(16, tile / 2);
   }
   const std::size_t n_units = unit_ti.size();
 
@@ -999,11 +1145,64 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
   // variable TIDYPOPGEN_NO_AVX2 turns it off (to test the scalar kernel on
   // CPUs with AVX2, and for timings)
   bool use_avx2 = false;
+  // On hybrid Intel CPUs (see pw_cpu_is_hybrid()), the units of work (tiles
+  // of pairs, or chunks) that start on an E-core use the scalar kernel on
+  // the planes of the AVX2 kernel (pw_row_popcnt_blk4()) instead: the
+  // E-cores run every AVX2 kernel more slowly than the scalar one (the
+  // cycles of a call on HGDP650 on an E-core of an i9-13900, AVX2 against
+  // scalar: KING 1.33x, IBS 1.17x, weighted IBS 1.17x, allele sharing
+  // 1.06x, valid loci 1.17x), and the P-cores faster (0.68-0.79x).
+  // by_core says whether to check the type of the core at the start of each
+  // unit (on other CPUs, every unit uses the AVX2 kernel, as before; on
+  // E-cores, the scalar kernel on this layout took 0.9-1.05x the cycles of
+  // the scalar kernel on its own layout). For tests and timings, the
+  // environment variable TIDYPOPGEN_AVX2_ALL_CORES uses the AVX2 kernel on
+  // every core (the rule before), and TIDYPOPGEN_ALL_E_CORES treats every
+  // core as an E-core (to test the scalar kernel of E-cores on any CPU with
+  // AVX2).
+  bool by_core = false;
+  bool all_e_cores = false;
+  // whether the threads that pack the chunks (by tiles) run on both P- and
+  // E-cores (see the packing below)
+  bool mixed_cores = false;
 #ifdef PW_X86_AVX2
+  const bool hybrid = pw_cpu_is_hybrid();
   use_avx2 = PwAvx2<Stat>::available && __builtin_cpu_supports("avx2") &&
     std::getenv("TIDYPOPGEN_NO_AVX2") == nullptr;
+  if (use_avx2 && std::getenv("TIDYPOPGEN_AVX2_ALL_CORES") == nullptr) {
+    all_e_cores = std::getenv("TIDYPOPGEN_ALL_E_CORES") != nullptr;
+    by_core = all_e_cores || hybrid;
+  }
+  // each thread of a team reads the type of its core, once per call (the
+  // threads of the OpenMP runtime are kept between teams; one moved to the
+  // other type of core later on only changes the speed of the packing)
+  if (hybrid && !by_chunks && ncores > 1) {
+    int n_e = 0, n_p = 0;
+    #pragma omp parallel num_threads(ncores) reduction(+:n_e, n_p)
+    {
+      if (pw_on_e_core()) {
+        n_e++;
+      } else {
+        n_p++;
+      }
+    }
+    mixed_cores = n_e > 0 && n_p > 0;
+  }
 #endif
-  // the layout of the planes (see pw_word_offset())
+  // whether the unit of work that the calling thread starts now uses the
+  // AVX2 kernel (see by_core above): one CPUID instruction per unit on
+  // hybrid CPUs, so that a thread moved between cores runs at most one unit
+  // with the kernel of the other type
+  auto unit_avx2 = [&]() {
+#ifdef PW_X86_AVX2
+    if (by_core) {
+      return !(all_e_cores || pw_on_e_core());
+    }
+#endif
+    return use_avx2;
+  };
+  // the layout of the planes (see pw_word_offset()): that of the AVX2
+  // kernel whenever it is used, on any core
   const std::size_t blk = use_avx2 ? 4 : 1;
 
   // The work on a chunk of n_loci loci starting at locus l0, with n_words
@@ -1029,13 +1228,14 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
     }
     uint64_t loci_mask =
       (n_bits == 64) ? ~0ull : ((1ull << n_bits) - 1);
-    // prefetch the bytes of the next block of individuals (the next unit
-    // of this thread) in these columns: the bytes of a block are fetched
-    // from memory column by column, a cache line from each of 64 columns,
-    // which the hardware does not prefetch well; the first and last rows of
-    // the block cover it if its rows are consecutive. They are prefetched
-    // into L2 (locality 1), which allows more misses in flight than L1
-    // (prefetching into L1, or two blocks ahead, was slower)
+    // prefetch the bytes of the next block of individuals (the next unit of
+    // this thread, except at the end of its grabs of 4 units when the team
+    // mixes P- and E-cores) in these columns: the bytes of a block are
+    // fetched from memory column by column, a cache line from each of 64
+    // columns, which the hardware does not prefetch well; the first and
+    // last rows of the block cover it if its rows are consecutive. They
+    // are prefetched into L2 (locality 1), which allows more misses in
+    // flight than L1 (prefetching into L1, or two blocks ahead, was slower)
 #if defined(__GNUC__)
     if (i0 + 64 < n) {
       std::size_t r_first = rows[pack_order[i0 + 64]];
@@ -1112,15 +1312,26 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
 
   // 4. Add the counts of individual i against the individuals j with
   // start <= j < end to cnt_i (the counts of pair (i, i)), with the kernel
-  // chosen above.
+  // chosen above; with the layout of the AVX2 kernel, avx2 (unit_avx2() at
+  // the start of the unit of work) chooses between the AVX2 kernel and the
+  // scalar kernel for that layout (E-cores of hybrid CPUs).
   auto compare = [&](std::size_t i, std::size_t start, std::size_t end,
                      std::size_t n_words, std::size_t ps,
                      const uint64_t* p_pl, uint32_t* cnt_i,
-                     const PwWeights& wt) {
+                     const PwWeights& wt, bool avx2) {
+#ifdef PW_X86_AVX2
     if (use_avx2) {
-      PwAvx2<Stat>::run(i, start, end, ps, p_pl, cnt_i, wt);
+      if (avx2) {
+        PwAvx2<Stat>::run(i, start, end, ps, p_pl, cnt_i, wt);
+      } else {
+        pw_row_popcnt_blk4<Stat>(i, start, end, ps, p_pl, cnt_i, wt);
+      }
       return;
     }
+#else
+    // (always false without x86-64)
+    (void) avx2;
+#endif
 #ifdef PW_X86_POPCNT
     if (use_popcnt) {
       pw_row_popcnt<Stat>(i, start, end, n_words, p_pl, cnt_i, wt);
@@ -1155,12 +1366,27 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
         // word and block is a unit of work, and the blocks of a word follow
         // one another, so that the 64 columns of a word are read from start
         // to end (rather than jumping to other columns after 64
-        // individuals)
+        // individuals). Each thread takes an equal share of consecutive
+        // units (a static schedule), except when the team mixes P- and
+        // E-cores (mixed_cores): the E-cores pack more slowly, and every
+        // thread waited for them at the barrier below, so the units are
+        // then taken 4 at a time as threads become free (a dynamic
+        // schedule). On P-cores alone the dynamic schedule was slower
+        // (grouped KING on HGDP650 with 8 threads: 0.053 s against 0.049
+        // s; with 8 P- and 4 E-cores, 0.047 s against 0.057 s)
         std::size_t n_blocks = (n + 63) / 64;
-        #pragma omp for schedule(static) reduction(|:any_missing)
-        for (std::size_t unit = 0; unit < n_blocks * n_words; unit++) {
-          any_missing |= pack_unit(l0, n_loci, stride, unit / n_blocks,
-                                   (unit % n_blocks) * 64, p_planes);
+        if (mixed_cores) {
+          #pragma omp for schedule(dynamic, 4) reduction(|:any_missing)
+          for (std::size_t unit = 0; unit < n_blocks * n_words; unit++) {
+            any_missing |= pack_unit(l0, n_loci, stride, unit / n_blocks,
+                                     (unit % n_blocks) * 64, p_planes);
+          }
+        } else {
+          #pragma omp for schedule(static) reduction(|:any_missing)
+          for (std::size_t unit = 0; unit < n_blocks * n_words; unit++) {
+            any_missing |= pack_unit(l0, n_loci, stride, unit / n_blocks,
+                                     (unit % n_blocks) * 64, p_planes);
+          }
         }
         // (implicit barrier) the padding words of the last block are 0
         if (ps > n_words) {
@@ -1172,7 +1398,19 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
         // the weight planes of the chunk (PwIbsWeighted), only if a
         // genotype of the chunk is missing (any_missing is final after the
         // barrier of the packing loop)
-        if (Stat::WEIGHTED && any_missing) {
+        // (with dynamic schedules if the team mixes P- and E-cores, as for
+        // the packing, in grabs of 4 words and 64 individuals)
+        if (Stat::WEIGHTED && any_missing && mixed_cores) {
+          #pragma omp for schedule(dynamic, 4) nowait
+          for (std::size_t w = 0; w < ps; w++) {
+            weight_word(l0, w, n_words, p_wplanes);
+          }
+          #pragma omp for schedule(dynamic, 64)
+          for (std::size_t idx = 0; idx < n; idx++) {
+            p_word_missing[idx] =
+              missing_words(idx, n_loci, n_words, stride, p_planes);
+          }
+        } else if (Stat::WEIGHTED && any_missing) {
           #pragma omp for schedule(static) nowait
           for (std::size_t w = 0; w < ps; w++) {
             weight_word(l0, w, n_words, p_wplanes);
@@ -1196,12 +1434,14 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
           std::size_t i1 = std::min(n, i0 + tile);
           std::size_t j0 = unit_tj[u] * tile;
           std::size_t j1 = std::min(n, j0 + tile);
+          // the kernel of this tile (by the type of the core it starts on)
+          const bool avx2 = unit_avx2();
           for (std::size_t i = i0; i < i1; i++) {
             std::size_t start = std::max(i, j0);
             std::size_t end = std::min(pair_end[i], j1);
             if (start < end) {
               compare(i, start, end, n_words, ps, p_planes,
-                      p_counts + tri_start[i] * Stat::N_COUNTS, wt);
+                      p_counts + tri_start[i] * Stat::N_COUNTS, wt, avx2);
             }
           }
         }
@@ -1259,10 +1499,13 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
           const bool with_weights = Stat::WEIGHTED && any_missing;
           const PwWeights wt = {with_weights ? p_wpl : nullptr, n_wbits,
                                 with_weights ? p_wmiss : nullptr};
-          // all the pairs (the planes of all individuals fit in cache)
+          // all the pairs (the planes of all individuals fit in cache),
+          // with the kernel of the type of the core that runs this thread
+          // now
+          const bool avx2 = unit_avx2();
           for (std::size_t i = 0; i < n; i++) {
             compare(i, i, pair_end[i], n_words, ps, p_pl,
-                    p_cnt + tri_start[i] * Stat::N_COUNTS, wt);
+                    p_cnt + tri_start[i] * Stat::N_COUNTS, wt, avx2);
           }
         }
       }

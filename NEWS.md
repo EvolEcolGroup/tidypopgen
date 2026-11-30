@@ -143,6 +143,11 @@
 * `pairwise_king()`, `pairwise_ibs()`, `pairwise_allele_sharing()` and
   `indiv_inbreeding()` use several cores better on data with few individuals
   and many loci
+* `pairwise_king()`, `pairwise_ibs()`, `pairwise_allele_sharing()`,
+  `indiv_inbreeding()` and `gt_pca()` with missing genotypes are faster on
+  hybrid Intel CPUs (12th generation Core and later): their efficient cores
+  (E-cores) now use the scalar kernels rather than the AVX2 ones, and the
+  threads share the work better between P- and E-cores
 
 ## Bug fixes
 
