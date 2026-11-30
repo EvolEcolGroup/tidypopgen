@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9011</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9012</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -121,6 +121,12 @@
 <code><a href="../reference/pop_tajimas_d.html">pop_tajimas_d()</a></code>, <code><a href="../reference/windows_pop_tajimas_d.html">windows_pop_tajimas_d()</a></code> and <code><a href="../reference/jackknife_pop_tajimas_d.html">jackknife_pop_tajimas_d()</a></code> add the statistics of the loci faster, in parallel across groups (e.g. the sums of <code><a href="../reference/pop_tajimas_d.html">pop_tajimas_d()</a></code> 4 times faster on 17M RAD loci at 4 cores)</li>
 <li>
 <code><a href="../reference/gt_dapc.html">gt_dapc()</a></code> is faster with a PCA of missing genotypes, several times on data with millions of loci (e.g. RAD loci), and copies the loadings of the loci less</li>
+<li>
+<code>pairwise_ibs(missing_correction = "allele_freq")</code> is faster on data with many missing genotypes (e.g. RAD loci), and computes the allele frequencies of its weights on <code>n_cores</code> threads</li>
+<li>
+<code><a href="../reference/pairwise_ibs.html">pairwise_ibs()</a></code>, <code><a href="../reference/pairwise_allele_sharing.html">pairwise_allele_sharing()</a></code> and <code><a href="../reference/indiv_inbreeding.html">indiv_inbreeding()</a></code> are faster on CPUs with AVX2, as <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code> already was</li>
+<li>
+<code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>, <code><a href="../reference/pairwise_ibs.html">pairwise_ibs()</a></code>, <code><a href="../reference/pairwise_allele_sharing.html">pairwise_allele_sharing()</a></code> and <code><a href="../reference/indiv_inbreeding.html">indiv_inbreeding()</a></code> use several cores better on data with few individuals and many loci</li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
@@ -223,6 +229,9 @@
 <code><a href="../reference/gt_pca.html">gt_pca()</a></code> computes the loadings of the loci on <code>n_cores</code> threads (at most one per 256 loci), with the same products (in double precision, without the BLAS) whatever the number of cores and the engine</li>
 <li>the package is compiled with <code>EIGEN_DONT_PARALLELIZE</code>: Eigen’s products run only on the package’s own threads, so results do not change when another package sets Eigen’s number of threads</li>
 <li>the C++ kernels of the GRM, the loadings and the projection of <code><a href="../reference/gt_pca.html">gt_pca()</a></code> and of the locus regression of <code><a href="../reference/gt_dapc.html">gt_dapc()</a></code> run on one thread when given fewer than one core</li>
+<li>
+<code><a href="../reference/pairwise_ibs.html">pairwise_ibs()</a></code> and <code><a href="../reference/pairwise_allele_sharing.html">pairwise_allele_sharing()</a></code> compute their matrices in C++ from the counts of each pair, rather than through temporary FBMs of counts (IBS) or count matrices (allele sharing) divided in R</li>
+<li>the count of the loci valid in both individuals of each pair, for the GRM of <code><a href="../reference/gt_pca.html">gt_pca()</a></code> and <code><a href="../reference/pairwise_grm.html">pairwise_grm()</a></code> with missing genotypes, has an AVX2 kernel</li>
 </ul></div>
 </div>
     <div class="section level2">

@@ -256,6 +256,22 @@
   is faster with a PCA of missing genotypes, several times on data with
   millions of loci (e.g. RAD loci), and copies the loadings of the loci
   less
+- `pairwise_ibs(missing_correction = "allele_freq")` is faster on data
+  with many missing genotypes (e.g. RAD loci), and computes the allele
+  frequencies of its weights on `n_cores` threads
+- [`pairwise_ibs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_ibs.md),
+  [`pairwise_allele_sharing()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_allele_sharing.md)
+  and
+  [`indiv_inbreeding()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_inbreeding.md)
+  are faster on CPUs with AVX2, as
+  [`pairwise_king()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_king.md)
+  already was
+- [`pairwise_king()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_king.md),
+  [`pairwise_ibs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_ibs.md),
+  [`pairwise_allele_sharing()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_allele_sharing.md)
+  and
+  [`indiv_inbreeding()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_inbreeding.md)
+  use several cores better on data with few individuals and many loci
 
 ### Bug fixes
 
@@ -474,6 +490,18 @@
   and of the locus regression of
   [`gt_dapc()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_dapc.md)
   run on one thread when given fewer than one core
+- [`pairwise_ibs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_ibs.md)
+  and
+  [`pairwise_allele_sharing()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_allele_sharing.md)
+  compute their matrices in C++ from the counts of each pair, rather
+  than through temporary FBMs of counts (IBS) or count matrices (allele
+  sharing) divided in R
+- the count of the loci valid in both individuals of each pair, for the
+  GRM of
+  [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+  and
+  [`pairwise_grm()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_grm.md)
+  with missing genotypes, has an AVX2 kernel
 
 ## tidypopgen 1.1.0
 
