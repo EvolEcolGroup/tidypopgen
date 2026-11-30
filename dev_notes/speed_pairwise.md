@@ -200,8 +200,28 @@ artefact of the order of the suite**, not of the kernels (P-core 2, 30 Nov,
   triggers expensive full collections, so dev's next calls ran with fewer
   of them. New's `pairwise_ibs_freq` (5 s) leaves the heap smaller.
 
-`bench_extra.R` therefore runs `pairwise_ibs_freq` last; the next window
-re-times the suite in that order.
+`bench_extra.R` therefore runs `pairwise_ibs_freq` last. Re-timed on RAD
+in that order (main session, 30 Nov 2026, 02:04-02:16, same builds and
+procedure; every output identical): allele sharing and KING are no longer
+slower at one thread.
+
+| dataset | function | threads | dev | new | ratio |
+|---|---|---|---|---|---|
+| rad | `pairwise_ibs` | 1 | 1.981 | 1.897 (1.895-1.900) | 0.96 |
+| rad | `pairwise_ibs` | 8 | 1.799 | 1.455 (1.454-1.459) | 0.81 |
+| rad | `pairwise_allele_sharing` | 1 | 2.043 | 1.927 (1.926-1.934) | 0.94 |
+| rad | `pairwise_allele_sharing` | 8 | 1.824 | 1.458 (1.453-1.459) | 0.80 |
+| rad | `pairwise_king` | 1 | 1.960 | 1.965 (1.963-1.973) | 1.00 |
+| rad | `pairwise_king` | 8 | 1.740 | 1.462 (1.462-1.470) | 0.84 |
+| rad | `pairwise_king_grouped` | 1 | 0.884 | 0.886 (0.884-0.887) | 1.00 |
+| rad | `pairwise_king_grouped` | 8 | 0.649 | 0.534 (0.533-0.534) | 0.82 |
+| rad | `indiv_inbreeding_grouped` | 1 | 0.904 | 0.869 (0.868-0.871) | 0.96 |
+| rad | `indiv_inbreeding_grouped` | 8 | 0.678 | 0.532 (0.531-0.532) | 0.79 |
+| rad | `pairwise_ibs_freq` | 1 | 13.003 | 4.438 (4.433-4.439) | 0.34 |
+| rad | `pairwise_ibs_freq` | 8 | 12.908 | 2.966 (2.961-2.971) | 0.23 |
+
+On SGDP and RAD most of what is left of each call is `.gt_autosomes_only()`
+(the `speed_autosomes` branch makes it 6.7x faster on RAD).
 
 ## Open questions
 
