@@ -12,6 +12,10 @@ static double now(void) {
   return t.tv_sec + 1e-9 * t.tv_nsec;
 }
 int main(int argc, char** argv) {
+  if (argc != 4) {
+    fprintf(stderr, "usage: %s <individuals> <loci per block> <repeats>\n", argv[0]);
+    return 1;
+  }
   int n = atoi(argv[1]), k = atoi(argv[2]), reps = atoi(argv[3]);
   size_t nk = (size_t)n * k, nn = (size_t)n * n;
   double* A = malloc(sizeof(double) * nk); double* C = calloc(nn, sizeof(double));

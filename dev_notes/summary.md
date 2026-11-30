@@ -19,7 +19,9 @@ AADR, `gt_pca()` spent 88% of its 13 minutes in the GRM's products
 (`dsyrk`) and 9% counting the loci genotyped in both individuals. A new
 engine, `"blas_single"`, takes OpenBLAS's single-precision products (found
 at run time) on tiles shared among the package's threads, which also puts
-the efficiency cores to use; `"auto"` chooses it, `"blas"` stays double,
+the efficiency cores to use; `"auto"` chooses it when it is available
+(OpenBLAS 0.3.10 or later, not on Windows; otherwise `"blas"` or
+`"internal"`, as before), `"blas"` stays double,
 and the option `tidypopgen.grm_engine` or `engine =` in `gt_pca()` and
 `pairwise_grm()` pick another. On manica01: 16,161 AADR individuals
 836 -> 311 s (23 threads) and 782 -> 458 s (8 P-cores); 4,000 0.59x and

@@ -8,6 +8,10 @@
 #include <chrono>
 #include <omp.h>
 int main(int argc, char** argv) {
+  if (argc != 4) {
+    fprintf(stderr, "usage: %s <individuals> <threads> <repeats>\n", argv[0]);
+    return 1;
+  }
   const Eigen::Index n = atoi(argv[1]), ns = 1024;
   const int threads = atoi(argv[2]), reps = atoi(argv[3]);
   Eigen::MatrixXf zf = Eigen::MatrixXf::Random(n, ns);

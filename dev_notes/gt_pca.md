@@ -62,8 +62,9 @@ estimator gave errors independent of an individual's missingness (see
      sub-blocks of 1,024 loci, added to the double accumulator, over tiles
      of the lower triangle (256 columns x 256 rows, or 128 rows when that
      gives fewer than 64 tiles: a function of n only), shared among the
-     package's OpenMP threads (dynamic schedule), each calling `sgemm` on
-     one thread into its own buffer and adding it to `G`; OpenBLAS's threads
+     package's OpenMP threads (dynamic schedule; at most OpenBLAS's
+     MAX_THREADS at once), each calling `sgemm` on one thread into its own
+     buffer and adding it to `G`; OpenBLAS's threads
      are set to one meanwhile (`GrmBlasThreads`, restored afterwards, also
      after an interrupt), as OpenBLAS advises for programs that call it from
      several threads;
@@ -684,6 +685,7 @@ timestamps:
 | Tiles shared among the package's OpenMP threads, each calling `sgemm` on one OpenBLAS thread | one `ssyrk` on OpenBLAS's threads; cap the BLAS at the P-cores of hybrid CPUs (the plan Andrea approved) | faster everywhere, uses the E-cores instead of being held up by them, needs no detection of core types, and the GRM is the same for any `n_cores` (the cap would also have lost on laptops with many more E- than P-cores) | 29 Nov | Claude (to confirm) |
 | OpenBLAS >= 0.3.10, builds for threads only; not MKL, BLIS, Accelerate, FlexiBLAS, nor Windows | `ssyrk_` from any BLAS via `dlsym(RTLD_DEFAULT)` | concurrent calls are only known to be safe there (OpenBLAS fixed races between concurrent callers in 0.3.4-0.3.10, and in 0.3.34 between multi-threaded level-3 calls; single-threaded builds need `USE_LOCKING`); the threads of the others would need other controls | 29 Nov | Claude |
 | Tiles of 256 x 256, or 128 rows below 64 tiles | panels of 256 columns (as Eigen); one tile size | with few individuals the panels were too few for the threads (below) | 29 Nov | Claude |
+| At most MAX_THREADS (from `openblas_get_config()`, else 25) threads call `sgemm` at once | no limit | OpenBLAS's pool of buffers (at least 50, and 2 x MAX_THREADS) is fixed, each single-threaded call holds one, and more calls than buffers stop the program: R would have died with `n_cores` above 128 on Debian's build (CodeRabbit, #257) | 30 Nov | Claude |
 
 ### Numbers
 
@@ -726,7 +728,12 @@ Stand-alone benchmarks on manica01 (`syrk_bench.c`, `eigen_bench.cpp`,
   installs of `dev` (`da92c727`) and the branch at `ee57b965` (before the
   blocks of whole sub-blocks; the builds were made from the same code
   before the branch was rebased onto `dev` `28d374d9`, which only added
-  notes); compact copies of the data (`make_data.R`);
+  notes); the AADR sets were rows of the full AADR (17,468 x 1,233,013)
+  read in place (`make_data.R` meant to make compact copies, but did not
+  keep the result of `gt_update_backingfile()`: found by CodeRabbit, fixed
+  in the script), as users filter it, so each pass over the genotypes
+  reads all 21.5 GB (the branch makes one more, to count the missing
+  genotypes first); HGDP650 a copy of the gen_tibble of the KING timings;
   medians (min-max), A B B A A B where short:
 
   | data | threads | `dev` (`"blas"`) | branch (`"blas_single"`) | ratio |

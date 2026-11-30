@@ -27,13 +27,20 @@ for (d in unique(tt$data)) {
       "; new 'internal' = dev 'internal':", same(rd("new", "internal", d, 8), rd("dev", "internal", d, 8)),
       "; new default 8 = 23 threads:", same(rd("new", "default", d, 8), rd("new", "default", d, 23)), "\n")
 }
-cat("\n== single precision (new default) against double (dev default)\n")
+cat("\n== the default engines of the branch against dev (the engines used,\n",
+    "   as recorded by ab_run.R: single precision only if 'blas_single')\n")
 for (d in unique(tt$data)) {
   a <- rd("dev", "default", d, 8); b <- rd("new", "default", d, 8)
   if (is.null(a) || is.null(b)) next
   sa <- sweep(a$u, 2, a$d, "*"); sb <- sweep(b$u, 2, b$d, "*")
   sb <- sweep(sb, 2, sign(colSums(sa * sb)), "*")
-  cat(d, ": d relative diff, max", signif(max(abs(b$d - a$d) / a$d), 2),
+  used <- function(label) {
+    u <- unique(tt$used[tt$data == d & tt$label == label &
+                          tt$engine == "default" & tt$n_cores == 8])
+    paste(u, collapse = "/")
+  }
+  cat(d, sprintf("(%s vs %s)", used("new"), used("dev")),
+      ": d relative diff, max", signif(max(abs(b$d - a$d) / a$d), 2),
       "; scores, max |diff| / SD of the PC:",
       signif(apply(abs(sb - sa), 2, max) / apply(sa, 2, sd), 2), "\n")
 }

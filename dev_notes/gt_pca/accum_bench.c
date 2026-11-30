@@ -27,6 +27,11 @@ static double now(void) {
   return t.tv_sec + 1e-9 * t.tv_nsec;
 }
 int main(int argc, char** argv) {
+  if (argc != 5) {
+    fprintf(stderr, "usage: %s <individuals> <blocks> <threads> REF|A|B|D|E\n"
+            "(E: tiles of $TR rows, default 256)\n", argv[0]);
+    return 1;
+  }
   const int n = atoi(argv[1]), nblocks = atoi(argv[2]), T = atoi(argv[3]);
   const char* which = argv[4];
   const int K = 1024;

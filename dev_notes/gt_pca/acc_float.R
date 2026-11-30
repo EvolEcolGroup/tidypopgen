@@ -1,7 +1,10 @@
-# The AADR GRM (individuals with >= 30k loci) with the internal engine
-# (single-precision products over sub-blocks of 1,024 loci, summed in
-# double) against the double-precision BLAS GRM saved by pca_breakdown.R,
-# and the PCA (k = 10) of each.
+# The AADR GRM (individuals with >= 30k loci) with a single-precision engine
+# (products over sub-blocks of 1,024 loci, summed in double) against the
+# double-precision BLAS GRM saved by pca_breakdown.R, and the PCA (k = 10)
+# of each. Environment: ENGINE ("internal", the default, or "blas_single"
+# where R uses OpenBLAS). The run of 29 Nov 2026 (gt_pca.md) used the
+# internal engine of dev 1.1.0.9003, whose grm_plink() took
+# use_blas = FALSE instead of engine = "internal".
 suppressPackageStartupMessages(library(tidypopgen, lib.loc = Sys.getenv("TPG_LIB")))
 ns <- asNamespace("tidypopgen")
 nc <- as.integer(Sys.getenv("NC", "23"))
@@ -15,8 +18,10 @@ bigparallelr::set_blas_ncores(nc)
 scaling <- ns$pca_scaling(x, NULL, nc)
 t0 <- proc.time()
 gf <- ns$grm_plink(x, center = scaling$center, scale = scaling$scale,
-  n_cores = nc, block_size = ns$grm_block_size(n), use_blas = FALSE)
-cat("float GRM (internal engine):", (proc.time() - t0)[["elapsed"]], "s\n")
+  n_cores = nc, block_size = ns$grm_block_size(n),
+  engine = Sys.getenv("ENGINE", "internal"))
+cat("float GRM (engine", Sys.getenv("ENGINE", "internal"), "):",
+    (proc.time() - t0)[["elapsed"]], "s\n")
 attributes(gf) <- list(dim = c(n, n))
 writeBin(as.vector(gf), "grm_aadr30k_float.bin")
 gd <- matrix(readBin("grm_aadr30k.bin", "double", n = n * n), n, n)

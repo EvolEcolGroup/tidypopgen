@@ -202,8 +202,9 @@ History is in `progress.md`; designs are in the topic documents listed in
   and its worktree `/media/andrea/annex/tmp/claude/tidypopgen/wt_grm_single`
   after its PR is merged; on manica01, `~/project_temp/claude/tidypopgen/
   grm_single/` (25 GB: the -O2 libraries of `dev` `da92c727`, `ee57b965`
-  and `22e00578`, compact copies of the AADR (16,161 and 4,000
-  individuals) and HGDP650, the windows' results) and `pca_speed/` (4 GB:
+  and `22e00578`, backing files of the AADR's 16,161 and 4,000 that the
+  timings did not use (they read the full AADR in place), HGDP650, the
+  windows' results) and `pca_speed/` (4 GB:
   the double and single GRMs of the 16,161 AADR individuals, perf
   recordings, the stand-alone benchmarks); on the laptop's annex,
   `tidypopgen/grm_single/` (test logs). Ask Andrea before deleting
