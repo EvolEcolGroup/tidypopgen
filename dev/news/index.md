@@ -282,6 +282,16 @@
   and
   [`indiv_inbreeding()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_inbreeding.md)
   use several cores better on data with few individuals and many loci
+- [`pairwise_king()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_king.md),
+  [`pairwise_ibs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_ibs.md),
+  [`pairwise_allele_sharing()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_allele_sharing.md),
+  [`indiv_inbreeding()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_inbreeding.md)
+  and
+  [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+  with missing genotypes are faster on hybrid Intel CPUs (12th
+  generation Core and later): their efficient cores (E-cores) now use
+  the scalar kernels rather than the AVX2 ones, and the threads share
+  the work better between P- and E-cores
 
 ### Bug fixes
 

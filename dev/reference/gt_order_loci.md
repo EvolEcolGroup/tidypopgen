@@ -82,11 +82,11 @@ show_loci(example_gt)
 example_gt_ordered <- gt_order_loci(example_gt, ignore_genetic_dist = TRUE)
 #> 
 #> gen_backing files updated, now
-#> using FBM RDS: /tmp/RtmpYmCqs1/file1f4a63e160b5_v2.rds
-#> with FBM backing file: /tmp/RtmpYmCqs1/file1f4a63e160b5_v2.bk
+#> using FBM RDS: /tmp/RtmpdslKZT/file20414f472c53_v2.rds
+#> with FBM backing file: /tmp/RtmpdslKZT/file20414f472c53_v2.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpYmCqs1/file1f4a63e160b5_v2.gt')
+#> gt_load('/tmp/RtmpdslKZT/file20414f472c53_v2.gt')
 
 # Loci are now in the correct order
 show_loci(example_gt_ordered)

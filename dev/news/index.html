@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9014</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9015</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -131,6 +131,8 @@
 <code><a href="../reference/pairwise_ibs.html">pairwise_ibs()</a></code>, <code><a href="../reference/pairwise_allele_sharing.html">pairwise_allele_sharing()</a></code> and <code><a href="../reference/indiv_inbreeding.html">indiv_inbreeding()</a></code> are faster on CPUs with AVX2, as <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code> already was</li>
 <li>
 <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>, <code><a href="../reference/pairwise_ibs.html">pairwise_ibs()</a></code>, <code><a href="../reference/pairwise_allele_sharing.html">pairwise_allele_sharing()</a></code> and <code><a href="../reference/indiv_inbreeding.html">indiv_inbreeding()</a></code> use several cores better on data with few individuals and many loci</li>
+<li>
+<code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>, <code><a href="../reference/pairwise_ibs.html">pairwise_ibs()</a></code>, <code><a href="../reference/pairwise_allele_sharing.html">pairwise_allele_sharing()</a></code>, <code><a href="../reference/indiv_inbreeding.html">indiv_inbreeding()</a></code> and <code><a href="../reference/gt_pca.html">gt_pca()</a></code> with missing genotypes are faster on hybrid Intel CPUs (12th generation Core and later): their efficient cores (E-cores) now use the scalar kernels rather than the AVX2 ones, and the threads share the work better between P- and E-cores</li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
