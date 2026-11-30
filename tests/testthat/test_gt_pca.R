@@ -1201,6 +1201,15 @@ test_that("gt_pca rejects pairs without shared loci and bad k", {
   expect_equal(attr(full, "n_empty"), 1)
   # (only the pair of a and b, elements [2, 1] and [1, 2])
   expect_identical(which(is.nan(full)), c(2L, 4L))
+  # without loci, every pair is empty; an unknown engine is an error
+  no_loci <- modifyList(args, list(
+    colInd = integer(0), center = numeric(0), scale = numeric(0)
+  ))
+  expect_equal(attr(do.call(grm_plink_cpp, no_loci), "n_empty"), 3)
+  expect_error(
+    do.call(grm_plink_cpp, modifyList(args, list(engine = "fast"))),
+    "engine should be"
+  )
 })
 
 test_that("gt_pca method random needs complete or imputed genotypes", {
