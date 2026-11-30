@@ -54,14 +54,13 @@ snp_allele_sharing <- function(
   if (n == 0) {
     return(matrix(numeric(0), 0, 0))
   }
-  counts <- .allele_sharing_counts(X, ind.row, ind.col, n_cores)
   # The allele sharing matrix is:
   # Mij <- 1/2 * (1+1/tcrossprod(na) * tcrossprod(dos-1)) #nolint
   # where dos is a dosage matrix (with missing values replaced by 1) and
-  # na is a matrix with 0 for NAs and 1 for valid values
-  res <- 0.5 * (1 + counts$num / counts$denom)
-  res[counts$denom == 0] <- NA_real_
-  return(res)
+  # na is a matrix with 0 for NAs and 1 for valid values, i.e.
+  # 0.5 * (1 + num / denom) with the counts of .allele_sharing_counts() (NA
+  # where denom is 0), computed in C++ from the counts of each pair
+  allele_sharing_cpp(X, ind.row, ind.col, ncores = n_cores)
 }
 
 # The sums from which the allele sharing of each pair of individuals is

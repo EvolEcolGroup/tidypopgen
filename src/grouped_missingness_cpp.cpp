@@ -39,8 +39,15 @@ static std::vector<uint64_t> missing_lut(const FBMByteAcc& acc) {
  * @param block_size the number of loci in each block
  * @param int_counts if TRUE (and as_counts = TRUE), the counts are returned
  *   as an integer matrix rather than as doubles
+ * @param by_locus if TRUE (not with int_counts), the counts or proportions
+ *   are returned as a plain vector (without dimensions) with the groups of
+ *   each locus next to each other (element j * ngroups + g), the order of
+ *   the rows of the tidy output of grouped loci_missingness(), which can
+ *   then use it as its value column directly, rather than transposing a
+ *   copy of the matrix
  * @return a loci x groups matrix of counts (as doubles, or integers if
- *   int_counts) or proportions
+ *   int_counts) or proportions (or, if by_locus, a vector in the order of
+ *   the tidy output)
  */
 // [[Rcpp::export]]
 SEXP grouped_missingness_cpp(Environment BM,
@@ -51,7 +58,8 @@ SEXP grouped_missingness_cpp(Environment BM,
                              int ncores,
                              bool as_counts = true,
                              int block_size = 100000,
-                             bool int_counts = false) {
+                             bool int_counts = false,
+                             bool by_locus = false) {
 
   FBMByteAcc acc(BM, rowInd, colInd);
 
@@ -68,6 +76,9 @@ SEXP grouped_missingness_cpp(Environment BM,
   GroupedRows grouped(acc.rows(), group_ids, std::vector<size_t>(n, 0),
                       max_run_length<1>(lut));
 
+  if (by_locus && as_counts && int_counts) {
+    stop("by_locus is not available with integer counts");
+  }
   if (as_counts && int_counts) {
     // integer counts (the number of individuals is below 2^31)
     IntegerMatrix na_counts(m, ngroups);
@@ -94,8 +105,25 @@ SEXP grouped_missingness_cpp(Environment BM,
     return na_counts;
   }
 
-  NumericMatrix na_counts(m, ngroups);
+  // a loci x groups matrix or, with by_locus, a plain vector (in the order
+  // of the tidy output: the groups of each locus next to each other)
+  NumericVector na_counts = by_locus ? NumericVector(m * ngroups) :
+    NumericVector(NumericMatrix(m, ngroups));
   double* out = na_counts.begin();
+
+  if (by_locus) {
+    // a separate call, so that the code of the matrix layout does not change
+    size_t n_grp = ngroups;
+    lut_sums<1>(acc, grouped, lut, ngroups, ncores, block_size,
+                [&](size_t j, const uint64_t* tot) {
+                  for (size_t g = 0; g < n_grp; g++) {
+                    double n_na = static_cast<double>(tot[g]);
+                    out[j * n_grp + g] =
+                      as_counts ? n_na : n_na / group_sizes[g];
+                  }
+                });
+    return na_counts;
+  }
 
   lut_sums<1>(acc, grouped, lut, ngroups, ncores, block_size,
               [&](size_t j, const uint64_t* tot) {

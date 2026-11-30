@@ -60,6 +60,52 @@ List as_counts_cpp(Environment BM,
 /******************************************************************************/
 
 /**
+ * @brief The allele sharing of all pairs of individuals, as a matrix.
+ *
+ * @details 0.5 * (1 + num / denom), with num and denom as in as_counts_cpp()
+ *   (NA for pairs without loci valid in both, denom = 0): the operations, in
+ *   the same order, that snp_allele_sharing() did in R on the matrices of
+ *   as_counts_cpp(), so the values are identical, without the two matrices
+ *   of counts.
+ *
+ * @param BM the FBM.code256 of the genotypes (decoded through its code256)
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param ncores the number of OpenMP threads
+ * @return the symmetric n x n matrix of allele sharing
+ */
+// [[Rcpp::export]]
+NumericMatrix allele_sharing_cpp(Environment BM,
+                                 const IntegerVector& rowInd,
+                                 const IntegerVector& colInd,
+                                 int ncores) {
+
+  std::size_t n = rowInd.size();
+
+  // counts for the packed lower triangle: (same homozygote, opposite
+  // homozygotes, both valid)
+  std::vector<std::size_t> tri_start;
+  std::vector<uint32_t> counts = pw_bitpacked_counts<PwAlleleSharing>(
+    BM, rowInd, colInd, tri_start, ncores);
+
+  // both triangles of the (symmetric) matrix
+  NumericMatrix ashare(n, n);
+  double* K = ashare.begin();
+  pw_scatter<PwAlleleSharing>(counts, tri_start, n,
+                              [K](const uint32_t* c, std::size_t ij,
+                                  std::size_t ji) {
+    double num = static_cast<double>(c[0]) - c[1];
+    double denom = c[2];
+    double value = (denom == 0) ? NA_REAL : 0.5 * (1 + num / denom);
+    K[ij] = value;
+    K[ji] = value;
+  });
+  return ashare;
+}
+
+/******************************************************************************/
+
+/**
  * @brief Counts for allele sharing within groups of individuals (for the
  *   WG17 inbreeding of each group, .indiv_inbreeding_by_group()).
  *

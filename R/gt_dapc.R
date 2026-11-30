@@ -299,35 +299,42 @@ gt_dapc <- function(
 
   ## optional: get loadings of variables
   if (loadings_by_locus) {
-    V <- x$v[, 1:n_pca, drop = FALSE] # principal axes
     if (pca_missing) {
       # with missing genotypes, the loadings of the PCA (missing genotypes as
       # 0) are biased: regress each locus on the scores instead, over the
       # individuals genotyped at that locus (with complete genotypes, this
       # gives the loadings of the PCA)
-      V[] <- loci_lsq_loadings(x, data,
+      V <- loci_lsq_loadings(x, data,
         n_pca = n_pca, n_cores = n_cores,
         max_missing = max_missing
       )
+    } else if (n_pca == ncol(x$v)) {
+      # the principal axes (all of them: no copy)
+      V <- x$v
+    } else {
+      # the first n_pca principal axes, the first elements of the
+      # column-major matrix (the method of matrix_int_names would also index
+      # every row and copy the names of the loci, which are added back below)
+      n_loci <- nrow(x$v)
+      V <- .subset(x$v, seq_len(as.numeric(n_loci) * n_pca))
+      dim(V) <- c(n_loci, n_pca)
     }
-    colnames(V) <- paste("PCA-pa", seq_len(ncol(V)), sep = ".")
-    var.load <- as.matrix(V) %*% as.matrix(ldaX$scaling[, 1:n_da, drop = FALSE])
-    f1 <- function(x) {
-      # (loci whose loadings could not be estimated are NA, and are left out
-      # of the sum)
-      temp <- sum(x * x, na.rm = TRUE)
-      if (temp < 1e-12) {
-        # (no contribution, except for the loci without loadings)
-        return(ifelse(is.na(x), NA_real_, 0))
-      }
-      return(x * x / temp)
-    }
-    # matrix multiplication and apply() drop the integer loci names of a
-    # matrix_int_names, so we add them back
-    res$var.contr <- matrix_int_names(apply(var.load, 2, f1),
-      row_names = row_names(V)
-    )
-    res$var.load <- matrix_int_names(var.load, row_names = row_names(V))
+    var.load <- V %*% ldaX$scaling[, 1:n_da, drop = FALSE]
+    # the contribution of each locus to each discriminant function: its
+    # squared loading over the sum of the squared loadings of the function
+    # (loci whose loadings could not be estimated are NA, and are left out
+    # of the sum), as adegenet's dapc(); in C++, which gives the values of
+    # the R code (x2 <- x * x; x2 / sum(x2, na.rm = TRUE), by column with
+    # apply()) without its copies of the m x n_da matrix
+    var.contr <- dapc_var_contr_cpp(var.load, capabilities("long.double"))
+    # matrix multiplication drops the integer loci names of a
+    # matrix_int_names (and the regression has no names), so we add them back
+    # (a copy of the names of the PCA, which may carry R's "growable" bit:
+    # serialize(), and so digest(), would keep it in the result)
+    loci_names <- row_names(x$v)
+    loci_names <- loci_names[seq_along(loci_names)]
+    res$var.contr <- matrix_int_names(var.contr, row_names = loci_names)
+    res$var.load <- matrix_int_names(var.load, row_names = loci_names)
   }
 
   class(res) <- c("gt_dapc", "dapc")
@@ -379,6 +386,11 @@ loci_lsq_loadings <- function(pca, data, n_pca, n_cores, max_missing = 1) {
   # grm_loci_lsq_cpp()) is about the individuals genotyped at a locus, not
   # about the scale of the scores
   u <- unclass(pca$u)[, pcs, drop = FALSE]
+  # loci with more than max_missing of their genotypes missing (as
+  # loci_missingness() computes the fraction) get NA, without being solved:
+  # estimated from few individuals, their loadings are noisy, and would top
+  # the rankings. The coefficients are rescaled to the scores u d:
+  # z = a + (u sqrt(n)) c = a + (u d) (c sqrt(n) / d)
   coefs <- grm_loci_lsq_cpp(
     BM = .gt_get_fbm(data),
     rowInd = .gt_fbm_rows(data),
@@ -386,21 +398,16 @@ loci_lsq_loadings <- function(pca, data, n_pca, n_cores, max_missing = 1) {
     center = pca$center,
     scale = pca$scale,
     S = u * sqrt(n_ind),
+    coef_scale = sqrt(n_ind) / pca$d[pcs],
+    max_missing = max_missing,
     ncores = n_cores
   )
-  # loci with more than max_missing of their genotypes missing (as
-  # loci_missingness() computes the fraction) get NA: estimated from few
-  # individuals, their loadings are noisy, and would top the rankings
   n_genotyped <- attr(coefs, "n_genotyped")
   attr(coefs, "n_genotyped") <- NULL
   too_sparse <- (n_ind - n_genotyped) / n_ind > max_missing
-  # rescale the coefficients to the scores u d:
-  # z = a + (u sqrt(n)) c = a + (u d) (c sqrt(n) / d)
-  coefs <- sweep(coefs, 2, sqrt(n_ind) / pca$d[pcs], "*")
   # (the other loci with NA loadings are genotyped in fewer than n_pca + 1
   # individuals, or have a nearly singular system)
   n_na <- sum(is.na(coefs[, 1]) & !too_sparse)
-  coefs[too_sparse, ] <- NA
   if (nrow(coefs) > 0 && all(is.na(coefs[, 1]))) {
     warning(
       "no locus is genotyped in enough individuals to estimate its loadings ",

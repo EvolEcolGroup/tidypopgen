@@ -46,6 +46,88 @@ test_that("chromosome types are recognised from names, not numbers", {
   expect_identical(loci_names(test_gt), c("rs1", "rs2", "rs3"))
 })
 
+test_that("names of all lengths and encodings are classified", {
+  # the names that can be recognised or declared are found in C++ (from
+  # their length in bytes): short and long names, missing and non-ASCII
+  # names, declared names longer than any recognised name, and a recognised
+  # name declared as an autosome
+  chr_names <- c(
+    "1", "chrX", "chromosome_PAR1", "chromosome_PAR12", NA, "chrW",
+    "contig_0000000001", "contig_0000000002", "chré",
+    "contig_é_0000000003"
+  )
+  chr_types <- list(types = c(
+    contig_0000000002 = "Y", chrW = "autosome",
+    "contig_é_0000000003" = "MT"
+  ))
+  expect_identical(
+    chromosome_name_type_index(chr_names),
+    c(1L, 2L, 6L, 1L, 1L, 5L, 1L, 1L, 1L, 1L)
+  )
+  expect_identical(
+    chromosome_name_type_index(chr_names, chr_types),
+    c(1L, 2L, 6L, 1L, 1L, 1L, 1L, 3L, 1L, 7L)
+  )
+  # the same as a gen_tibble (a factor of chromosomes), whose loci of other
+  # types are left out by the analyses of autosomes
+  loci <- test_loci
+  loci$chromosome <- chr_names[c(1, 7, 8, 2, 2, 10, 9, 4)]
+  test_gt <- gen_tibble(
+    x = test_genotypes, loci = loci, indiv_meta = test_indiv_meta,
+    quiet = TRUE, backingfile = tempfile()
+  ) %>%
+    gt_set_chromosome_types(types = chr_types$types)
+  expect_identical(
+    as.character(loci_chromosome_types(test_gt)),
+    c("autosome", "autosome", "Y", "X", "X", "MT", "autosome", "autosome")
+  )
+  expect_message(
+    indiv_het_obs(test_gt),
+    "4 loci on X, Y, MT are left out"
+  )
+})
+
+test_that("gt_chromosome_types counts the loci of each chromosome and type", {
+  # few chromosomes for many loci (a table of all the combinations), and
+  # more chromosomes than a seventh of the loci (the loci of other types
+  # than autosomes counted apart), each with a pseudo-autosomal region that
+  # splits X in two rows
+  sex_gt <- gen_tibble(
+    test_path("testdata", "plink_sexcheck", "sexcheck.bed"),
+    backingfile = tempfile(), quiet = TRUE
+  )
+  x_pos <- sort(show_loci(sex_gt)$position[show_loci(sex_gt)$chromosome == "X"])
+  sex_gt <- gt_set_chromosome_types(sex_gt,
+    par = data.frame(chromosome = "X", start = 0, end = x_pos[50])
+  )
+  small_gt <- gen_tibble(
+    x = test_genotypes, loci = test_loci, indiv_meta = test_indiv_meta,
+    quiet = TRUE, backingfile = tempfile()
+  ) %>%
+    gt_set_chromosome_types(par = "b37")
+  for (test_gt in list(sex_gt, small_gt)) {
+    # the same counts as dplyr::count() of the type of each locus (in the
+    # order of the levels of the chromosomes, then of the types)
+    expected <- dplyr::count(
+      tibble::tibble(
+        chromosome = show_loci(test_gt)$chromosome,
+        type = loci_chromosome_types(test_gt)
+      ),
+      chromosome, type,
+      name = "n_loci"
+    )
+    expected$chromosome <- as.character(expected$chromosome)
+    expect_identical(
+      as.data.frame(gt_chromosome_types(test_gt)),
+      as.data.frame(expected)
+    )
+  }
+  expect_identical(
+    as.character(gt_chromosome_types(sex_gt)$type),
+    c("autosome", "MT", "X", "PAR", "Y")
+  )
+})
+
 test_that("gt_set_chromosome_types declares types and PARs", {
   test_gt <- gen_tibble(
     x = test_genotypes, loci = test_loci, indiv_meta = test_indiv_meta,

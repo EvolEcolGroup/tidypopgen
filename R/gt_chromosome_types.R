@@ -149,17 +149,51 @@ gt_chromosome_types <- function(.x) {
   chr <- chromosome_index(.x, chromosome)
   locus_types <- loci_type_index(.x)
   # count the loci of each combination of chromosome and type (without a
-  # data frame of all loci)
+  # data frame of all loci), as a code (chromosome - 1) * n_types + type
   n_types <- length(chromosome_type_levels)
-  combination <- (chr$index - 1L) * n_types + locus_types
-  counts <- tabulate(combination, nbins = length(chr$names) * n_types)
-  present <- which(counts > 0)
+  # (as a double, which cannot overflow)
+  n_cells <- as.double(length(chr$names)) * n_types
+  if (n_cells <= length(locus_types)) {
+    # few chromosomes: a table of all the combinations
+    combination <- (chr$index - 1L) * n_types + locus_types
+    counts <- tabulate(combination, nbins = n_cells)
+    present <- which(counts > 0)
+    counts <- counts[present]
+  } else {
+    # many chromosomes (e.g. the millions of contigs of RAD loci), for which
+    # a table of all combinations would be larger than the loci table: the
+    # autosomal loci (usually all of them) are counted by chromosome, and
+    # only the loci of other types by combination
+    other <- which(locus_types != 1L)
+    if (length(other) == 0) {
+      auto_counts <- tabulate(chr$index, nbins = length(chr$names))
+    } else {
+      auto_counts <- tabulate(chr$index[-other], nbins = length(chr$names))
+    }
+    auto_present <- which(auto_counts > 0)
+    # (loci with a missing chromosome are autosomal, and not counted here)
+    other_codes <- (chr$index[other] - 1L) * n_types + locus_types[other]
+    other_present <- sort(unique(other_codes))
+    other_counts <- tabulate(match(other_codes, other_present),
+      nbins = length(other_present)
+    )
+    # all the combinations, in increasing order of code
+    present <- c((auto_present - 1L) * n_types + 1L, other_present)
+    counts <- c(auto_counts[auto_present], other_counts)
+    if (length(other) > 0) {
+      ord <- order(present)
+      present <- present[ord]
+      counts <- counts[ord]
+    }
+  }
   res <- tibble::tibble(
     chromosome = chr$names[(present - 1L) %/% n_types + 1L],
-    type = factor(chromosome_type_levels[(present - 1L) %% n_types + 1L],
-      levels = chromosome_type_levels
+    # (a factor built from the codes of the types)
+    type = structure((present - 1L) %% n_types + 1L,
+      levels = chromosome_type_levels,
+      class = "factor"
     ),
-    n_loci = counts[present]
+    n_loci = counts
   )
   # loci with a missing chromosome
   n_missing <- sum(is.na(chr$index))
@@ -333,10 +367,36 @@ par_regions <- function(par) {
 # declared in chr_types, the declaration of a gen_tibble), one for each name
 chromosome_name_type_index <- function(chr_names, chr_types = NULL) {
   types <- rep(1L, length(chr_names))
-  # only short names can be those of sex chromosomes or mtDNA (the longest
-  # is "chromosome_PAR1"), so that the (slow) regular expression is only
-  # applied to a few of the names of, e.g., millions of RAD loci
-  short <- which(!is.na(chr_names) & (nchar(chr_names) <= 15))
+  # only the names of other types are set (and those declared as autosomes)
+  special <- chromosome_name_special_types(chr_names, chr_types)
+  types[special$index] <- special$type
+  types
+}
+
+# the names of chromosomes whose type is recognised or declared (see
+# chromosome_name_type_index()), as a list with `index`, their indices in
+# chr_names (increasing), and `type`, the codes of their types; all other
+# names are autosomes (a name declared as an autosome is listed, with code
+# 1). Data with millions of chromosomes (e.g. the contigs of RAD loci) have
+# few such names: they are found without vectors as long as chr_names
+chromosome_name_special_types <- function(chr_names, chr_types = NULL) {
+  declared <- chr_types$types
+  # the names that can be recognised or declared, in a single pass in C++
+  # (see chromosome_name_candidates_cpp()): only short names can be those
+  # of sex chromosomes or mtDNA (the longest is "chromosome_PAR1"), so that
+  # the (slow) regular expression is only applied to a few of the names of,
+  # e.g., millions of RAD loci; names with non-ASCII characters, which can
+  # have fewer characters than bytes, are candidates too, as are the names
+  # that may be declared
+  candidates <- chromosome_name_candidates_cpp(
+    chr_names, 15L,
+    as.character(names(declared))
+  )
+  # the short names among them (the same as testing all the names, as the
+  # other names have more than 15 characters)
+  short <- candidates[nchar(chr_names[candidates]) <= 15]
+  index <- integer(0)
+  type <- integer(0)
   if (length(short) > 0) {
     # strip the prefix of the names, as in cast_chromosome_to_int()
     stripped <- toupper(gsub("^(chromosome_|chr_|chromosome|chr)", "",
@@ -349,21 +409,27 @@ chromosome_name_type_index <- function(chr_names, chr_types = NULL) {
       MT = "MT", M = "MT", "0M" = "MT"
     )
     hit <- stripped %in% names(recognised)
-    types[short[hit]] <- match(
-      recognised[stripped[hit]],
-      chromosome_type_levels
-    )
+    index <- short[hit]
+    type <- match(recognised[stripped[hit]], chromosome_type_levels)
   }
-  # the declared types take precedence
-  declared <- chr_types$types
+  # the declared types take precedence (the names that can be declared are
+  # all among the candidates)
   if (length(declared) > 0) {
-    hit <- match(chr_names, names(declared))
-    types[!is.na(hit)] <- match(
-      declared[hit[!is.na(hit)]],
-      chromosome_type_levels
+    hit <- match(chr_names[candidates], names(declared))
+    found <- !is.na(hit)
+    declared_index <- candidates[found]
+    keep <- !index %in% declared_index
+    index <- c(index[keep], declared_index)
+    type <- c(
+      type[keep],
+      match(declared[hit[found]], chromosome_type_levels)
     )
+    # (in increasing order of index)
+    ord <- order(index)
+    index <- index[ord]
+    type <- type[ord]
   }
-  types
+  list(index = index, type = type)
 }
 
 # the chromosome of each locus, as a list with `index` (for each locus, the
@@ -410,10 +476,21 @@ loci_type_index <- function(.x) {
     locus_chr_names <- function(i) special$name[hit[i]]
   } else {
     chr <- chromosome_index(.x, chromosome)
-    chr_type_codes <- chromosome_name_type_index(chr$names, chr_types)
-    types <- chr_type_codes[chr$index]
-    # loci with a missing chromosome are taken as autosomal
-    types[is.na(types)] <- 1L
+    # the chromosomes whose type is recognised or declared
+    special <- chromosome_name_special_types(chr$names, chr_types)
+    chr_type_codes <- special$type
+    if (all(chr_type_codes == 1L)) {
+      # all chromosomes are autosomes (as in most data, e.g. with millions
+      # of contigs): no type to look up for each locus
+      types <- rep(1L, length(chromosome))
+    } else {
+      # the type of each chromosome, then of each locus
+      name_types <- rep(1L, length(chr$names))
+      name_types[special$index] <- chr_type_codes
+      types <- name_types[chr$index]
+      # loci with a missing chromosome are taken as autosomal
+      types[is.na(types)] <- 1L
+    }
     locus_chr_names <- function(i) chr$names[chr$index[i]]
   }
   # loci of the X chromosome in a pseudo-autosomal region
@@ -459,12 +536,13 @@ int_chromosome_types <- function(.x) {
     colClasses = c("integer", "character"), showProgress = FALSE,
     data.table = FALSE
   )
-  types <- chromosome_name_type_index(sidecar[[2]])
-  special <- types != 1L
+  # (without declared types, all the names it lists are of other types than
+  # autosomes, in the order of the sidecar)
+  special <- chromosome_name_special_types(sidecar[[2]])
   res <- data.frame(
-    code = sidecar[[1]][special],
-    name = sidecar[[2]][special],
-    type = types[special]
+    code = sidecar[[1]][special$index],
+    name = sidecar[[2]][special$index],
+    type = special$type
   )
   assign(cache_key,
     list(size = info$size, mtime = info$mtime, table = res),
@@ -474,7 +552,8 @@ int_chromosome_types <- function(.x) {
 }
 
 # for the loci of .x (a genotypes column), whether each is autosomal (or in
-# a pseudo-autosomal region), or NULL if they all are. Most gen_tibbles have
+# a pseudo-autosomal region), with the types of the other loci as attribute
+# "left_out", or NULL if they all are autosomal. Most gen_tibbles have
 # no chromosome of another type, which is checked first on the levels of the
 # chromosomes (or on the cached codes of integer chromosomes), so that the
 # type of each locus is only found when it is needed
@@ -483,23 +562,31 @@ autosomal_loci <- function(.x) {
   chromosome <- attr(.x, "loci")$chromosome
   keep_codes <- match(autosomal_types, chromosome_type_levels)
   if (is.factor(chromosome)) {
-    level_types <- chromosome_name_type_index(levels(chromosome), chr_types)
-    other <- !level_types %in% keep_codes
+    # the levels of other types (found without vectors as long as the
+    # levels, which can be millions, e.g. the contigs of RAD loci)
+    level_types <- chromosome_name_special_types(levels(chromosome), chr_types)
+    other <- level_types$index[!level_types$type %in% keep_codes]
     # (levels of other types may be unused, e.g. after selecting loci)
-    if (!any(other) ||
+    if ((length(other) == 0) ||
           !any(tabulate(chromosome, nbins = nlevels(chromosome))[other] > 0)) {
       return(NULL)
     }
   } else if (is_int_column(chromosome) && (length(chr_types$types) == 0)) {
     special <- int_chromosome_types(.x)
-    if (!any(chromosome %in% special$code[!special$type %in% keep_codes])) {
+    other_codes <- special$code[!special$type %in% keep_codes]
+    # (without codes of other types, the loci are not checked)
+    if ((length(other_codes) == 0) || !any(chromosome %in% other_codes)) {
       return(NULL)
     }
   }
-  keep <- loci_type_index(.x) %in% keep_codes
+  types <- loci_type_index(.x)
+  keep <- types %in% keep_codes
   if (all(keep)) {
     return(NULL)
   }
+  # the types of the loci that are left out (for the message of
+  # .gt_autosomes_only(), without finding the types of all loci again)
+  attr(keep, "left_out") <- types[!keep]
   keep
 }
 
@@ -529,7 +616,7 @@ autosomal_loci <- function(.x) {
       "gt_set_chromosome_types()"
     )
   }
-  left_out <- loci_type_index(geno)[!keep]
+  left_out <- attr(keep, "left_out")
   message(
     "Using autosomal loci only: ", length(left_out), " loci on ",
     paste(chromosome_type_levels[sort(unique(left_out))], collapse = ", "),

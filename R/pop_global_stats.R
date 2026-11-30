@@ -209,6 +209,14 @@ pop_global_stats <- function(
     groups <- list(n = 1L, ids = rep(0L, nrow(.x)), labels = "pop")
   }
 
+  # blocks of loci whose statistics (three per group and ten global ones,
+  # as doubles) take about 2 MB, with 1024 to 16384 loci: with few groups,
+  # larger blocks mean fewer parallel regions per call, which matters with
+  # tens of millions of loci (e.g. RAD loci); the results do not depend on
+  # the block size
+  block_size <- as.integer(
+    min(16384, max(1024, 2^21 %/% (8 * (3 * groups$n + 10))))
+  )
   pop_stats <- pop_stats_dip_pseudo_cpp(
     .gt_get_fbm(.x),
     rowInd = .gt_fbm_rows(.x),
@@ -220,7 +228,7 @@ pop_global_stats <- function(
     by_locus_hs = by_locus_hs,
     by_locus_fis = by_locus_fis,
     by_locus_global = by_locus_global,
-    block_size = 1024,
+    block_size = block_size,
     ncores = n_cores
   )
   pop_stats$group_names <- groups$labels
