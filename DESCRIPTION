@@ -1,6 +1,6 @@
 Package: tidypopgen
 Title: Tidy Population Genetics
-Version: 1.1.0.9007
+Version: 1.1.0.9014
 Authors@R: 
     c(person("Evie", "Carter", role = c("aut")),
     person("Eirlys", "Tysall", role = c("aut")),
@@ -74,6 +74,7 @@ Suggests:
     adegenet,
     admixtools,
     ape,
+    bigutilsr,
     broom,
     hexbin,
     hierfstat,

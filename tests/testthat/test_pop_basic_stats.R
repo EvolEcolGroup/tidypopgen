@@ -238,6 +238,74 @@ test_that("pop_stats_dip_pseudo_cpp does not depend on blocks or cores", {
   )
 })
 
+test_that("pop_stats_dip_pseudo_cpp means are colMeans with infinite values", {
+  # at loci where a single population has data, some global statistics by
+  # locus (Htp, Dstp, Dest) are infinite, of either sign (from the rounding
+  # of a difference that should be 0); the kernel adds the infinities to the
+  # means once, at the end, which must give the same means, bit for bit
+  # (including the NaN of infinities of both signs), as colMeans(), which
+  # sums the values in the order of the loci
+  set.seed(1)
+  inf_pops <- rep(c("a", "b", "c"), times = c(5, 6, 2))
+  inf_genotypes <- matrix(sample(c(0, 1, 2), 13 * 40, replace = TRUE),
+    nrow = 13
+  )
+  inf_genotypes[inf_pops != "a", 1:15] <- NA
+  inf_genotypes[inf_pops != "b", 16:30] <- NA
+  inf_gt <- gen_tibble(
+    x = inf_genotypes,
+    loci = data.frame(
+      name = paste0("rs", 1:40),
+      chromosome = 1L,
+      position = as.integer(1:40 * 10),
+      genetic_dist = as.double(rep(0, 40)),
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    indiv_meta = data.frame(id = paste0("i", 1:13), population = inf_pops),
+    quiet = TRUE,
+    backingfile = tempfile()
+  ) %>%
+    dplyr::group_by(population)
+  # the bits of a vector of doubles
+  bits <- function(x) writeBin(unname(x), raw())
+  # all loci (infinities of both signs), and two subsets of the loci
+  for (loci in list(1:40, c(1:15, 31:40), 16:40)) {
+    sub_gt <- select_loci(inf_gt, .sel_arg = dplyr::all_of(loci))
+    res <- pop_stats_dip_pseudo_cpp(
+      .gt_get_fbm(sub_gt),
+      rowInd = .gt_fbm_rows(sub_gt),
+      colInd = .gt_fbm_cols(sub_gt),
+      groupIds = dplyr::group_indices(sub_gt) - 1,
+      ngroups = 3,
+      ploidy = indiv_ploidy(sub_gt),
+      by_locus_ho = TRUE,
+      by_locus_hs = TRUE,
+      by_locus_fis = TRUE,
+      by_locus_global = TRUE,
+      block_size = 7,
+      ncores = 2
+    )
+    expect_identical(bits(res$mean_ho), bits(colMeans(res$ho, na.rm = TRUE)))
+    expect_identical(bits(res$mean_hs), bits(colMeans(res$hs, na.rm = TRUE)))
+    expect_identical(
+      bits(res$mean_fis),
+      bits(colMeans(res$fis, na.rm = TRUE))
+    )
+    expect_identical(
+      bits(res$mean_global),
+      bits(colMeans(res$global, na.rm = TRUE))
+    )
+    # dropping the infinite values
+    finite_global <- res$global
+    finite_global[is.infinite(finite_global)] <- NA
+    expect_identical(
+      bits(res$mean_global_finite),
+      bits(colMeans(finite_global, na.rm = TRUE))
+    )
+  }
+})
+
 test_that("pop_global_stats handles a population with no data at a locus", {
   set.seed(3)
   missing_genotypes <- matrix(

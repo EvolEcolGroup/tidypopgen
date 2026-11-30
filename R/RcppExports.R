@@ -9,20 +9,24 @@ write_dosage_matrix_cpp <- function(x, BM, na_byte) {
     invisible(.Call(`_tidypopgen_write_dosage_matrix_cpp`, x, BM, na_byte))
 }
 
-grouped_alt_freq_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size = 100000L, freq_only = FALSE) {
-    .Call(`_tidypopgen_grouped_alt_freq_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size, freq_only)
+grouped_alt_freq_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size = 100000L, freq_only = FALSE, by_locus = FALSE) {
+    .Call(`_tidypopgen_grouped_alt_freq_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size, freq_only, by_locus)
 }
 
 grouped_het_obs_polyploid <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, ncores, block_size = 100000L) {
     .Call(`_tidypopgen_grouped_het_obs_polyploid`, BM, rowInd, colInd, groupIds, ngroups, ploidy, ncores, block_size)
 }
 
-grouped_missingness_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts = TRUE, block_size = 100000L, int_counts = FALSE) {
-    .Call(`_tidypopgen_grouped_missingness_cpp`, BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts, block_size, int_counts)
+grouped_missingness_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts = TRUE, block_size = 100000L, int_counts = FALSE, by_locus = FALSE) {
+    .Call(`_tidypopgen_grouped_missingness_cpp`, BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts, block_size, int_counts, by_locus)
 }
 
 gt_copy_fbm <- function(BM_from, BM_to, rowInd, colInd, col_offset, row_offset, swap, swap_lut, copy_lut) {
     .Call(`_tidypopgen_gt_copy_fbm`, BM_from, BM_to, rowInd, colInd, col_offset, row_offset, swap, swap_lut, copy_lut)
+}
+
+dapc_var_contr_cpp <- function(var_load, use_long_double) {
+    .Call(`_tidypopgen_dapc_var_contr_cpp`, var_load, use_long_double)
 }
 
 grm_blas_single_available <- function() {
@@ -37,12 +41,12 @@ grm_loadings_cpp <- function(BM, rowInd, colInd, center, scale, U, d, block_size
     .Call(`_tidypopgen_grm_loadings_cpp`, BM, rowInd, colInd, center, scale, U, d, block_size, ncores)
 }
 
-grm_loci_lsq_cpp <- function(BM, rowInd, colInd, center, scale, S, ncores) {
-    .Call(`_tidypopgen_grm_loci_lsq_cpp`, BM, rowInd, colInd, center, scale, S, ncores)
+grm_loci_lsq_cpp <- function(BM, rowInd, colInd, center, scale, S, coef_scale, max_missing, ncores) {
+    .Call(`_tidypopgen_grm_loci_lsq_cpp`, BM, rowInd, colInd, center, scale, S, coef_scale, max_missing, ncores)
 }
 
-gt_grouped_pi <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size = 100000L) {
-    .Call(`_tidypopgen_gt_grouped_pi`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size)
+gt_grouped_pi <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size = 100000L, by_locus = FALSE) {
+    .Call(`_tidypopgen_gt_grouped_pi`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size, by_locus)
 }
 
 gt_ind_hetero <- function(BM, rowInd, colInd, ploidy, ncores, block_size) {
@@ -61,8 +65,8 @@ gt_write_text_by_indiv <- function(BM, rowInd, colInd, byte_cat, lut, n_cat, loc
     invisible(.Call(`_tidypopgen_gt_write_text_by_indiv`, BM, rowInd, colInd, byte_cat, lut, n_cat, locus_lut, prefix, sep, file, block_bytes))
 }
 
-gt_grouped_hwe <- function(BM, rowInd, colInd, groupIds, ngroups, midp, ncores = 1L, block_size = 100000L) {
-    .Call(`_tidypopgen_gt_grouped_hwe`, BM, rowInd, colInd, groupIds, ngroups, midp, ncores, block_size)
+gt_grouped_hwe <- function(BM, rowInd, colInd, groupIds, ngroups, midp, ncores = 1L, block_size = 100000L, by_locus = FALSE) {
+    .Call(`_tidypopgen_gt_grouped_hwe`, BM, rowInd, colInd, groupIds, ngroups, midp, ncores, block_size, by_locus)
 }
 
 ld_r2_pairs_cpp <- function(BM, rowInd, colInd, pairs) {
@@ -129,6 +133,18 @@ windows_pairwise_pop_fst_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, 
     .Call(`_tidypopgen_windows_pairwise_pop_fst_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, pairwise_combn, method, locus_first, locus_last, n_windows, both_valid, block_size, ncores)
 }
 
+pcadapt_tscores_cpp <- function(BM, rowInd, colInd, U, max_missing, ncores) {
+    .Call(`_tidypopgen_pcadapt_tscores_cpp`, BM, rowInd, colInd, U, max_missing, ncores)
+}
+
+ogk_step_cpp <- function(X, ncores) {
+    .Call(`_tidypopgen_ogk_step_cpp`, X, ncores)
+}
+
+ogk_dist_cpp <- function(Z, ncores) {
+    .Call(`_tidypopgen_ogk_dist_cpp`, Z, ncores)
+}
+
 count_ped_individuals <- function(filename, n_threads = 1L) {
     .Call(`_tidypopgen_count_ped_individuals`, filename, n_threads)
 }
@@ -169,6 +185,10 @@ as_counts_cpp <- function(BM, rowInd, colInd, ncores) {
     .Call(`_tidypopgen_as_counts_cpp`, BM, rowInd, colInd, ncores)
 }
 
+allele_sharing_cpp <- function(BM, rowInd, colInd, ncores) {
+    .Call(`_tidypopgen_allele_sharing_cpp`, BM, rowInd, colInd, ncores)
+}
+
 as_counts_within_groups <- function(BM, rowInd, colInd, groupEnd, ncores) {
     .Call(`_tidypopgen_as_counts_within_groups`, BM, rowInd, colInd, groupEnd, ncores)
 }
@@ -177,8 +197,16 @@ increment_ibs_counts <- function(k, k2, BM, rowInd, colInd, ncores) {
     invisible(.Call(`_tidypopgen_increment_ibs_counts`, k, k2, BM, rowInd, colInd, ncores))
 }
 
-increment_ibs_counts_weighted <- function(k, k2, k3, BM, rowInd, colInd, wts, ncores) {
-    invisible(.Call(`_tidypopgen_increment_ibs_counts_weighted`, k, k2, k3, BM, rowInd, colInd, wts, ncores))
+ibs_prop_cpp <- function(BM, rowInd, colInd, ncores) {
+    .Call(`_tidypopgen_ibs_prop_cpp`, BM, rowInd, colInd, ncores)
+}
+
+ibs_dist_weighted_cpp <- function(BM, rowInd, colInd, wts, w_total, ncores) {
+    .Call(`_tidypopgen_ibs_dist_weighted_cpp`, BM, rowInd, colInd, wts, w_total, ncores)
+}
+
+alt_freq_cpp <- function(BM, rowInd, colInd, ncores) {
+    .Call(`_tidypopgen_alt_freq_cpp`, BM, rowInd, colInd, ncores)
 }
 
 king_matrix_cpp <- function(BM, rowInd, colInd, ncores) {
@@ -199,6 +227,10 @@ which_in_cpp <- function(x, table) {
 
 any_duplicated_strings_cpp <- function(x) {
     .Call(`_tidypopgen_any_duplicated_strings_cpp`, x)
+}
+
+chromosome_name_candidates_cpp <- function(chr_names, max_chars, declared) {
+    .Call(`_tidypopgen_chromosome_name_candidates_cpp`, chr_names, max_chars, declared)
 }
 
 tajimas_d_window_sums_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, locus_first, locus_last, n_windows, ncores, block_size) {

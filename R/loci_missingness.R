@@ -174,7 +174,10 @@ loci_missingness.grouped_gen_tbl <- function(
   # count the missing genotypes at each locus for each group, dividing them by
   # the size of each group unless we want counts (the cpp code reads the FBM
   # directly, in blocks of block_size loci, and fills a single matrix; openMP
-  # is used for parallelisation)
+  # is used for parallelisation). For the tidy output, the kernel returns
+  # the values in the order of its rows (by_locus, see
+  # format_grouped_output())
+  by_locus <- type == "tidy"
   na_mat <- grouped_missingness_cpp( # nolint
     BM = .gt_get_fbm(.x),
     rowInd = .gt_fbm_rows(.x),
@@ -183,7 +186,8 @@ loci_missingness.grouped_gen_tbl <- function(
     ngroups = dplyr::n_groups(.x),
     ncores = n_cores,
     as_counts = as_counts,
-    block_size = block_size
+    block_size = block_size,
+    by_locus = by_locus
   )
 
   groups <- .group_info(.x)
@@ -192,7 +196,8 @@ loci_missingness.grouped_gen_tbl <- function(
     group_ids = groups$labels,
     loci_names = loci_names(.x),
     type = type,
-    group_keys = groups$keys
+    group_keys = groups$keys,
+    by_locus = by_locus
   )
 
   return(na_mat)

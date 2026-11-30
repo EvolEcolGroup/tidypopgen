@@ -101,6 +101,10 @@
 * `is_loci_table_ordered()`, run by `loci_ld_prune()`, `loci_ld_clump()`,
   `gt_update_backingfile()` and other functions, is much faster on data with
   millions of chromosomes or contigs (e.g. RAD loci), named or integer
+* the functions that use autosomal loci only (e.g. `pop_het_obs()`,
+  `pairwise_king()`), `loci_chromosome_types()` and `gt_chromosome_types()`
+  find the types of chromosomes faster on data with millions of contigs
+  (e.g. RAD loci)
 * `pairwise_pop_fst()` with `method = "Nei87"` or `"WC84"`, and the windows,
   PBS and jackknife functions built on it, are 2 to 3 times faster with many
   populations (identical results)
@@ -117,9 +121,44 @@
 * `pairwise_grm(method = "plink")` takes the `engine` of `gt_pca()`
 * the option `tidypopgen.grm_engine` sets the default `engine` of `gt_pca()`
   and `pairwise_grm()` (e.g. `"blas"` for double precision)
+* `pop_het_obs()`, `pop_het_exp()`, `pop_fis()` and `pop_global_stats()` are
+  much faster on data with many missing genotypes (e.g. RAD loci), and now
+  scale with `n_cores`
+* the tidy output (the default) of grouped `loci_alt_freq()`, `loci_maf()`,
+  `loci_missingness()`, `loci_hwe()` and `loci_pi()` makes fewer copies of
+  the data: faster on data with millions of loci (e.g. `loci_alt_freq()` 1.7
+  times and `loci_alt_freq(as_counts = TRUE)` 4 times on 17M RAD loci)
+* `pop_tajimas_d()`, `windows_pop_tajimas_d()` and
+  `jackknife_pop_tajimas_d()` add the statistics of the loci faster, in
+  parallel across groups (e.g. the sums of `pop_tajimas_d()` 4 times faster
+  on 17M RAD loci at 4 cores)
+* `gt_dapc()` is faster with a PCA of missing genotypes, several times on
+  data with millions of loci (e.g. RAD loci), and copies the loadings of
+  the loci less
+* `pairwise_ibs(missing_correction = "allele_freq")` is faster on data with
+  many missing genotypes (e.g. RAD loci), and computes the allele
+  frequencies of its weights on `n_cores` threads
+* `pairwise_ibs()`, `pairwise_allele_sharing()` and `indiv_inbreeding()` are
+  faster on CPUs with AVX2, as `pairwise_king()` already was
+* `pairwise_king()`, `pairwise_ibs()`, `pairwise_allele_sharing()` and
+  `indiv_inbreeding()` use several cores better on data with few individuals
+  and many loci
 
 ## Bug fixes
 
+* `gt_dapc()`: fix the column names of `var.contr` with a single locus (they
+  were dropped)
+* `gt_pcadapt()` computes its t-scores with its own kernel, in one pass over
+  the genotypes that also counts the missing ones: 5 to 10 times faster than
+  bigsnpr's (equal up to rounding)
+* `gt_pcadapt()` computes the robust distances of the t-scores in parallel,
+  with faster medians (identical to `bigutilsr::dist_ogk()`): about 3 times
+  faster on 20M loci on 4 cores
+
+## Bug fixes
+
+* `gt_pcadapt()`: refuse polyploid and mixed-ploidy data (a dosage of 3 was
+  read as missing, as in bigsnpr)
 * `gt_impute_xgboost()`: fix xgboost (version 3) running parts of its work on
   all the cores whatever `n_cores` (2.7 cores busy with `n_cores = 1` on a
   4-core laptop, for about the same speed)
@@ -256,6 +295,12 @@
 * the C++ kernels of the GRM, the loadings and the projection of `gt_pca()`
   and of the locus regression of `gt_dapc()` run on one thread when given
   fewer than one core
+* `pairwise_ibs()` and `pairwise_allele_sharing()` compute their matrices in
+  C++ from the counts of each pair, rather than through temporary FBMs of
+  counts (IBS) or count matrices (allele sharing) divided in R
+* the count of the loci valid in both individuals of each pair, for the GRM
+  of `gt_pca()` and `pairwise_grm()` with missing genotypes, has an AVX2
+  kernel
 
 # tidypopgen 1.1.0
 

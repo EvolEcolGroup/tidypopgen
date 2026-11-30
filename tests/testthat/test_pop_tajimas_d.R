@@ -481,3 +481,58 @@ test_that(".tajimas_d_sums matches the sums of the locus terms", {
     colSums(terms_by_group[[1]], na.rm = TRUE)
   )
 })
+
+test_that(".tajimas_d_sums are the bits of colSums() of the locus terms", {
+  # many loci with missing genotypes, in two groups: the genome-wide sums
+  # (pi and theta_w in long double, the counts in double) should be
+  # identical, bit for bit, to colSums() of the terms of each locus, whatever
+  # the block size and the number of cores (the groups are summed in
+  # parallel)
+  set.seed(4)
+  geno <- matrix(
+    sample(c(0, 1, 2, NA), 10 * 300, replace = TRUE, prob = c(4, 3, 2, 1)),
+    nrow = 10
+  )
+  test_gt <- gen_tibble(
+    x = geno,
+    loci = data.frame(
+      name = paste0("rs", 1:300),
+      chromosome = 1L,
+      position = 1:300 * 10L,
+      genetic_dist = 0,
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    indiv_meta = data.frame(
+      id = paste0("i", 1:10),
+      population = rep(c("p1", "p2"), each = 5)
+    ),
+    quiet = TRUE
+  ) %>%
+    dplyr::group_by(population)
+  pi_by_group <- loci_pi(test_gt, type = "list")
+  expected <- lapply(1:2, function(i_grp) {
+    rows <- 1:5 + 5 * (i_grp - 1)
+    terms <- tajimas_d_locus_terms(
+      pi_by_group[[i_grp]],
+      colSums(!is.na(geno[rows, ])) * 2
+    )
+    unname(colSums(terms, na.rm = TRUE))
+  })
+  for (block_size in c(7, 1000)) {
+    for (n_cores in c(1, 2)) {
+      sums <- .tajimas_d_sums(test_gt$genotypes,
+        group_ids = dplyr::group_indices(test_gt) - 1L,
+        n_groups = 2L,
+        n_cores = n_cores,
+        block_size = block_size
+      )
+      for (i_grp in 1:2) {
+        expect_identical(
+          unname(.tajimas_d_group_sums(sums, i_grp)[1, ]),
+          expected[[i_grp]]
+        )
+      }
+    }
+  }
+})

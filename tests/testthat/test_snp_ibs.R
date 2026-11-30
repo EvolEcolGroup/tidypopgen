@@ -345,6 +345,28 @@ test_that("missing_correction = 'allele_freq' without missing genotypes", {
   )
 })
 
+test_that("the frequencies of the weighted correction use the code256", {
+  # bytes decoded as genotypes (0 to 2, imputed 4 to 6, dosages 7, 107 and
+  # 207) and as missing (3, and the dosage 0.09 of byte 16), with rows in
+  # order and reordered
+  code <- c(0, 1, 2, NA, 0, 1, 2, seq(0, 2, by = 0.01), rep(NA, 48))
+  set.seed(16)
+  bytes <- matrix(sample(c(0:7, 16, 107, 207), 30 * 50, replace = TRUE), 30)
+  test_fbm <- bigstatsr::FBM.code256(30, 50,
+    code = code, init = bytes,
+    backingfile = tempfile()
+  )
+  cols <- c(50:20, 1:5)
+  for (rows in list(1:30, c(30:11, 2))) {
+    g <- test_fbm[rows, cols]
+    g[!g %in% 0:2] <- NA
+    expect_identical(
+      tidypopgen:::snp_alt_freq(test_fbm, rows, cols, n_cores = 2),
+      colSums(g, na.rm = TRUE) / (2 * colSums(!is.na(g)))
+    )
+  }
+})
+
 test_that("pairwise functions delete their temporary FBMs", {
   # their temporary .bk files used to accumulate in tempdir(), where a new
   # tempfile() name could clash with them (see with_private_fbm_dir())
