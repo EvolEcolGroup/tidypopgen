@@ -175,10 +175,27 @@ the second call; see "Open questions"), masked hgdp 2.66 s against
 
 ## Timings on manica01
 
-(to be filled by the main session from the timing window,
-`$B/dapc/window.sh`: `bench_driver.sh` A B B A A B on the P-cores, 1 and 8
-threads, `dapc_hgdp` (with `gt_dapc_masked`), `dapc_sgdp`, `dapc_rad`;
-about 40 minutes)
+manica01 (i9-13900), 30 Nov 2026 03:10-03:35, the other sessions' jobs
+paused (load 0.2 at the start); `dev` (`28d374d9`) against this branch
+(`400e208d`), both -O2 installs; `gt_dapc(n_pca = 10)` with the PCAs cached
+beforehand (`$B/dapc/window.sh`, `bench_extra.R`); A B B A A B, one R
+process per run, 1 thread on P-core 2, 8 threads on P-cores 0-7. Medians in
+seconds (min-max); the digests of the whole `gt_dapc` objects agree in
+every run.
+
+| dataset | threads | dev | new | new / dev |
+|---|---|---|---|---|
+| HGDP650 | 1 | 4.22 (4.22-4.24) | 1.69 (1.69-1.70) | 0.40 |
+| | 8 | 1.32 (1.32-1.33) | 0.37 (0.37-0.38) | 0.28 |
+| HGDP650 with 24% missing | 1 | 6.61 (6.61-6.62) | 2.94 (2.94-2.95) | 0.45 |
+| | 8 | 1.27 (1.27-1.27) | 0.44 (0.44-0.44) | 0.35 |
+| SGDP | 1 | 2.63 (2.63-2.63) | 0.62 (0.62-0.63) | 0.24 |
+| | 8 | 2.51 (2.51-2.59) | 0.49 (0.49-0.49) | 0.20 |
+| RAD | 1 | 42.36 (42.32-42.43) | 11.45 (11.44-11.45) | 0.27 |
+| | 8 | 19.74 (19.74-19.75) | 5.25 (5.24-5.26) | 0.27 |
+
+These runs are first calls in their process, so they include the first-call
+cost on RAD described below.
 
 ## Open questions
 
