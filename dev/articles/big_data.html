@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9015</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9016</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -271,7 +271,8 @@ can check the memory footprint of the gen_tibble using:</p>
 <p>All the normal functionality of tidypopgen is preserved, as our
 <code>qc_report</code> functions exemplify:</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">sgdp_indiv_rep</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/qc_report_indiv.html">qc_report_indiv</a></span><span class="op">(</span><span class="va">sgdp</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">sgdp_indiv_rep</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/qc_report_indiv.html">qc_report_indiv</a></span><span class="op">(</span><span class="va">sgdp</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Using autosomal loci only: 789969 loci on X, Y, MT are left out (see ?gt_chromosome_types)</span></span></code></pre></div>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sgdp_loci_rep</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/qc_report_loci.html">qc_report_loci</a></span><span class="op">(</span><span class="va">sgdp</span><span class="op">)</span></span></code></pre></div>
 <p>However, it is important to be mindful that analyses on very large
@@ -358,7 +359,8 @@ to speed things up:</p>
 <p>Now that we have a clean dataset, we can proceed with our analysis by
 plotting a PCA:</p>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">sgdp_pca</span> <span class="op">&lt;-</span> <span class="va">sgdp</span> <span class="op"><a href="../reference/pipe.html">%&gt;%</a></span> <span class="fu"><a href="../reference/gt_pca.html">gt_pca</a></span><span class="op">(</span>n_cores <span class="op">=</span> <span class="va">n_cores</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">sgdp_pca</span> <span class="op">&lt;-</span> <span class="va">sgdp</span> <span class="op"><a href="../reference/pipe.html">%&gt;%</a></span> <span class="fu"><a href="../reference/gt_pca.html">gt_pca</a></span><span class="op">(</span>n_cores <span class="op">=</span> <span class="va">n_cores</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Using autosomal loci only: 21674 loci on X, Y, MT are left out (see ?gt_chromosome_types)</span></span></code></pre></div>
 <div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/autoplot.html" class="external-link">autoplot</a></span><span class="op">(</span><span class="va">sgdp_pca</span>, type <span class="op">=</span> <span class="st">"scores"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>colour <span class="op">=</span> <span class="va">sgdp</span><span class="op">$</span><span class="va">region</span><span class="op">)</span> <span class="op">+</span></span>
@@ -423,6 +425,7 @@ calculate pairwise F<sub>ST</sub> between the regions that
 <span>  n_cores <span class="op">=</span> <span class="va">n_cores</span>,</span>
 <span>  type <span class="op">=</span> <span class="st">"pairwise"</span></span>
 <span><span class="op">)</span></span>
+<span><span class="co">#&gt; Using autosomal loci only: 21674 loci on X, Y, MT are left out (see ?gt_chromosome_types)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/autoplot.html" class="external-link">autoplot</a></span><span class="op">(</span><span class="va">pairwise_fst</span>,</span>
 <span>  order <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">{</span></span>
@@ -462,15 +465,15 @@ large dataset, and of the peak memory used by R during each step (in MB,
 including the objects that were already in memory, such as the
 <code>gen_tibble</code> itself):</p>
 <pre><code><span><span class="co">#&gt;                              step time_s peak_memory_mb</span></span>
-<span><span class="co">#&gt; 1                      merge_vcfs  46.40           1991</span></span>
-<span><span class="co">#&gt; 2                    indiv_report   0.46           1117</span></span>
-<span><span class="co">#&gt; 3                     loci_report   0.31           1676</span></span>
-<span><span class="co">#&gt; 4                      maf_filter   0.21           2163</span></span>
-<span><span class="co">#&gt; 5                        ld_clump   4.01           1636</span></span>
-<span><span class="co">#&gt; 6                             pca   0.16            511</span></span>
-<span><span class="co">#&gt; 7                            dapc   0.03            407</span></span>
-<span><span class="co">#&gt; 8                    pairwise_fst   0.17            372</span></span>
-<span><span class="co">#&gt; 9 Total (time) / maximum (memory)  51.74           2163</span></span></code></pre>
+<span><span class="co">#&gt; 1                      merge_vcfs  44.52           1991</span></span>
+<span><span class="co">#&gt; 2                    indiv_report   0.58           1987</span></span>
+<span><span class="co">#&gt; 3                     loci_report   0.30           1669</span></span>
+<span><span class="co">#&gt; 4                      maf_filter   0.25           2163</span></span>
+<span><span class="co">#&gt; 5                        ld_clump   2.06           1389</span></span>
+<span><span class="co">#&gt; 6                             pca   0.12            543</span></span>
+<span><span class="co">#&gt; 7                            dapc   0.02            328</span></span>
+<span><span class="co">#&gt; 8                    pairwise_fst   0.17            422</span></span>
+<span><span class="co">#&gt; 9 Total (time) / maximum (memory)  48.02           2163</span></span></code></pre>
 <p>The memory is measured with <code><a href="https://rdrr.io/r/base/gc.html" class="external-link">gc()</a></code>, and only covers memory
 allocated by R. It does not include the genotypes, which stay in the
 backing file on disk (the operating system caches the parts that are

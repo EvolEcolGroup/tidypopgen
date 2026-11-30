@@ -229,6 +229,7 @@ All the normal functionality of tidypopgen is preserved, as our
 ``` r
 
 sgdp_indiv_rep <- qc_report_indiv(sgdp)
+#> Using autosomal loci only: 789969 loci on X, Y, MT are left out (see ?gt_chromosome_types)
 ```
 
 ``` r
@@ -349,6 +350,7 @@ plotting a PCA:
 ``` r
 
 sgdp_pca <- sgdp %>% gt_pca(n_cores = n_cores)
+#> Using autosomal loci only: 21674 loci on X, Y, MT are left out (see ?gt_chromosome_types)
 ```
 
 ``` r
@@ -426,6 +428,7 @@ pairwise_fst <- sgdp %>% pairwise_pop_fst(
   n_cores = n_cores,
   type = "pairwise"
 )
+#> Using autosomal loci only: 21674 loci on X, Y, MT are left out (see ?gt_chromosome_types)
 
 autoplot(pairwise_fst,
   order = function(x) {
@@ -467,15 +470,15 @@ including the objects that were already in memory, such as the
 `gen_tibble` itself):
 
     #>                              step time_s peak_memory_mb
-    #> 1                      merge_vcfs  46.40           1991
-    #> 2                    indiv_report   0.46           1117
-    #> 3                     loci_report   0.31           1676
-    #> 4                      maf_filter   0.21           2163
-    #> 5                        ld_clump   4.01           1636
-    #> 6                             pca   0.16            511
-    #> 7                            dapc   0.03            407
-    #> 8                    pairwise_fst   0.17            372
-    #> 9 Total (time) / maximum (memory)  51.74           2163
+    #> 1                      merge_vcfs  44.52           1991
+    #> 2                    indiv_report   0.58           1987
+    #> 3                     loci_report   0.30           1669
+    #> 4                      maf_filter   0.25           2163
+    #> 5                        ld_clump   2.06           1389
+    #> 6                             pca   0.12            543
+    #> 7                            dapc   0.02            328
+    #> 8                    pairwise_fst   0.17            422
+    #> 9 Total (time) / maximum (memory)  48.02           2163
 
 The memory is measured with [`gc()`](https://rdrr.io/r/base/gc.html),
 and only covers memory allocated by R. It does not include the

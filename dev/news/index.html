@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9015</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9016</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -98,6 +98,8 @@
 <code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code> prunes the chromosomes in parallel (about twice as fast on 4 cores), usually with less memory</li>
 <li>
 <code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code> and <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code> are much faster on data with many small chromosomes or contigs (e.g. RAD loci), which they no longer process one at a time from R</li>
+<li>
+<code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code> is faster with few individuals (2.2-2.6 times on 50 SGDP genomes) and with many loci per window (1.3 times on HGDP650)</li>
 <li>
 <code>gt_pca(method = "random")</code> and <code><a href="../reference/gt_pca_randomSVD.html">gt_pca_randomSVD()</a></code> keep bigstatsr’s check of two levels of parallelism when given <code>fun_prod</code> or <code>fun_cprod</code> on 3 cores or more, as their workers run these functions</li>
 <li>

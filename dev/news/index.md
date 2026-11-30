@@ -189,6 +189,9 @@
   [`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md)
   are much faster on data with many small chromosomes or contigs
   (e.g. RAD loci), which they no longer process one at a time from R
+- [`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md)
+  is faster with few individuals (2.2-2.6 times on 50 SGDP genomes) and
+  with many loci per window (1.3 times on HGDP650)
 - `gt_pca(method = "random")` and
   [`gt_pca_randomSVD()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca_randomSVD.md)
   keep bigstatsr’s check of two levels of parallelism when given
