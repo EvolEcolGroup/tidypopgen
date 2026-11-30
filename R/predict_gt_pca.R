@@ -335,15 +335,27 @@ predict.gt_pca <- function(
 # the PCA in the errors.
 pca_match_loci <- function(object, data, what = "new_data",
                            pca_name = "object") {
+  data_loci <- show_loci(data)
+  pca_ref <- object$loci$allele_ref
+  pca_alt <- object$loci$allele_alt
+  # the usual case: data has the loci of the PCA, in the same order and with
+  # the same alleles (e.g. the gen_tibble of the PCA), found without
+  # matching millions of names (identical() compares the pointers of the
+  # strings); unless names are duplicated, as match() would then give the
+  # first locus of each name
+  same_loci <- identical(object$loci$name, data_loci$name) &&
+    identical(pca_ref, data_loci$allele_ref) &&
+    identical(pca_alt, data_loci$allele_alt)
+  if (same_loci && any_duplicated_names(data_loci$name) == 0) {
+    return(seq_len(nrow(data_loci)))
+  }
   # (a single match() hashes the loci names once)
-  loci_subset <- match(object$loci$name, show_loci(data)$name)
+  loci_subset <- match(object$loci$name, data_loci$name)
   if (anyNA(loci_subset)) {
     stop("loci used in ", pca_name, " are not present in ", what)
   }
-  data_ref <- show_loci(data)$allele_ref[loci_subset]
-  data_alt <- show_loci(data)$allele_alt[loci_subset]
-  pca_ref <- object$loci$allele_ref
-  pca_alt <- object$loci$allele_alt
+  data_ref <- data_loci$allele_ref[loci_subset]
+  data_alt <- data_loci$allele_alt[loci_subset]
   # the same reference allele, or missing in both (never NA)
   same_ref <- (is.na(data_ref) & is.na(pca_ref)) |
     (!is.na(data_ref) & !is.na(pca_ref) & data_ref == pca_ref)

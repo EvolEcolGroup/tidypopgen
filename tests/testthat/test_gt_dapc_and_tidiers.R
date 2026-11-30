@@ -507,6 +507,14 @@ test_that("gt_dapc gives NA loadings to loci with many missing genotypes", {
     unname(colSums(unclass(miss_dapc$var.contr), na.rm = TRUE)),
     rep(1, miss_dapc$n.da)
   )
+  # they are the squared loadings over the sum of the squared loadings of
+  # each function (computed in C++: the same values as in R)
+  var_load <- unclass(miss_dapc$var.load)
+  expect_identical(
+    unclass(miss_dapc$var.contr),
+    var_load * var_load /
+      rep(colSums(var_load * var_load, na.rm = TRUE), each = nrow(var_load))
+  )
   # with max_missing = 1, only the locus genotyped in fewer than n_pca + 1
   # individuals has NA loadings, with a warning; the other loci keep theirs
   expect_warning(
@@ -648,4 +656,69 @@ test_that("loadings of loci with a nearly singular regression are NA", {
   )
   expect_true(all(is.na(dup[6, ])))
   expect_false(anyNA(dup[1:5, ]))
+})
+
+test_that("loadings of loci by least squares with shared missing patterns", {
+  # 70 individuals (two words in the masks of grm_loci_lsq_cpp()): loci 1-60
+  # are missing in individuals 3, 40 and 66 (one pattern, then taken from
+  # the cache of decompositions), loci 61-120 in individual 70, loci 121-150
+  # at random, and loci 151-200 are complete
+  set.seed(2)
+  geno <- matrix(sample(0:2, 70 * 200, replace = TRUE), nrow = 70)
+  geno[c(3, 40, 66), 1:60] <- NA
+  geno[70, 61:120] <- NA
+  geno[, 121:150][sample(70 * 30, 300)] <- NA
+  shared_gt <- gen_tibble(
+    x = geno,
+    indiv_meta = data.frame(id = paste0("ind", 1:70), population = "a"),
+    loci = data.frame(
+      name = paste0("rs", 1:200), chromosome = 1, position = 1:200 * 100,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "T"
+    ),
+    backingfile = tempfile(), quiet = TRUE
+  )
+  shared_pca <- gt_pca(shared_gt, k = 4, n_cores = 1)
+  lsq <- loci_lsq_loadings(shared_pca, shared_gt, n_pca = 3, n_cores = 2)
+  # the reference: the regression of each locus on an intercept and the
+  # scores, over the individuals genotyped at that locus
+  z <- sweep(sweep(geno, 2, shared_pca$center), 2, shared_pca$scale, "/")
+  scores <- sweep(shared_pca$u[, 1:3], 2, shared_pca$d[1:3], "*")
+  ref <- t(sapply(seq_len(ncol(z)), function(l) {
+    obs <- !is.na(z[, l])
+    stats::lm.fit(cbind(1, scores[obs, ]), z[obs, l])$coefficients[-1]
+  }))
+  expect_equal(unname(lsq), unname(ref), tolerance = 1e-8)
+  # the same on one core (the threads fill their caches with other loci)
+  expect_identical(
+    loci_lsq_loadings(shared_pca, shared_gt, n_pca = 3, n_cores = 1), lsq
+  )
+})
+
+test_that("pca_match_loci finds the loci of the PCA in data", {
+  set.seed(4)
+  sim_gt <- gt_simulate_bn(n_indiv = c(10, 10), n_loci = 60, fst = 0.1)
+  sim_gt <- select_loci_if(sim_gt, loci_maf(genotypes) > 0)
+  n_loci <- count_loci(sim_gt)
+  sim_pca <- gt_pca(sim_gt, k = 2, n_cores = 1)
+  # data with the loci of the PCA in the same order (found without match())
+  expect_identical(pca_match_loci(sim_pca, sim_gt), seq_len(n_loci))
+  # in another order, or with more loci than the PCA
+  rev_gt <- select_loci(sim_gt, rev(seq_len(count_loci(sim_gt))))
+  expect_identical(pca_match_loci(sim_pca, rev_gt), n_loci:1)
+  sub_pca <- gt_pca(select_loci(sim_gt, 1:20), k = 2, n_cores = 1)
+  expect_identical(pca_match_loci(sub_pca, sim_gt), 1:20)
+  # duplicated names: the first locus of each name, as match() gives
+  dup_loci <- show_loci(sim_gt) %>% select(-big_index)
+  dup_loci$name[2] <- dup_loci$name[1]
+  expect_warning(
+    dup_gt <- gen_tibble(show_genotypes(sim_gt),
+      indiv_meta = sim_gt %>% select(id, population), loci = dup_loci,
+      allow_duplicates = TRUE, backingfile = tempfile(), quiet = TRUE
+    ),
+    "duplicated locus names"
+  )
+  expect_identical(
+    pca_match_loci(list(loci = show_loci(dup_gt)), dup_gt),
+    c(1L, 1L, 3:n_loci)
+  )
 })

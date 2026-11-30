@@ -25,6 +25,10 @@ gt_copy_fbm <- function(BM_from, BM_to, rowInd, colInd, col_offset, row_offset, 
     .Call(`_tidypopgen_gt_copy_fbm`, BM_from, BM_to, rowInd, colInd, col_offset, row_offset, swap, swap_lut, copy_lut)
 }
 
+dapc_var_contr_cpp <- function(var_load, use_long_double) {
+    .Call(`_tidypopgen_dapc_var_contr_cpp`, var_load, use_long_double)
+}
+
 grm_blas_single_available <- function() {
     .Call(`_tidypopgen_grm_blas_single_available`)
 }
@@ -37,8 +41,8 @@ grm_loadings_cpp <- function(BM, rowInd, colInd, center, scale, U, d, block_size
     .Call(`_tidypopgen_grm_loadings_cpp`, BM, rowInd, colInd, center, scale, U, d, block_size, ncores)
 }
 
-grm_loci_lsq_cpp <- function(BM, rowInd, colInd, center, scale, S, ncores) {
-    .Call(`_tidypopgen_grm_loci_lsq_cpp`, BM, rowInd, colInd, center, scale, S, ncores)
+grm_loci_lsq_cpp <- function(BM, rowInd, colInd, center, scale, S, coef_scale, max_missing, ncores) {
+    .Call(`_tidypopgen_grm_loci_lsq_cpp`, BM, rowInd, colInd, center, scale, S, coef_scale, max_missing, ncores)
 }
 
 gt_grouped_pi <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size = 100000L, by_locus = FALSE) {

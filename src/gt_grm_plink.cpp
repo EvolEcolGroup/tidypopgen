@@ -811,6 +811,219 @@ NumericMatrix grm_loadings_cpp(Environment BM,
 
 /******************************************************************************/
 
+// The number of slots of the cache of grm_loci_lsq_cpp() of each thread (a
+// power of 2), at most: fewer when the systems are large (see
+// grm_lsq_cache_slots())
+static const std::size_t GRM_LSQ_CACHE_SLOTS = 1024;
+
+/**
+ * @brief The number of slots of the cache of grm_loci_lsq_cpp() of each
+ *   thread: GRM_LSQ_CACHE_SLOTS, or fewer (a power of 2, at least 16) so
+ *   that the cache of a thread takes at most about 4 MB, and that there are
+ *   not more slots than loci.
+ *
+ * @param q the size of the systems (q x q)
+ * @param nw the number of 64-bit words of a pattern of missing genotypes
+ * @param m the number of loci
+ */
+static std::size_t grm_lsq_cache_slots(std::size_t q, std::size_t nw,
+                                       std::size_t m) {
+  const std::size_t slot_bytes = 8 * (q * q + q + nw) + 64;
+  std::size_t slots = GRM_LSQ_CACHE_SLOTS;
+  while (slots > 16 &&
+         (slots * slot_bytes > (std::size_t(4) << 20) || slots / 2 >= m)) {
+    slots /= 2;
+  }
+  return slots;
+}
+
+/**
+ * @brief The slot of a pattern of missing genotypes in the cache of
+ *   grm_loci_lsq_cpp(): a hash of its nw words (bit i of word w set for
+ *   individual 64 w + i missing; the finaliser of splitmix64 on each word).
+ *
+ * @param mask the nw words of the pattern
+ * @param nw the number of words
+ * @param slots the number of slots (a power of 2)
+ */
+static inline std::size_t grm_lsq_slot(const uint64_t* mask, std::size_t nw,
+                                       std::size_t slots) {
+  uint64_t h = 0;
+  for (std::size_t w = 0; w < nw; w++) {
+    uint64_t z = (h ^ mask[w]) + 0x9E3779B97F4A7C15ULL;
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    h = z ^ (z >> 31);
+  }
+  return static_cast<std::size_t>(h & (slots - 1));
+}
+
+/**
+ * @brief The sums of NB consecutive entries (from k0) of the rows of W of
+ *   the n_idx individuals idx, in the order of idx, accumulated in
+ *   registers and written to a (see grm_lsq_sum_rows()).
+ */
+template <int NB>
+static inline void grm_lsq_block_sums(const uint32_t* idx, std::size_t n_idx,
+                                      const double* W, std::size_t P2,
+                                      std::size_t k0, double* __restrict a) {
+  double s[NB];
+  for (int k = 0; k < NB; k++) s[k] = 0.0;
+  for (std::size_t j = 0; j < n_idx; j++) {
+    const double* __restrict r =
+      W + static_cast<std::size_t>(idx[j]) * P2 + k0;
+    // (unrolled, so that the sums stay in registers; clang unrolls such
+    // short loops by itself)
+#if defined(__GNUC__) && !defined(__clang__)
+    #pragma GCC unroll 8
+#endif
+    for (int k = 0; k < NB; k++) s[k] += r[k];
+  }
+  for (int k = 0; k < NB; k++) a[k0 + k] = s[k];
+}
+
+/**
+ * @brief The sums of the rows of W (n x P2, row-major) of the individuals
+ *   whose bits are set in mask, over their first len entries (an even
+ *   number), written to a (see grm_loci_lsq_cpp()).
+ *
+ * @details The individuals of the mask are listed first (in increasing
+ *   order), then each block of 8 entries (and the last 4 and 2) is summed
+ *   over all of them in registers: no sum is stored and reloaded for each
+ *   individual. Each entry is summed from 0 in the order of the
+ *   individuals, as before (the same values).
+ *
+ * @param mask the nw words of a set of individuals (bit i of word w for
+ *   individual 64 w + i)
+ * @param nw the number of words
+ * @param W the rows w_i of the individuals
+ * @param P2 the length of a row of W
+ * @param len the number of entries summed (even, at most P2)
+ * @param idx a buffer of at least 64 nw indices
+ * @param a the len sums
+ */
+static inline void grm_lsq_sum_rows(const uint64_t* mask, std::size_t nw,
+                                    const double* W, std::size_t P2,
+                                    std::size_t len, uint32_t* idx,
+                                    double* __restrict a) {
+  // the individuals of the mask: each set bit, lowest first
+  std::size_t n_idx = 0;
+  for (std::size_t w = 0; w < nw; w++) {
+    uint64_t bits = mask[w];
+    while (bits) {
+      idx[n_idx++] = static_cast<uint32_t>(64 * w +
+        static_cast<std::size_t>(__builtin_ctzll(bits)));
+      bits &= bits - 1;
+    }
+  }
+  std::size_t k0 = 0;
+  for (; k0 + 8 <= len; k0 += 8) {
+    grm_lsq_block_sums<8>(idx, n_idx, W, P2, k0, a);
+  }
+  if (k0 + 4 <= len) {
+    grm_lsq_block_sums<4>(idx, n_idx, W, P2, k0, a);
+    k0 += 4;
+  }
+  if (k0 + 2 <= len) {
+    grm_lsq_block_sums<2>(idx, n_idx, W, P2, k0, a);
+  }
+}
+
+/**
+ * @brief Whether the system of a locus of grm_loci_lsq_cpp() is solvable:
+ *   its Cholesky decomposition succeeded and the reciprocal condition
+ *   number that Eigen estimates (LLT::rcond()) is at least tol.
+ *
+ * @details LLT::rcond() estimates 1 / (||A||_1 ||A^-1||_1) with a lower
+ *   bound of ||A^-1||_1 (the method of Hager and Higham, as LAPACK's
+ *   dlacn2), so the estimate is at least the reciprocal condition number
+ *   itself. With A = L L^T, ||A^-1||_1 <= ||L^-1||_inf ||L^-1||_1, and L^-1
+ *   takes q^3 / 6 multiply-adds, in a buffer of the thread, whereas the
+ *   estimate takes up to 10 solves and allocates vectors (it took longer
+ *   than the decomposition). So if 1 / (||A||_1 ||L^-1||_inf ||L^-1||_1) is
+ *   at least 100 tol, the estimate is at least tol (the margin covers the
+ *   rounding of both computations, about the condition number times the
+ *   precision of doubles), and it is not computed; otherwise (nearly
+ *   singular systems, or NaN), it is, so the decision is always that of
+ *   LLT::rcond() >= tol.
+ *
+ * @param llt the decomposition of A
+ * @param A the q x q system (both triangles)
+ * @param tol the smallest reciprocal condition number accepted
+ * @param Linv a buffer of q x q doubles (column-major), for L^-1
+ */
+static bool grm_lsq_solvable(const Eigen::LLT<Eigen::MatrixXd>& llt,
+                             const Eigen::MatrixXd& A, double tol,
+                             double* Linv) {
+  if (llt.info() != Eigen::Success) return false;
+  const Eigen::Index q = A.rows();
+  // ||A||_1, the largest sum of absolute values of a column
+  double norm_a = 0.0;
+  for (Eigen::Index j = 0; j < q; j++) {
+    double col = 0.0;
+    for (Eigen::Index i = 0; i < q; i++) col += std::abs(A(i, j));
+    norm_a = std::max(norm_a, col);
+  }
+  // L^-1 (lower triangular), one column at a time by forward substitution
+  const Eigen::MatrixXd& L = llt.matrixLLT();
+  for (Eigen::Index j = 0; j < q; j++) {
+    double* x = Linv + j * q;
+    for (Eigen::Index i = 0; i < j; i++) x[i] = 0.0;
+    for (Eigen::Index i = j; i < q; i++) {
+      double sum = (i == j) ? 1.0 : 0.0;
+      for (Eigen::Index k = j; k < i; k++) sum -= L(i, k) * x[k];
+      x[i] = sum / L(i, i);
+    }
+  }
+  // ||L^-1||_1 (largest column sum) and ||L^-1||_inf (largest row sum)
+  double norm_1 = 0.0, norm_inf = 0.0;
+  for (Eigen::Index j = 0; j < q; j++) {
+    double col = 0.0, row = 0.0;
+    for (Eigen::Index i = 0; i < q; i++) {
+      col += std::abs(Linv[i + j * q]);
+      row += std::abs(Linv[j + i * q]);
+    }
+    norm_1 = std::max(norm_1, col);
+    norm_inf = std::max(norm_inf, row);
+  }
+  // (false for NaN, which then goes to the estimate)
+  if (1.0 / (norm_a * norm_1 * norm_inf) >= 100 * tol) return true;
+  return llt.rcond() >= tol;
+}
+
+/**
+ * @brief The buffers of a thread of grm_loci_lsq_cpp(): the patterns of a
+ *   locus, its sums, and the cache of the Cholesky decompositions of the
+ *   systems of the last patterns of missing genotypes met.
+ */
+struct GrmLsqThread {
+  // the individuals with genotypes 1 and 2, and those missing, at the locus
+  // (3 x nw words)
+  std::vector<uint64_t> masks;
+  // the sums of x_i over the individuals with genotypes 1 and 2 (rows 1 and
+  // 2), and of w_i over the missing ones (row 3), P2 entries each
+  std::vector<double> acc;
+  Eigen::MatrixXd A;
+  Eigen::VectorXd rhs, beta;
+  // L^-1, for grm_lsq_solvable() (q x q)
+  std::vector<double> Linv;
+  // the individuals of a mask (see grm_lsq_sum_rows())
+  std::vector<uint32_t> idx;
+  // the cache, by slot: the pattern of missing genotypes (nw words), the
+  // sums of x_i over its missing individuals (the first q entries of the sum
+  // of their w_i, for X_O^T z_O), the state (0 empty, 1 solvable, 2 too few
+  // individuals or nearly singular: NA) and the Cholesky decomposition
+  std::vector<uint64_t> cache_mask;
+  std::vector<double> cache_miss;
+  std::vector<unsigned char> cache_state;
+  std::vector<Eigen::LLT<Eigen::MatrixXd>> cache_llt;
+  GrmLsqThread(std::size_t nw, std::size_t q, std::size_t P2,
+               std::size_t slots)
+    : masks(3 * nw), acc(4 * P2), A(q, q), rhs(q), beta(q), Linv(q * q), idx(64 * nw),
+      cache_mask(slots * nw), cache_miss(slots * q), cache_state(slots, 0),
+      cache_llt(slots, Eigen::LLT<Eigen::MatrixXd>(q)) {}
+};
+
 /**
  * @brief Least squares regression of each locus on an intercept and the
  *   columns of S, over the individuals genotyped at that locus (the loadings
@@ -834,23 +1047,45 @@ NumericMatrix grm_loadings_cpp(Environment BM,
  *   on 1,043 individuals and 643,591 loci with 44% missing genotypes), in
  *   parallel over the loci. The q x q system of each locus is then solved by
  *   a Cholesky decomposition.
+ *   The bytes of a locus are first turned into three bit masks (64
+ *   individuals per word): the individuals with genotype 1, with genotype 2,
+ *   and missing. The sums then visit the set bits of each mask, in the order
+ *   of the individuals, with no branch on the genotype of each individual
+ *   (which the CPU could not predict). The system of a locus depends only on
+ *   its pattern of missing genotypes, which loci often share (all the loci
+ *   without missing genotypes, and, with few individuals, those missing in
+ *   the same individuals): the decomposition of the system of the loci
+ *   without missing genotypes is computed once, and those of other patterns
+ *   are kept in a cache of each thread (direct-mapped, by a hash of the
+ *   pattern), so that a locus whose pattern is in the cache needs neither
+ *   the sums over its missing individuals nor a decomposition (nor the
+ *   estimate of its condition number, which took longer than the
+ *   decomposition). The system of a pattern is the same whichever locus
+ *   computed it (the sums visit the same individuals in the same order), so
+ *   the results do not depend on the cache, nor on the number of threads.
  *   With complete genotypes, and columns of S that are orthogonal and of
  *   mean 0 (the scores of a PCA), the coefficients of S are the loadings V
  *   of the PCA, up to the scale of S.
  *   Loci genotyped in fewer than q individuals, or whose system is nearly
  *   singular (reciprocal condition number below 1e-10, as in the least
- *   squares of predict.gt_pca()), get NA.
+ *   squares of predict.gt_pca()), get NA; so do the loci with more than a
+ *   fraction max_missing of their genotypes missing, without being solved.
  *
  * @param BM the FBM.code256 of the genotypes (decoded through its code256)
  * @param rowInd,colInd the (1-based) rows and columns of the individuals and
  *   loci
  * @param center,scale the centre and scale of each locus
  * @param S the n x K regressors (without the intercept)
+ * @param coef_scale the K factors by which the coefficients of the columns
+ *   of S are multiplied (e.g. to give the coefficients of the scores of the
+ *   PCA when S holds scaled scores, see loci_lsq_loadings())
+ * @param max_missing the largest fraction of missing genotypes of a locus
+ *   for it to be solved (1 for all the loci)
  * @param ncores the number of OpenMP threads (one if below 1)
  * @return the m x K coefficients of the columns of S (not of the
- *   intercept), with the number of individuals genotyped at each locus as
- *   the attribute "n_genotyped" (for the minimum that gt_dapc() asks for,
- *   see max_missing)
+ *   intercept), multiplied by coef_scale, with the number of individuals
+ *   genotyped at each locus as the attribute "n_genotyped" (for the minimum
+ *   that gt_dapc() asks for, see max_missing)
  */
 // [[Rcpp::export]]
 NumericMatrix grm_loci_lsq_cpp(Environment BM,
@@ -859,6 +1094,8 @@ NumericMatrix grm_loci_lsq_cpp(Environment BM,
                                const NumericVector& center,
                                const NumericVector& scale,
                                const NumericMatrix& S,
+                               const NumericVector& coef_scale,
+                               double max_missing,
                                int ncores) {
   XPtr<FBM> xpBM = BM["address"];
   const unsigned char* p_mat =
@@ -873,10 +1110,22 @@ NumericMatrix grm_loci_lsq_cpp(Environment BM,
   if (static_cast<std::size_t>(S.nrow()) != n) {
     Rcpp::stop("S should have one row per individual.");
   }
+  if (static_cast<std::size_t>(coef_scale.size()) != K) {
+    Rcpp::stop("coef_scale should have one value per column of S.");
+  }
+  const double* p_cs = coef_scale.begin();
   std::vector<std::size_t> rows, cols;
   grm_offsets(xpBM, rowInd, colInd, rows, cols);
   uint8_t geno_of_byte[256];
   std::vector<double> zlut = grm_z_lut(BM, center, scale, m, geno_of_byte);
+  // the bits of each raw byte in the masks of a locus: bit 0 for genotype
+  // 1, bit 1 for genotype 2, bit 2 for missing (none for genotype 0)
+  uint8_t bits_of_byte[256];
+  for (int b = 0; b < 256; b++) {
+    const uint8_t g = geno_of_byte[b];
+    bits_of_byte[b] = (g == 1) ? 1 : (g == 2) ? 2 :
+      (g == FBM_GENO_MISSING) ? 4 : 0;
+  }
 
   // the products w_i of each individual (row-major, n x P2, pairs a <= b in
   // the order (0, 0), (0, 1), ..., (0, q - 1), (1, 1), ...), so that the
@@ -904,6 +1153,22 @@ NumericMatrix grm_loci_lsq_cpp(Environment BM,
       }
     }
   }
+  // the system of the loci without missing genotypes, X^T X (the sums over
+  // their missing individuals are 0), decomposed once; it is solvable if
+  // there are at least q individuals and it is not nearly singular
+  Eigen::MatrixXd A0(q, q);
+  for (std::size_t a = 0; a < q; a++) {
+    for (std::size_t b = 0; b < q; b++) {
+      A0(a, b) = xtx[pair_index[a + b * q]] - 0.0;
+    }
+  }
+  const std::vector<double> miss0(q, 0.0);
+  Eigen::LLT<Eigen::MatrixXd> llt0(q);
+  bool ok0 = A0(0, 0) > static_cast<double>(q) - 0.5;
+  if (ok0) {
+    llt0.compute(A0);
+    ok0 = llt0.info() == Eigen::Success && llt0.rcond() >= 1e-10;
+  }
 
   NumericMatrix B(m, K);
   double* p_B = B.begin();
@@ -912,43 +1177,117 @@ NumericMatrix grm_loci_lsq_cpp(Environment BM,
   int* p_n = n_genotyped.begin();
   // (NA_REAL is read once, outside the parallel loops)
   const double na = NA_REAL;
+  // the words of a pattern of individuals, and the slots of each cache
+  const std::size_t nw = (n + 63) / 64;
+  const std::size_t slots = grm_lsq_cache_slots(q, nw, m);
+  // the buffers of each thread, allocated here, outside the parallel region,
+  // so that running out of memory is an R error (one set without OpenMP)
 #ifdef _OPENMP
   // (at least one thread, as in grm_loadings_cpp(); only for OpenMP)
   const int n_threads = std::max(ncores, 1);
+  const std::size_t n_buffers = static_cast<std::size_t>(n_threads);
+#else
+  const std::size_t n_buffers = 1;
 #endif
+  std::vector<GrmLsqThread> buffers(n_buffers,
+                                    GrmLsqThread(nw, q, P2, slots));
   // the loci are processed in chunks, to check for user interrupts
   const std::size_t chunk = 16384;
   for (std::size_t l0 = 0; l0 < m; l0 += chunk) {
     const Eigen::Index nb = static_cast<Eigen::Index>(std::min(chunk, m - l0));
     #pragma omp parallel num_threads(n_threads)
     {
-      // the sums of x_i over the individuals with genotypes 1 and 2, and of
-      // w_i over the missing ones (rows 1 to 3 of acc, of P2 entries each)
-      std::vector<double> acc(4 * P2);
-      Eigen::MatrixXd A(q, q);
-      Eigen::VectorXd rhs(q), beta(q);
-      Eigen::LLT<Eigen::MatrixXd> llt(q);
+      // this thread's buffers
+#ifdef _OPENMP
+      GrmLsqThread& buf = buffers[omp_get_thread_num()];
+#else
+      GrmLsqThread& buf = buffers[0];
+#endif
+      uint64_t* mask1 = buf.masks.data();
+      uint64_t* mask2 = mask1 + nw;
+      uint64_t* mask_miss = mask2 + nw;
+      double* acc = buf.acc.data();
       #pragma omp for schedule(dynamic, 64)
       for (Eigen::Index s = 0; s < nb; s++) {
         const std::size_t l = l0 + s;
         // the bytes of this locus are contiguous in the column-major FBM
         const unsigned char* p_col = p_mat + cols[l] * nrow_fbm;
-        std::fill(acc.begin(), acc.end(), 0.0);
-        for (std::size_t i = 0; i < n; i++) {
-          const uint8_t g = geno_of_byte[p_col[rows[i]]];
-          // (genotype 0 is not summed: it is the rest)
-          if (g == 0) continue;
-          // x_i (the first q entries of w_i) for genotypes 1 and 2, all of
-          // w_i for missing genotypes, two entries at a time
-          const std::size_t len = (g == FBM_GENO_MISSING) ? P2 : q2;
-          const double* __restrict w = &W[i * P2];
-          double* __restrict a = &acc[g * P2];
-          for (std::size_t k = 0; k < len; k += 2) {
-            a[k] += w[k];
-            a[k + 1] += w[k + 1];
+        // the masks of the individuals with genotypes 1 and 2 and of the
+        // missing ones, 64 individuals per word, and the number missing
+        std::size_t n_miss = 0;
+        for (std::size_t w = 0; w < nw; w++) {
+          const std::size_t i0 = 64 * w;
+          const std::size_t i1 = std::min(n, i0 + 64);
+          uint64_t b1 = 0, b2 = 0, bm = 0;
+          for (std::size_t i = i0; i < i1; i++) {
+            const uint64_t c = bits_of_byte[p_col[rows[i]]];
+            const unsigned int sh = static_cast<unsigned int>(i - i0);
+            b1 |= (c & 1) << sh;
+            b2 |= ((c >> 1) & 1) << sh;
+            bm |= (c >> 2) << sh;
+            n_miss += static_cast<std::size_t>(c >> 2);
           }
+          mask1[w] = b1;
+          mask2[w] = b2;
+          mask_miss[w] = bm;
         }
-        const double* miss = &acc[3 * P2];
+        p_n[l] = static_cast<int>(n - n_miss);
+        // loci with more than max_missing of their genotypes missing are NA
+        // (as loci_lsq_loadings() computes the fraction)
+        if (static_cast<double>(n_miss) / static_cast<double>(n) >
+              max_missing) {
+          for (std::size_t k = 0; k < K; k++) p_B[l + k * m] = na;
+          continue;
+        }
+        // the sums of x_i over the individuals with genotypes 1 and 2
+        grm_lsq_sum_rows(mask1, nw, W.data(), P2, q2, buf.idx.data(),
+                         acc + P2);
+        grm_lsq_sum_rows(mask2, nw, W.data(), P2, q2, buf.idx.data(),
+                         acc + 2 * P2);
+        // the decomposition of the system of this pattern of missing
+        // genotypes, whether it is solvable, and the sums of x_i over the
+        // missing individuals
+        const Eigen::LLT<Eigen::MatrixXd>* llt = &llt0;
+        bool ok = ok0;
+        const double* miss = miss0.data();
+        if (n_miss > 0) {
+          const std::size_t slot = grm_lsq_slot(mask_miss, nw, slots);
+          uint64_t* slot_mask = &buf.cache_mask[slot * nw];
+          double* slot_miss = &buf.cache_miss[slot * q];
+          Eigen::LLT<Eigen::MatrixXd>& slot_llt = buf.cache_llt[slot];
+          if (buf.cache_state[slot] == 0 ||
+              !std::equal(mask_miss, mask_miss + nw, slot_mask)) {
+            // not in the cache: the sums of w_i over the missing
+            // individuals, and X_O^T X_O
+            double* sum_miss = acc + 3 * P2;
+            grm_lsq_sum_rows(mask_miss, nw, W.data(), P2, P2, buf.idx.data(),
+                             sum_miss);
+            for (std::size_t a = 0; a < q; a++) {
+              for (std::size_t b = 0; b < q; b++) {
+                const std::size_t pq = pair_index[a + b * q];
+                buf.A(a, b) = xtx[pq] - sum_miss[pq];
+              }
+            }
+            // the number of individuals genotyped is the entry of the
+            // intercept (a sum of ones, so an exact integer)
+            bool slot_ok = buf.A(0, 0) > static_cast<double>(q) - 0.5;
+            if (slot_ok) {
+              slot_llt.compute(buf.A);
+              slot_ok = grm_lsq_solvable(slot_llt, buf.A, 1e-10,
+                                         buf.Linv.data());
+            }
+            std::copy(mask_miss, mask_miss + nw, slot_mask);
+            std::copy(sum_miss, sum_miss + q, slot_miss);
+            buf.cache_state[slot] = slot_ok ? 1 : 2;
+          }
+          llt = &slot_llt;
+          ok = buf.cache_state[slot] == 1;
+          miss = slot_miss;
+        }
+        if (!ok) {
+          for (std::size_t k = 0; k < K; k++) p_B[l + k * m] = na;
+          continue;
+        }
         // X_O^T z_O, from the sums by genotype (those of genotype 0 are the
         // totals minus the others)
         const double* lut = &zlut[4 * l];
@@ -956,26 +1295,11 @@ NumericMatrix grm_loci_lsq_cpp(Environment BM,
           const double sum1 = acc[P2 + b];
           const double sum2 = acc[2 * P2 + b];
           const double sum0 = xtx[b] - sum1 - sum2 - miss[b];
-          rhs[b] = lut[0] * sum0 + lut[1] * sum1 + lut[2] * sum2;
+          buf.rhs[b] = lut[0] * sum0 + lut[1] * sum1 + lut[2] * sum2;
         }
-        // X_O^T X_O
-        for (std::size_t a = 0; a < q; a++) {
-          for (std::size_t b = 0; b < q; b++) {
-            const std::size_t pq = pair_index[a + b * q];
-            A(a, b) = xtx[pq] - miss[pq];
-          }
-        }
-        // the number of individuals genotyped is the entry of the intercept
-        // (a sum of ones, so an exact integer)
-        p_n[l] = static_cast<int>(A(0, 0) + 0.5);
-        bool ok = A(0, 0) > static_cast<double>(q) - 0.5;
-        if (ok) {
-          llt.compute(A);
-          ok = llt.info() == Eigen::Success && llt.rcond() >= 1e-10;
-        }
-        if (ok) beta = llt.solve(rhs);
+        buf.beta = llt->solve(buf.rhs);
         for (std::size_t k = 0; k < K; k++) {
-          p_B[l + k * m] = ok ? beta[k + 1] : na;
+          p_B[l + k * m] = buf.beta[k + 1] * p_cs[k];
         }
       }
     }
