@@ -13,7 +13,7 @@ pcadapt, which provides extensive documentation and examples."><meta property="o
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9012</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9013</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -72,7 +72,7 @@ individuals. The method is described in Luu et al. (2017). See the R package
 
 
 <dl><dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
-<dd><p>A <code>gen_tibble</code> object.</p></dd>
+<dd><p>A <code>gen_tibble</code> object, of diploid or pseudohaploid individuals.</p></dd>
 
 
 <dt id="arg-pca">pca<a class="anchor" aria-label="anchor" href="#arg-pca"></a></dt>
@@ -104,8 +104,20 @@ used (with a PCA of complete or imputed genotypes, see Details).</p></dd>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Internally, this function uses the <code>snp_pcadapt</code> function from the <code>bigsnpr</code>
-package.</p>
+    <p>The statistics are those of <code><a href="https://privefl.github.io/bigsnpr/reference/snp_pcadapt.html" class="external-link">bigsnpr::snp_pcadapt()</a></code>: for each locus, the
+t-scores of the regressions of its genotypes on each of the <code>k</code> principal
+components, their robust Mahalanobis distance (as <code><a href="https://rdrr.io/pkg/bigutilsr/man/covrob_ogk.html" class="external-link">bigutilsr::dist_ogk()</a></code>;
+with <code>k = 1</code>, the squared deviation of the t-score from the median of the
+t-scores of all the loci tested), and the genomic control of these
+statistics (<code><a href="https://privefl.github.io/bigsnpr/reference/snp_gc.html" class="external-link">bigsnpr::snp_gc()</a></code>). tidypopgen computes them with its own
+code: the t-scores read each genotype once, and sum the scores only over
+the individuals with a genotype other than 0 and over those with a missing
+genotype (bigsnpr does 3 <code>k</code> multiply-adds for every genotype); the robust
+scales of the distance are computed in parallel, with faster medians. The
+distances are identical to bigutilsr's for the same t-scores, and the
+t-scores equal bigsnpr's up to rounding (with the same compiler, they are
+identical for loci without missing genotypes; with missing genotypes,
+their sums are made in another order).</p>
 <p>The genotypes tested are those that the PCA was computed on:</p><ul><li><p>with a PCA of genotypes with missing values (the default method of
 <code><a href="gt_pca.html">gt_pca()</a></code>, which compares individuals over the loci genotyped in both,
 as PLINK does), the genotypes of <code>x</code> with their missing values; imputed
@@ -129,10 +141,13 @@ tested, and give an error.</p>
 package to perform genome scans for selection based on principal
 component analysis. Molecular Ecology Resources, 17(1), 67–77.
 <a href="https://doi.org/10.1111/1755-0998.12592" class="external-link">doi:10.1111/1755-0998.12592</a></p>
+<p>Maronna, R. A., &amp; Zamar, R. H. (2002). Robust estimates of location and
+dispersion for high-dimensional datasets. Technometrics, 44(4), 307–317.
+<a href="https://doi.org/10.1198/004017002188618509" class="external-link">doi:10.1198/004017002188618509</a></p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p><code><a href="https://privefl.github.io/bigsnpr/reference/snp_pcadapt.html" class="external-link">bigsnpr::snp_pcadapt()</a></code> which this function wraps.</p></div>
+    <div class="dont-index"><p><code><a href="https://privefl.github.io/bigsnpr/reference/snp_pcadapt.html" class="external-link">bigsnpr::snp_pcadapt()</a></code>, whose statistics this function computes.</p></div>
     </div>
 
     <div class="section level2">

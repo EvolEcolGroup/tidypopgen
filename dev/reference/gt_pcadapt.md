@@ -15,7 +15,7 @@ gt_pcadapt(x, pca, k, n_cores = tidypopgen_cores(), max_missing = 0.5)
 
 - x:
 
-  A `gen_tibble` object.
+  A `gen_tibble` object, of diploid or pseudohaploid individuals.
 
 - pca:
 
@@ -50,8 +50,24 @@ An object of subclass `gt_pcadapt`, a subclass of `mhtest`.
 
 ## Details
 
-Internally, this function uses the `snp_pcadapt` function from the
-`bigsnpr` package.
+The statistics are those of
+[`bigsnpr::snp_pcadapt()`](https://privefl.github.io/bigsnpr/reference/snp_pcadapt.html):
+for each locus, the t-scores of the regressions of its genotypes on each
+of the `k` principal components, their robust Mahalanobis distance (as
+[`bigutilsr::dist_ogk()`](https://rdrr.io/pkg/bigutilsr/man/covrob_ogk.html);
+with `k = 1`, the squared deviation of the t-score from the median of
+the t-scores of all the loci tested), and the genomic control of these
+statistics
+([`bigsnpr::snp_gc()`](https://privefl.github.io/bigsnpr/reference/snp_gc.html)).
+tidypopgen computes them with its own code: the t-scores read each
+genotype once, and sum the scores only over the individuals with a
+genotype other than 0 and over those with a missing genotype (bigsnpr
+does 3 `k` multiply-adds for every genotype); the robust scales of the
+distance are computed in parallel, with faster medians. The distances
+are identical to bigutilsr's for the same t-scores, and the t-scores
+equal bigsnpr's up to rounding (with the same compiler, they are
+identical for loci without missing genotypes; with missing genotypes,
+their sums are made in another order).
 
 The genotypes tested are those that the PCA was computed on:
 
@@ -86,10 +102,14 @@ perform genome scans for selection based on principal component
 analysis. Molecular Ecology Resources, 17(1), 67–77.
 [doi:10.1111/1755-0998.12592](https://doi.org/10.1111/1755-0998.12592)
 
+Maronna, R. A., & Zamar, R. H. (2002). Robust estimates of location and
+dispersion for high-dimensional datasets. Technometrics, 44(4), 307–317.
+[doi:10.1198/004017002188618509](https://doi.org/10.1198/004017002188618509)
+
 ## See also
 
-[`bigsnpr::snp_pcadapt()`](https://privefl.github.io/bigsnpr/reference/snp_pcadapt.html)
-which this function wraps.
+[`bigsnpr::snp_pcadapt()`](https://privefl.github.io/bigsnpr/reference/snp_pcadapt.html),
+whose statistics this function computes.
 
 ## Examples
 
