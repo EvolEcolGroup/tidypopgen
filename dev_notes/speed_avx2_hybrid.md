@@ -241,7 +241,22 @@ fix, at 08:03, ran while the desktop was in use, load 1.2-6.8: discarded.)
 `window1.sh`): hgdp only, 24 threads and 8 P-cores; block 1 #259 against
 `bfba30b6` (`lib_c4`), block 2 `03f8c239` (`lib_c3`) against `bfba30b6`.
 
-(To be filled by the main session.)
+Run on 30 Nov 2026, 09:49-09:54, manica01 free (Andrea's break; load 0.5
+at the start); A B B A A B; medians in seconds; every output identical.
+The code is that of PR #266 (`f093ba81`, cherry-picked from `bfba30b6`).
+
+| function | 24 threads: #259 → new | 8 P-cores: #259 → new | `03f8c239` → new, 24 / 8 threads |
+|---|---|---|---|
+| `pairwise_king()` | 0.330 → 0.289 (0.88) | 0.462 → 0.457 (0.99) | 1.00 / 0.98 |
+| `pairwise_ibs()` | 0.317 → 0.228 (0.72) | 0.357 → 0.358 (1.00) | 1.00 / 0.98 |
+| `pairwise_ibs(missing_correction = "allele_freq")` | 0.346 → 0.287 (0.83) | 0.438 → 0.447 (1.02, within the ranges 0.438-0.460 / 0.438-0.480) | 1.01 / 1.00 |
+| `pairwise_allele_sharing()` | 0.309 → 0.268 (0.87) | 0.432 → 0.419 (0.97) | 1.00 / 0.99 |
+| `pairwise_grm(method = "plink")` | 2.302 → 2.050 (0.89) | 2.195 → 2.159 (0.98) | 1.00 / 1.00 |
+| grouped `pairwise_king()` | 0.063 → 0.042 (0.67) | 0.051 → 0.049 (0.96) | 1.00 / 0.93 |
+| grouped `indiv_inbreeding()` | 0.058 → 0.040 (0.69) | 0.048 → 0.046 (0.96) | 1.03 / 0.89 |
+
+The cost on the P-cores alone is gone (0.96-1.02 of #259), and the fix
+keeps the gains on 24 threads (1.00 against `03f8c239`).
 
 ## Open questions
 
