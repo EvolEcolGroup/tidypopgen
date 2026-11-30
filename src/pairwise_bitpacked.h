@@ -1189,10 +1189,11 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
     }
     uint64_t loci_mask =
       (n_bits == 64) ? ~0ull : ((1ull << n_bits) - 1);
-    // prefetch the bytes of the next block of individuals (the next unit
-    // of this thread) in these columns: the bytes of a block are fetched
-    // from memory column by column, a cache line from each of 64 columns,
-    // which the hardware does not prefetch well; the first and last rows of
+    // prefetch the bytes of the next block of individuals (usually the next
+    // unit of this thread, which takes 4 at a time; by chunks, always) in
+    // these columns: the bytes of a block are fetched from memory column by
+    // column, a cache line from each of 64 columns, which the hardware does
+    // not prefetch well; the first and last rows of
     // the block cover it if its rows are consecutive. They are prefetched
     // into L2 (locality 1), which allows more misses in flight than L1
     // (prefetching into L1, or two blocks ahead, was slower)
@@ -1326,9 +1327,12 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
         // word and block is a unit of work, and the blocks of a word follow
         // one another, so that the 64 columns of a word are read from start
         // to end (rather than jumping to other columns after 64
-        // individuals)
+        // individuals). The units are taken 4 at a time as threads become
+        // free (a dynamic schedule): on hybrid CPUs, the E-cores pack more
+        // slowly, and with equal shares (a static schedule) every thread
+        // waited for them at the barrier below
         std::size_t n_blocks = (n + 63) / 64;
-        #pragma omp for schedule(static) reduction(|:any_missing)
+        #pragma omp for schedule(dynamic, 4) reduction(|:any_missing)
         for (std::size_t unit = 0; unit < n_blocks * n_words; unit++) {
           any_missing |= pack_unit(l0, n_loci, stride, unit / n_blocks,
                                    (unit % n_blocks) * 64, p_planes);
@@ -1343,12 +1347,14 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
         // the weight planes of the chunk (PwIbsWeighted), only if a
         // genotype of the chunk is missing (any_missing is final after the
         // barrier of the packing loop)
+        // (dynamic schedules, as for the packing, in grabs of 4 words and
+        // 64 individuals)
         if (Stat::WEIGHTED && any_missing) {
-          #pragma omp for schedule(static) nowait
+          #pragma omp for schedule(dynamic, 4) nowait
           for (std::size_t w = 0; w < ps; w++) {
             weight_word(l0, w, n_words, p_wplanes);
           }
-          #pragma omp for schedule(static)
+          #pragma omp for schedule(dynamic, 64)
           for (std::size_t idx = 0; idx < n; idx++) {
             p_word_missing[idx] =
               missing_words(idx, n_loci, n_words, stride, p_planes);
