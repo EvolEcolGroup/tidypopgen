@@ -210,8 +210,29 @@ better).
 
 ## Timings on manica01
 
-(To be filled by the main session from the timing window,
-`$B/pcadapt/window.sh`.)
+manica01 (i9-13900), 30 Nov 2026 00:21-00:42, the other sessions' jobs
+paused (load 0.6 at the start); `dev` (`28d374d9`) against this branch
+(`8d0cf945`), both -O2 installs; `gt_pcadapt(k = 5)` with the PCA
+(`gt_pca(k = 10)`) and the tested loci cached beforehand
+(`dev_notes/speed_pcadapt/window.sh` and `bench_extra.R`); A B B A A B,
+one R process per run, 1 thread on P-core 2, 8 threads on P-cores 0-7.
+Medians in seconds (min-max); the outputs agree in every run (scores
+within 1e-6 relative of dev's, same NAs, same outliers at p < 1e-5).
+
+| dataset | threads | dev | new | new / dev |
+|---|---|---|---|---|
+| HGDP650 (1,043 x 643,733) | 1 | 6.37 (6.37-6.45) | 1.72 (1.72-1.72) | 0.27 |
+| | 8 | 2.15 (2.14-2.16) | 1.01 (1.00-1.12) | 0.47 |
+| HGDP650 with 25% missing | 1 | 6.37 (6.36-6.45) | 1.24 (1.24-1.25) | 0.20 |
+| | 8 | 1.48 (1.48-1.48) | 0.40 (0.40-0.40) | 0.27 |
+| SGDP (50 x 20.8M) | 1 | 37.31 (37.31-37.32) | 17.22 (17.22-17.26) | 0.46 |
+| | 8 | 30.45 (30.39-30.56) | 9.45 (9.42-9.49) | 0.31 |
+| RAD (56 x 17.3M, 45% missing) | 1 | 26.07 (26.05-26.16) | 15.64 (15.63-15.65) | 0.60 |
+| | 8 | 22.39 (22.39-22.56) | 11.73 (11.70-11.73) | 0.52 |
+
+What is left on SGDP and RAD (from the profile above): bigutilsr's R tail
+of the distance, `snp_gc()`, and `.gt_autosomes_only()` (the
+`speed_autosomes` branch), all shared by both builds.
 
 ## Open questions
 
