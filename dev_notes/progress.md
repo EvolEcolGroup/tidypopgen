@@ -15,6 +15,18 @@ files, SFS, CRAN checks) is described in the topic documents listed in
   `git merge-tree`: #257 and #262 merge in `gt_grm_plink.cpp`, and
   conflict in NEWS and `RcppExports`; #257 and #259 in NEWS only.
 
+## 2026-11-30 (laptopX1 and manica01): #266 merged; clean-up; next leads saved
+
+- **#266 merged** (`e943d4c7`, 1.1.0.9015) after its re-time (09:49-09:54):
+  24 threads 0.67-0.89 of #259's time, 8 P-cores 0.96-1.02, outputs
+  identical; codecov patch 88.6% (the core-type detection runs only on
+  hybrid CPUs).
+- **Clean-up (Andrea):** branches `speed_*`, `avx2_hybrid`, the worktrees,
+  and on manica01 `overnight/` (18 GB) and `gcc15/` (3.1 GB) deleted.
+- **Kept for later:** the ranked list of speed-up leads (handover task 4)
+  and the window queue scripts (`benchmarking/run_window.sh`,
+  `run_fifo.sh`).
+
 ## 2026-11-30 (laptopX1 and manica01): the overnight PRs merged; #266 on hybrid CPUs
 
 - **Merged into `dev`** (Andrea: one by one, after #257, starting with the

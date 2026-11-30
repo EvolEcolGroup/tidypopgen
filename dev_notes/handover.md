@@ -1,9 +1,9 @@
 # tidypopgen: handover
 
-Updated 2026-11-30 (laptopX1 and manica01: PR #257 and the eight
-overnight speed-up PRs #258-#265 merged into `dev` (1.1.0.9014) one by one,
-with Andrea's answers; the follow-up on hybrid CPUs is draft PR #266,
-waiting for a re-time. Earlier, 29 Nov: LD pruning and clumping across
+Updated 2026-11-30 (laptopX1 and manica01: PR #257, the eight overnight
+speed-up PRs #258-#265 (merged one by one with Andrea's answers) and the
+follow-up on hybrid CPUs #266 merged into `dev` (1.1.0.9015); merged
+branches, worktrees and scratch deleted. Earlier, 29 Nov: LD pruning and clumping across
 chromosomes, PR #255; `is_loci_table_ordered()`, PR #256; thread
 management, PR #254; the C++ review, PR #253. 27 Nov: 1.1.0 accepted by
 CRAN, tagged `v1.1.0`; `main` is the release (#249)). Rewritten on
@@ -20,7 +20,6 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `avx2_hybrid` | draft PR #266: pairwise kernels on hybrid Intel CPUs (scalar on E-cores, AVX2 on P-cores, dynamic packing on mixed teams, shorter tiles); `speed_avx2_hybrid.md`; worktree `~/claude_scratch/tidypopgen_overnight/tpg_hybrid` | `dev` at `b47352e8` (commits cherry-picked from `speed_avx2_hybrid`, kept locally) | yes | no |
 | `speed_pcadapt`, `speed_pairwise`, `speed_autosomes`, `speed_popstats`, `speed_dapc`, `speed_fst`, `speed_gloci`, `speed_x87` | PRs #258-#265, merged into `dev` (squash) on 30 Nov: delete (task 7; worktrees in `~/claude_scratch/tidypopgen_overnight/`) | `dev` at `28d374d9` | yes | yes |
 | `thread_management` | thread management, merged by PR #254 (`8f51b9a2`): delete (task 7) | `dev` at `d72ba056` | yes | yes |
 | `codereview_cpp` | the code review of the C++ code; merged by PR #253 (`d72ba056`): delete (task 1) | `dev` at `29603e19` | yes | yes |
@@ -30,33 +29,6 @@ History is in `progress.md`; designs are in the topic documents listed in
 | `as_fbm`, `skill` | `gt_as_fbm()` (Aug) and tooling to build a Claude skill (Oct); not in `dev`, kept (Andrea, 21 Nov) | old `dev` | yes | no |
 
 ## Next tasks
-
-### 0. **P1** [desktop] Re-time draft PR #266, then merge it
-
-- **State:** PR #257 and the overnight PRs #258-#265 are merged into `dev`
-  (30 Nov, squash, one by one with `dev` merged into each and CI green:
-  1.1.0.9006 to .9014). Andrea's answers: #258 `gt_pcadapt()` refuses
-  non-diploid data (`98448ee0`); #262 keeps DAPC's one-locus `var.contr`
-  name (NEWS bug fix); #263's results depended on the block size with CI's
-  GCC 15 (Ubuntu 26.04 compiles for x86-64-v3, so FMA), fixed by turning off
-  contraction in `pairwise_fst_blocks()` (`7008334c`); last-bit differences
-  across platforms are fine, within a build results must not depend on
-  `n_cores` or block size.
-- **#266** (branch `avx2_hybrid`, from `dev` `b47352e8`; the timed source
-  is identical to `speed_avx2_hybrid`): on hybrid Intel CPUs each thread
-  reads its core type (CPUID leaf 0x1A) per unit of work and runs a scalar
-  kernel on E-cores (AVX2 was 1.06-1.33x the cycles there for every
-  pairwise kernel); packing shared dynamically only on mixed P/E teams;
-  shorter tiles with many threads. First window (30 Nov 06:28-06:44):
-  24 threads on HGDP 0.68-0.89 of #259's time, SGDP/RAD 1.00, but on 8
-  P-cores 1-3% slower (8-10% on 50 ms grouped calls): the dynamic packing,
-  now limited to mixed teams (`f093ba81`).
-- **To do:** when Andrea's break leaves manica01 free, run
-  `~/project_temp/claude/tidypopgen/overnight/run_window.sh hybrid` (13 min;
-  HGDP, 24 threads and 8 P-cores; base `lib_base` = #259, `lib_c3`, new
-  `lib_c4`; results in `$B/results/hybrid2_*`); if the 8 P-core runs match
-  #259, put the numbers in the PR and `dev_notes/speed_avx2_hybrid.md`,
-  take it out of draft, merge `dev` in, re-bump and merge.
 
 ### 1. **P2** [review] The boxes of PR #253
 

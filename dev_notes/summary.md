@@ -1,8 +1,8 @@
 # tidypopgen: summary
 
-Updated 2026-11-30 (laptopX1 and manica01: PR #257 and the eight overnight
-speed-up PRs #258-#265 merged into `dev`, now 1.1.0.9014; the follow-up on
-hybrid CPUs is draft PR #266). One section: the package's issue in dramanica/claude_jobs,
+Updated 2026-11-30 (laptopX1 and manica01: PR #257, the eight overnight
+speed-up PRs #258-#265 and the follow-up on hybrid CPUs #266 merged into
+`dev`, now 1.1.0.9015). One section: the package's issue in dramanica/claude_jobs,
 with the single list of its tasks. Its first paragraph, status and next
 steps are copied into the issue (`scripts/sync_issue.py`).
 
@@ -10,7 +10,7 @@ steps are copied into the issue (`scripts/sync_issue.py`).
 
 Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
 
-**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9014 with nine speed-up PRs merged on 30 Nov (#257 single-precision GRM, #258-#265 overnight), CI passing on each. Draft PR #266 (AVX2 kernels on hybrid CPUs' E-cores) waits for a 13-min re-time on manica01. Headline: `pop_*()` statistics 5.5-15x faster on RAD. Handover: `dev_notes/handover.md` on `dev`.
+**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9015 with ten speed-up PRs merged on 30 Nov (#257 single-precision GRM, #258-#265 overnight, #266 pairwise kernels on hybrid CPUs), CI passing on each. Headline: `pop_*()` statistics 5.5-15x faster on RAD. Next speed-ups: the ranked list in handover task 4. Handover: `dev_notes/handover.md` on `dev`.
 
 PCA in single precision (29 Nov, PR #257, merged 30 Nov): on the
 AADR, `gt_pca()` spent 88% of its 13 minutes in the GRM's products
@@ -102,7 +102,6 @@ stored as homozygotes (as PLINK), and about 40 diploid-autosome functions
 leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
-- [ ] **P1** [desktop] Re-time draft PR #266 (pairwise kernels on hybrid CPUs: scalar on E-cores; 11-32% faster on 24 threads) when manica01 is free (Andrea's break): `$B/run_window.sh hybrid`, ~13 min, HGDP 24 threads and 8 P-cores, then fill the PR and `speed_avx2_hybrid.md`, take it out of draft and merge if the 8 P-core runs are back to #259's times.
 - [ ] **P2** [review] Tick or revert the boxes of `code_review_2026-11_cpp.md` (PR #253, merged), at leisure: a revert is a new commit on `dev`.
 - [ ] **P2** [andrea] Make a GitHub release for `v1.1.0` (blocked for Claude by a permission check): `gh release create v1.1.0 --verify-tag` with the 1.1.0 NEWS.
 - [ ] **P2** [desktop] Re-time the speed of 1 vs 8 cores of PR #254's new defaults and of ADMIXTURE `-j` (`dev_notes/thread_management/run_speed.sh`), and `gen_tibble()` on one large VCF (#240): medians in `thread_management.md`.
@@ -112,6 +111,7 @@ leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 - [ ] **P3** [cleanup] Delete the merged branches `speed_*` (8, remote and local; ask first) and their worktrees in `~/claude_scratch/tidypopgen_overnight/` (laptop SSD); on manica01, `~/project_temp/claude/tidypopgen/overnight/` (16 GB) and `gcc15/` (3.1 GB, GCC 15 env to re-check FMA issues): ask first; Andrea keeps `grm_single/` (25 GB) and `pca_speed/` (4 GB); earlier: `codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, the 27 Nov check output and the older benchmark files (ask first).
 
 **Done**
+- PR #266 merged (pairwise kernels on hybrid CPUs: 24 threads 0.67-0.89, 8 P-cores 0.96-1.02 of #259; 1.1.0.9015): 30 Nov.
 - PRs #257-#265 merged into `dev` one by one (squash; 1.1.0.9006-.9014), each with `dev` merged in and CI green: 30 Nov.
 - Overnight speed-ups: eight PRs opened and timed (#258-#265): 30 Nov.
 - PR #255 merged into `dev` (`3765485d`, squash; 1.1.0.9004): pruning in parallel over chromosomes, clumping in one call, the memory check; two rounds of CodeRabbit's review addressed: 29 Nov.
