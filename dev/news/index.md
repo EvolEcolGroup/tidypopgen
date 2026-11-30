@@ -201,6 +201,14 @@
   [`gt_update_backingfile()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_update_backingfile.md)
   and other functions, is much faster on data with millions of
   chromosomes or contigs (e.g. RAD loci), named or integer
+- the functions that use autosomal loci only
+  (e.g. [`pop_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_het_obs.md),
+  [`pairwise_king()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_king.md)),
+  [`loci_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)
+  and
+  [`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)
+  find the types of chromosomes faster on data with millions of contigs
+  (e.g. RAD loci)
 - [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
   stops before computing the relationship matrix, rather than after it,
   when some pairs of individuals have no locus genotyped in both
