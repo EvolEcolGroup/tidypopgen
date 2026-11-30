@@ -34,13 +34,21 @@
  * @param freq_only if TRUE (and as_counts = FALSE), only the ngroups
  *   columns of frequencies are returned, to avoid allocating the valid
  *   allele counts when they are not needed
+ * @param by_locus if TRUE (with freq_only = TRUE or as_counts = TRUE), the
+ *   values are returned as plain vectors (without dimensions) with the
+ *   groups of each locus next to each other (element j * ngroups + g), the
+ *   order of the rows of the tidy output of grouped loci_alt_freq() and
+ *   loci_maf(), which can then use them as their columns directly, rather
+ *   than transposing copies of the matrix: a vector of frequencies or, with
+ *   as_counts = TRUE, a list of two vectors, n_alt and n_valid
  * @return a loci x (2 * ngroups) matrix, with the frequencies (or the
  *   alternate allele counts) of each group in the first ngroups columns and
  *   the valid allele counts in the next ngroups columns, or a loci x ngroups
- *   matrix of frequencies if freq_only = TRUE and as_counts = FALSE
+ *   matrix of frequencies if freq_only = TRUE and as_counts = FALSE (or, if
+ *   by_locus, the vectors in the order of the tidy output, see above)
  */
 // [[Rcpp::export]]
-NumericMatrix grouped_alt_freq_cpp(Environment BM,
+SEXP grouped_alt_freq_cpp(Environment BM,
                                    const IntegerVector& rowInd,
                                    const IntegerVector& colInd,
                                    const IntegerVector& groupIds,
@@ -50,7 +58,8 @@ NumericMatrix grouped_alt_freq_cpp(Environment BM,
                                    int ncores,
                                    bool as_counts,
                                    int block_size = 100000,
-                                   bool freq_only = false) {
+                                   bool freq_only = false,
+                                   bool by_locus = false) {
 
   FBMByteAcc acc(BM, rowInd, colInd);
 
@@ -71,7 +80,30 @@ NumericMatrix grouped_alt_freq_cpp(Environment BM,
   // and the next ngroups columns are valid alleles (unless freq_only). If
   // as_counts = TRUE, then we return the counts instead of the frequencies
   bool with_valid = as_counts || !freq_only;
-  NumericMatrix freq_mat(m, with_valid ? ngroups * 2 : ngroups);
+  if (by_locus && !as_counts && !freq_only) {
+    stop("by_locus needs freq_only = TRUE or as_counts = TRUE");
+  }
+  if (by_locus && as_counts) {
+    // the counts of alternate and valid alleles, each in the order of the
+    // tidy output (a separate call, so that the code of the matrix layout
+    // does not change)
+    NumericVector n_alt(m * ngroups), n_valid(m * ngroups);
+    double* p_alt = n_alt.begin();
+    double* p_valid = n_valid.begin();
+    size_t n_grp = ngroups;
+    alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores,
+                     block_size,
+                     [&](size_t j, size_t g, double alt, double valid) {
+                       p_alt[j * n_grp + g] = alt;
+                       p_valid[j * n_grp + g] = valid;
+                     });
+    return List::create(_["n_alt"] = n_alt, _["n_valid"] = n_valid);
+  }
+  // a loci x groups matrix or, with by_locus, a plain vector (in the order
+  // of the tidy output: the groups of each locus next to each other)
+  NumericVector freq_mat = by_locus ?
+    NumericVector(m * ngroups) :
+    NumericVector(NumericMatrix(m, with_valid ? ngroups * 2 : ngroups));
   double* out = freq_mat.begin();
 
   // The layout of the output is chosen here, once, with one call of
@@ -89,6 +121,16 @@ NumericMatrix grouped_alt_freq_cpp(Environment BM,
                      [&](size_t j, size_t g, double alt, double valid) {
                        out[j + g * m] = alt;
                        out[j + (ngroups + g) * m] = valid;
+                     });
+  } else if (by_locus) {
+    // frequencies only (as below), with the groups of each locus next to
+    // each other (a separate call, so that the code of the matrix layout,
+    // also used for ungrouped data, does not change)
+    size_t n_grp = ngroups;
+    alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores,
+                     block_size,
+                     [&](size_t j, size_t g, double alt, double valid) {
+                       out[j * n_grp + g] = (valid > 0) ? alt / valid : NA_REAL;
                      });
   } else if (freq_only) {
     // frequencies only: alt count / valid count (NA if no valid alleles)

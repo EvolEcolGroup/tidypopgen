@@ -258,17 +258,24 @@ std::vector<uint64_t> genotype_count_lut(const FBMByteAcc& acc) {
  * @param midp if non-zero, mid-p values are returned
  * @param ncores the number of OpenMP threads
  * @param block_size the number of loci in each block
- * @return a loci x groups matrix of p-values
+ * @param by_locus if TRUE, the p-values are returned as a plain vector
+ *   (without dimensions) with the groups of each locus next to each other
+ *   (element j * ngroups + g), the order of the rows of the tidy output of
+ *   grouped loci_hwe(), which can then use it as its value column directly,
+ *   rather than transposing a copy of the matrix
+ * @return a loci x groups matrix of p-values (or, if by_locus, a vector in
+ *   the order of the tidy output)
  */
 // [[Rcpp::export]]
-NumericMatrix gt_grouped_hwe(Environment BM,
+NumericVector gt_grouped_hwe(Environment BM,
                                      const IntegerVector& rowInd,
                                      const IntegerVector& colInd,
                                      const IntegerVector& groupIds,
                                      size_t ngroups,
                                      uint32_t midp,
                                      int ncores = 1,
-                                     int block_size = 100000) {
+                                     int block_size = 100000,
+                                     bool by_locus = false) {
   // midp: if true, use mid-p method
 
   FBMByteAcc acc(BM, rowInd, colInd);
@@ -283,16 +290,22 @@ NumericMatrix gt_grouped_hwe(Environment BM,
   GroupedRows grouped(acc.rows(), group_ids, std::vector<size_t>(n, 0),
                       max_run_length<4>(lut));
 
-  NumericMatrix hwe_p(m, ngroups);
+  // a loci x groups matrix or, with by_locus, a plain vector (in the order
+  // of the tidy output: the groups of each locus next to each other)
+  NumericVector hwe_p = by_locus ? NumericVector(m * ngroups) :
+    NumericVector(NumericMatrix(m, ngroups));
   double* out = hwe_p.begin();
+  // the positions of locus j and group g in the output
+  size_t step_locus = by_locus ? ngroups : 1;
+  size_t step_group = by_locus ? 1 : m;
 
   // the HWE test (pure C++) is run within the parallel loop
   lut_sums<4>(acc, grouped, lut, ngroups, ncores, block_size,
               [&](size_t j, const uint64_t* tot) {
                 for (size_t group_i = 0; group_i < ngroups; group_i++) {
                   const uint64_t* genotypes = tot + 4 * group_i;
-                  out[j + group_i * m] = SNPHWE2(genotypes[1], genotypes[0],
-                                                 genotypes[2], midp);
+                  out[j * step_locus + group_i * step_group] =
+                    SNPHWE2(genotypes[1], genotypes[0], genotypes[2], midp);
                 }
               });
 

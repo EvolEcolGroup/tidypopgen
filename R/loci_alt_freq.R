@@ -212,15 +212,31 @@ loci_alt_freq.grouped_gen_tbl <- function(
   n_groups <- dplyr::n_groups(.x)
 
   # any ploidy (diploid, pseudohaploid, polyploid or mixed): each individual
-  # contributes as many alleles as its ploidy (see grouped_alt_freq())
+  # contributes as many alleles as its ploidy (see grouped_alt_freq()). For
+  # the tidy output, the kernel returns the values in the order of its rows
+  # (by_locus)
+  by_locus <- type == "tidy"
   freq_mat <- grouped_alt_freq(
     .x,
     as_counts = as_counts,
     n_cores = n_cores,
-    block_size = block_size
+    block_size = block_size,
+    by_locus = by_locus
   )
 
   groups <- .group_info(.x)
+  if (as_counts && by_locus) {
+    # the counts of alternate and valid alleles, each in the order of the
+    # rows of the tidy output
+    return(format_grouped_counts(
+      n_alt = freq_mat$n_alt,
+      n_valid = freq_mat$n_valid,
+      groups = groups,
+      loci_names = loci_names(.x),
+      type = type,
+      by_locus = TRUE
+    ))
+  }
   if (as_counts) {
     # the alternate allele counts are in the first n_groups columns, and the
     # valid allele counts in the next n_groups (drop = FALSE keeps them as
@@ -239,7 +255,8 @@ loci_alt_freq.grouped_gen_tbl <- function(
     group_ids = groups$labels,
     loci_names = loci_names(.x),
     type = type,
-    group_keys = groups$keys
+    group_keys = groups$keys,
+    by_locus = by_locus
   )
   return(freq_mat)
 }
@@ -318,12 +335,15 @@ loci_maf.grouped_gen_tbl <- function(
   rlang::check_dots_empty()
   type <- match.arg(type)
   # matrix of frequencies (loci x groups), without names, for any ploidy
-  # (see grouped_alt_freq())
+  # (see grouped_alt_freq()), or, for the tidy output, a vector in the order
+  # of its rows (by_locus)
+  by_locus <- type == "tidy"
   freq_mat <- grouped_alt_freq(
     .x,
     as_counts = FALSE,
     n_cores = n_cores,
-    block_size = block_size
+    block_size = block_size,
+    by_locus = by_locus
   )
   # fold the frequencies above 0.5 (which() skips missing values, and only
   # stores the indices of the values to fold)
@@ -336,7 +356,8 @@ loci_maf.grouped_gen_tbl <- function(
     group_ids = groups$labels,
     loci_names = loci_names(.x),
     type = type,
-    group_keys = groups$keys
+    group_keys = groups$keys,
+    by_locus = by_locus
   )
   return(freq_mat)
 }
@@ -359,11 +380,16 @@ loci_maf.grouped_gen_tbl <- function(
 # columns and the valid allele counts in the next n_groups columns. It works
 # for any ploidy, as loci_alt_freq.vctrs_bigSNP(): each individual contributes
 # as many alleles as its ploidy (indiv_ploidy(), so groups can mix ploidies),
-# and pseudohaploids half their 0/2 dosage
+# and pseudohaploids half their 0/2 dosage. With by_locus = TRUE, the
+# frequencies are a plain vector with the groups of each locus next to each
+# other, the order of the rows of the tidy output (see
+# format_grouped_output()), and the counts a list of two such vectors, n_alt
+# and n_valid
 grouped_alt_freq <- function(.x,
                              as_counts = FALSE,
                              n_cores,
-                             block_size) {
+                             block_size,
+                             by_locus = FALSE) {
   # the cpp code reads the FBM directly, in blocks of block_size loci, and
   # fills a single matrix (rather than binding the matrices from each
   # block); openMP uses multiple cores in the cpp code. If we want
@@ -379,7 +405,8 @@ grouped_alt_freq <- function(.x,
     ncores = n_cores,
     as_counts = as_counts,
     block_size = block_size,
-    freq_only = TRUE
+    freq_only = TRUE,
+    by_locus = by_locus
   )
 }
 
@@ -403,11 +430,15 @@ grouped_alt_freq <- function(.x,
 #'   their type, e.g. a factor keeps its levels), in one column per grouping
 #'   variable if there are several, rather than the labels in a single
 #'   `group` column
+#' @param by_locus if TRUE (only for "tidy"), `out_mat` is a plain vector
+#'   with the groups of each locus next to each other (as returned by the
+#'   cpp kernels with `by_locus = TRUE`), i.e. already in the order of the
+#'   rows of the tidy output, which uses it as its `value` column as it is
 #' @returns the data formatted as a tibble, list, or matrix
 #' @keywords internal
 #' @noRd
 format_grouped_output <- function(out_mat, group_ids, loci_names, type,
-                                  group_keys = NULL) {
+                                  group_keys = NULL, by_locus = FALSE) {
   # use the group labels as names (factors and numbers would otherwise fail
   # as matrix column names, or be used as column positions in tidyselect)
   group_ids <- as.character(group_ids)
@@ -418,13 +449,20 @@ format_grouped_output <- function(out_mat, group_ids, loci_names, type,
     # build the long tibble directly, with one row per locus and group (loci
     # in the outer loop, as given by tidyr::pivot_longer()), rather than
     # casting the matrix to a data.frame and pivoting it, which makes several
-    # copies of the data. Once the matrix is transposed, each of its rows
-    # (a locus) becomes n_groups consecutive values (this also works if
-    # out_mat is a vector, i.e. a single group or a single locus)
-    values <- t(out_mat)
-    # drop all attributes (dim, dimnames, any class) to get a plain vector
-    # (values is not shared, so this happens in place)
-    attributes(values) <- NULL
+    # copies of the data. The kernels can return the values in this order
+    # (by_locus), as a plain vector that is used as it is (no copy of a
+    # vector with tens of millions of values); otherwise, once the matrix is
+    # transposed, each of its rows (a locus) becomes n_groups consecutive
+    # values (this also works if out_mat is a vector, i.e. a single group or
+    # a single locus)
+    if (by_locus) {
+      values <- out_mat
+    } else {
+      values <- t(out_mat)
+      # drop all attributes (dim, dimnames, any class) to get a plain vector
+      # (values is not shared, so this happens in place)
+      attributes(values) <- NULL
+    }
     if (!is.null(group_keys) && ncol(group_keys) > 1) {
       # one column per grouping variable (as dplyr::summarise())
       return(dplyr::bind_cols(
@@ -441,12 +479,15 @@ format_grouped_output <- function(out_mat, group_ids, loci_names, type,
     } else {
       group_col <- group_keys[[1]]
     }
+    # the columns are built before the loci column, which is made last: with
+    # millions of loci, each of these long vectors can trigger a garbage
+    # collection, which has to go through every element of the character
+    # columns built so far (a few distinct values for the groups, but one
+    # per locus for the loci names, i.e. tens of millions of strings)
+    group <- rep(group_col, times = n_loci)
+    loci <- rep(loci_names, each = n_groups)
     return(tibble::new_tibble(
-      list(
-        loci = rep(loci_names, each = n_groups),
-        group = rep(group_col, times = n_loci),
-        value = values
-      ),
+      list(loci = loci, group = group, value = values),
       nrow = n_loci * n_groups
     ))
   }
@@ -476,8 +517,12 @@ format_grouped_output <- function(out_mat, group_ids, loci_names, type,
 # "list", one matrix per group with the columns n_alt and n_valid, as
 # loci_alt_freq(as_counts = TRUE) on each group (i.e. as group_map());
 # "matrix", a list of the two matrices, n_alt and n_valid, with loci in rows
-# and groups in columns. `groups` is the output of .group_info()
-format_grouped_counts <- function(n_alt, n_valid, groups, loci_names, type) {
+# and groups in columns. `groups` is the output of .group_info(). With
+# by_locus = TRUE (only for "tidy"), n_alt and n_valid are plain vectors
+# already in the order of the rows of the tidy output (see
+# format_grouped_output())
+format_grouped_counts <- function(n_alt, n_valid, groups, loci_names, type,
+                                  by_locus = FALSE) {
   if (type == "tidy") {
     # the tidy tibble of the alternate allele counts: the loci and the
     # grouping variables, then the counts in the last column (value)
@@ -486,12 +531,17 @@ format_grouped_counts <- function(n_alt, n_valid, groups, loci_names, type) {
       group_ids = groups$labels,
       loci_names = loci_names,
       type = "tidy",
-      group_keys = groups$keys
+      group_keys = groups$keys,
+      by_locus = by_locus
     )
     # the valid allele counts, in the same order (loci in the outer loop, as
     # in format_grouped_output())
-    n_valid_values <- t(n_valid)
-    attributes(n_valid_values) <- NULL
+    if (by_locus) {
+      n_valid_values <- n_valid
+    } else {
+      n_valid_values <- t(n_valid)
+      attributes(n_valid_values) <- NULL
+    }
     # replace the value column with n_alt and n_valid; bind_cols() renames a
     # grouping variable called n_alt or n_valid (with a message), as
     # format_grouped_output() does for one called value, so that the groups

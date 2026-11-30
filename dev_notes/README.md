@@ -16,7 +16,7 @@ They were in `data-raw/dev_notes/` until 19 Nov 2026. Start with
 
 | File | What it is |
 |---|---|
-| `gt_pca.md` | `gt_pca()` and `predict()`: PCA and projection with missing genotypes as PLINK 1.9 and by least squares, the two engines (BLAS and Eigen), the timings against PLINK and `gt_pca_partialSVD()`; the analyses that need complete genotypes and the missing-genotype checks; DAPC and pcadapt on the PCA of missing genotypes (locus loadings by regression), with the HGDP650 benchmarks. |
+| `gt_pca.md` | `gt_pca()` and `predict()`: PCA and projection with missing genotypes as PLINK 1.9 and by least squares, the engines (BLAS in double precision, OpenBLAS and Eigen in single precision) and where the time goes on the AADR, the timings against PLINK and `gt_pca_partialSVD()` (scripts and results in `gt_pca/`); the analyses that need complete genotypes and the missing-genotype checks; DAPC and pcadapt on the PCA of missing genotypes (locus loadings by regression), with the HGDP650 benchmarks. |
 | `ld_missing.md` | `loci_ld_clump()` and `loci_ld_prune()` with missing genotypes (r^2 over the individuals genotyped at both loci, as PLINK): decisions, the bit-packed kernel, the chromosomes in parallel (one C++ call, ring buffer for pruning), validation against PLINK and bigsnpr, HGDP650, SGDP and RAD numbers. |
 
 ## Reviews
@@ -37,6 +37,8 @@ They were in `data-raw/dev_notes/` until 19 Nov 2026. Start with
 | File | What it is |
 |---|---|
 | `speed_review_2026-11.md` | The November 2026 speed work (`speed`, `speed_extra`, `roh`): each commit, its timings and the further ideas. |
+| `speed_many_loci.md` | Overheads on data with millions of loci and contigs (overnight job of 29-30 Nov 2026): the classification of chromosome names and `gt_chromosome_types()` (`speed_autosomes`), and the population statistics kernel, whose x87 sums of infinite values took microcode assists (`speed_popstats`); design, checks, timings. |
+| `speed_<area>.md` (on the branches of PRs #258-#265 until merged) | The overnight speed-ups of 30 Nov 2026, one per PR: `speed_pcadapt.md`, `speed_pairwise.md`, `speed_many_loci.md` (autosome filter and population statistics), `speed_dapc.md`, `speed_fst.md`, `speed_gloci.md`, `speed_x87.md`: problem, design, what was dropped, checks, smoke and manica01 timings. |
 | `benchmarking.md` | How tidypopgen's compiled code is benchmarked: -O2 builds from `git archive`, the datasets (HGDP650, AADR-DG, SGDP, RAD, reader files), timing windows on manica01 (A B B A A B, pinned to the P-cores, output digests), instruction counts and hardware counters, code and data placement; the numbers of the C++ review; the memory check, a whole workflow on HGDP650 in 1 GB (`benchmarking/memory_check/`). Scripts and every result in `benchmarking/`. |
 | `thread_management.md` | How many threads a call uses (OpenMP, bigstatsr workers, the BLAS, xgboost): the audit of November 2026, the decisions (`tidypopgen_cores()`, `n_cores = 0`, the BLAS cap, which functions default to one core), and CPU/elapsed per function before and after, with the speed of 1 vs 3 cores (PR #254). Scripts and CSVs in `thread_management/`. |
 | `speed_accessors_guide.md` | A developer guide to the fast C++ accessors of the genotypes and how to write new kernels. |
