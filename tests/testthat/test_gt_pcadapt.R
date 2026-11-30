@@ -83,7 +83,9 @@ test_that("gt_pcadapt with a PCA of missing genotypes", {
 test_that("gt_pcadapt gives the statistics of bigsnpr's snp_pcadapt()", {
   # (bigsnpr's check for missing values samples the whole backing matrix)
   withr::local_options(bigstatsr.check.args = FALSE)
-  # with complete (here imputed) genotypes, the statistics are identical
+  # with complete (here imputed) genotypes, the statistics are those of
+  # bigsnpr (identical with the same compiler; the binary builds of bigsnpr,
+  # e.g. on CI, can round the t-scores differently in the last bits)
   gt_set_imputed(missing_gt, set = TRUE)
   ref_imputed <- bigsnpr::snp_pcadapt(
     attr(missing_gt$genotypes, "fbm"),
@@ -93,9 +95,10 @@ test_that("gt_pcadapt gives the statistics of bigsnpr's snp_pcadapt()", {
   )
   gt_set_imputed(missing_gt, set = FALSE)
   imputed_pcadapt <- gt_pcadapt(missing_gt, missing_pca, k = 3)
-  expect_identical(imputed_pcadapt$score, ref_imputed$score)
-  expect_identical(
-    stats::predict(imputed_pcadapt), stats::predict(ref_imputed)
+  expect_equal(imputed_pcadapt$score, ref_imputed$score, tolerance = 1e-12)
+  expect_equal(
+    stats::predict(imputed_pcadapt), stats::predict(ref_imputed),
+    tolerance = 1e-12
   )
   # with missing genotypes, individuals filtered and reordered (not
   # consecutive rows of the backing matrix) and loci reordered, they are

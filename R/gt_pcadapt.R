@@ -14,9 +14,9 @@
 #' over those with a missing genotype (bigsnpr does 3 `k` multiply-adds for
 #' every genotype); the robust scales of the distance are computed in
 #' parallel, with faster medians. The distances are identical to bigutilsr's
-#' for the same t-scores, and the t-scores to bigsnpr's for loci without
-#' missing genotypes; with missing genotypes, the t-scores are equal up to
-#' rounding (their sums are made in another order).
+#' for the same t-scores, and the t-scores equal bigsnpr's up to rounding
+#' (with the same compiler, they are identical for loci without missing
+#' genotypes; with missing genotypes, their sums are made in another order).
 #'
 #' The genotypes tested are those that the PCA was computed on:
 #' - with a PCA of genotypes with missing values (the default method of
