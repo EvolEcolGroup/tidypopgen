@@ -907,10 +907,9 @@ PW_ALWAYS_INLINE int ld_prune_body(const Planes& lp, Enter& enter, Stop& stop,
   // is loaded (PLINK's ld_process_load())
   auto load = [&](std::size_t l) {
     const std::size_t s = lp.slot(l);
-    const bool no_var = lp.pseudo ?
-      lp.sum[s] * (2 * lp.n_valid[s] - lp.sum[s]) == 0 :
-      lp.n_valid[s] * lp.ssq[s] - lp.sum[s] * lp.sum[s] == 0;
-    if (no_var) pruned[l] = 1;
+    // (also for pseudohaploid data: a locus whose observed genotypes are all
+    // the same, e.g. all heterozygous, has no covariance with any other)
+    if (lp.n_valid[s] * lp.ssq[s] - lp.sum[s] * lp.sum[s] == 0) pruned[l] = 1;
   };
 
   // the first window (PLINK's ld_prune_start_chrom())
