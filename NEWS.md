@@ -2,6 +2,10 @@
 
 ## New features and changes
 
+* `loci_ld_prune()` and `loci_ld_clump()` accept pseudohaploid individuals
+  (marked with `gt_pseudohaploid()`), with an r^2 that estimates that of
+  diploid genotypes: PLINK's r^2 of pseudohaploid genotypes is about a
+  quarter of it, so that linked loci were rarely found
 * new `gt_set_chromosome_types()`, `gt_chromosome_types()` and
   `loci_chromosome_types()` tell autosomes from sex chromosomes (X, Y, Z, W),
   pseudo-autosomal regions and mtDNA, recognised from their names or declared
