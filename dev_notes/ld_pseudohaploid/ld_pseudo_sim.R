@@ -28,7 +28,8 @@ r2_corrected <- function(m, a, b) {
   xa <- m[ok, a]; xb <- m[ok, b]
   pa <- mean(xa) / 2; pb <- mean(xb) / 2
   cv <- mean((xa - 2 * pa) * (xb - 2 * pb))
-  cv^2 / (2 * pa * (1 - pa) * 2 * pb * (1 - pb))
+  # (capped at 1, as in the package)
+  min(1, cv^2 / (2 * pa * (1 - pa) * 2 * pb * (1 - pb)))
 }
 res <- t(apply(pairs, 1, function(p) c(
   true = r2_plink(g, p[1], p[2]),
@@ -47,7 +48,7 @@ cat("pairs called linked at r2 > 0.4: true", sum(high),
   " pseudohaploid corrected", sum(res[, "ph_corrected"] > 0.4), "\n")
 cat("of the truly linked, found: PLINK", sum(high & res[, "ph_plink"] > 0.4),
   " corrected", sum(high & res[, "ph_corrected"] > 0.4), "\n")
-res <- cbind(res, ph_plink_x4 = 4 * res[, "ph_plink"])
+res <- cbind(res, ph_plink_x4 = pmin(1, 4 * res[, "ph_plink"]))
 cat("\nwith 4 x PLINK r2 on pseudohaploids:\n")
 print(round(colMeans(res[sel, ]) / mean(res[sel, "true"]), 3))
 cat("called at 0.4: 4 x PLINK", sum(res[, "ph_plink_x4"] > 0.4), " of the truly linked:", sum(high & res[, "ph_plink_x4"] > 0.4), "\n")

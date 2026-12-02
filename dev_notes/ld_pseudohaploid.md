@@ -36,8 +36,10 @@ times PLINK's r^2 (capped at 1), which the test checks.
 - Used when the selected individuals include pseudohaploid ones
   (`ld_pseudohaploid()`: ploidy -2 and an fbm_ploidy of 1); otherwise
   PLINK's r^2, unchanged (the parity tests with PLINK pass).
-- The zero-variance check of pruning follows the same definition (no
-  variance: all genotypes 0, or all 2).
+- The zero-variance check of pruning stays PLINK's (no observed
+  variance), also for pseudohaploid data: a locus whose observed genotypes
+  are all the same (all 0, all 2, or all heterozygous diploids) has no
+  covariance with any other (CodeRabbit, PR #268).
 - With population structure (excess homozygosity, F > 0), PLINK's r^2 on
   diploid data uses the inflated observed variances; this estimator uses the
   Hardy-Weinberg ones, so it is larger by about (1 + F)^2. Within a
@@ -58,13 +60,14 @@ diploid data (2,344) that each estimator finds above 0.4:
 | data | estimator | mean r^2 / true | linked pairs found |
 |---|---|---|---|
 | all pseudohaploid | PLINK | 0.34 | 86 (4%) |
-| all pseudohaploid | this one | 1.35 | 2,259 (96%) |
+| all pseudohaploid | this one | 1.25 | 2,259 (96%) |
 | half pseudohaploid | PLINK | 0.54 | 825 (35%) |
-| half pseudohaploid | this one | 1.35 | 2,304 (98%) |
-| diploid | this one | 1.34 | |
+| half pseudohaploid | this one | 1.25 | 2,304 (98%) |
+| diploid | this one | 1.25 | |
 
-Correlation with the diploid r^2: 0.94. The factor 1.35 is the same on the
-diploid data: the panel spans several populations (F ~ 0.16).
+Correlation with the diploid r^2: 0.95. The factor 1.25 is the same on the
+diploid data: the panel spans several populations (F ~ 0.12). (Both
+estimators capped at 1, as in the package; uncapped, 1.35.)
 
 ## Open questions
 
