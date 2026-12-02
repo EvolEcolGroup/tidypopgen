@@ -441,3 +441,61 @@ test_that("loci_ld_prune works with several cores and grouped gen_tibbles", {
     one_core
   )
 })
+
+test_that("r2 of pseudohaploid data estimates the r2 of diploid genotypes", {
+  # a pseudohaploid copy of the PLINK fixture: each heterozygote becomes a
+  # random homozygote (one allele, counted as 0 or 2)
+  geno <- show_genotypes(ld_gt)
+  set.seed(1)
+  het <- !is.na(geno) & geno == 1
+  geno[het] <- sample(c(0, 2), sum(het), replace = TRUE)
+  ph_gt <- gen_tibble(
+    x = geno,
+    indiv_meta = data.frame(id = ld_gt$id, population = "pop1"),
+    loci = show_loci(ld_gt)[, c(
+      "name", "chromosome", "position", "genetic_dist", "allele_ref",
+      "allele_alt"
+    )],
+    backingfile = tempfile("ph_"), quiet = TRUE
+  )
+  # (the same genotypes, not marked as pseudohaploid)
+  dip_gt <- ph_gt
+  ph_gt <- gt_pseudohaploid(ph_gt, test_n_loci = NULL)
+  expect_false(tidypopgen:::ld_pseudohaploid(dip_gt$genotypes))
+  expect_true(tidypopgen:::ld_pseudohaploid(ph_gt$genotypes))
+  pairs <- rbind(1:199, 2:200)
+  r2_plink <- ld_r2_pairs_cpp(
+    .gt_get_fbm(ph_gt), .gt_fbm_rows(ph_gt), .gt_fbm_cols(ph_gt), pairs
+  )
+  r2_ph <- ld_r2_pairs_cpp(
+    .gt_get_fbm(ph_gt), .gt_fbm_rows(ph_gt), .gt_fbm_cols(ph_gt), pairs,
+    pseudohaploid = TRUE
+  )
+  # the squared covariance over the expected variances 2 p (1 - p), over
+  # the individuals genotyped at both loci (with missing genotypes)
+  a <- geno[, 1]
+  b <- geno[, 2]
+  shared <- !is.na(a) & !is.na(b)
+  p_a <- mean(a[shared]) / 2
+  p_b <- mean(b[shared]) / 2
+  covariance <- mean((a[shared] - 2 * p_a) * (b[shared] - 2 * p_b))
+  expect_equal(
+    r2_ph$r2[1],
+    min(1, covariance^2 / (2 * p_a * (1 - p_a) * 2 * p_b * (1 - p_b)))
+  )
+  expect_identical(r2_ph$n_shared, r2_plink$n_shared)
+  # with pseudohaploid genotypes only (0 or 2), the observed variances are
+  # twice the expected ones: 4 times PLINK's r2, capped at 1
+  expect_equal(r2_ph$r2, pmin(1, 4 * r2_plink$r2))
+  # pruning and clumping: pseudohaploid gen_tibbles are accepted, and
+  # their loci are found linked with this r2 (more often than with PLINK's
+  # r2 on the same genotypes, not marked as pseudohaploid)
+  expect_lt(
+    sum(loci_ld_prune(ph_gt, window_size = 10, step_size = 1, thr_r2 = 0.4)),
+    sum(loci_ld_prune(dip_gt, window_size = 10, step_size = 1, thr_r2 = 0.4))
+  )
+  expect_lt(
+    sum(loci_ld_clump(ph_gt, thr_r2 = 0.4, size = 10, use_positions = FALSE)),
+    sum(loci_ld_clump(dip_gt, thr_r2 = 0.4, size = 10, use_positions = FALSE))
+  )
+})

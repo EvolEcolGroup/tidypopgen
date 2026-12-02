@@ -62,6 +62,8 @@ struct LdPlanesT {
   std::size_t mask = 0;
   std::vector<uint64_t> planes;
   std::vector<int64_t> n_valid, sum, ssq;
+  // r^2 for pseudohaploid data (see ld_r2_body())
+  bool pseudo = false;
   std::size_t slot(std::size_t k) const {
     return Ring ? (k & mask) : k;
   }
@@ -86,6 +88,8 @@ struct LdSource {
   // genotyped, bit 1 genotype >= 1, bit 2 genotype == 2 (none for missing
   // genotypes)
   uint8_t planes_of_byte[256];
+  // r^2 for pseudohaploid data (see ld_r2_body())
+  bool pseudo = false;
 };
 
 /**
@@ -97,12 +101,15 @@ struct LdSource {
  * @param BM the FBM.code256 of the genotypes
  * @param rowInd the (1-based) rows of the individuals
  * @param colInd the (1-based) columns of the loci
+ * @param pseudo whether r^2 is computed for pseudohaploid data (see
+ *   ld_r2_body())
  * @return the source of the genotypes, with checked 0-based rows and columns
  */
 static LdSource ld_source(Environment BM, const IntegerVector& rowInd,
-                          const IntegerVector& colInd) {
+                          const IntegerVector& colInd, bool pseudo) {
   XPtr<FBM> xpBM = BM["address"];
   LdSource src;
+  src.pseudo = pseudo;
   src.p_mat = static_cast<const unsigned char*>(xpBM->matrix());
   src.nrow_fbm = xpBM->nrow();
   src.n = rowInd.size();
@@ -188,6 +195,7 @@ PW_ALWAYS_INLINE void ld_pack_locus(const LdSource& src, std::size_t l,
 static LdPlanes ld_pack(const LdSource& src, std::size_t l0, std::size_t m,
                         int ncores) {
   LdPlanes lp;
+  lp.pseudo = src.pseudo;
   lp.nw = (src.n + 63) / 64;
   lp.planes.assign(m * 3 * lp.nw, 0);
   lp.n_valid.assign(m, 0);
@@ -204,8 +212,9 @@ static LdPlanes ld_pack(const LdSource& src, std::size_t l0, std::size_t m,
 
 // all the loci of colInd (see ld_source())
 static LdPlanes ld_pack(Environment BM, const IntegerVector& rowInd,
-                        const IntegerVector& colInd, int ncores) {
-  const LdSource src = ld_source(BM, rowInd, colInd);
+                        const IntegerVector& colInd, int ncores,
+                        bool pseudo) {
+  const LdSource src = ld_source(BM, rowInd, colInd, pseudo);
   return ld_pack(src, 0, src.cols.size(), ncores);
 }
 
@@ -238,11 +247,23 @@ struct LdR2 {
 
 // The counts over the individuals genotyped at both loci (a and b point at
 // their planes); when neither locus has missing genotypes, only the sum of
-// the products needs popcounts
+// the products needs popcounts.
+//
+// With pseudo, r^2 for pseudohaploid data (dev_notes/ld_pseudohaploid.md):
+// a pseudohaploid genotype is a single allele, drawn from one of the two
+// chromosomes at each locus independently, coded 0 or 2. Over two loci,
+// the covariance of these genotypes estimates 2 D, as that of diploid
+// genotypes does (with D the linkage disequilibrium), but their variance is
+// 4 p (1 - p) rather than 2 p (1 - p), so that PLINK's r^2 (the squared
+// correlation) is divided by about 4. Here the variances are those expected
+// from the allele frequencies, 2 p (1 - p), with p the frequency over the
+// individuals genotyped at both loci: r^2 = cov^2 / (2 p_a (1 - p_a) 2 p_b
+// (1 - p_b)), capped at 1, which estimates the r^2 of diploid genotypes for
+// pseudohaploid, diploid and mixed individuals alike.
 PW_ALWAYS_INLINE LdR2 ld_r2_body(const uint64_t* a, const uint64_t* b,
                                  std::size_t nw, bool complete,
                                  int64_t n_a, int64_t s_a, int64_t q_a,
-                                 int64_t s_b, int64_t q_b) {
+                                 int64_t s_b, int64_t q_b, bool pseudo) {
   const uint64_t* a1 = a + nw;
   const uint64_t* a2 = a + 2 * nw;
   const uint64_t* b1 = b + nw;
@@ -280,11 +301,21 @@ PW_ALWAYS_INLINE LdR2 ld_r2_body(const uint64_t* a, const uint64_t* b,
   }
   // (exact integer covariance and variances, times nj^2)
   const double cov = static_cast<double>(nj * sxy - sx * sy);
+  LdR2 res;
+  res.n_shared = nj;
+  if (pseudo) {
+    // the expected variances 2 p (1 - p), times nj^2: p = s / (2 nj), so
+    // nj^2 2 p (1 - p) = s (2 nj - s) / 2 (0, hence an undefined r^2, when
+    // the locus has no variance)
+    const double var_x = 0.5 * static_cast<double>(sx * (2 * nj - sx));
+    const double var_y = 0.5 * static_cast<double>(sy * (2 * nj - sy));
+    res.r2 = cov * cov / (var_x * var_y);
+    if (res.r2 > 1) res.r2 = 1;
+    return res;
+  }
   const double var_x = static_cast<double>(nj * sxx - sx * sx);
   const double var_y = static_cast<double>(nj * syy - sy * sy);
-  LdR2 res;
   res.r2 = cov * cov / (var_x * var_y);
-  res.n_shared = nj;
   return res;
 }
 
@@ -312,7 +343,7 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdPlanesT<Ring>& lp, std::size_t ka,
   const bool complete = lp.n_valid[sa] == n && lp.n_valid[sb] == n;
   return ld_r2_body(lp.locus(ka), lp.locus(kb), lp.nw, complete,
                     lp.n_valid[sa], lp.sum[sa], lp.ssq[sa], lp.sum[sb],
-                    lp.ssq[sb]);
+                    lp.ssq[sb], lp.pseudo);
 }
 
 /**
@@ -339,6 +370,7 @@ PW_ALWAYS_INLINE bool ld_linked(const LdR2& r, double thr, int64_t min_shared,
  * @param rowInd the (1-based) rows of the individuals
  * @param colInd the (1-based) columns of the loci
  * @param pairs a 2 x n_pairs matrix of 1-based indices into colInd
+ * @param pseudohaploid r^2 for pseudohaploid data (see ld_r2_body())
  * @return a list with the r^2 of each pair and the number of individuals
  *   genotyped at both loci
  */
@@ -346,8 +378,9 @@ PW_ALWAYS_INLINE bool ld_linked(const LdR2& r, double thr, int64_t min_shared,
 List ld_r2_pairs_cpp(Environment BM,
                      const IntegerVector& rowInd,
                      const IntegerVector& colInd,
-                     const IntegerMatrix& pairs) {
-  LdPlanes lp = ld_pack(BM, rowInd, colInd, 1);
+                     const IntegerMatrix& pairs,
+                     bool pseudohaploid = false) {
+  LdPlanes lp = ld_pack(BM, rowInd, colInd, 1, pseudohaploid);
   const int64_t n = rowInd.size();
   const int m = colInd.size();
   const int n_pairs = pairs.ncol();
@@ -622,6 +655,7 @@ PW_ALWAYS_INLINE void ld_clump_locus(int j0, int m, const LdPlanes& lp,
  * @param pos the positions of the loci (integer or double)
  * @param size the half width of the window, in the unit of pos
  * @param thr,min_shared,remove_insufficient see ld_linked()
+ * @param pseudohaploid r^2 for pseudohaploid data (see ld_r2_body())
  * @param ncores the number of OpenMP threads
  * @return 1 for the loci kept, 0 for the others
  */
@@ -636,7 +670,8 @@ IntegerVector ld_clump_cpp(Environment BM,
                            double thr,
                            int min_shared,
                            bool remove_insufficient,
-                           int ncores) {
+                           int ncores,
+                           bool pseudohaploid = false) {
   const int m = colInd.size();
   if (TYPEOF(pos) != INTSXP && TYPEOF(pos) != REALSXP) {
     Rcpp::stop("pos should be a numeric vector.");
@@ -677,7 +712,7 @@ IntegerVector ld_clump_cpp(Environment BM,
   }
   if (m == 0) return IntegerVector(0);
   if (ncores < 1) ncores = 1;
-  const LdSource src = ld_source(BM, rowInd, colInd);
+  const LdSource src = ld_source(BM, rowInd, colInd, pseudohaploid);
   const int64_t n = rowInd.size();
   const std::size_t nw = (src.n + 63) / 64;
   LdPos lpos;
@@ -872,6 +907,8 @@ PW_ALWAYS_INLINE int ld_prune_body(const Planes& lp, Enter& enter, Stop& stop,
   // is loaded (PLINK's ld_process_load())
   auto load = [&](std::size_t l) {
     const std::size_t s = lp.slot(l);
+    // (also for pseudohaploid data: a locus whose observed genotypes are all
+    // the same, e.g. all heterozygous, has no covariance with any other)
     if (lp.n_valid[s] * lp.ssq[s] - lp.sum[s] * lp.sum[s] == 0) pruned[l] = 1;
   };
 
@@ -1210,6 +1247,7 @@ static int ld_prune_ring_popcnt(const LdSource& src, std::size_t l0,
  * @param thr the threshold of r^2
  * @param maf the minor allele frequency of each locus
  * @param min_shared,remove_insufficient see ld_linked()
+ * @param pseudohaploid r^2 for pseudohaploid data (see ld_r2_body())
  * @param ncores the number of OpenMP threads
  * @return 1 for the loci kept, 0 for the others
  */
@@ -1227,7 +1265,8 @@ IntegerVector ld_prune_cpp(Environment BM,
                            const NumericVector& maf,
                            int min_shared,
                            bool remove_insufficient,
-                           int ncores) {
+                           int ncores,
+                           bool pseudohaploid = false) {
   const std::size_t m = colInd.size();
   if (TYPEOF(pos) != INTSXP && TYPEOF(pos) != REALSXP) {
     Rcpp::stop("pos should be a numeric vector.");
@@ -1260,7 +1299,7 @@ IntegerVector ld_prune_cpp(Environment BM,
   IntegerVector keep(m);
   if (m_all == 0) return keep;
   if (ncores < 1) ncores = 1;
-  const LdSource src = ld_source(BM, rowInd, colInd);
+  const LdSource src = ld_source(BM, rowInd, colInd, pseudohaploid);
   const int64_t n = rowInd.size();
   LdPos lpos;
   if (TYPEOF(pos) == INTSXP) {
@@ -1318,6 +1357,7 @@ IntegerVector ld_prune_cpp(Environment BM,
     std::vector<std::vector<std::size_t>> lives(ncores), starts(ncores);
     for (int th = 0; th < ncores; th++) {
       rings[th].nw = nw;
+      rings[th].pseudo = src.pseudo;
       rings[th].planes.resize(max_slots * 3 * nw);
       rings[th].n_valid.resize(max_slots);
       rings[th].sum.resize(max_slots);
