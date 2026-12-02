@@ -4,6 +4,14 @@
 
 ### New features and changes
 
+- [`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
+  and
+  [`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md)
+  accept pseudohaploid individuals (marked with
+  [`gt_pseudohaploid()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pseudohaploid.md)),
+  with an r^2 that estimates that of diploid genotypes: PLINK’s r^2 of
+  pseudohaploid genotypes is about a quarter of it, so that linked loci
+  were rarely found
 - new
   [`gt_set_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md),
   [`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)

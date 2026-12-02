@@ -121,6 +121,27 @@ frequency is removed, as if they were linked. Imputed genotypes are used
 only if the `gen_tibble` is set to use them (see
 [`gt_set_imputed()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_set_imputed.md)).
 
+**Pseudohaploid individuals** (marked with
+[`gt_pseudohaploid()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pseudohaploid.md),
+e.g. ancient DNA with a single read drawn at each locus): a
+pseudohaploid genotype is one allele, drawn at each locus from either of
+the two chromosomes, independently of the next locus. The squared
+correlation of their genotypes is then about a quarter of the r^2 of the
+diploid genotypes of the same individuals (the covariance of two loci is
+halved, their variances are not), so that linked loci would rarely pass
+`thr_r2`. When the individuals include pseudohaploid ones, r^2 is
+instead the squared covariance of the genotypes (pseudohaploid genotypes
+counted as 0 or 2) divided by the variances expected from the allele
+frequencies, 2 p (1 - p) at each locus (capped at 1): it estimates the
+r^2 of diploid genotypes for pseudohaploid and diploid individuals
+alike, and their mixtures. Within a population, it equals PLINK's r^2 on
+diploid data; with population structure (excess homozygosity), it is
+somewhat larger. In a test with 295 present-day genomes made
+pseudohaploid, PLINK's r^2 found 4% of the pairs of loci with r^2 above
+0.4 in the diploid data, and this r^2 96%
+(`dev_notes/ld_pseudohaploid.md`). With diploid individuals only, r^2 is
+PLINK's.
+
 Differences from PLINK: all individuals are used (PLINK uses only
 founders); all chromosomes are treated as autosomes (PLINK treats the
 sex chromosomes of males as haploid); and loci on chromosome "0"
