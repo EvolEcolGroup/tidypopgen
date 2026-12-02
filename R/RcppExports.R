@@ -69,16 +69,16 @@ gt_grouped_hwe <- function(BM, rowInd, colInd, groupIds, ngroups, midp, ncores =
     .Call(`_tidypopgen_gt_grouped_hwe`, BM, rowInd, colInd, groupIds, ngroups, midp, ncores, block_size, by_locus)
 }
 
-ld_r2_pairs_cpp <- function(BM, rowInd, colInd, pairs) {
-    .Call(`_tidypopgen_ld_r2_pairs_cpp`, BM, rowInd, colInd, pairs)
+ld_r2_pairs_cpp <- function(BM, rowInd, colInd, pairs, pseudohaploid = FALSE) {
+    .Call(`_tidypopgen_ld_r2_pairs_cpp`, BM, rowInd, colInd, pairs, pseudohaploid)
 }
 
-ld_clump_cpp <- function(BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, ncores) {
-    .Call(`_tidypopgen_ld_clump_cpp`, BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, ncores)
+ld_clump_cpp <- function(BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, ncores, pseudohaploid = FALSE) {
+    .Call(`_tidypopgen_ld_clump_cpp`, BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, ncores, pseudohaploid)
 }
 
-ld_prune_cpp <- function(BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, ncores) {
-    .Call(`_tidypopgen_ld_prune_cpp`, BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, ncores)
+ld_prune_cpp <- function(BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, ncores, pseudohaploid = FALSE) {
+    .Call(`_tidypopgen_ld_prune_cpp`, BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, ncores, pseudohaploid)
 }
 
 unsorted_by_chromosome_cpp <- function(x, chromosome, level_group) {
