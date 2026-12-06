@@ -2,6 +2,9 @@
 
 ## New features and changes
 
+* `pop_global_stats()`, `pop_het_obs()`, `pop_het_exp()` and `pop_fis()` are
+  faster and use less memory, especially with `by_locus = TRUE` and
+  `include_global = TRUE` on datasets with millions of loci
 * `loci_ld_prune()` and `loci_ld_clump()` accept pseudohaploid individuals
   (marked with `gt_pseudohaploid()`), with an r^2 that estimates that of
   diploid genotypes: PLINK's r^2 of pseudohaploid genotypes is about a

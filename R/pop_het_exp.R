@@ -65,22 +65,23 @@ pop_het_exp <- function(
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
   stopifnot_diploid(.x)
-  # compute Hs for each population (and the global Hs, which is part of the
-  # global statistics) in a single pass over the genotypes
+  # compute Hs for each population (and the global Hs if requested) in a
+  # single pass over the genotypes
   pop_stats <- .pop_stats_dip_pseudo(
     .x,
     by_locus_hs = by_locus,
-    by_locus_global = by_locus && include_global,
+    include_global = include_global,
+    compute_means = !by_locus,
+    stat_mode = 2L,
     n_cores = n_cores
   )
 
   if (by_locus) {
     Hs <- pop_stats$hs # nolint
-    colnames(Hs) <- pop_stats$group_names # nolint
-    if (include_global) {
-      # Hs is the second global statistic
-      global <- pop_stats$global[, 2]
-      Hs <- cbind(Hs, global) # nolint
+    colnames(Hs) <- if (include_global) { # nolint
+      c(pop_stats$group_names, "global")
+    } else {
+      pop_stats$group_names
     }
     return(Hs)
   } else {

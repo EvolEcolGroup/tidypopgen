@@ -123,12 +123,16 @@ pop_global_stats <- function(
   # (see gt_chromosome_types())
   .x <- .gt_autosomes_only(.x)
   stopifnot_diploid(.x)
-  # compute the statistics for each locus in a single pass over the
-  # genotypes (see .pop_stats_dip_pseudo() for the formulae); we only keep
-  # the statistics by locus if needed, otherwise we just get their means
+  # compute only the global statistics in a single pass over the genotypes
+  # (see .pop_stats_dip_pseudo() for the formulae); when by_locus = TRUE we
+  # skip the running means and allocate the 10 columns directly as a list so
+  # we can wrap them into a data.frame without copying the matrix
   pop_stats <- .pop_stats_dip_pseudo(
     .x,
     by_locus_global = by_locus,
+    global_as_df = by_locus,
+    compute_means = !by_locus,
+    stat_mode = 4L,
     n_cores = n_cores
   )
   stat_names <- c(
@@ -145,8 +149,12 @@ pop_global_stats <- function(
   )
 
   if (by_locus) {
-    res <- data.frame(pop_stats$global)
+    res <- pop_stats$global
+    # set attributes in the exact order of as.data.frame.matrix()
+    # (names, class, row.names) with zero copy of the column vectors
     names(res) <- stat_names
+    class(res) <- "data.frame"
+    attr(res, "row.names") <- .set_row_names(length(res[[1L]]))
     return(res)
   } else {
     # overall summaries: the means across loci of each statistic (ignoring
@@ -184,10 +192,20 @@ pop_global_stats <- function(
 #'   returned?
 #' @param by_locus_global boolean, should a matrix of the global statistics
 #'   by locus (loci as rows, 10 statistics as columns) be returned?
+#' @param include_global boolean, if TRUE append the global column directly to
+#'   the requested group by-locus matrix (and compute the global statistic(s)
+#'   needed when `stat_mode` restricts the computation)
+#' @param global_as_df boolean, if TRUE and `by_locus_global` is TRUE, return
+#'   `global` as a list of 10 numeric vectors instead of a matrix (for
+#'   zero-copy `data.frame` construction)
+#' @param compute_means boolean, if FALSE skip accumulating genome-wide means
+#' @param stat_mode integer selecting which statistics to compute: `0L` = all
+#'   (default), `1L` = Ho, `2L` = Hs, `3L` = Fis, `4L` = global
 #' @param n_cores number of cores to be used.
 #'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @returns a list with elements `ho`, `hs`, `fis` and `global` (matrices by
-#'   locus, empty if not requested), `mean_ho`, `mean_hs` and `mean_fis`
+#'   locus, or a list of 10 vectors for `global` when `global_as_df = TRUE`,
+#'   empty if not requested), `mean_ho`, `mean_hs` and `mean_fis`
 #'   (means across loci for each group), `mean_global` (means across loci of
 #'   the global statistics) and `mean_global_finite` (the same, also
 #'   ignoring infinite values), and `group_names` (the names of the groups)
@@ -199,6 +217,10 @@ pop_global_stats <- function(
   by_locus_hs = FALSE,
   by_locus_fis = FALSE,
   by_locus_global = FALSE,
+  include_global = FALSE,
+  global_as_df = FALSE,
+  compute_means = TRUE,
+  stat_mode = 0L,
   n_cores = tidypopgen_cores()
 ) {
   # get the populations if it is a grouped gen_tibble
@@ -209,13 +231,18 @@ pop_global_stats <- function(
     groups <- list(n = 1L, ids = rep(0L, nrow(.x)), labels = "pop")
   }
 
-  # blocks of loci whose statistics (three per group and ten global ones,
-  # as doubles) take about 2 MB, with 1024 to 16384 loci: with few groups,
-  # larger blocks mean fewer parallel regions per call, which matters with
-  # tens of millions of loci (e.g. RAD loci); the results do not depend on
-  # the block size
+  # blocks of loci whose active statistics (as doubles) take about 2 MB,
+  # clamped to [1024, 16384] loci: larger blocks mean fewer parallel regions
+  # per call on tens of millions of loci; results do not depend on block_size
+  n_active_cols <- if (stat_mode == 4L) {
+    if (by_locus_global) 10L else 6L
+  } else if (stat_mode %in% c(1L, 2L, 3L)) {
+    groups$n + if (include_global) 2L else 0L
+  } else {
+    3L * groups$n + 10L
+  }
   block_size <- as.integer(
-    min(16384, max(1024, 2^21 %/% (8 * (3 * groups$n + 10))))
+    min(16384, max(1024, 2^21 %/% (8 * max(1L, n_active_cols))))
   )
   pop_stats <- pop_stats_dip_pseudo_cpp(
     .gt_get_fbm(.x),
@@ -229,7 +256,11 @@ pop_global_stats <- function(
     by_locus_fis = by_locus_fis,
     by_locus_global = by_locus_global,
     block_size = block_size,
-    ncores = n_cores
+    ncores = n_cores,
+    include_global = include_global,
+    global_as_df = global_as_df,
+    compute_means = compute_means,
+    stat_mode = as.integer(stat_mode)
   )
   pop_stats$group_names <- groups$labels
   pop_stats

@@ -67,8 +67,8 @@ ListOf<NumericMatrix> grouped_het_obs_polyploid(Environment BM,
   GroupedRows grouped(acc.rows(), group_ids, lut_ids,
                       max_run_length<2>(luts));
 
-  NumericMatrix het_obs(m, ngroups);
-  NumericMatrix n_valid(m, ngroups);
+  NumericMatrix het_obs(no_init(m, ngroups));
+  NumericMatrix n_valid(no_init(m, ngroups));
   double* p_het = het_obs.begin();
   double* p_valid = n_valid.begin();
 
