@@ -1,16 +1,30 @@
 # tidypopgen: summary
 
-Updated 2026-11-30 (laptopX1 and manica01: PR #257, the eight overnight
-speed-up PRs #258-#265 and the follow-up on hybrid CPUs #266 merged into
-`dev`, now 1.1.0.9015). One section: the package's issue in dramanica/claude_jobs,
-with the single list of its tasks. Its first paragraph, status and next
-steps are copied into the issue (`scripts/sync_issue.py`).
+Updated 2026-12-06 (laptopX1gen14: PR #267 LD clumping scan and re-timed
+articles, PR #268 pseudohaploid LD pruning/clumping, and PR #269 parallel CI
+builds merged into `dev`, now 1.1.0.9017). One section: the package's issue
+in dramanica/claude_jobs, with the single list of its tasks. Its first
+paragraph, status and next steps are copied into the issue
+(`scripts/sync_issue.py`).
 
 ## tidypopgen: dramanica/claude_jobs#5
 
 Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
 
-**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9015 with ten speed-up PRs merged on 30 Nov (#257 single-precision GRM, #258-#265 overnight, #266 pairwise kernels on hybrid CPUs), CI passing on each. Headline: `pop_*()` statistics 5.5-15x faster on RAD. Next speed-ups: the ranked list in handover task 4. Handover: `dev_notes/handover.md` on `dev`.
+**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9017 with CI green after PRs #267 (LD clumping scan and re-timed articles), #268 (pseudohaploid LD pruning and clumping) and #269 (parallel CI builds). Headline: pseudohaploid LD recovers 96% of diploid linked pairs (vs 4% under PLINK's r^2). Handover: `dev_notes/handover.md` on `dev`.
+
+LD for pseudohaploids and clumping scan (30 Nov–5 Dec, PRs #267–#269,
+merged): `loci_ld_prune()` and `loci_ld_clump()` now accept pseudohaploid
+`gen_tibble`s (#268), using Hardy-Weinberg expected variances `2 p (1 - p)`
+so pseudohaploid sampling no longer divides r^2 by ~4 (96% vs 4% of diploid
+linked pairs found on 295 simulated pseudohaploids; diploid data keep
+PLINK's r^2; `ld_pseudohaploid.md`). Earlier on 30 Nov (#267), a branchless
+window scan sped up `loci_ld_clump()` 2.2-2.6x on SGDP with identical loci,
+the autosome filter replaced `%in%` with a lookup, and the four timed
+articles were re-knitted on manica01 (`benchmark_hgdp` total 3.3 -> 2.2 s,
+`big_data` steps 5.2 -> 3.5 s; formatting polish in `f02376a0`). PR #269
+enabled parallel package compilation (`MAKEFLAGS=-j`) across all six CI
+workflows.
 
 PCA in single precision (29 Nov, PR #257, merged 30 Nov): on the
 AADR, `gt_pca()` spent 88% of its 13 minutes in the GRM's products
@@ -102,18 +116,15 @@ stored as homozygotes (as PLINK), and about 40 diploid-autosome functions
 leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
-- [ ] **P2** [review] Tick or revert the boxes of `code_review_2026-11_cpp.md` (PR #253, merged), at leisure: a revert is a new commit on `dev`.
-- [ ] **P2** [andrea] Make a GitHub release for `v1.1.0` (blocked for Claude by a permission check): `gh release create v1.1.0 --verify-tag` with the 1.1.0 NEWS.
 - [ ] **P2** [desktop] Re-time the speed of 1 vs 8 cores of PR #254's new defaults and of ADMIXTURE `-j` (`dev_notes/thread_management/run_speed.sh`), and `gen_tibble()` on one large VCF (#240): medians in `thread_management.md`.
-- [ ] **P2** [claude] Next speed-ups, from the ranked list in handover task 4 (kernels are near saturation; the leads are R-level overheads and file input on RAD/SGDP-scale data): first `windows_pop_tajimas_d()` on many contigs, the autosome filter's loci-table copy, pcadapt's R tail, by-locus outputs: done when >5% faster with identical outputs.
-- [ ] **P3** [decide] The GRM diagonal of pseudohaploids in `gt_pca(method = "partial")`: coded 0/2 with the diploid scaling, their relationships are unbiased but their self-term is about 2 instead of 1; subtract their expected extra sampling variance from the diagonal (as GCTA does), never rescale them? Test on NORNE against projection (handover, task 5).
+- [ ] **P2** [claude] Next speed-ups, from the ranked list in handover task 2 (kernels are near saturation; the leads are R-level overheads and file input on RAD/SGDP-scale data): first `windows_pop_tajimas_d()` on many contigs, `gt_pcadapt()`'s R tail, by-locus outputs, and the autosome filter's loci-table copy: done when >5% faster with identical outputs.
+- [ ] **P3** [decide] The GRM diagonal of pseudohaploids in `gt_pca(method = "partial")`: coded 0/2 with the diploid scaling, their relationships are unbiased but their self-term is about 2 instead of 1; subtract their expected extra sampling variance from the diagonal (as GCTA does), never rescale them? Test on NORNE against projection (handover, task 3).
 - [ ] **P3** [decide] Sex chromosomes and mtDNA, phase 2: which sex-aware statistics first (frequencies and missingness on X, HWE on X, Fst on X/MT, heterozygous haploid counts)? Recommended: frequencies and missingness on X first, as most others build on them.
-- [ ] **P3** [cleanup] Delete the merged branches `speed_*` (8, remote and local; ask first) and their worktrees in `~/claude_scratch/tidypopgen_overnight/` (laptop SSD); on manica01, `~/project_temp/claude/tidypopgen/overnight/` (16 GB) and `gcc15/` (3.1 GB, GCC 15 env to re-check FMA issues): ask first; Andrea keeps `grm_single/` (25 GB) and `pca_speed/` (4 GB); earlier: `codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, the 27 Nov check output and the older benchmark files (ask first).
+- [ ] **P3** [cleanup] Check and delete remaining old local branches/worktrees on laptopX1 (`codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, `threads/`) and old scratch on manica01 (27 Nov `check/`, `parser_ab/`, `pr_timing/`, `articles_2026-11-22/`, older benchmark files; ask first — Andrea keeps `grm_single/` and `pca_speed/`).
 
 **Done**
-- PR #266 merged (pairwise kernels on hybrid CPUs: 24 threads 0.67-0.89, 8 P-cores 0.96-1.02 of #259; 1.1.0.9015): 30 Nov.
-- PRs #257-#265 merged into `dev` one by one (squash; 1.1.0.9006-.9014), each with `dev` merged in and CI green: 30 Nov.
-- Overnight speed-ups: eight PRs opened and timed (#258-#265): 30 Nov.
-- PR #255 merged into `dev` (`3765485d`, squash; 1.1.0.9004): pruning in parallel over chromosomes, clumping in one call, the memory check; two rounds of CodeRabbit's review addressed: 29 Nov.
-- PR #256 merged into `dev` (`da92c727`, squash; 1.1.0.9005): `is_loci_table_ordered()` on RAD 4.85 -> 0.46 s: 29 Nov.
-- PR #254 merged into `dev` (thread management, 1.1.0.9003): 29 Nov.
+- PR #269 merged (`1998b176`, parallel package compilation in CI workflows): 5 Dec.
+- PR #268 merged (`aa24d7dc`, 1.1.0.9017, LD pruning and clumping for pseudohaploids, `ld_pseudohaploid.md`): 2 Dec.
+- Ticked by Andrea in `#5` (1 Dec): `code_review_2026-11_cpp.md` review (PR #253) and `v1.1.0` GitHub release.
+- PR #267 merged (`48761301`, 1.1.0.9016, `loci_ld_clump()` branchless window scan 2.2-2.6x on SGDP, timed articles re-knitted; formatting polish `f02376a0`): 30 Nov.
+- Clean-up of merged remote branches (`speed_*`, `avx2_hybrid`, `speed_clump_scan`, `thread_management`, `codereview_cpp`, `ld_pseudohaploid`, `ci-parallel-builds`), their worktrees, and manica01 `overnight/` and `gcc15/`: 30 Nov–5 Dec.

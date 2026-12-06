@@ -4,6 +4,27 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-05 (CI): parallel package compilation in workflows, PR #269
+
+- **Branch `ci-parallel-builds`, PR #269** (merged `1998b176`, no version
+  bump, CI-only): added `MAKEFLAGS=-j` across all six GitHub Actions
+  workflows (`R-CMD-check`, `R-CMD-check-no-suggests`,
+  `R-CMD-check-valgrind`, `lint`, `pkgdown`, `test-coverage`); CI green on
+  `dev`, branch deleted.
+
+## 2026-12-02 (laptop): LD pruning and clumping for pseudohaploids, PR #268
+
+- **Branch `ld_pseudohaploid`, PR #268** (merged `aa24d7dc`, 1.1.0.9017):
+  `loci_ld_prune()` and `loci_ld_clump()` now accept pseudohaploid
+  `gen_tibble`s and compute `r^2 = cov^2 / (2 p_a (1 - p_a) 2 p_b (1 - p_b))`
+  capped at 1 when selected individuals include pseudohaploids (diploid data
+  keep PLINK's `r^2`; zero-variance check kept per CodeRabbit review).
+- **Result:** on 295 present-day AADR genomes made pseudohaploid, recovers
+  96% of diploid linked pairs (`r^2 > 0.4`) vs 4% with PLINK's `r^2`.
+- **Decision** (Andrea): Hardy-Weinberg expected-variance estimator. Topic:
+  `ld_pseudohaploid.md` (`ld_pseudohaploid/ld_pseudo_sim.R`); branch
+  deleted.
+
 ## 2026-11-30 (manica01): articles re-timed; LD clumping window scan, PR #267
 
 - **Articles** (Andrea's request): benchmark_hgdp, big_data, rad_seq and

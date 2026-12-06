@@ -1,93 +1,35 @@
 # tidypopgen: handover
 
-Updated 2026-11-30 (laptopX1 and manica01: PR #257, the eight overnight
-speed-up PRs #258-#265 (merged one by one with Andrea's answers) and the
-follow-up on hybrid CPUs #266 merged into `dev` (1.1.0.9015); merged
-branches, worktrees and scratch deleted. Earlier, 29 Nov: LD pruning and clumping across
-chromosomes, PR #255; `is_loci_table_ordered()`, PR #256; thread
-management, PR #254; the C++ review, PR #253. 27 Nov: 1.1.0 accepted by
-CRAN, tagged `v1.1.0`; `main` is the release (#249)). Rewritten on
-`dev` from the copy of 26-27 Nov on `sex_chromosomes` (itself from the
-23 Nov copy on `split_plan`): merge the living documents by hand when those
-branches reach `dev`. Some documents named below are only on those
-branches: `sex_chromosomes_plan.md` on `sex_chromosomes`;
-`package_split.md`, `test_times_2026-11.md` and `article_timings/` on
-`split_plan`. For the next session: read this and `summary.md` first.
-History is in `progress.md`; designs are in the topic documents listed in
-`README.md`.
+Updated 2026-12-06 (laptopX1gen14: `dev` is 1.1.0.9017 with CI green after
+PR #267 LD clumping scan & re-timed articles, PR #268 pseudohaploid LD
+pruning/clumping, and PR #269 parallel CI builds; earlier on 30 Nov: PRs
+#257-#266 merged and their branches/worktrees/scratch deleted; 27 Nov:
+1.1.0 accepted by CRAN, tagged `v1.1.0`; `main` is the release, #249).
+Note: `package_split.md`, `test_times_2026-11.md` and `article_timings/`
+remain only on `split_plan`; merge its living documents by hand if that
+branch is merged into `dev`. For the next session: read this and
+`summary.md` first. History is in `progress.md`; designs are in the topic
+documents listed in `README.md`.
 
 ## Branches
 
+All merged remote branches (`speed_*`, `avx2_hybrid`, `speed_clump_scan`,
+`thread_management`, `codereview_cpp`, `ld_pseudohaploid`,
+`ci-parallel-builds`, `skill`) have been deleted from `origin`. Remaining
+unmerged remote branches:
+
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `speed_pcadapt`, `speed_pairwise`, `speed_autosomes`, `speed_popstats`, `speed_dapc`, `speed_fst`, `speed_gloci`, `speed_x87` | PRs #258-#265, merged into `dev` (squash) on 30 Nov: delete (task 7; worktrees in `~/claude_scratch/tidypopgen_overnight/`) | `dev` at `28d374d9` | yes | yes |
-| `thread_management` | thread management, merged by PR #254 (`8f51b9a2`): delete (task 7) | `dev` at `d72ba056` | yes | yes |
-| `codereview_cpp` | the code review of the C++ code; merged by PR #253 (`d72ba056`): delete (task 1) | `dev` at `29603e19` | yes | yes |
-| `cr_cpp_kernels`, `cr_cpp_pairwise`, `cr_cpp_readers`, `cr_cpp_ploidy_label`, `cr_cpp_indiv_threads` | the side branches of the review, all their commits in `dev` (cherry-picked with `-x` or fast-forwarded): delete (task 1) | `dev` / `codereview_cpp` | no | yes |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents; merge into `dev` (no code, `[skip ci]`) | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`); not in `dev`, no PR | `dev` | yes | no |
-| `as_fbm`, `skill` | `gt_as_fbm()` (Aug) and tooling to build a Claude skill (Oct); not in `dev`, kept (Andrea, 21 Nov) | old `dev` | yes | no |
+| `as_fbm` | `gt_as_fbm()` (Aug); not in `dev`, kept (Andrea, 21 Nov) | old `dev` | yes | no |
+
+(Old local-only merged branches `codereview_cpp` and `cr_cpp_*` may still
+exist on `laptopX1`; see task 5.)
 
 ## Next tasks
 
-### 1. **P2** [review] The boxes of PR #253
-
-- **Merged on 29 Nov:** PR #255 (`3765485d`, squash; pruning in parallel
-  over chromosomes, clumping in one call, the memory check; design,
-  validation and numbers in `ld_missing.md`, the check in
-  `benchmarking/memory_check/`) and PR #256 (`da92c727`, squash;
-  `is_loci_table_ordered()` on millions of contigs: RAD on manica01 4.85 ->
-  0.46 s with contig names, 0.33 -> 0.27 s with integer chromosomes). CI
-  passed on both PRs and on `dev` after #255; `dev` is 1.1.0.9005.
-- **Left from them:** on RAD, R's garbage collection with 30M strings
-  (contig and locus names) remains: `chromosomes_as_int` and
-  `names_as_int` avoid it. Codecov leaves uncovered the versions compiled
-  without POPCNT, an internal error that should not happen, and the mix of
-  a chromosome over the small-chromosome limit with many small ones.
-
-- **State:** PR #253 merged into `dev` on 29 Nov (merge commit
-  `d72ba056`; `dev` is 1.1.0.9002). The report,
-  `dev_notes/code_review_2026-11_cpp.md`, keeps one box per commit
-  (section 5) for Andrea to tick or revert; section 4 lists the behaviour
-  changes, section 6 the 23 findings not fixed.
-- **Decided (Andrea, 29 Nov):** the one-thread cost of `indiv_*` on
-  AADR-DG (1.02-1.08) is accepted for now; the memory layout is in the
-  backlog.
-- **Memory checks (done, 29 Nov):** nothing in tidypopgen. ASAN + UBSAN
-  (CRAN's gcc flags) clean on the laptop; rhub run 46249377471 on
-  `ae7312f0`: macOS ASAN+UBSAN clean, valgrind with no error and no leak
-  in tidypopgen's code. The rhub valgrind job is marked failed by errors
-  in other code (LEA's `R_sNMF`, R, fontconfig and pango, udunits2,
-  libgomp's thread pool: the report's verification table), and will be
-  until they are suppressed or skipped. The Linux sanitizer containers of
-  rhub failed installing dependencies (ape, terra). To rerun ASAN
-  on the laptop: build with a private Makevars of CRAN's flags
-  (`-g -O2 -fsanitize=address,undefined,bounds-strict
-  -fno-omit-frame-pointer` for C, C++ and `LDFLAGS`), install with
-  `--no-test-load`, run the tests with
-  `LD_PRELOAD=$(gcc -print-file-name=libasan.so)` and
-  `ASAN_OPTIONS=detect_leaks=1:log_path=<dir>/asan`, then read only the
-  reports with tidypopgen frames.
-- **Cleanup (for Andrea; Claude's attempt was blocked by a permission
-  check):** delete the merged branches: `git push origin --delete
-  codereview_cpp`, and the local `codereview_cpp`, `cr_cpp_kernels`,
-  `cr_cpp_pairwise`, `cr_cpp_readers`, `cr_cpp_ploidy_label`,
-  `cr_cpp_indiv_threads` (every commit is in `dev`, directly or as a
-  cherry-pick naming it), and the worktree
-  `/home/andrea/claude_scratch/tidypopgen_cr/wt_cr` (`git worktree
-  remove`).
-- **Then:** tidypopgl's `indiv_missingness.gl_tbl()` (backlog).
-
-### 2. **P2** [andrea] A GitHub release for `v1.1.0`
-
-- 1.1.0 is on CRAN (27 Nov), tag `v1.1.0` on `e865cf14` (the submitted
-  commit on `dev`); `main` is that tree plus the laptop benchmark numbers
-  (#249, `f9619a81`). Earlier versions had a GitHub release
-  (`usethis::use_github_release()`); the session's attempt was blocked by
-  a permission check: `gh release create v1.1.0 --verify-tag --title
-  "tidypopgen 1.1.0"` with the 1.1.0 section of `NEWS.md` as notes.
-
-### 3. **P2** [desktop] Re-time on the P-cores
+### 1. **P2** [desktop] Re-time on the P-cores
 
 - Done on 29-30 Nov: pcadapt and DAPC against `dev` on HGDP650, SGDP and
   RAD (PRs #258, #262), LD (#255), the PCA (tidypopgen-1d, #257). Left:
@@ -99,24 +41,27 @@ History is in `progress.md`; designs are in the topic documents listed in
   laptop): `dev_notes/thread_management/run_speed.sh` with the -O2
   install of the PR (scripts' headers; data paths as arguments).
 
-### 4. **P2** [claude] Next speed-ups (ranked list, 30 Nov)
+### 2. **P2** [claude] Next speed-ups (ranked list, 30 Nov)
 
-- **Where things stand (30 Nov):** the compiled kernels are close to
+- **Where things stand (6 Dec):** the compiled kernels are close to
   saturation (per-locus statistics at memory bandwidth, about 0.25 s per
   pass on SGDP; pairwise kernels at popcount throughput, AVX2 on P-cores
   and scalar on E-cores with #266; the GRM near OpenBLAS's peak in single
-  precision). What is left on data with tens of millions of loci and
-  millions of contigs is mostly R-level overhead (the loci table, garbage
-  collections over ~30M strings, building big tibbles) and file input.
-  Done on 29-30 Nov: PRs #257-#266 (`speed_<area>.md`).
+  precision; LD clumping window scan branchless with #267). What is left
+  on data with tens of millions of loci and millions of contigs is mostly
+  R-level overhead (the loci table, garbage collections over ~30M strings,
+  building big tibbles) and file input. Done on 29-30 Nov: PRs #257-#267
+  (`speed_<area>.md`, `ld_missing.md`).
 - **Leads, in order of value** (Andrea asked to keep this list, 30 Nov;
   the first four first, as the smaller jobs where tidypopgen is slowest):
   1. `windows_pop_tajimas_d()` / `jackknife_pop_tajimas_d()` on RAD: more
      than 8 min in `dev`, probably the windows defined in R over 13M
      contigs; seconds should be possible (`speed_x87.md`).
   2. The autosome filter copies the loci table (0.8 s per call on SGDP,
-     in ~40 functions): pass the FBM columns of the autosomal loci to the
-     kernels instead of slicing the table (`speed_many_loci.md`, open
+     in ~40 functions): `#267` replaced `%in%` with a lookup (0.095 ->
+     0.04 s on 20.7M loci) and Andrea accepted the sub-second table copy on
+     20.7M loci (30 Nov), but passing the FBM columns of autosomal loci to
+     the kernels would eliminate the copy (`speed_many_loci.md`, open
      questions).
   3. `gt_pcadapt()` on SGDP: bigutilsr's R tail of the robust distance
      (~5 s) and `snp_gc()` (3 s) into C++ would about halve the 17 s left
@@ -128,9 +73,11 @@ History is in `progress.md`; designs are in the topic documents listed in
      articles: libdeflate (2.2x inflate; set aside by Andrea on 8 Nov),
      matching while reading, matching per chromosome in parallel
      (`vcf_merge.md`, open questions).
-  6. Pairwise kernels for very many individuals (AADR, n = 17k): blocks of
-     loci that keep a tile of pair counts in cache; 1.5-2x there, nothing
-     on HGDP-sized data (task 6).
+  6. Pairwise kernels for very many individuals (AADR, n = 17k): super-chunks
+     of loci that keep a tile of pair counts in cache (each 4,096-locus
+     chunk currently re-reads/re-writes ~1.2 GB of pair counts at n = 17k);
+     1.5-2x there, nothing on HGDP-sized data (AVX2 for IBS/allele sharing
+     was already done in #259/#266).
   7. An AVX2/FMA single-precision kernel for the internal PCA engine, for
      users without OpenBLAS (Windows, macOS): about 2-3x for them
      (`gt_pca.md`, open questions).
@@ -153,7 +100,7 @@ History is in `progress.md`; designs are in the topic documents listed in
 - **Done when:** faster by more than 5%, outputs identical to `dev` on the
   same build (last-bit differences across platforms are fine).
 
-### 5. **P3** [decide] The GRM diagonal of pseudohaploids
+### 3. **P3** [decide] The GRM diagonal of pseudohaploids
 
 - Since #244, `gt_pca()` takes pseudohaploids (dosages 0 or 2) as
   homozygous diploids, as PLINK and `smartpca` do. With the diploid scaling
@@ -179,108 +126,51 @@ History is in `progress.md`; designs are in the topic documents listed in
   (`predict(project_method = "least_squares")`, as `lsqproject`).
 - Not needed by tidygenclust, whose SVD start only uses the factors.
 
-### 6. **P3** [claude] Pairwise kernels for many individuals (claude_jobs#5)
+### 4. **P3** [decide] Sex chromosomes and mtDNA, phase 2
 
-- **Branch:** from `dev` after `codereview_cpp` is merged (Andrea, 28 Nov:
-  beyond the scope of the review).
-- **Ideas** (`code_review_2026-11_cpp.md`, "Speed opportunities"): each
-  4,096-locus chunk re-reads and re-writes all per-pair counts (about
-  1.2 GB per chunk at n = 17k), so super-chunks of loci that keep a tile of
-  pairs in cache; an AVX2 kernel for IBS and allele sharing (KING has one,
-  about 2x); matrices returned directly rather than through FBMs, or the
-  FBMs filled in parallel.
-- **Check:** `benchmarking.md`; time against `dev` on the full AADR
-  (n = 17,468) and AADR-DG, and check the loops (`loop_layout.py`) and the
-  alignment of SIMD buffers.
-- **Done when:** faster on the full AADR, identical outputs, no cost on
-  HGDP-sized data.
+- Design in `dev_notes/sex_chromosomes_plan.md` (phase 1 merged in #250):
+  ploidy per `(individual, locus class)` in the kernels, then sex-aware
+  frequencies and missingness on X, HWE on X (Graffelman & Weir, as
+  PLINK 2), diversity and Fst on X/MT, counts and erasure of heterozygous
+  haploid genotypes.
+- Question for Andrea: which sex-aware statistics first? Recommended:
+  frequencies and missingness on X first, as most others build on them.
 
-### 7. **P3** [cleanup] Branches and scratch files
+### 5. **P3** [cleanup] Branches and scratch files
 
-- PCA in single precision (29 Nov): the branch `grm_single_precision`
-  and its worktree `/media/andrea/annex/tmp/claude/tidypopgen/wt_grm_single`
-  after its PR is merged; on manica01, `~/project_temp/claude/tidypopgen/
-  grm_single/` (25 GB: the -O2 libraries of `dev` `da92c727`, `ee57b965`
-  and `22e00578`, backing files of the AADR's 16,161 and 4,000 that the
-  timings did not use (they read the full AADR in place), HGDP650, the
-  windows' results) and `pca_speed/` (4 GB:
-  the double and single GRMs of the 16,161 AADR individuals, perf
-  recordings, the stand-alone benchmarks); on the laptop's annex,
-  `tidypopgen/grm_single/` (test logs). Ask Andrea before deleting
-  (benchmark files).
-
-- Overnight speed-ups (30 Nov), merged: the branches `speed_*` (8,
-  remote and local; ask first), their worktrees in
-  `~/claude_scratch/tidypopgen_overnight/` (laptop SSD, registered in
-  `/media/andrea/annex/git/tidypopgen`: `git worktree remove`; keep
-  `tpg_hybrid` until #266 is merged), and on manica01
-  `~/project_temp/claude/tidypopgen/overnight/` (16 GB: libraries, timing
-  results, masked HGDP, cached PCAs, perf data; the #266 re-time needs
-  `hybrid/`) and `gcc15/` (3.1 GB: a GCC 15.2 conda env to reproduce
-  x86-64-v3/FMA issues): ask Andrea first.
-- PR #257 (merged): its branch, worktree and laptop scratch are deleted
-  (tidypopgen-1d, 30 Nov); Andrea keeps `grm_single/` (25 GB) and
-  `pca_speed/` (4 GB) in `~/project_temp/claude/tidypopgen/` on manica01.
-
-- Thread management (29 Nov): `thread_management` (merged by PR #254); on
-  the laptop, the measurement scratch in
-  `/media/andrea/annex/tmp/claude/tidypopgen/threads/` (the -O2 libraries
-  of `d72ba056` and `41430ff6`, their sources, the simulated data and logs)
-  and the VCFs on the SSD in `/tmp/claude/tidypopgen_vcf/` (rebuilt by
-  `prepare_data.R` and `prepare_vcf.R`): ask Andrea before deleting.
-
-- After `codereview_cpp` is merged: the area branches (task 1). The
-  review's scratch (worktrees, -O2 libraries, the AADR-DG copy; about
-  13 GB on the laptop and manica01) was deleted at the wrap-up (28 Nov),
-  and that of the follow-ups (`cr_pca/`, `cr_sub/`, `cr_check/` on
-  manica01, 6.5 GB; verifier and stress scratch on the laptop) on 29 Nov;
-  `dev_notes/benchmarking/make_aadr_dg.R` rebuilds the AADR-DG copy.
-  `codereview_cpp` is checked out in the worktree
-  `/home/andrea/claude_scratch/tidypopgen_cr/wt_cr` of
-  `/media/andrea/annex/git/tidypopgen` (delete it after the merge).
-
-- Done on 22 Nov: the merged branches, the worktrees and the scratch of
-  the CRAN checks on the laptop; on manica01, the worktree `wt_grouping`
-  (its local branch `grouping` is kept) and the stopped `revdep/`.
-- Done on 28 Nov: `sex_chromosomes`, `phased_ancestry`,
-  `vignette_filtering`, `ccr-2e473cc7-1prukj`, `update_benchmark`,
-  `release_1.1.0`, the three 1.1.0 release branches, the local
-  `gt_pca_pseudohaploid`, and the worktrees `wt_sexchr`,
-  `tidypopgen_phased_ancestry`, `tidypopgen_pseudo`.
-- Done on 28 Nov, on manica01: the local `cran-fixes-2026-11-27` and
-  `fix-tgeno-test-windows` (merged in #246, #248).
-- The worktree
-  `/media/andrea/annex/tmp/claude/tidypopgen_notes` (on `split_plan`).
-- The parser timings of `sex_chromosomes` in
-  `/media/andrea/annex/tmp/claude/tidypopgen/parser_ab/` (the two source
-  archives and scripts) and `~/project_temp/claude/tidypopgen/parser_ab/`
-  on manica01 (the two -O2 libraries of `4374e70d` and `815611fa`, their
-  source archives and the scripts, 94 MB): ask Andrea before deleting.
-- Now that 1.1.0 is released: `revdep/` and `revdep.sh` under
-  `/media/andrea/annex/tmp/claude/tidypopgen/` (the scratch library with
-  `dartR.data` and the `dartR.base` checks).
-- Now that 1.1.0 is released: the `R CMD check` output of 27 Nov in
-  `~/project_temp/claude/tidypopgen/check/` on manica01 (192 MB).
-- Ask Andrea before deleting benchmark files (he may keep optimising with
-  them). On the laptop's annex, under `/media/andrea/annex/tmp/claude/tidypopgen/`:
-  `bench_dapc/` (~3 GB), `bench_grm/` (~3 GB), `bench_ld/` (~0.5 GB),
-  `test_timing/` (207 MB: the -O2 library of `e20145a2` and its source, to
-  re-time the tests), and the prototypes and references `proj_proto/`,
-  `ld_src/`, `plink_probe/`, `lib_migrate/` (~47 MB together); on the
-  Elements HDD, under `/media/andrea/Elements1/tmp/claude/tidypopgen/`:
-  `merge_vcf/` (data, builds, bcftools, outputs, worktree) and `plink_king/`
-  (PLINK 2, its source, HGDP650 `.pgen`, builds, worktree).
-- On manica01: `~/claude_work/tidypopgen/` (the -O2 library of
-  `e3b2b69c`, logs; `king/` holds the HGDP650 `gen_tibble` (~0.7 GB), the
-  libraries and scripts of the KING timings of 19 Nov; `merge_vcf/`, ~3.8 GB:
-  data, bcftools, builds and outputs of the VCF job; `plink_king/`, ~1.2 GB:
-  plink2, the PLINK input, builds and outputs of the KING job; `bench_inb/`:
-  symlinks; `run_desktop.sh`: the copy the job ran; keep them while the
-  prototypes may be re-timed; `articles_2026-11-22/`: the -O2 build of
-  `e812c8d3`, its clone, `render.sh`, logs and both knits of the timed
-  articles, can go); the NearEast data in
-  `vignettes/articles/data/NearEastPublic/` (git-ignored, needed to
-  re-render aDNA_pseudohaploids).
+- **Done (30 Nov–5 Dec):** merged remote branches (`speed_*`,
+  `avx2_hybrid`, `speed_clump_scan`, `thread_management`, `codereview_cpp`,
+  `ld_pseudohaploid`, `ci-parallel-builds`, `skill`) deleted on `origin`;
+  `speed_*` and `avx2_hybrid` worktrees on laptopX1 and manica01's
+  `overnight/` (18 GB) and `gcc15/` (3.1 GB) deleted (30 Nov); `grm_single_precision`
+  branch, worktree and laptop scratch deleted (30 Nov).
+- **Kept by Andrea on manica01:** `~/project_temp/claude/tidypopgen/grm_single/`
+  (25 GB) and `pca_speed/` (4 GB).
+- **Still to check/delete on laptopX1** (ask Andrea first for benchmark
+  files):
+  - Local merged branches `codereview_cpp`, `cr_cpp_kernels`,
+    `cr_cpp_pairwise`, `cr_cpp_readers`, `cr_cpp_ploidy_label`,
+    `cr_cpp_indiv_threads`, `thread_management`, and worktree
+    `/home/andrea/claude_scratch/tidypopgen_cr/wt_cr` (if still present).
+  - Worktree `/media/andrea/annex/tmp/claude/tidypopgen_notes` (on
+    `split_plan`).
+  - Under `/media/andrea/annex/tmp/claude/tidypopgen/`: `revdep/` and
+    `revdep.sh` (1.1.0 released), `threads/` (PR #254 measurement scratch),
+    `parser_ab/` (source archives/scripts), and older benchmark files
+    (`bench_dapc/` ~3 GB, `bench_grm/` ~3 GB, `bench_ld/` ~0.5 GB,
+    `test_timing/` 207 MB, `proj_proto/`, `ld_src/`, `plink_probe/`,
+    `lib_migrate/` ~47 MB); `/tmp/claude/tidypopgen_vcf/` (if still
+    present); on Elements HDD (`/media/andrea/Elements1/tmp/claude/tidypopgen/`):
+    `merge_vcf/` and `plink_king/`.
+- **Still to check/delete on manica01** (ask Andrea first):
+  - Under `~/project_temp/claude/tidypopgen/`: `check/` (27 Nov `R CMD check`
+    output, 192 MB) and `parser_ab/` (94 MB).
+  - Under `~/claude_work/tidypopgen/`: `pr_timing/` (PRs #239/#240 merged),
+    `articles_2026-11-22/` (can go), and older prototype/benchmark data
+    (`king/` ~0.7 GB, `merge_vcf/` ~3.8 GB, `plink_king/` ~1.2 GB,
+    `bench_inb/`, `run_desktop.sh`).
+  - Keep `vignettes/articles/data/NearEastPublic/` (git-ignored, needed to
+    re-render `aDNA_pseudohaploids`).
 
 ## Desktop queue
 
@@ -342,6 +232,9 @@ The job `vcf_merge_king` ran them on 20 Nov (results in `vcf_merge.md` and
 
 ## Backlog
 
+- [decide] Warn when `loci_ld_prune()` or `loci_ld_clump()` is run on a
+  `gen_tibble` with many pseudohaploids that was not marked via
+  `gt_pseudohaploid()` (`ld_pseudohaploid.md`, open questions)?
 - [claude] The 23 findings not fixed of the C++ review
   (`code_review_2026-11_cpp.md`, section 6), e.g. B2 (a genotype checked against the largest ploidy only), left as is by
   Andrea.
@@ -360,11 +253,6 @@ The job `vcf_merge_king` ran them on 20 Nov (results in `vcf_merge.md` and
   that `indiv_missingness(gl_tibble)` keeps tidypopgl's one-core default;
   tidypopgen's `tbl_df` method now passes `n_cores = nb_cores()` (code
   review, section 4).
-- **P3** [decide] Sex chromosomes and mtDNA, phase 2
-  (`sex_chromosomes_plan.md`): ploidy per (individual, locus class) in the
-  kernels, then sex-aware frequencies and missingness on X, HWE on X
-  (Graffelman & Weir, as PLINK 2), diversity and Fst on X/MT, counts and
-  erasure of heterozygous haploid genotypes. Which first?
 - **P3** [decide] Look into the package split when ready: tidypopgen as an
   umbrella over tidypopcore, tidypopstats and tidygenclust
   (`package_split.md`, deferred by Andrea on 21 Nov; its open questions;
