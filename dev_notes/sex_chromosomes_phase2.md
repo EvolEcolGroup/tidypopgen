@@ -1,0 +1,137 @@
+# Sex chromosomes and mtDNA — Phase 2 (step 1): frequencies and missingness
+
+Per-(individual, locus class) ploidy in the C++ per-locus lookup-table kernels
+(`src/fbm_byte_acc.h`) and sex-aware `loci_alt_freq()`, `loci_maf()`, and
+`loci_missingness()` (ungrouped and grouped) on X, Y, Z, W, PAR, and MT
+chromosomes. Built on branch `sex_chromosomes_phase2` (6 Dec 2026,
+`laptopX1gen14`, from `dev` at `6e930c64`).
+
+## Architecture and how it works
+
+### Zero-overhead autosomal fast path
+
+Every entry point (`loci_alt_freq()`, `loci_maf()`, `loci_missingness()`,
+ungrouped and grouped) first calls `non_autosomal_locus_types(.x)` in
+`R/gt_chromosome_types.R`. It inspects chromosome factor levels (or the cached
+integer-chromosome sidecar) in O(levels) without per-locus allocations. When all
+loci are autosomal or PAR, it returns `NULL` and the functions run the exact
+pre-existing `grouped_alt_freq_cpp()` / `grouped_missingness_cpp()` kernels
+without reading `sex`, allocating class vectors, or changing a single
+instruction of the hot loop.
+
+### Per-(individual, locus class) LUT kernels (`src/fbm_byte_acc.h`)
+
+When non-autosomal loci are present, `.sex_class_plan()` validates the sex
+system (`gt_sex_system()`, erroring if both X/Y and Z/W appear), maps the 7
+chromosome type codes (`autosome`, `X`, `Y`, `Z`, `W`, `PAR`, `MT`) to 4
+0-based locus classes (`0 = autosome/PAR`, `1 = X/Z`, `2 = Y/W`, `3 = MT`), and
+constructs an `n_indiv x 4` integer matrix `indiv_mode`:
+
+- `0`: excluded from allele counts and missingness numerator/denominator
+  (homogametic or unknown sex on Y/W).
+- `mode > 0`: normal genotype of ploidy `mode` (weight 1, `copies = mode`;
+  covers diploids `+2`, polyploids `+p`, and true 0/1 haploids `+1`).
+- `-1`: pseudohaploid coded 0/2 (weight 0.5, `copies = 1`, preserving existing
+  autosomal pseudohaploid semantics).
+- `mode <= -2`: hemizygous coded `0 / (-mode)` (`-2` for diploid/pseudohaploid
+  0/2 calls; `-p` for polyploid 0/p calls). With integer codes
+  (`has_int_codes(255)`), `0` contributes `(0 alt, 1 valid)` and `-mode`
+  contributes `(1 alt, 1 valid)`, while heterozygous haploid calls
+  (`0 < x < -mode`, e.g. `1` in diploids) map to `0` in the allele-count LUT
+  and `1` (missing) in the missingness LUT. With continuous imputed dosages
+  (`!has_int_codes(255)`), `dosage_sums_indexed()` applies weight `1 / (-mode)`
+  and `copies = 1`.
+
+In C++, `partition_loci_by_class()` partitions `0 .. m - 1` into per-class
+index vectors (preserving original order). For each non-empty class,
+`alt_valid_counts_by_class()` and `grouped_missingness_classes_cpp()` drop
+excluded (`mode == 0`) individuals before building `GroupedRows` and 256-entry
+LUTs, then process that class's loci via `lut_sums_indexed<NFIELDS>()` (using
+the 4-locus `LutSums::loci4(j0, j1, j2, j3, tot)` unrolling and OpenMP
+`num_threads(ncores)`). Callbacks write directly to the original locus index `j`
+in matrix or `by_locus` tidy layout — no intermediate buffers, no R-side
+scattering, and exact order preservation even for interleaved chromosomes.
+`alt_valid_counts_by_class()` lives in `src/fbm_byte_acc.h` so subsequent Phase
+2 kernels (`loci_pi()`, `pop_tajimas_d()`, `pop_sfs()`, etc.) can reuse it
+directly.
+
+## Exact semantics by chromosome class and ploidy
+
+| Locus class | Homogametic sex (F on XY, M on ZW) | Heterogametic sex (M on XY, F on ZW) | Unknown sex (`NA` / no `sex` col) |
+|---|---|---|---|
+| **Autosome / PAR** | Full ploidy (`+p`, or `-1` pseudo) | Full ploidy (`+p`, or `-1` pseudo) | Full ploidy (`+p`, or `-1` pseudo) |
+| **X (XY) / Z (ZW)** | Full ploidy (`+p`, or `-1` pseudo) | Hemizygous (`-p` or `-2`; 1 allele; het -> missing) | Treated as homogametic (diploid `+2` for diploids) |
+| **Y (XY) / W (ZW)** | Excluded (`0`: 0 alleles, not in missingness) | Hemizygous (`-p` or `-2`; 1 allele; het -> missing) | Excluded (`0`: 0 alleles, not in missingness) |
+| **MT** | Hemizygous (`-p` or `-2`; 1 allele; het -> missing) | Hemizygous (`-p` or `-2`; 1 allele; het -> missing) | Hemizygous (`-p` or `-2`; 1 allele; het -> missing) |
+
+Notes:
+- **True haploids** (`ploidy == 1` and `!is_pseudohaploid`, 0/1 coded) keep
+  `+1` on X/Z, MT, and heterogametic Y/W so dosage `1` is counted as ALT rather
+  than heterozygous missing; homogametic and unknown sex on Y/W are still
+  excluded (`0`).
+- **Zero eligible individuals** (e.g. an all-female group on Y, or an empty
+  group): `loci_alt_freq()` returns `NA_real_` (`n_alt = 0, n_valid = 0`),
+  `loci_maf()` returns `NA_real_`, `loci_missingness(as_counts = TRUE)` returns
+  `0`, and `loci_missingness()` returns `NaN` (`0 / 0`, matching existing empty
+  group behaviour in `loci_missingness()` and `test_empty_groups.R`).
+- **Escape hatch:** declaring a chromosome as `"autosome"` via
+  `gt_set_chromosome_types()` restores plain autosomal behaviour silently.
+
+## Comparison with PLINK 1.9 and PLINK 2
+
+| Behaviour | PLINK 1.9 (`--freq`, `--missing`) | PLINK 2 (`--freq`, `--missing`) | tidypopgen (this branch) |
+|---|---|---|---|
+| Male on non-PAR X | 1 allele; het haploid -> missing | 1 allele; het haploid -> missing | Matches both |
+| Female on Y | Excluded from freq & missingness | Excluded from freq & missingness | Matches both |
+| MT | 1 allele for all; het -> missing | 1 allele for all; het -> missing | Matches both |
+| Unknown sex on X | Treated as female (diploid) | Treated as female (diploid); errors if no sex info at all | Treated as diploid + informative message |
+| Unknown sex on Y | Excluded from both `--freq` and `--missing` | Excluded from `--missing` by default; included as haploid in `--freq` | Excluded from both (PLINK 1.9 rule) + informative message |
+| Variant missingness denominator on X | Eligible samples (`N`) | Eligible samples (`OBS_CT`) | Eligible samples (`N`) |
+| Variant missingness denominator on Y | Eligible males (`N_male`) | Eligible males (`N_male`, unless `--y-nosex-missing-stats`) | Eligible heterogametic samples |
+
+(PLINK was not installed on `laptopX1gen14`, so tests verify exact numerical
+agreement against an independent R reference implementing PLINK 1.9's rules on
+both hand-constructed fixtures and `testdata/plink_sexcheck/sexcheck.bed`.)
+
+## Design decisions taken (6 Dec 2026, provisional pending Andrea's review)
+
+1. **Unknown sex on Y/W excluded in both frequencies and missingness** (PLINK
+   1.9 rule) rather than splitting frequencies (haploid) and missingness
+   (excluded) as PLINK 2 does. This keeps a single coherent per-`(individual,
+   locus class)` ploidy table and avoids `n_valid > 0` at a locus with 0
+   eligible individuals in `loci_missingness()`.
+2. **Informative message (once per call) when X/Y/Z/W loci are present and any
+   individual has unknown sex** (including missing `sex` column or calling on
+   the `genotypes` `vctrs_bigSNP` column directly, e.g. inside
+   `select_loci_if(loci_maf(genotypes) > 0.05)`). MT-only datasets emit no
+   message because MT is haploid regardless of sex.
+3. **`NaN` for `loci_missingness()` when 0 individuals are eligible** (e.g.
+   female-only group on Y), matching existing empty-group `loci_missingness()`
+   behaviour so `group_map()` and grouped methods agree identically.
+
+## Open questions for Andrea (`[decide]`)
+
+1. **[decide] Unknown sex (`NA`) on X/Z and Y/W:** Keep PLINK 1.9's uniform
+   rule (diploid on X/Z, excluded on Y/W in both `loci_alt_freq()` and
+   `loci_missingness()`), or match PLINK 2's split on Y/W (include unknown-sex
+   non-missing calls as haploid in `loci_alt_freq()`, exclude in
+   `loci_missingness()`), or error when a `gen_tibble` has X/Y/Z/W and no
+   `sex` column?
+2. **[decide] Messaging on unknown sex / missing `sex` column:** Keep the
+   one-line `message()` whenever X/Y/Z/W loci are present and some/all sexes
+   are unknown (including `vctrs_bigSNP` calls like `select_loci_if(loci_maf(genotypes) > 0.05)`),
+   or stay silent when a `sex` column exists with partial `NA`s (as
+   `gt_as_vcf()` does) and only message when `sex` is absent?
+3. **[decide] `loci_missingness()` with 0 eligible individuals on Y/W:** Keep
+   `NaN` (matching empty groups in `loci_missingness()` and
+   `test_empty_groups.R`), or switch empty/0-eligible missingness to
+   `NA_real_`?
+4. **[decide] Next Phase 2 steps:** Recommend doing `qc_report_loci()` (making
+   `loci_qc_cpp()` class-aware + het-haploid count + Graffelman & Weir HWE on
+   X) next, followed by `loci_pi()` (directly reusing
+   `alt_valid_counts_by_class()`) and a `gt_set_hh_missing()` utility — confirm
+   priority order.
+5. **[desktop] Autosomal regression benchmark:** Run the HGDP650 / SGDP / RAD
+   benchmark on `manica01` comparing `dev` vs `sex_chromosomes_phase2` for
+   `loci_alt_freq()`, `loci_maf()`, and `loci_missingness()` (ungrouped &
+   grouped) to confirm zero overhead on purely autosomal data.
