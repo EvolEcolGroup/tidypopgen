@@ -153,3 +153,112 @@ SEXP grouped_alt_freq_cpp(Environment BM,
 }
 
 /******************************************************************************/
+
+/**
+ * @brief Alternate allele frequencies (or counts) by group, with per-
+ *   (individual, locus class) ploidy rules (sex chromosomes and mtDNA).
+ *
+ * @details Uses alt_valid_counts_by_class() to handle autosomes/PAR, X/Z,
+ *   Y/W, and MT in a single call with the same output layouts as
+ *   grouped_alt_freq_cpp(). Purely autosomal datasets keep calling
+ *   grouped_alt_freq_cpp() directly with zero overhead.
+ * @param BM the FBM.code256 of the genotypes
+ * @param rowInd the (1-based) rows of the individuals
+ * @param colInd the (1-based) columns of the loci
+ * @param groupIds the (0-based) group of each individual
+ * @param ngroups the number of groups
+ * @param locusClass the (0-based) class of each locus (length colInd)
+ * @param indivMode an individuals x classes integer matrix encoding each
+ *   individual's ploidy mode per class (see alt_valid_counts_by_class())
+ * @param ncores the number of OpenMP threads
+ * @param as_counts if TRUE, return alternate and valid allele counts
+ * @param block_size the number of loci in each block
+ * @param freq_only if TRUE (and as_counts = FALSE), return only frequencies
+ * @param by_locus if TRUE (with freq_only = TRUE or as_counts = TRUE), return
+ *   plain vectors in tidy row order (j * ngroups + g)
+ * @return same layout as grouped_alt_freq_cpp()
+ */
+// [[Rcpp::export]]
+SEXP grouped_alt_freq_classes_cpp(Environment BM,
+                                  const IntegerVector& rowInd,
+                                  const IntegerVector& colInd,
+                                  const IntegerVector& groupIds,
+                                  int ngroups,
+                                  const IntegerVector& locusClass,
+                                  const IntegerMatrix& indivMode,
+                                  int ncores,
+                                  bool as_counts,
+                                  int block_size = 100000,
+                                  bool freq_only = false,
+                                  bool by_locus = false) {
+
+  FBMByteAcc acc(BM, rowInd, colInd);
+
+  size_t n = acc.nrow();
+  size_t m = acc.ncol();
+
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+
+  bool with_valid = as_counts || !freq_only;
+  if (by_locus && !as_counts && !freq_only) {
+    stop("by_locus needs freq_only = TRUE or as_counts = TRUE");
+  }
+  if (by_locus && as_counts) {
+    NumericVector n_alt(m * ngroups), n_valid(m * ngroups);
+    double* p_alt = n_alt.begin();
+    double* p_valid = n_valid.begin();
+    size_t n_grp = ngroups;
+    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, ngroups,
+                              ncores, block_size,
+                              [&](size_t j, size_t g, double alt,
+                                  double valid) {
+                                p_alt[j * n_grp + g] = alt;
+                                p_valid[j * n_grp + g] = valid;
+                              });
+    return List::create(_["n_alt"] = n_alt, _["n_valid"] = n_valid);
+  }
+  NumericVector freq_mat = by_locus ?
+    NumericVector(m * ngroups) :
+    NumericVector(NumericMatrix(m, with_valid ? ngroups * 2 : ngroups));
+  double* out = freq_mat.begin();
+
+  if (as_counts) {
+    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, ngroups,
+                              ncores, block_size,
+                              [&](size_t j, size_t g, double alt,
+                                  double valid) {
+                                out[j + g * m] = alt;
+                                out[j + (ngroups + g) * m] = valid;
+                              });
+  } else if (by_locus) {
+    size_t n_grp = ngroups;
+    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, ngroups,
+                              ncores, block_size,
+                              [&](size_t j, size_t g, double alt,
+                                  double valid) {
+                                out[j * n_grp + g] =
+                                  (valid > 0) ? alt / valid : NA_REAL;
+                              });
+  } else if (freq_only) {
+    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, ngroups,
+                              ncores, block_size,
+                              [&](size_t j, size_t g, double alt,
+                                  double valid) {
+                                out[j + g * m] =
+                                  (valid > 0) ? alt / valid : NA_REAL;
+                              });
+  } else {
+    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, ngroups,
+                              ncores, block_size,
+                              [&](size_t j, size_t g, double alt,
+                                  double valid) {
+                                out[j + g * m] =
+                                  (valid > 0) ? alt / valid : NA_REAL;
+                                out[j + (ngroups + g) * m] = valid;
+                              });
+  }
+
+  return freq_mat;
+}
+
+/******************************************************************************/

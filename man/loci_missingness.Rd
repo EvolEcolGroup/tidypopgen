@@ -84,6 +84,31 @@ Estimate the rate of missingness at each locus. This function has an
 efficient method to support grouped \code{gen_tibble} objects, which can return a
 tidied tibble, a list, or a matrix.
 }
+\details{
+When a \code{gen_tibble} has loci on sex chromosomes or mtDNA (recognised
+from their names or declared with \code{\link[=gt_set_chromosome_types]{gt_set_chromosome_types()}}),
+missingness follows sex-specific ploidy (matching PLINK):
+\itemize{
+\item \strong{Autosomes and PAR:} all individuals are eligible; missing genotypes
+are \code{NA}.
+\item \strong{X (or Z in ZW systems):} all individuals are eligible; for the
+heterogametic sex (males on X, females on Z), heterozygous haploid calls
+are also counted as missing.
+\item \strong{Y (or W in ZW systems):} only the heterogametic sex (males on Y,
+females on W) is eligible (heterozygous haploid calls are counted as
+missing); the homogametic sex and individuals of unknown sex are excluded
+from both the missing count and the denominator. When no individuals in a
+group (or dataset) are eligible, counts are \code{0} and rates are \code{NaN} (as
+for empty groups).
+\item \strong{MT:} all individuals are eligible and haploid (heterozygous calls are
+counted as missing), regardless of sex.
+}
+
+Pass the \code{gen_tibble} (rather than its \code{genotypes} column alone) so that
+the \code{sex} column can be used on X, Y, Z and W. To treat a sex chromosome
+or mtDNA as an autosome instead, declare it with
+\code{gt_set_chromosome_types()}.
+}
 \examples{
 \dontshow{if (all(rlang::is_installed(c("RhpcBLASctl", "data.table")))) withAutoprint(\{ # examplesIf}
 \dontshow{

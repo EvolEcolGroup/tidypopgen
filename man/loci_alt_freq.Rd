@@ -134,6 +134,31 @@ Frequencies are computed for data of any ploidy (diploid, pseudohaploid,
 polyploid or mixed-ploidy, grouped or not): each individual contributes as
 many alleles as its ploidy (see \code{\link[=indiv_ploidy]{indiv_ploidy()}}), and pseudohaploids a
 single allele.
+
+When a \code{gen_tibble} has loci on sex chromosomes or mtDNA (recognised
+from their names or declared with \code{\link[=gt_set_chromosome_types]{gt_set_chromosome_types()}}), allele
+counts follow sex-specific ploidy (matching PLINK's 0/2 coding of
+hemizygous calls):
+\itemize{
+\item \strong{Autosomes and PAR:} unchanged (each individual contributes its full
+ploidy).
+\item \strong{X (or Z in ZW systems):} the homogametic sex (females on X, males on
+Z) and individuals of unknown sex contribute two alleles; the
+heterogametic sex (males on X, females on Z) is hemizygous and
+contributes one allele (0/2 coded as 0/1 alt, heterozygous calls treated
+as missing).
+\item \strong{Y (or W in ZW systems):} only the heterogametic sex (males on Y,
+females on W) contributes one allele (heterozygous calls treated as
+missing); the homogametic sex and individuals of unknown sex are excluded
+(0 valid alleles; groups with no eligible individuals return \code{NA}).
+\item \strong{MT:} all individuals are haploid (one allele each, heterozygous calls
+treated as missing), regardless of sex.
+}
+
+Pass the \code{gen_tibble} (rather than its \code{genotypes} column alone) so that
+the \code{sex} column can be used on X, Y, Z and W. To treat a sex chromosome
+or mtDNA as an autosome instead, declare it with
+\code{gt_set_chromosome_types()}.
 }
 \examples{
 \dontshow{

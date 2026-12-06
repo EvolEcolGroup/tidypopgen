@@ -2,6 +2,10 @@
 
 ## New features and changes
 
+* `loci_alt_freq()`, `loci_maf()` and `loci_missingness()` (ungrouped and
+  grouped) now use sex-specific ploidy on X, Y, Z and W and haploid ploidy on
+  MT (matching PLINK's hemizygous allele counts and excluding non-carrier sex
+  on Y and W)
 * `windows_pop_tajimas_d()`, `jackknife_pop_tajimas_d()`,
   `windows_pairwise_pop_fst()`, `windows_nwise_pop_pbs()` and
   `windows_stats_generic()` are much faster on data with many chromosomes or

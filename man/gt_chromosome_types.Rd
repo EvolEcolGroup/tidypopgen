@@ -97,11 +97,15 @@ individual statistics \code{\link[=indiv_het_obs]{indiv_het_obs()}}, \code{\link
 \code{\link[=pairwise_pop_sfs]{pairwise_pop_sfs()}}, \code{\link[=nwise_pop_sfs]{nwise_pop_sfs()}}, \code{\link[=bootstrap_pop_sfs]{bootstrap_pop_sfs()}}, and their
 \verb{windows_*()} and \verb{jackknife_*()} versions), whose results by locus or by
 window then cover the autosomal loci only. \code{\link[=gt_pseudohaploid]{gt_pseudohaploid()}} also
-tests autosomal loci. The functions that return one value per locus
-(\verb{loci_*()}, \code{\link[=qc_report_loci]{qc_report_loci()}}), LD clumping and pruning, and
-imputation use all loci, without treating the sex chromosomes of males
-as haploid. To include a sex chromosome or the mitochondrial genome in
-the analyses that use autosomes only, declare it as an autosome.
+tests autosomal loci. \code{\link[=loci_alt_freq]{loci_alt_freq()}}, \code{\link[=loci_maf]{loci_maf()}} and
+\code{\link[=loci_missingness]{loci_missingness()}} use sex-specific ploidy on X, Y, Z and W and haploid
+ploidy on MT (see their help pages). The other functions that return one
+value per locus (\verb{loci_*()}, \code{\link[=qc_report_loci]{qc_report_loci()}}), LD clumping and
+pruning, and imputation use all loci without treating the sex chromosomes
+of males as haploid. To include a sex chromosome or the mitochondrial
+genome in the analyses that use autosomes only, or to treat them as
+autosomes in frequency and missingness calculations, declare them as
+autosomes.
 
 PLINK codes chromosomes with numbers: with n autosomes, X is n+1, Y is
 n+2, the pseudo-autosomal region of X ("XY") is n+3, and MT is n+4 (23

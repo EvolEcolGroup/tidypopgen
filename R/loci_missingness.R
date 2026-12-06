@@ -4,6 +4,28 @@
 #' efficient method to support grouped `gen_tibble` objects, which can return a
 #' tidied tibble, a list, or a matrix.
 #'
+#' @details When a `gen_tibble` has loci on sex chromosomes or mtDNA (recognised
+#'   from their names or declared with [gt_set_chromosome_types()]),
+#'   missingness follows sex-specific ploidy (matching PLINK):
+#'   - **Autosomes and PAR:** all individuals are eligible; missing genotypes
+#'     are `NA`.
+#'   - **X (or Z in ZW systems):** all individuals are eligible; for the
+#'     heterogametic sex (males on X, females on Z), heterozygous haploid calls
+#'     are also counted as missing.
+#'   - **Y (or W in ZW systems):** only the heterogametic sex (males on Y,
+#'     females on W) is eligible (heterozygous haploid calls are counted as
+#'     missing); the homogametic sex and individuals of unknown sex are excluded
+#'     from both the missing count and the denominator. When no individuals in a
+#'     group (or dataset) are eligible, counts are `0` and rates are `NaN` (as
+#'     for empty groups).
+#'   - **MT:** all individuals are eligible and haploid (heterozygous calls are
+#'     counted as missing), regardless of sex.
+#'
+#'   Pass the `gen_tibble` (rather than its `genotypes` column alone) so that
+#'   the `sex` column can be used on X, Y, Z and W. To treat a sex chromosome
+#'   or mtDNA as an autosome instead, declare it with
+#'   `gt_set_chromosome_types()`.
+#'
 #' @param .x a vector of class `vctrs_bigSNP` (usually the `genotypes` column of
 #'   a [`gen_tibble`] object), or a [`gen_tibble`].
 #' @param .col the column to be used when a tibble (or grouped tibble is passed
@@ -88,6 +110,16 @@ loci_missingness.tbl_df <- function(
   if (.col != "genotypes") {
     stop("loci_missingness only works with the genotypes column")
   }
+  if (inherits(.x$genotypes, "vctrs_bigSNP")) {
+    rlang::check_dots_empty()
+    return(.loci_missingness_bigsnp(
+      .x$genotypes,
+      as_counts = as_counts,
+      n_cores = n_cores,
+      block_size = block_size,
+      tbl = .x
+    ))
+  }
   loci_missingness(
     .x$genotypes,
     as_counts = as_counts,
@@ -111,6 +143,20 @@ loci_missingness.vctrs_bigSNP <- function(
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
+  .loci_missingness_bigsnp(
+    .x,
+    as_counts = as_counts,
+    n_cores = n_cores,
+    block_size = block_size,
+    tbl = NULL
+  )
+}
+
+# Shared implementation for ungrouped loci_missingness() on a vctrs_bigSNP
+# (`tbl` is the parent gen_tibble when available, so its `sex` column can be
+# used on X/Y/Z/W; purely autosomal/PAR data take the fast path directly).
+.loci_missingness_bigsnp <- function(.x, as_counts, n_cores, block_size,
+                                     tbl = NULL) {
   # get the FBM
   geno_fbm <- .gt_get_fbm(.x)
   # rows (individuals) that we want to use
@@ -125,26 +171,43 @@ loci_missingness.vctrs_bigSNP <- function(
     }
     return(n_na)
   }
-  # as long as we have more than one individual
-  if (length(rows_to_keep) > 1) {
-    # count the missing genotypes at each locus (the cpp code reads the FBM
-    # directly, in blocks of block_size loci, using openMP for
-    # parallelisation)
-    n_na <- .loci_n_missing(
-      geno_fbm,
-      rows = rows_to_keep,
-      cols = attr(.x, "loci")$big_index,
-      n_cores = n_cores,
-      block_size = block_size
-    )
-    if (!as_counts) {
-      n_na <- n_na / length(rows_to_keep)
+  locus_types <- non_autosomal_locus_types(.x)
+  if (is.null(locus_types)) {
+    # purely autosomal/PAR fast path: zero extra allocations or sex lookups
+    if (length(rows_to_keep) > 1) {
+      n_na <- .loci_n_missing(
+        geno_fbm,
+        rows = rows_to_keep,
+        cols = attr(.x, "loci")$big_index,
+        n_cores = n_cores,
+        block_size = block_size
+      )
+      if (!as_counts) {
+        n_na <- n_na / length(rows_to_keep)
+      }
+    } else {
+      # if we have a single individual
+      n_na <- geno_fbm[rows_to_keep, attr(.x, "loci")$big_index]
+      n_na <- as.integer(is.na(n_na))
     }
-  } else {
-    # if we have a single individual
-    n_na <- geno_fbm[rows_to_keep, attr(.x, "loci")$big_index]
-    n_na <- as.integer(is.na(n_na))
+    return(n_na)
   }
+  plan <- .sex_class_plan(.x, locus_types, tbl = tbl)
+  n_na <- grouped_missingness_classes_cpp(
+    BM = geno_fbm,
+    rowInd = rows_to_keep,
+    colInd = attr(.x, "loci")$big_index,
+    groupIds = integer(length(rows_to_keep)),
+    ngroups = 1L,
+    locusClass = plan$locus_class,
+    indivMode = plan$indiv_mode,
+    ncores = n_cores,
+    as_counts = as_counts,
+    block_size = block_size,
+    int_counts = as_counts
+  )
+  # a vector rather than a one-column matrix
+  dim(n_na) <- NULL
   n_na
 }
 
@@ -178,17 +241,36 @@ loci_missingness.grouped_gen_tbl <- function(
   # the values in the order of its rows (by_locus, see
   # format_grouped_output())
   by_locus <- type == "tidy"
-  na_mat <- grouped_missingness_cpp( # nolint
-    BM = .gt_get_fbm(.x),
-    rowInd = .gt_fbm_rows(.x),
-    colInd = .gt_fbm_cols(.x),
-    groupIds = dplyr::group_indices(.x) - 1L,
-    ngroups = dplyr::n_groups(.x),
-    ncores = n_cores,
-    as_counts = as_counts,
-    block_size = block_size,
-    by_locus = by_locus
-  )
+  locus_types <- non_autosomal_locus_types(.x$genotypes)
+  if (is.null(locus_types)) {
+    # purely autosomal/PAR fast path: zero extra allocations or sex lookups
+    na_mat <- grouped_missingness_cpp( # nolint
+      BM = .gt_get_fbm(.x),
+      rowInd = .gt_fbm_rows(.x),
+      colInd = .gt_fbm_cols(.x),
+      groupIds = dplyr::group_indices(.x) - 1L,
+      ngroups = dplyr::n_groups(.x),
+      ncores = n_cores,
+      as_counts = as_counts,
+      block_size = block_size,
+      by_locus = by_locus
+    )
+  } else {
+    plan <- .sex_class_plan(.x$genotypes, locus_types, tbl = .x)
+    na_mat <- grouped_missingness_classes_cpp(
+      BM = .gt_get_fbm(.x),
+      rowInd = .gt_fbm_rows(.x),
+      colInd = .gt_fbm_cols(.x),
+      groupIds = dplyr::group_indices(.x) - 1L,
+      ngroups = dplyr::n_groups(.x),
+      locusClass = plan$locus_class,
+      indivMode = plan$indiv_mode,
+      ncores = n_cores,
+      as_counts = as_counts,
+      block_size = block_size,
+      by_locus = by_locus
+    )
+  }
 
   groups <- .group_info(.x)
   na_mat <- format_grouped_output(
