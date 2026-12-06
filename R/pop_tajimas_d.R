@@ -81,7 +81,7 @@ pop_tajimas_d.tbl_df <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   # TODO this is a hack to deal with the class being dropped when going
   # through group_map
   stopifnot_has_genotypes(.x)
@@ -101,7 +101,7 @@ pop_tajimas_d.vctrs_bigSNP <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   rlang::check_dots_empty()
 
   # as long as we have more than one individual
@@ -136,7 +136,7 @@ pop_tajimas_d.grouped_gen_tbl <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   rlang::check_dots_empty()
   # sum the quantities needed for tajimas d across all loci for each group
   # (this deals with polyploids and pseudohaploids)

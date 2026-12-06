@@ -74,7 +74,7 @@ pairwise_grm <- function(
   }
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  x <- .gt_autosomes_only(x)
+  x <- .gt_autosomes_only(x, loci_cols = "big_index")
   stopifnot_diploid(x)
   method <- match.arg(method)
   engine <- match.arg(engine, grm_engines)

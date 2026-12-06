@@ -157,7 +157,10 @@ windows_indiv_roh.gen_tbl <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(
+    .x,
+    loci_cols = c("big_index", "chromosome", "position")
+  )
   # the arguments of the old version (based on detectRUNS) are not used
   # anymore, as the parameters are now those of PLINK
   old_args <- intersect(
@@ -495,7 +498,10 @@ gt_roh_window <- function(
 ) {
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(
+    .x,
+    loci_cols = c("big_index", "chromosome", "name", "position")
+  )
   # genotypes are classified by their dosage (1 is heterozygous, 0 and 2 are
   # homozygous), as in windows_indiv_roh(), so only diploid data can be used
   stopifnot_diploid(.x)

@@ -40,7 +40,7 @@ pop_fst <- function(.x, include_global = FALSE, allele_sharing_mat = NULL,
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   stopifnot_diploid(.x)
   if (!inherits(.x, "grouped_df")) {
     stop(".x should be a grouped gen_tibble")

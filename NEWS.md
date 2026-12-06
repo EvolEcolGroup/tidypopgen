@@ -2,6 +2,10 @@
 
 ## New features and changes
 
+* filtering to autosomal loci in functions that assume diploid autosomes (e.g.
+  `indiv_het_obs()`, `pairwise_king()`, `pop_het_obs()`, `qc_report_indiv()`)
+  is much faster on datasets with millions of loci and sex chromosomes or
+  declared non-autosomal contigs
 * `loci_ld_prune()` and `loci_ld_clump()` accept pseudohaploid individuals
   (marked with `gt_pseudohaploid()`), with an r^2 that estimates that of
   diploid genotypes: PLINK's r^2 of pseudohaploid genotypes is about a

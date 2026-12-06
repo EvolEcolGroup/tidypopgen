@@ -171,7 +171,10 @@ pop_sfs.tbl_df <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(
+    .x,
+    loci_cols = .sfs_autosome_cols(ancestral, folded)
+  )
   # TODO this is a hack to deal with the class being dropped when going
   # through group_map
   stopifnot_has_genotypes(.x)
@@ -197,7 +200,10 @@ pop_sfs.vctrs_bigSNP <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(
+    .x,
+    loci_cols = .sfs_autosome_cols(ancestral, folded)
+  )
   rlang::check_dots_empty()
   .pop_sfs(.x,
     n_proj = n_proj, folded = folded, ancestral = ancestral, type = type,
@@ -221,7 +227,10 @@ pop_sfs.grouped_gen_tbl <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(
+    .x,
+    loci_cols = .sfs_autosome_cols(ancestral, folded)
+  )
   rlang::check_dots_empty()
   .pop_sfs(.x,
     n_proj = n_proj, folded = folded, ancestral = ancestral, type = type,
@@ -358,7 +367,10 @@ pop_sfs_preview.tbl_df <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(
+    .x,
+    loci_cols = .sfs_autosome_cols(ancestral, folded = FALSE)
+  )
   stopifnot_has_genotypes(.x)
   pop_sfs_preview(.x$genotypes,
     ancestral = ancestral, n_cores = n_cores, block_size = block_size, ...
@@ -378,7 +390,10 @@ pop_sfs_preview.vctrs_bigSNP <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(
+    .x,
+    loci_cols = .sfs_autosome_cols(ancestral, folded = FALSE)
+  )
   rlang::check_dots_empty()
   .pop_sfs_preview(.x,
     ancestral = ancestral, n_cores = n_cores, block_size = block_size
@@ -398,7 +413,10 @@ pop_sfs_preview.grouped_gen_tbl <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(
+    .x,
+    loci_cols = .sfs_autosome_cols(ancestral, folded = FALSE)
+  )
   rlang::check_dots_empty()
   .pop_sfs_preview(.x,
     ancestral = ancestral, n_cores = n_cores, block_size = block_size
