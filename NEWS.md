@@ -2,6 +2,9 @@
 
 ## New features and changes
 
+* `gt_pcadapt()` speeds up the robust Mahalanobis distance reweighting,
+  genomic control, and OGK scale passes on large datasets with millions of
+  loci
 * `loci_ld_prune()` and `loci_ld_clump()` accept pseudohaploid individuals
   (marked with `gt_pseudohaploid()`), with an r^2 that estimates that of
   diploid genotypes: PLINK's r^2 of pseudohaploid genotypes is about a

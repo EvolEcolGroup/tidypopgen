@@ -3,6 +3,7 @@
 #include "fbm_byte_acc.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <vector>
 // (omp_get_thread_num(), for the buffers of the robust scales)
 #ifdef _OPENMP
@@ -396,38 +397,53 @@ NumericMatrix pcadapt_tscores_cpp(Environment BM,
 
 // the size of the regular sample of order_stats()
 static const std::size_t OGK_N_SAMPLE = 16384;
+// L1-resident tile size for streaming passes over columns
+static const std::size_t OGK_TILE = 256;
 
 /**
- * @brief The scratch memory of the robust scales: one buffer of cap values
- *   per worker, and one buffer of all the m values shared by the workers.
+ * @brief The scratch memory of the robust scales: bufs_per_worker buffers of
+ *   cap values per worker, and one buffer of all the m values shared by the
+ *   workers.
  */
 struct OgkWork {
-  std::size_t m, cap, n_workers;
+  std::size_t m, cap, n_workers, bufs_per_worker;
   std::vector<double> bufs, full;
   /**
    * @param m_ the number of values of each vector
    * @param n_threads the most threads
    * @param n_tasks the number of scales computed in parallel
+   * @param bufs_per_worker_ number of bracket buffers per worker (1 for single
+   *   columns, 2 for fused sum/difference pairs)
    */
-  OgkWork(std::size_t m_, int n_threads, std::size_t n_tasks) : m(m_) {
-    // small vectors fit whole in each buffer; larger ones need about 5% of
-    // their values in it (see order_stats()), so an eighth leaves a margin
-    cap = std::min(m, std::max(m / 8, 8 * OGK_N_SAMPLE));
+  OgkWork(std::size_t m_, int n_threads, std::size_t n_tasks,
+          std::size_t bufs_per_worker_ = 1)
+      : m(m_), bufs_per_worker(bufs_per_worker_) {
+    // small vectors fit whole in each buffer; larger ones need ~4.3% of
+    // their values in it (5.5-sigma bracket), so m / 8 (single) or m / 16
+    // per buffer (pair, 2 buffers = m / 8 per worker) leaves ample margin
+    const std::size_t div = (bufs_per_worker == 1) ? 8 : 16;
+    cap = std::min(m, std::max(m / div, 8 * OGK_N_SAMPLE));
+    const std::size_t worker_cap = bufs_per_worker * cap;
     // the budget, in doubles: max(2 m, 2^27), i.e. max(16 m bytes, 1 GB)
     const std::size_t budget = std::max(2 * m, std::size_t(1) << 27);
     const std::size_t full_size = (cap < m) ? m : 0;
     std::size_t by_memory = 1;
-    if (budget > full_size + cap) by_memory = (budget - full_size) / cap;
+    if (worker_cap > 0 && budget > full_size + worker_cap) {
+      by_memory = (budget - full_size) / worker_cap;
+    }
     n_workers = std::max<std::size_t>(1, std::min<std::size_t>(
       std::min<std::size_t>(std::max(n_threads, 1), n_tasks), by_memory));
 #ifndef _OPENMP
     n_workers = 1;
 #endif
-    bufs.resize(n_workers * cap);
+    bufs.resize(n_workers * worker_cap);
     full.resize(full_size);
   }
-  // the buffer of worker t
-  double* buf(int t) { return bufs.data() + static_cast<std::size_t>(t) * cap; }
+  // the buffer slot of worker t
+  double* buf(int t, std::size_t slot = 0) {
+    return bufs.data() +
+      (static_cast<std::size_t>(t) * bufs_per_worker + slot) * cap;
+  }
 };
 
 // the index of the calling thread in its parallel region
@@ -439,108 +455,289 @@ static inline int ogk_thread() {
 #endif
 }
 
-/**
- * @brief The order statistics k and k + 1 (0-based, the smallest is 0) of n
- *   values.
- *
- * @details If the n values fit in buf (cap >= n), they are copied into it and
- *   std::nth_element() finds the order statistic, as bigutilsr does.
- *   Otherwise, in the manner of the Floyd-Rivest selection: two values lo <=
- *   hi chosen from a regular sample of the values bracket the k-th smallest
- *   with high probability; one pass over the values then counts those below
- *   lo, equal to lo and equal to hi, keeps the smallest above hi, and copies
- *   those strictly between lo and hi (a few % of them) into buf, where
- *   std::nth_element() finds the order statistic. Values tied with lo or hi
- *   (e.g. identical t-scores of many loci) are only counted. If the order
- *   statistic is not in the bracket, or more than cap values are strictly
- *   inside it (both unlikely), all the values are copied into the shared
- *   buffer full, one worker at a time. The order statistics are the same
- *   whatever the method.
- *
- * @param x a function returning the i-th value (no NaN)
- * @param n the number of values
- * @param k the order statistic (k < n; k + 1 < n if both)
- * @param both whether the order statistic k + 1 is also needed
- * @param buf a buffer of cap values (at least n, or at least OGK_N_SAMPLE)
- * @param cap the size of buf
- * @param full a buffer of n values (shared by the workers), if cap < n
- * @param v1,v2 the order statistics k and (if both) k + 1
- */
-template <class X>
-static void order_stats(const X& x, std::size_t n, std::size_t k, bool both,
-                        double* buf, std::size_t cap, double* full,
-                        double& v1, double& v2) {
-  if (cap >= n) {
-    // all the values fit in buf
-    for (std::size_t i = 0; i < n; i++) buf[i] = x(i);
-    std::nth_element(buf, buf + k, buf + n);
-    v1 = buf[k];
-    if (both) v2 = *std::min_element(buf + k + 1, buf + n);
-    return;
+// Compute bracket endpoints (lo, hi) from a sample of n_sample values in buf,
+// targeting rank k out of n with a 5.5-sigma margin on each side.
+static inline void ogk_sample_bracket(double* buf, std::size_t n_sample,
+                                      std::size_t n, std::size_t k,
+                                      double& lo, double& hi, bool& any_nan) {
+  any_nan = false;
+  for (std::size_t s = 0; s < n_sample; s++) {
+    if (std::isnan(buf[s])) {
+      any_nan = true;
+      lo = hi = NA_REAL;
+      return;
+    }
   }
-  // a regular sample of the values, and the bracket of the order statistic:
-  // about 6 standard deviations of its rank in the sample on each side
-  const std::size_t n_sample = OGK_N_SAMPLE;
-  const std::size_t step = n / n_sample;
-  for (std::size_t s = 0; s < n_sample; s++) buf[s] = x(s * step);
   const double q = static_cast<double>(k) / static_cast<double>(n);
-  const double half = 6 * std::sqrt(static_cast<double>(n_sample) * 0.25);
+  const double half = 5.5 * std::sqrt(static_cast<double>(n_sample) * 0.25);
   const double r = q * static_cast<double>(n_sample);
   const std::size_t r_lo =
     (r - half > 0) ? static_cast<std::size_t>(r - half) : 0;
   const std::size_t r_hi = std::min(
     n_sample - 1, static_cast<std::size_t>(r + half) + 1);
   std::nth_element(buf, buf + r_lo, buf + n_sample);
-  const double lo = buf[r_lo];
+  lo = buf[r_lo];
   std::nth_element(buf + r_lo, buf + r_hi, buf + n_sample);
-  const double hi = buf[r_hi];
-  const bool same = !(lo < hi);
-  // one pass (without branches; the values strictly inside the bracket are
-  // copied into buf as long as they fit, the others are only counted)
-  std::size_t n_below = 0, n_lo = 0, n_hi = 0, n_in = 0;
-  double min_above = R_PosInf;
-  for (std::size_t i = 0; i < n; i++) {
-    const double v = x(i);
-    n_below += (v < lo);
-    n_lo += (v == lo);
-    n_hi += (v == hi) & !same;
-    buf[(n_in < cap) ? n_in : cap - 1] = v;
-    n_in += (v > lo) & (v < hi);
-    min_above = std::min(min_above, (v > hi) ? v : R_PosInf);
-  }
-  // the order statistics, if they are in the bracket and the values inside
-  // it fit in buf
-  const std::size_t e_lo = n_below + n_lo, e_in = e_lo + n_in,
-    e_hi = e_in + n_hi;
-  if (n_in <= cap && k >= n_below && k < e_hi) {
-    // (the smallest value from rank j on, for j in the bracket or just
-    // above it; for the ranks in buf, nth_element() has been called)
-    auto from_rank = [&](std::size_t j, std::size_t r_buf) -> double {
-      if (j < e_lo) return lo;
-      if (j < e_in) {
-        return (j - e_lo == r_buf) ? buf[r_buf] :
-          *std::min_element(buf + (j - e_lo), buf + n_in);
-      }
-      if (j < e_hi) return hi;
-      return min_above;
-    };
-    std::size_t r_buf = n_in;
-    if (k >= e_lo && k < e_in) {
-      r_buf = k - e_lo;
-      std::nth_element(buf, buf + r_buf, buf + n_in);
+  hi = buf[r_hi];
+}
+
+// Scan one L1-resident tile of cnt values against bracket [lo, hi],
+// counting values below lo, equal to lo, equal to hi, and extracting only
+// values strictly inside (lo, hi) into buf (up to cap). Tracks any NaN.
+static inline void ogk_scan_tile(const double* tmp, std::size_t cnt,
+                                 double lo, double hi, bool same,
+                                 double* buf, std::size_t cap,
+                                 std::size_t& n_below, std::size_t& n_lo,
+                                 std::size_t& n_hi, std::size_t& n_in,
+                                 bool& any_nan) {
+  if (same) {
+    std::size_t b = 0, l = 0;
+    unsigned char nan_flag = 0;
+    for (std::size_t t = 0; t < cnt; t++) {
+      const double v = tmp[t];
+      b += (v < lo);
+      l += (v == lo);
+      nan_flag |= static_cast<unsigned char>(v != v);
     }
-    v1 = from_rank(k, r_buf);
-    // (the values after rank r_buf in buf are not smaller than buf[r_buf])
-    if (both) v2 = from_rank(k + 1, r_buf);
+    n_below += b;
+    n_lo += l;
+    if (nan_flag) any_nan = true;
     return;
   }
-  // otherwise all the values, in the shared buffer (one worker at a time)
+  unsigned char mask[OGK_TILE];
+  std::size_t b = 0, l = 0, h = 0, blk_in = 0;
+  unsigned char nan_flag = 0;
+  for (std::size_t t = 0; t < cnt; t++) {
+    const double v = tmp[t];
+    b += (v < lo);
+    l += (v == lo);
+    h += (v == hi);
+    const unsigned char is_in =
+      static_cast<unsigned char>((v > lo) & (v < hi));
+    mask[t] = is_in;
+    blk_in += is_in;
+    nan_flag |= static_cast<unsigned char>(v != v);
+  }
+  n_below += b;
+  n_lo += l;
+  n_hi += h;
+  if (nan_flag) any_nan = true;
+  if (blk_in == 0) return;
+  if (n_in + blk_in > cap) {
+    // Still count n_in accurately so the caller knows it overflowed cap
+    n_in += blk_in;
+    return;
+  }
+  // Skip 8 zero mask bytes at a time via memcpy (endian-safe, no UB)
+  std::size_t t0 = 0;
+  for (; t0 + 8 <= cnt; t0 += 8) {
+    uint64_t w;
+    std::memcpy(&w, mask + t0, 8);
+    if (w != 0) {
+      for (std::size_t u = 0; u < 8; u++) {
+        if (mask[t0 + u]) buf[n_in++] = tmp[t0 + u];
+      }
+    }
+  }
+  for (; t0 < cnt; t0++) {
+    if (mask[t0]) buf[n_in++] = tmp[t0];
+  }
+}
+
+// Resolve order statistics k (and k + 1 if both) from bracket counts and buf;
+// returns true if resolved inside the bracket, false if full fallback needed.
+static inline bool ogk_resolve_bracket(double lo, double hi,
+                                       std::size_t n_below, std::size_t n_lo,
+                                       std::size_t n_hi, std::size_t n_in,
+                                       std::size_t cap, std::size_t k,
+                                       bool both, double* buf,
+                                       double& v1, double& v2) {
+  const std::size_t e_lo = n_below + n_lo;
+  const std::size_t e_in = e_lo + n_in;
+  const std::size_t e_hi = e_in + n_hi;
+  // Require both k and (when both) k + 1 to lie within [n_below, e_hi) so we
+  // never need to track min_above across the whole vector.
+  if (n_in > cap || k < n_below || k + (both ? 1 : 0) >= e_hi) {
+    return false;
+  }
+  auto from_rank = [&](std::size_t j, std::size_t r_buf) -> double {
+    if (j < e_lo) return lo;
+    if (j < e_in) {
+      return (j - e_lo == r_buf) ? buf[r_buf] :
+        *std::min_element(buf + (j - e_lo), buf + n_in);
+    }
+    return hi;
+  };
+  std::size_t r_buf = n_in;
+  if (k >= e_lo && k < e_in) {
+    r_buf = k - e_lo;
+    std::nth_element(buf, buf + r_buf, buf + n_in);
+  }
+  v1 = from_rank(k, r_buf);
+  if (both) v2 = from_rank(k + 1, r_buf);
+  return true;
+}
+
+// Exact fallback on a contiguous buffer of n values (checks for NaN).
+static inline void ogk_nth_exact(double* arr, std::size_t n, std::size_t k,
+                                 bool both, double& v1, double& v2) {
+  for (std::size_t i = 0; i < n; i++) {
+    if (std::isnan(arr[i])) {
+      v1 = v2 = NA_REAL;
+      return;
+    }
+  }
+  std::nth_element(arr, arr + k, arr + n);
+  v1 = arr[k];
+  if (both) v2 = *std::min_element(arr + k + 1, arr + n);
+}
+
+/**
+ * @brief The order statistics k and k + 1 (0-based, the smallest is 0) of n
+ *   values.
+ *
+ * @details If the n values fit in buf (cap >= n), they are copied into it and
+ *   std::nth_element() finds the order statistic, as bigutilsr does.
+ *   Otherwise, in the manner of Floyd-Rivest selection: two values lo <= hi
+ *   chosen from a regular sample of the values bracket the k-th smallest with
+ *   high probability; one tiled pass over the values counts those below lo,
+ *   equal to lo and equal to hi, and extracts only those strictly inside
+ *   (lo, hi) (~4.3% of them) into buf for std::nth_element(). If any NaN is
+ *   present, NA_REAL is returned. If the order statistic falls outside the
+ *   bracket or more than cap values fall inside it, all values are copied into
+ *   the shared buffer full, one worker at a time.
+ */
+template <class X>
+static void order_stats(const X& x, std::size_t n, std::size_t k, bool both,
+                        double* buf, std::size_t cap, double* full,
+                        double& v1, double& v2) {
+  if (cap >= n) {
+    for (std::size_t i = 0; i < n; i++) buf[i] = x(i);
+    ogk_nth_exact(buf, n, k, both, v1, v2);
+    return;
+  }
+  const std::size_t n_sample = OGK_N_SAMPLE;
+  const std::size_t step = n / n_sample;
+  for (std::size_t s = 0; s < n_sample; s++) buf[s] = x(s * step);
+  double lo, hi;
+  bool any_nan = false;
+  ogk_sample_bracket(buf, n_sample, n, k, lo, hi, any_nan);
+  if (any_nan) {
+    v1 = v2 = NA_REAL;
+    return;
+  }
+  const bool same = !(lo < hi);
+  std::size_t n_below = 0, n_lo = 0, n_hi = 0, n_in = 0;
+  double tmp[OGK_TILE];
+  for (std::size_t i0 = 0; i0 < n; i0 += OGK_TILE) {
+    const std::size_t cnt = std::min<std::size_t>(OGK_TILE, n - i0);
+    for (std::size_t t = 0; t < cnt; t++) tmp[t] = x(i0 + t);
+    ogk_scan_tile(tmp, cnt, lo, hi, same, buf, cap,
+                  n_below, n_lo, n_hi, n_in, any_nan);
+  }
+  if (any_nan) {
+    v1 = v2 = NA_REAL;
+    return;
+  }
+  if (ogk_resolve_bracket(lo, hi, n_below, n_lo, n_hi, n_in, cap, k, both,
+                          buf, v1, v2)) {
+    return;
+  }
   #pragma omp critical(tidypopgen_ogk_full)
   {
     for (std::size_t i = 0; i < n; i++) full[i] = x(i);
-    std::nth_element(full, full + k, full + n);
-    v1 = full[k];
-    if (both) v2 = *std::min_element(full + k + 1, full + n);
+    ogk_nth_exact(full, n, k, both, v1, v2);
+  }
+}
+
+/**
+ * @brief Fused order statistics of (col_j + col_k) and (col_j - col_k) (or
+ *   their absolute deviations from med_p and med_m when IS_ABS is true),
+ *   reading col_j and col_k once per pass.
+ */
+template <bool IS_ABS>
+static void order_stats_pair(const double* col_j, const double* col_k,
+                             std::size_t n, std::size_t k, bool both,
+                             double med_p, double med_m,
+                             double* buf_p, double* buf_m, std::size_t cap,
+                             double* full,
+                             double& v1_p, double& v2_p,
+                             double& v1_m, double& v2_m) {
+  auto eval_p = [&](std::size_t i) -> double {
+    const double v = col_j[i] + col_k[i];
+    return IS_ABS ? std::abs(v - med_p) : v;
+  };
+  auto eval_m = [&](std::size_t i) -> double {
+    const double v = col_j[i] - col_k[i];
+    return IS_ABS ? std::abs(v - med_m) : v;
+  };
+  if (cap >= n) {
+    for (std::size_t i = 0; i < n; i++) {
+      const double a = col_j[i], b = col_k[i];
+      const double vp = a + b, vm = a - b;
+      buf_p[i] = IS_ABS ? std::abs(vp - med_p) : vp;
+      buf_m[i] = IS_ABS ? std::abs(vm - med_m) : vm;
+    }
+    ogk_nth_exact(buf_p, n, k, both, v1_p, v2_p);
+    ogk_nth_exact(buf_m, n, k, both, v1_m, v2_m);
+    return;
+  }
+  const std::size_t n_sample = OGK_N_SAMPLE;
+  const std::size_t step = n / n_sample;
+  for (std::size_t s = 0; s < n_sample; s++) {
+    const std::size_t idx = s * step;
+    const double a = col_j[idx], b = col_k[idx];
+    const double vp = a + b, vm = a - b;
+    buf_p[s] = IS_ABS ? std::abs(vp - med_p) : vp;
+    buf_m[s] = IS_ABS ? std::abs(vm - med_m) : vm;
+  }
+  double lo_p, hi_p, lo_m, hi_m;
+  bool nan_p = false, nan_m = false;
+  ogk_sample_bracket(buf_p, n_sample, n, k, lo_p, hi_p, nan_p);
+  ogk_sample_bracket(buf_m, n_sample, n, k, lo_m, hi_m, nan_m);
+  const bool same_p = !(lo_p < hi_p);
+  const bool same_m = !(lo_m < hi_m);
+  std::size_t n_below_p = 0, n_lo_p = 0, n_hi_p = 0, n_in_p = 0;
+  std::size_t n_below_m = 0, n_lo_m = 0, n_hi_m = 0, n_in_m = 0;
+  double tmp_p[OGK_TILE], tmp_m[OGK_TILE];
+  for (std::size_t i0 = 0; i0 < n; i0 += OGK_TILE) {
+    const std::size_t cnt = std::min<std::size_t>(OGK_TILE, n - i0);
+    const double* pj = col_j + i0;
+    const double* pk = col_k + i0;
+    for (std::size_t t = 0; t < cnt; t++) {
+      const double a = pj[t], b = pk[t];
+      const double vp = a + b, vm = a - b;
+      tmp_p[t] = IS_ABS ? std::abs(vp - med_p) : vp;
+      tmp_m[t] = IS_ABS ? std::abs(vm - med_m) : vm;
+    }
+    if (!nan_p) {
+      ogk_scan_tile(tmp_p, cnt, lo_p, hi_p, same_p, buf_p, cap,
+                    n_below_p, n_lo_p, n_hi_p, n_in_p, nan_p);
+    }
+    if (!nan_m) {
+      ogk_scan_tile(tmp_m, cnt, lo_m, hi_m, same_m, buf_m, cap,
+                    n_below_m, n_lo_m, n_hi_m, n_in_m, nan_m);
+    }
+  }
+  if (nan_p) {
+    v1_p = v2_p = NA_REAL;
+  } else if (!ogk_resolve_bracket(lo_p, hi_p, n_below_p, n_lo_p, n_hi_p,
+                                  n_in_p, cap, k, both, buf_p, v1_p, v2_p)) {
+    #pragma omp critical(tidypopgen_ogk_full)
+    {
+      for (std::size_t i = 0; i < n; i++) full[i] = eval_p(i);
+      ogk_nth_exact(full, n, k, both, v1_p, v2_p);
+    }
+  }
+  if (nan_m) {
+    v1_m = v2_m = NA_REAL;
+  } else if (!ogk_resolve_bracket(lo_m, hi_m, n_below_m, n_lo_m, n_hi_m,
+                                  n_in_m, cap, k, both, buf_m, v1_m, v2_m)) {
+    #pragma omp critical(tidypopgen_ogk_full)
+    {
+      for (std::size_t i = 0; i < n; i++) full[i] = eval_m(i);
+      ogk_nth_exact(full, n, k, both, v1_m, v2_m);
+    }
   }
 }
 
@@ -586,11 +783,12 @@ static void scale_tau2(const X& x, std::size_t n, double* buf,
   mu = 0;
   double w_tot = 0;
   for (std::size_t i = 0; i < n; i++) {
-    const double dev = std::abs(x(i) - medx) / sigma0_c1;
+    const double xi = x(i);
+    const double dev = std::abs(xi - medx) / sigma0_c1;
     double w_i = 1 - dev * dev;
     if (w_i > 0) {
       w_i *= w_i;
-      mu += x(i) * w_i;
+      mu += xi * w_i;
       w_tot += w_i;
     }
   }
@@ -633,7 +831,9 @@ static void ogk_column_scales(const double* p_X, std::size_t m, std::size_t p,
  *   tau-scales of the sum and of the difference of each pair of scaled
  *   columns j > k (column j plus or minus column k), and from them the
  *   robust covariance S[j, k] = (scale(sum)^2 - scale(difference)^2) / 4
- *   (S[j, j] = 1). The scales are computed in parallel.
+ *   (S[j, j] = 1). The sum and difference of each pair are fused into the
+ *   same passes over col_j and col_k, and passes 3-4 are tiled across groups
+ *   of pairs sharing columns, keeping bigutilsr's exact summation order.
  *
  * @param X the m x p matrix (no missing values)
  * @param ncores the number of OpenMP threads
@@ -650,17 +850,19 @@ List ogk_step_cpp(const NumericMatrix& X, int ncores) {
   std::fill(S.begin(), S.end(), 1.0);
   double* p_S = S.begin();
   const int n_threads = std::max(ncores, 1);
-  // 1. the scale of each column, and the scaled columns
+  // 1. the scale of each column, and the scaled columns (contiguous by column)
   std::vector<double> mu(p), sigma(p);
   ogk_column_scales(p_X, m, p, n_threads, mu, sigma);
-  #pragma omp parallel for num_threads(n_threads) schedule(static)
-  for (std::size_t i = 0; i < m; i++) {
-    for (std::size_t j = 0; j < p; j++) {
-      p_sc[i + j * m] = p_X[i + j * m] / sigma[j];
+  for (std::size_t j = 0; j < p; j++) {
+    const double* col_in = p_X + j * m;
+    double* col_out = p_sc + j * m;
+    const double sig = sigma[j];
+    #pragma omp parallel for num_threads(n_threads) schedule(static)
+    for (std::size_t i = 0; i < m; i++) {
+      col_out[i] = col_in[i] / sig;
     }
   }
-  // 2. the scales of the sums and differences of the pairs of scaled
-  // columns (two tasks per pair j > k)
+  // 2. the scales of the sums and differences of the pairs of scaled columns
   std::vector<std::size_t> task_j, task_k;
   for (std::size_t j = 0; j < p; j++) {
     for (std::size_t k = 0; k < j; k++) {
@@ -671,23 +873,146 @@ List ogk_step_cpp(const NumericMatrix& X, int ncores) {
   const std::size_t n_pairs = task_j.size();
   std::vector<double> sig_sum(n_pairs), sig_diff(n_pairs);
   if (n_pairs > 0) {
-    OgkWork work(m, n_threads, 2 * n_pairs);
-    double* full = work.full.data();
-    #pragma omp parallel num_threads(work.n_workers)
-    {
-      double* buf = work.buf(ogk_thread());
-      #pragma omp for schedule(dynamic, 1)
-      for (std::size_t t = 0; t < 2 * n_pairs; t++) {
-        const std::size_t pr = t / 2;
-        const double* col_j = p_sc + task_j[pr] * m;
-        const double* col_k = p_sc + task_k[pr] * m;
-        double mu_t;
-        if (t % 2 == 0) {
-          scale_tau2([&](std::size_t i) { return col_j[i] + col_k[i]; }, m,
-                     buf, work.cap, full, mu_t, sig_sum[pr]);
-        } else {
-          scale_tau2([&](std::size_t i) { return col_j[i] - col_k[i]; }, m,
-                     buf, work.cap, full, mu_t, sig_diff[pr]);
+    const bool is_even = (m % 2) == 0;
+    const std::size_t ind_mid = m / 2 - is_even;
+    std::vector<double> med_sum(n_pairs), mad_sum(n_pairs);
+    std::vector<double> med_diff(n_pairs), mad_diff(n_pairs);
+
+    if (n_pairs == 1 && n_threads >= 2) {
+      // Single pair on 2+ threads: keep sum and diff as 2 parallel tasks
+      OgkWork work(m, n_threads, 2);
+      double* full = work.full.data();
+      #pragma omp parallel num_threads(work.n_workers)
+      {
+        double* buf = work.buf(ogk_thread());
+        #pragma omp for schedule(dynamic, 1)
+        for (std::size_t t = 0; t < 2; t++) {
+          const double* col_j = p_sc + task_j[0] * m;
+          const double* col_k = p_sc + task_k[0] * m;
+          double mu_t;
+          if (t == 0) {
+            scale_tau2([&](std::size_t i) { return col_j[i] + col_k[i]; }, m,
+                       buf, work.cap, full, mu_t, sig_sum[0]);
+          } else {
+            scale_tau2([&](std::size_t i) { return col_j[i] - col_k[i]; }, m,
+                       buf, work.cap, full, mu_t, sig_diff[0]);
+          }
+        }
+      }
+    } else {
+      // Passes 1 & 2: fused sum + diff median and MAD per pair (halves DRAM reads)
+      OgkWork work(m, n_threads, n_pairs, 2);
+      double* full = work.full.data();
+      #pragma omp parallel num_threads(work.n_workers)
+      {
+        const int tid = ogk_thread();
+        double* buf_p = work.buf(tid, 0);
+        double* buf_m = work.buf(tid, 1);
+        #pragma omp for schedule(dynamic, 1)
+        for (std::size_t pr = 0; pr < n_pairs; pr++) {
+          const double* col_j = p_sc + task_j[pr] * m;
+          const double* col_k = p_sc + task_k[pr] * m;
+          double v1_p, v2_p = 0, v1_m, v2_m = 0;
+          order_stats_pair<false>(col_j, col_k, m, ind_mid, is_even, 0.0, 0.0,
+                                  buf_p, buf_m, work.cap, full,
+                                  v1_p, v2_p, v1_m, v2_m);
+          const double mp = is_even ? (v1_p + v2_p) / 2 : v1_p;
+          const double mm = is_even ? (v1_m + v2_m) / 2 : v1_m;
+          med_sum[pr] = mp;
+          med_diff[pr] = mm;
+          order_stats_pair<true>(col_j, col_k, m, ind_mid, is_even, mp, mm,
+                                 buf_p, buf_m, work.cap, full,
+                                 v1_p, v2_p, v1_m, v2_m);
+          mad_sum[pr] = is_even ? (v1_p + v2_p) / 2 : v1_p;
+          mad_diff[pr] = is_even ? (v1_m + v2_m) / 2 : v1_m;
+        }
+      }
+      // Passes 3 & 4: tiled across groups of pairs sharing columns, keeping
+      // exact i = 0..m-1 summation order for bit-for-bit parity with bigutilsr
+      const double c1 = 4.5;
+      const double c2 = 3.0;
+      const double c3 = 0.92471539217613152;
+      const double c4 = c2 * c2;
+      const std::size_t n_grp =
+        std::min<std::size_t>(static_cast<std::size_t>(n_threads), n_pairs);
+      #pragma omp parallel for num_threads(n_grp) schedule(static)
+      for (std::size_t g = 0; g < n_grp; g++) {
+        const std::size_t p0 = (g * n_pairs) / n_grp;
+        const std::size_t p1 = ((g + 1) * n_pairs) / n_grp;
+        const std::size_t cnt_p = p1 - p0;
+        std::vector<double> mu_s(cnt_p, 0.0), w_s(cnt_p, 0.0);
+        std::vector<double> mu_d(cnt_p, 0.0), w_d(cnt_p, 0.0);
+        std::vector<double> s1_s(cnt_p), s1_d(cnt_p);
+        for (std::size_t q = 0; q < cnt_p; q++) {
+          s1_s[q] = mad_sum[p0 + q] * c1;
+          s1_d[q] = mad_diff[p0 + q] * c1;
+        }
+        // Pass 3: weighted means (sum and diff fused, L1-tiled across group)
+        const std::size_t tile = 512;
+        for (std::size_t i0 = 0; i0 < m; i0 += tile) {
+          const std::size_t cnt = std::min<std::size_t>(tile, m - i0);
+          for (std::size_t q = 0; q < cnt_p; q++) {
+            const std::size_t pr = p0 + q;
+            const double* cj = p_sc + task_j[pr] * m + i0;
+            const double* ck = p_sc + task_k[pr] * m + i0;
+            const double mp = med_sum[pr], mm = med_diff[pr];
+            const double sc1_p = s1_s[q], sc1_m = s1_d[q];
+            double ms = mu_s[q], ws = w_s[q];
+            double md = mu_d[q], wd = w_d[q];
+            for (std::size_t t = 0; t < cnt; t++) {
+              const double a = cj[t], b = ck[t];
+              const double vp = a + b;
+              const double dev_p = std::abs(vp - mp) / sc1_p;
+              double wp = 1 - dev_p * dev_p;
+              if (wp > 0) {
+                wp *= wp;
+                ms += vp * wp;
+                ws += wp;
+              }
+              const double vm = a - b;
+              const double dev_m = std::abs(vm - mm) / sc1_m;
+              double wm = 1 - dev_m * dev_m;
+              if (wm > 0) {
+                wm *= wm;
+                md += vm * wm;
+                wd += wm;
+              }
+            }
+            mu_s[q] = ms; w_s[q] = ws;
+            mu_d[q] = md; w_d[q] = wd;
+          }
+        }
+        for (std::size_t q = 0; q < cnt_p; q++) {
+          mu_s[q] /= w_s[q];
+          mu_d[q] /= w_d[q];
+        }
+        // Pass 4: tau-scales (sum and diff fused, L1-tiled across group)
+        std::vector<double> rho_s(cnt_p, 0.0), rho_d(cnt_p, 0.0);
+        for (std::size_t i0 = 0; i0 < m; i0 += tile) {
+          const std::size_t cnt = std::min<std::size_t>(tile, m - i0);
+          for (std::size_t q = 0; q < cnt_p; q++) {
+            const std::size_t pr = p0 + q;
+            const double* cj = p_sc + task_j[pr] * m + i0;
+            const double* ck = p_sc + task_k[pr] * m + i0;
+            const double ms = mu_s[q], md = mu_d[q];
+            const double ss = mad_sum[pr], sd = mad_diff[pr];
+            double rs = rho_s[q], rd = rho_d[q];
+            for (std::size_t t = 0; t < cnt; t++) {
+              const double a = cj[t], b = ck[t];
+              const double xp = ((a + b) - ms) / ss;
+              rs += std::min(xp * xp, c4);
+              const double xm = ((a - b) - md) / sd;
+              rd += std::min(xm * xm, c4);
+            }
+            rho_s[q] = rs;
+            rho_d[q] = rd;
+          }
+        }
+        const double denom = static_cast<double>(m) * c3;
+        for (std::size_t q = 0; q < cnt_p; q++) {
+          const std::size_t pr = p0 + q;
+          sig_sum[pr] = mad_sum[pr] * ::sqrt(rho_s[q] / denom);
+          sig_diff[pr] = mad_diff[pr] * ::sqrt(rho_d[q] / denom);
         }
       }
     }
@@ -705,7 +1030,7 @@ List ogk_step_cpp(const NumericMatrix& X, int ncores) {
  * @brief The squared distances of the rows of Z from their robust location,
  *   in units of the robust scale of each column (bigutilsr's
  *   dist_scaleTau2_matrix_rcpp()), with the scales of the columns computed
- *   in parallel.
+ *   in parallel and the distance loop tiled for contiguous SIMD access.
  *
  * @param Z the m x p matrix
  * @param ncores the number of OpenMP threads
@@ -719,19 +1044,492 @@ NumericVector ogk_dist_cpp(const NumericMatrix& Z, int ncores) {
   const int n_threads = std::max(ncores, 1);
   std::vector<double> mu(p), sigma(p);
   ogk_column_scales(p_Z, m, p, n_threads, mu, sigma);
-  // (summed over the columns in their order, as bigutilsr)
+  // (summed over the columns in their order, as bigutilsr, tiled for SIMD)
   NumericVector d(m);
   double* p_d = d.begin();
+  const std::size_t tile = 1024;
+  const std::size_t n_tiles = (m + tile - 1) / tile;
   #pragma omp parallel for num_threads(n_threads) schedule(static)
-  for (std::size_t i = 0; i < m; i++) {
-    double di = 0;
+  for (std::size_t ti = 0; ti < n_tiles; ti++) {
+    const std::size_t i0 = ti * tile;
+    const std::size_t cnt = std::min<std::size_t>(tile, m - i0);
+    double acc[1024];
+    for (std::size_t t = 0; t < cnt; t++) acc[t] = 0.0;
     for (std::size_t j = 0; j < p; j++) {
-      const double z = (p_Z[i + j * m] - mu[j]) / sigma[j];
-      di += z * z;
+      const double* col = p_Z + j * m + i0;
+      const double muj = mu[j];
+      const double sigj = sigma[j];
+      for (std::size_t t = 0; t < cnt; t++) {
+        const double z = (col[t] - muj) / sigj;
+        acc[t] += z * z;
+      }
     }
-    p_d[i] = di;
+    for (std::size_t t = 0; t < cnt; t++) p_d[i0 + t] = acc[t];
   }
   return d;
+}
+
+/**
+ * @brief Exact median and range (min, max) of a numeric vector in one pass,
+ *   using bracketed Floyd-Rivest selection (identical to stats::median() and
+ *   range()).
+ *
+ * @param x numeric vector (possibly containing NA/NaN or Inf)
+ * @param na_rm if true, skip NA/NaN values; if false, return NA if any NA/NaN
+ * @return named numeric vector with elements "median", "min", "max", "n"
+ */
+// [[Rcpp::export]]
+NumericVector ogk_median_range_cpp(const NumericVector& x, bool na_rm = true) {
+  const std::size_t n = x.size();
+  const double* px = x.begin();
+  NumericVector out = NumericVector::create(
+    _["median"] = NA_REAL,
+    _["min"] = R_PosInf,
+    _["max"] = R_NegInf,
+    _["n"] = 0.0
+  );
+  if (n == 0) return out;
+
+  const std::size_t cap = std::min(n, std::max(n / 8, 8 * OGK_N_SAMPLE));
+  if (cap >= n) {
+    // Small vector: collect values directly and compute exact median + range
+    std::vector<double> buf;
+    buf.reserve(n);
+    double mn = R_PosInf, mx = R_NegInf;
+    for (std::size_t i = 0; i < n; i++) {
+      const double v = px[i];
+      if (std::isnan(v)) {
+        if (!na_rm) {
+          out["min"] = NA_REAL;
+          out["max"] = NA_REAL;
+          return out;
+        }
+        continue;
+      }
+      if (v < mn) mn = v;
+      if (v > mx) mx = v;
+      buf.push_back(v);
+    }
+    const std::size_t nv = buf.size();
+    out["n"] = static_cast<double>(nv);
+    if (nv == 0) return out;
+    out["min"] = mn;
+    out["max"] = mx;
+    const bool is_even = (nv % 2) == 0;
+    const std::size_t ind_mid = nv / 2 - is_even;
+    std::nth_element(buf.begin(), buf.begin() + ind_mid, buf.end());
+    const double v1 = buf[ind_mid];
+    if (!is_even) {
+      out["median"] = v1;
+    } else {
+      const double v2 = *std::min_element(buf.begin() + ind_mid + 1, buf.end());
+      out["median"] = (v1 + v2) / 2;
+    }
+    return out;
+  }
+
+  // Large vector: draw a regular sample of non-NaN values to form a bracket
+  std::vector<double> buf(cap);
+  const std::size_t n_sample = OGK_N_SAMPLE;
+  const std::size_t step = n / n_sample;
+  std::size_t m_s = 0;
+  for (std::size_t s = 0; s < n_sample; s++) {
+    const double v = px[s * step];
+    if (std::isnan(v)) {
+      if (!na_rm) {
+        out["min"] = NA_REAL;
+        out["max"] = NA_REAL;
+        return out;
+      }
+    } else {
+      buf[m_s++] = v;
+    }
+  }
+
+  bool use_bracket = (m_s >= 1024);
+  double lo = 0.0, hi = 0.0;
+  bool same = false;
+  if (use_bracket) {
+    const double half = 5.5 * std::sqrt(static_cast<double>(m_s) * 0.25);
+    const double r = 0.5 * static_cast<double>(m_s);
+    const std::size_t r_lo =
+      (r - half > 0) ? static_cast<std::size_t>(r - half) : 0;
+    const std::size_t r_hi = std::min(
+      m_s - 1, static_cast<std::size_t>(r + half) + 1);
+    std::nth_element(buf.begin(), buf.begin() + r_lo, buf.begin() + m_s);
+    lo = buf[r_lo];
+    std::nth_element(buf.begin() + r_lo, buf.begin() + r_hi,
+                     buf.begin() + m_s);
+    hi = buf[r_hi];
+    same = !(lo < hi);
+  }
+
+  if (use_bracket) {
+    std::size_t n_valid = 0, n_below = 0, n_lo = 0, n_hi = 0, n_in = 0;
+    double mn = R_PosInf, mx = R_NegInf;
+    unsigned char mask[OGK_TILE];
+    for (std::size_t i0 = 0; i0 < n; i0 += OGK_TILE) {
+      const std::size_t cnt = std::min<std::size_t>(OGK_TILE, n - i0);
+      const double* p = px + i0;
+      std::size_t blk_in = 0;
+      bool saw_nan = false;
+      for (std::size_t t = 0; t < cnt; t++) {
+        const double v = p[t];
+        if (v != v) {
+          saw_nan = true;
+          mask[t] = 0;
+          continue;
+        }
+        n_valid++;
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+        n_below += (v < lo);
+        n_lo += (v == lo);
+        n_hi += (!same) & (v == hi);
+        const unsigned char is_in =
+          static_cast<unsigned char>((!same) & (v > lo) & (v < hi));
+        mask[t] = is_in;
+        blk_in += is_in;
+      }
+      if (saw_nan && !na_rm) {
+        out["min"] = NA_REAL;
+        out["max"] = NA_REAL;
+        return out;
+      }
+      if (blk_in > 0) {
+        if (n_in + blk_in > cap) {
+          n_in += blk_in;
+        } else {
+          std::size_t t0 = 0;
+          for (; t0 + 8 <= cnt; t0 += 8) {
+            uint64_t w;
+            std::memcpy(&w, mask + t0, 8);
+            if (w != 0) {
+              for (std::size_t u = 0; u < 8; u++) {
+                if (mask[t0 + u]) buf[n_in++] = p[t0 + u];
+              }
+            }
+          }
+          for (; t0 < cnt; t0++) {
+            if (mask[t0]) buf[n_in++] = p[t0];
+          }
+        }
+      }
+    }
+    out["n"] = static_cast<double>(n_valid);
+    if (n_valid == 0) return out;
+    out["min"] = mn;
+    out["max"] = mx;
+    const bool is_even = (n_valid % 2) == 0;
+    const std::size_t ind_mid = n_valid / 2 - is_even;
+    double v1 = 0, v2 = 0;
+    if (ogk_resolve_bracket(lo, hi, n_below, n_lo, n_hi, n_in, cap, ind_mid,
+                            is_even, buf.data(), v1, v2)) {
+      out["median"] = is_even ? (v1 + v2) / 2 : v1;
+      return out;
+    }
+  }
+
+  // Fallback: collect all non-NaN values and run std::nth_element()
+  buf.clear();
+  buf.shrink_to_fit();
+  std::vector<double> full;
+  full.reserve(n);
+  double mn = R_PosInf, mx = R_NegInf;
+  for (std::size_t i = 0; i < n; i++) {
+    const double v = px[i];
+    if (std::isnan(v)) {
+      if (!na_rm) {
+        out["min"] = NA_REAL;
+        out["max"] = NA_REAL;
+        return out;
+      }
+      continue;
+    }
+    if (v < mn) mn = v;
+    if (v > mx) mx = v;
+    full.push_back(v);
+  }
+  const std::size_t nv = full.size();
+  out["n"] = static_cast<double>(nv);
+  if (nv == 0) return out;
+  out["min"] = mn;
+  out["max"] = mx;
+  const bool is_even = (nv % 2) == 0;
+  const std::size_t ind_mid = nv / 2 - is_even;
+  std::nth_element(full.begin(), full.begin() + ind_mid, full.end());
+  const double v1 = full[ind_mid];
+  if (!is_even) {
+    out["median"] = v1;
+  } else {
+    const double v2 = *std::min_element(full.begin() + ind_mid + 1, full.end());
+    out["median"] = (v1 + v2) / 2;
+  }
+  return out;
+}
+
+/**
+ * @brief Reweighted mean (wcenter) and covariance (wcov) of the rows of X
+ *   with d[i] < thr, without copying U.in or sweep(U.in, ...).
+ *
+ * @details Uses fixed-size row blocks (65,536 rows) reduced in deterministic
+ *   block order with long double accumulators, so the results are bit-for-bit
+ *   identical across any thread count and match colMeans() / crossprod() to
+ *   ~1e-15.
+ *
+ * @param X m x p matrix of t-scores
+ * @param d length-m vector of OGK distances
+ * @param thr distance cutoff (quantile * cdelta)
+ * @param ncores number of OpenMP threads
+ * @return list(n_in, center, cov)
+ */
+// [[Rcpp::export]]
+List ogk_reweight_cov_cpp(const NumericMatrix& X, const NumericVector& d,
+                          double thr, int ncores) {
+  const std::size_t m = X.nrow();
+  const std::size_t p = X.ncol();
+  if (static_cast<std::size_t>(d.size()) != m) {
+    Rcpp::stop("d must have length nrow(X).");
+  }
+  const double* p_X = X.begin();
+  const double* p_d = d.begin();
+  const int n_threads = std::max(ncores, 1);
+
+  const std::size_t block = 65536;
+  const std::size_t n_blocks = (m + block - 1) / block;
+  std::vector<std::size_t> blk_n(n_blocks, 0);
+  std::vector<long double> blk_sum(n_blocks * p, 0.0L);
+
+  // Pass 1: count inliers (d[i] < thr) and sum columns per fixed block
+  #pragma omp parallel for num_threads(n_threads) schedule(static)
+  for (std::size_t b = 0; b < n_blocks; b++) {
+    const std::size_t i0 = b * block;
+    const std::size_t i1 = std::min(m, i0 + block);
+    std::size_t cnt_in = 0;
+    for (std::size_t i = i0; i < i1; i++) {
+      cnt_in += (p_d[i] < thr);
+    }
+    blk_n[b] = cnt_in;
+    if (cnt_in == 0) continue;
+    long double* bs = blk_sum.data() + b * p;
+    for (std::size_t j = 0; j < p; j++) {
+      const double* col = p_X + j * m;
+      long double s = 0.0L;
+      for (std::size_t i = i0; i < i1; i++) {
+        if (p_d[i] < thr) s += static_cast<long double>(col[i]);
+      }
+      bs[j] = s;
+    }
+  }
+
+  std::size_t n_in = 0;
+  std::vector<long double> tot_sum(p, 0.0L);
+  for (std::size_t b = 0; b < n_blocks; b++) {
+    n_in += blk_n[b];
+    const long double* bs = blk_sum.data() + b * p;
+    for (std::size_t j = 0; j < p; j++) tot_sum[j] += bs[j];
+  }
+
+  NumericVector center(p);
+  NumericMatrix cov(p, p);
+  if (n_in <= 1) {
+    return List::create(
+      _["n_in"] = static_cast<double>(n_in),
+      _["center"] = center,
+      _["cov"] = cov
+    );
+  }
+  for (std::size_t j = 0; j < p; j++) {
+    center[j] = static_cast<double>(tot_sum[j] / static_cast<long double>(n_in));
+  }
+  const double* p_c = center.begin();
+
+  // Pass 2: upper-triangle cross-product of centered inliers per fixed block,
+  // tiled into L1-resident column buffers for SIMD dot products
+  const std::size_t n_tri = p * (p + 1) / 2;
+  std::vector<long double> blk_cov(n_blocks * n_tri, 0.0L);
+  const std::size_t sub_tile =
+    std::max<std::size_t>(64, std::min<std::size_t>(512, 4096 / std::max<std::size_t>(1, p)));
+
+  #pragma omp parallel num_threads(n_threads)
+  {
+    std::vector<double> tile_dx(p * sub_tile);
+    std::vector<std::size_t> idx_in(sub_tile);
+    std::vector<long double> local_cov(n_tri);
+    #pragma omp for schedule(static)
+    for (std::size_t b = 0; b < n_blocks; b++) {
+      if (blk_n[b] == 0) continue;
+      std::fill(local_cov.begin(), local_cov.end(), 0.0L);
+      const std::size_t i0 = b * block;
+      const std::size_t i1 = std::min(m, i0 + block);
+      for (std::size_t s0 = i0; s0 < i1; s0 += sub_tile) {
+        const std::size_t s1 = std::min(i1, s0 + sub_tile);
+        std::size_t cnt = 0;
+        for (std::size_t i = s0; i < s1; i++) {
+          if (p_d[i] < thr) idx_in[cnt++] = i;
+        }
+        if (cnt == 0) continue;
+        for (std::size_t j = 0; j < p; j++) {
+          const double* col = p_X + j * m;
+          const double cj = p_c[j];
+          double* dst = tile_dx.data() + j * sub_tile;
+          for (std::size_t t = 0; t < cnt; t++) {
+            dst[t] = col[idx_in[t]] - cj;
+          }
+        }
+        std::size_t idx = 0;
+        for (std::size_t j = 0; j < p; j++) {
+          const double* dj = tile_dx.data() + j * sub_tile;
+          for (std::size_t l = j; l < p; l++) {
+            const double* dl = tile_dx.data() + l * sub_tile;
+            double acc = 0.0;
+            for (std::size_t t = 0; t < cnt; t++) {
+              acc += dj[t] * dl[t];
+            }
+            local_cov[idx++] += static_cast<long double>(acc);
+          }
+        }
+      }
+      long double* bc = blk_cov.data() + b * n_tri;
+      for (std::size_t idx = 0; idx < n_tri; idx++) bc[idx] = local_cov[idx];
+    }
+  }
+
+  std::vector<long double> tot_cov(n_tri, 0.0L);
+  for (std::size_t b = 0; b < n_blocks; b++) {
+    const long double* bc = blk_cov.data() + b * n_tri;
+    for (std::size_t idx = 0; idx < n_tri; idx++) tot_cov[idx] += bc[idx];
+  }
+  double* p_cov = cov.begin();
+  const long double inv_n = 1.0L / static_cast<long double>(n_in);
+  std::size_t idx = 0;
+  for (std::size_t j = 0; j < p; j++) {
+    for (std::size_t l = j; l < p; l++) {
+      const double v = static_cast<double>(tot_cov[idx++] * inv_n);
+      p_cov[j + l * p] = v;
+      p_cov[l + j * p] = v;
+    }
+  }
+  return List::create(
+    _["n_in"] = static_cast<double>(n_in),
+    _["center"] = center,
+    _["cov"] = cov
+  );
+}
+
+/**
+ * @brief Squared Mahalanobis distances of the rows of X given center and
+ *   inverted covariance inv_cov, in one L1-tiled parallel pass (no copies).
+ *
+ * @param X m x p matrix
+ * @param center length-p centre vector
+ * @param inv_cov p x p inverse covariance matrix (from R's solve(wcov))
+ * @param ncores number of OpenMP threads
+ * @return length-m vector of squared Mahalanobis distances
+ */
+// [[Rcpp::export]]
+NumericVector ogk_mahalanobis_cpp(const NumericMatrix& X,
+                                  const NumericVector& center,
+                                  const NumericMatrix& inv_cov,
+                                  int ncores) {
+  const std::size_t m = X.nrow();
+  const std::size_t p = X.ncol();
+  if (static_cast<std::size_t>(center.size()) != p ||
+      static_cast<std::size_t>(inv_cov.nrow()) != p ||
+      static_cast<std::size_t>(inv_cov.ncol()) != p) {
+    Rcpp::stop("center and inv_cov dimensions must match ncol(X).");
+  }
+  const double* p_X = X.begin();
+  const double* p_c = center.begin();
+  const double* p_ic = inv_cov.begin();
+  const int n_threads = std::max(ncores, 1);
+
+  NumericVector dist(m);
+  double* p_dist = dist.begin();
+  if (m == 0) return dist;
+
+  // Precompute diagonal entries and symmetrized off-diagonal sums
+  std::vector<double> diag_ic(p);
+  std::vector<double> off_ic(p * p, 0.0);
+  for (std::size_t j = 0; j < p; j++) {
+    diag_ic[j] = p_ic[j + j * p];
+    for (std::size_t l = j + 1; l < p; l++) {
+      off_ic[j * p + l] = p_ic[j + l * p] + p_ic[l + j * p];
+    }
+  }
+
+  const std::size_t tile =
+    std::max<std::size_t>(64, std::min<std::size_t>(512, 4096 / std::max<std::size_t>(1, p)));
+  const std::size_t n_tiles = (m + tile - 1) / tile;
+
+  #pragma omp parallel num_threads(n_threads)
+  {
+    std::vector<double> dx(p * tile);
+    std::vector<double> acc(tile);
+    #pragma omp for schedule(static)
+    for (std::size_t ti = 0; ti < n_tiles; ti++) {
+      const std::size_t i0 = ti * tile;
+      const std::size_t cnt = std::min<std::size_t>(tile, m - i0);
+      for (std::size_t j = 0; j < p; j++) {
+        const double* col = p_X + j * m + i0;
+        const double cj = p_c[j];
+        double* dj = dx.data() + j * tile;
+        for (std::size_t t = 0; t < cnt; t++) {
+          dj[t] = col[t] - cj;
+        }
+      }
+      std::fill(acc.begin(), acc.begin() + cnt, 0.0);
+      for (std::size_t j = 0; j < p; j++) {
+        const double* dj = dx.data() + j * tile;
+        const double djj = diag_ic[j];
+        for (std::size_t t = 0; t < cnt; t++) {
+          acc[t] += djj * dj[t] * dj[t];
+        }
+        for (std::size_t l = j + 1; l < p; l++) {
+          const double* dl = dx.data() + l * tile;
+          const double c2 = off_ic[j * p + l];
+          for (std::size_t t = 0; t < cnt; t++) {
+            acc[t] += c2 * dj[t] * dl[t];
+          }
+        }
+      }
+      double* dst = p_dist + i0;
+      for (std::size_t t = 0; t < cnt; t++) dst[t] = acc[t];
+    }
+  }
+  return dist;
+}
+
+/**
+ * @brief Subset rows of an m x p matrix by a logical mask (parallel over
+ *   columns), for filtering untested loci in gt_pcadapt().
+ */
+// [[Rcpp::export]]
+NumericMatrix pcadapt_subset_rows_cpp(const NumericMatrix& X,
+                                      const LogicalVector& keep,
+                                      int ncores) {
+  const std::size_t m = X.nrow();
+  const std::size_t p = X.ncol();
+  if (static_cast<std::size_t>(keep.size()) != m) {
+    Rcpp::stop("keep must have length nrow(X).");
+  }
+  const int* pk = keep.begin();
+  std::size_t n_keep = 0;
+  for (std::size_t i = 0; i < m; i++) n_keep += (pk[i] == 1);
+  NumericMatrix out(n_keep, p);
+  const double* p_X = X.begin();
+  double* p_out = out.begin();
+  const int n_threads = std::max(ncores, 1);
+  #pragma omp parallel for num_threads(n_threads) schedule(static)
+  for (std::size_t j = 0; j < p; j++) {
+    const double* src = p_X + j * m;
+    double* dst = p_out + j * n_keep;
+    std::size_t r = 0;
+    for (std::size_t i = 0; i < m; i++) {
+      if (pk[i] == 1) dst[r++] = src[i];
+    }
+  }
+  return out;
 }
 
 /******************************************************************************/

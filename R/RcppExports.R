@@ -145,6 +145,22 @@ ogk_dist_cpp <- function(Z, ncores) {
     .Call(`_tidypopgen_ogk_dist_cpp`, Z, ncores)
 }
 
+ogk_median_range_cpp <- function(x, na_rm = TRUE) {
+    .Call(`_tidypopgen_ogk_median_range_cpp`, x, na_rm)
+}
+
+ogk_reweight_cov_cpp <- function(X, d, thr, ncores) {
+    .Call(`_tidypopgen_ogk_reweight_cov_cpp`, X, d, thr, ncores)
+}
+
+ogk_mahalanobis_cpp <- function(X, center, inv_cov, ncores) {
+    .Call(`_tidypopgen_ogk_mahalanobis_cpp`, X, center, inv_cov, ncores)
+}
+
+pcadapt_subset_rows_cpp <- function(X, keep, ncores) {
+    .Call(`_tidypopgen_pcadapt_subset_rows_cpp`, X, keep, ncores)
+}
+
 count_ped_individuals <- function(filename, n_threads = 1L) {
     .Call(`_tidypopgen_count_ped_individuals`, filename, n_threads)
 }
