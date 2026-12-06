@@ -16,7 +16,8 @@ gt_pca(
   verbose = FALSE,
   fun_prod = bigstatsr::big_prodVec,
   fun_cprod = bigstatsr::big_cprodVec,
-  total_var = TRUE
+  total_var = TRUE,
+  pseudohaploid_diag = c("none", "half", "minus_one", "one")
 )
 }
 \arguments{
@@ -75,6 +76,12 @@ scales (corresponding to \code{ind.col}), and computes the product of \code{X}
 \item{total_var}{a boolean indicating whether to compute the total
 variance, needed for the proportion of variance explained by each
 component (see \code{\link{gt_pca_tidiers}}). Default is \code{TRUE}.}
+
+\item{pseudohaploid_diag}{for \code{"partial"}, how to treat the GRM diagonal
+entries of pseudohaploid individuals (marked by \code{\link[=gt_pseudohaploid]{gt_pseudohaploid()}}):
+\code{"none"} (the default, PLINK 1.9 behaviour), \code{"half"} (halve their
+diagonal entries, equal to GCTA's diagonal summand for 0/2 genotypes),
+\code{"minus_one"} (subtract 1), or \code{"one"} (set to 1). See Pseudohaploids.}
 }
 \value{
 a \code{gt_pca} object, which is a subclass of \code{big_SVD}; this is an S3
@@ -91,6 +98,8 @@ and \code{"partial"}, \eqn{Z^T u / d}, with missing genotypes as 0)
 \item \code{method}, \code{"partial"} or \code{"random"}
 \item \code{engine}, with \code{"partial"}, the engine of the matrix products:
 \code{"blas_single"}, \code{"blas"} or \code{"internal"} (see Speed)
+\item \code{pseudohaploid_diag}, with \code{"partial"}, the diagonal adjustment used for
+pseudohaploid individuals (\code{"none"}, \code{"half"}, \code{"minus_one"} or \code{"one"})
 \item \code{call}, the call to the function
 \item \code{loci}, the loci used
 \item \code{square_frobenius}, the total variance (with \code{total_var = TRUE}; with
@@ -198,9 +207,29 @@ counted in \eqn{n_{ij}}, as in PLINK (filter them out first); with
 diploids, as in PLINK and \code{smartpca} with pseudohaploid ancient DNA:
 half their dosage is their allele frequency, as for diploids, while the
 allele frequencies of the default scaling count one allele per
-pseudohaploid (as \code{\link[=loci_alt_freq]{loci_alt_freq()}} does). Their own entries on the
-diagonal of the GRM are about twice those of diploids, which does not
-change the relationships between individuals.
+pseudohaploid (as \code{\link[=loci_alt_freq]{loci_alt_freq()}} does). With diploid scaling
+\eqn{\sqrt{2 p_l (1 - p_l)}}, their off-diagonal GRM entries are unbiased
+estimates of pairwise relatedness, but their diagonal self-terms have
+expectation 2 rather than \eqn{1 + F_{ST}^{(i)}} (extra binomial sampling
+variance from drawing one allele instead of two). With
+\code{method = "partial"}, \code{pseudohaploid_diag} controls how these diagonal
+entries are handled:
+\itemize{
+\item \code{"none"} (the default): keep the raw diagonal (as PLINK 1.9 does). In
+mixed diploid/pseudohaploid datasets, the +1 diagonal excess can inflate
+pseudohaploid scores relative to diploids on weaker components (those
+with GRM eigenvalues close to 1) and inflates \code{square_frobenius}.
+\item \code{"half"}: halve the pseudohaploid diagonal entries (\eqn{G_{ii} / 2}).
+For 0/2 genotypes this equals GCTA's diagonal summand
+\eqn{(g_{il}^2 - (1 + 2p_l) g_{il} + 2p_l^2) / (2p_l(1 - p_l))}
+averaged over genotyped loci (expectation 1 under Hardy-Weinberg
+equilibrium, fourfold lower variance than \code{"minus_one"}, non-negative,
+and compatible with monomorphic loci and custom scalings).
+\item \code{"minus_one"}: subtract 1 from the pseudohaploid diagonal entries
+(\eqn{G_{ii} - 1}); requires \code{fun_scaling = NULL}.
+\item \code{"one"}: set the pseudohaploid diagonal entries to 1; requires
+\code{fun_scaling = NULL}.
+}
 }
 
 \section{Speed}{
@@ -283,6 +312,10 @@ of larger and richer datasets. GigaScience 4: 7.
 Privé F., Luu K., Blum M.G.B., McGrath J.J. and Vilhjálmsson B.J. (2020)
 Efficient toolkit implementing best practices for principal component
 analysis of population genetic data. Bioinformatics 36: 4449-4457.
+
+Yang J., Benyamin B., McEvoy B.P. et al. (2010) Common SNPs explain a
+large proportion of the heritability for human height. Nature Genetics
+42: 565-569.
 }
 \seealso{
 \code{\link[=pairwise_grm]{pairwise_grm()}} with \code{method = "plink"} for the GRM itself;

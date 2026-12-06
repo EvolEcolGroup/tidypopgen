@@ -77,9 +77,27 @@
 #'   diploids, as in PLINK and `smartpca` with pseudohaploid ancient DNA:
 #'   half their dosage is their allele frequency, as for diploids, while the
 #'   allele frequencies of the default scaling count one allele per
-#'   pseudohaploid (as [loci_alt_freq()] does). Their own entries on the
-#'   diagonal of the GRM are about twice those of diploids, which does not
-#'   change the relationships between individuals.
+#'   pseudohaploid (as [loci_alt_freq()] does). With diploid scaling
+#'   \eqn{\sqrt{2 p_l (1 - p_l)}}, their off-diagonal GRM entries are unbiased
+#'   estimates of pairwise relatedness, but their diagonal self-terms have
+#'   expectation 2 rather than \eqn{1 + F_{ST}^{(i)}} (extra binomial sampling
+#'   variance from drawing one allele instead of two). With
+#'   `method = "partial"`, `pseudohaploid_diag` controls how these diagonal
+#'   entries are handled:
+#'   * `"none"` (the default): keep the raw diagonal (as PLINK 1.9 does). In
+#'     mixed diploid/pseudohaploid datasets, the +1 diagonal excess can inflate
+#'     pseudohaploid scores relative to diploids on weaker components (those
+#'     with GRM eigenvalues close to 1) and inflates `square_frobenius`.
+#'   * `"half"`: halve the pseudohaploid diagonal entries (\eqn{G_{ii} / 2}).
+#'     For 0/2 genotypes this equals GCTA's diagonal summand
+#'     \eqn{(g_{il}^2 - (1 + 2p_l) g_{il} + 2p_l^2) / (2p_l(1 - p_l))}
+#'     averaged over genotyped loci (expectation 1 under Hardy-Weinberg
+#'     equilibrium, fourfold lower variance than `"minus_one"`, non-negative,
+#'     and compatible with monomorphic loci and custom scalings).
+#'   * `"minus_one"`: subtract 1 from the pseudohaploid diagonal entries
+#'     (\eqn{G_{ii} - 1}); requires `fun_scaling = NULL`.
+#'   * `"one"`: set the pseudohaploid diagonal entries to 1; requires
+#'     `fun_scaling = NULL`.
 #'
 #' @section Speed: With `method = "partial"`, the matrix products of the GRM
 #'   take most of the time (their cost grows with the square of the number
@@ -170,6 +188,11 @@
 #' @param total_var a boolean indicating whether to compute the total
 #'   variance, needed for the proportion of variance explained by each
 #'   component (see [`gt_pca_tidiers`]). Default is `TRUE`.
+#' @param pseudohaploid_diag for `"partial"`, how to treat the GRM diagonal
+#'   entries of pseudohaploid individuals (marked by [gt_pseudohaploid()]):
+#'   `"none"` (the default, PLINK 1.9 behaviour), `"half"` (halve their
+#'   diagonal entries, equal to GCTA's diagonal summand for 0/2 genotypes),
+#'   `"minus_one"` (subtract 1), or `"one"` (set to 1). See Pseudohaploids.
 #' @returns a `gt_pca` object, which is a subclass of `big_SVD`; this is an S3
 #'   list with elements:
 #' - `d`, the singular values (the eigenvalues of the GRM are `d^2 / m`, with
@@ -183,6 +206,8 @@
 #' - `method`, `"partial"` or `"random"`
 #' - `engine`, with `"partial"`, the engine of the matrix products:
 #'   `"blas_single"`, `"blas"` or `"internal"` (see Speed)
+#' - `pseudohaploid_diag`, with `"partial"`, the diagonal adjustment used for
+#'   pseudohaploid individuals (`"none"`, `"half"`, `"minus_one"` or `"one"`)
 #' - `call`, the call to the function
 #' - `loci`, the loci used
 #' - `square_frobenius`, the total variance (with `total_var = TRUE`; with
@@ -209,6 +234,10 @@
 #'   Privé F., Luu K., Blum M.G.B., McGrath J.J. and Vilhjálmsson B.J. (2020)
 #'   Efficient toolkit implementing best practices for principal component
 #'   analysis of population genetic data. Bioinformatics 36: 4449-4457.
+#'
+#'   Yang J., Benyamin B., McEvoy B.P. et al. (2010) Common SNPs explain a
+#'   large proportion of the heritability for human height. Nature Genetics
+#'   42: 565-569.
 #' @seealso [pairwise_grm()] with `method = "plink"` for the GRM itself;
 #'   [gt_pca_autoSVD()] for data with linkage disequilibrium.
 #' @export
@@ -239,7 +268,8 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
                    tol = 1e-4, verbose = FALSE,
                    fun_prod = bigstatsr::big_prodVec,
                    fun_cprod = bigstatsr::big_cprodVec,
-                   total_var = TRUE) {
+                   total_var = TRUE,
+                   pseudohaploid_diag = c("none", "half", "minus_one", "one")) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
@@ -247,6 +277,7 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
   x <- .gt_autosomes_only(x)
   stopifnot_dip_pseudo(x)
   method <- match.arg(method)
+  pseudohaploid_diag <- match.arg(pseudohaploid_diag)
   # (the engine is checked here, and resolved for "partial" by grm_engine())
   engine <- match.arg(engine, grm_engines)
   n_ind <- nrow(x)
@@ -254,6 +285,12 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
     stop("'k' should be between 1 and the number of individuals - 1")
   }
   if (method == "random") {
+    if (pseudohaploid_diag != "none") {
+      stop(
+        "'pseudohaploid_diag' correction is only supported with ",
+        "method = \"partial\""
+      )
+    }
     # (pca_random_svd() uses imputed genotypes if they exist; otherwise they
     # must be complete, which its scaling checks)
     # (bigsnpr's binomial scaling counts two alleles per individual, so
@@ -291,6 +328,14 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
 
   # method "partial": the GRM, then its leading eigenvectors
   # (imputed genotypes are used only if x is set to use them)
+  # "minus_one" and "one" assume unit diploid variance (binomial scaling)
+  if (!is.null(fun_scaling) && pseudohaploid_diag %in% c("minus_one", "one")) {
+    stop(
+      "pseudohaploid_diag = \"", pseudohaploid_diag,
+      "\" requires the default binomial scaling (fun_scaling = NULL); ",
+      "use \"half\" with a custom 'fun_scaling'"
+    )
+  }
   # the BLAS (dsyrk, and eigen() or RSpectra) uses at most n_cores threads
   local_blas_threads(n_cores)
   imputed <- gt_has_imputed(x) && gt_uses_imputed(x)
@@ -313,6 +358,9 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
       "remove the individuals with the most missing genotypes"
     )
   }
+  # optionally adjust the GRM diagonal entries of pseudohaploid individuals
+  # (no-op when pseudohaploid_diag == "none" or no pseudohaploids are present)
+  grm <- grm_adjust_pseudohaploid_diag(grm, x, pseudohaploid_diag)
   # the largest eigenvalues (with missing genotypes, some can be negative)
   if (k > n_ind / 4) {
     eig <- eigen(grm, symmetric = TRUE)
@@ -342,7 +390,9 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
   row_names(v) <- loci_names(x)
   this_pca <- list(
     d = d, u = u, v = v, center = scaling$center, scale = scaling$scale,
-    method = "partial", engine = engine, call = match.call(),
+    method = "partial", engine = engine,
+    pseudohaploid_diag = pseudohaploid_diag,
+    call = match.call(),
     loci = show_loci(x)
   )
   if (total_var) this_pca$square_frobenius <- m * sum(diag(grm))
@@ -673,6 +723,36 @@ blas_is_optimised <- function(path) {
   # bare words)
   grepl(pattern, tolower(name)) ||
     grepl("(^|/)(accelerate|veclib)\\.framework(/|$)", tolower(path))
+}
+
+# Adjust the GRM diagonal entries of pseudohaploid individuals (marked by
+# gt_pseudohaploid(), with indiv_ploidy == 1). Coded 0 or 2 and standardised
+# with diploid scale sqrt(2 f (1 - f)), a pseudohaploid has unbiased
+# off-diagonal entries, but its expected diagonal entry is 2 (rather than
+# 1 + F_ST for a diploid), due to the extra binomial sampling variance of
+# drawing one allele instead of two.
+# - "none": unchanged (PLINK 1.9 behaviour).
+# - "half": G_ii / 2 (equals GCTA's diagonal summand for 0/2 genotypes;
+#   expectation 1 under HWE, 4x lower variance than "minus_one", non-negative,
+#   and works with monomorphic loci and custom scalings).
+# - "minus_one": G_ii - 1.
+# - "one": 1.
+grm_adjust_pseudohaploid_diag <- function(grm, x, pseudohaploid_diag) {
+  if (pseudohaploid_diag == "none" || !is_pseudohaploid(x)) {
+    return(grm)
+  }
+  is_ph <- indiv_ploidy(x) == 1
+  if (!any(is_ph)) {
+    return(grm)
+  }
+  if (pseudohaploid_diag == "half") {
+    diag(grm)[is_ph] <- diag(grm)[is_ph] / 2
+  } else if (pseudohaploid_diag == "minus_one") {
+    diag(grm)[is_ph] <- diag(grm)[is_ph] - 1
+  } else if (pseudohaploid_diag == "one") {
+    diag(grm)[is_ph] <- 1
+  }
+  grm
 }
 
 # Default number of loci per block of the PLINK relationship matrix: about
