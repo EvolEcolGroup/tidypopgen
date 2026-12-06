@@ -245,7 +245,7 @@ tajimas_d_from_sums <- function(k_hat, seg, theta_w, n_sum, n_loci,
   if (is.null(n_var)) {
     n <- tajimas_d_n_var(n_sum, n_loci)
   } else {
-    n <- rep_len(n_var, length(k_hat))
+    n <- n_var
   }
   # the formula is not defined for fewer than 2 allele copies
   n[n < 2] <- NA

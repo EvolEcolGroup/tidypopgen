@@ -261,6 +261,14 @@ tajimas_d_window_sums_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, plo
     .Call(`_tidypopgen_tajimas_d_window_sums_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, locus_first, locus_last, n_windows, ncores, block_size)
 }
 
+tajimas_d_windows_stat_cpp <- function(k_hat, seg, theta_w, n_sum, n_loci, lo, hi, win_complete, complete_only, min_loci, return_group_n_loci, ncores) {
+    .Call(`_tidypopgen_tajimas_d_windows_stat_cpp`, k_hat, seg, theta_w, n_sum, n_loci, lo, hi, win_complete, complete_only, min_loci, return_group_n_loci, ncores)
+}
+
+jackknife_tajimas_d_cpp <- function(k_hat, seg, theta_w, n_sum, n_loci, ncores) {
+    .Call(`_tidypopgen_jackknife_tajimas_d_cpp`, k_hat, seg, theta_w, n_sum, n_loci, ncores)
+}
+
 vcf_gt_dosages_cpp <- function(gt, max_ploidy, ploidy) {
     .Call(`_tidypopgen_vcf_gt_dosages_cpp`, gt, max_ploidy, ploidy)
 }
@@ -295,5 +303,21 @@ bk_merge_genotypes <- function(cache_file, BM, row_offset, row, col, swap, ploid
 
 window_sums_cpp <- function(x, loci, lo, hi, long_double) {
     .Call(`_tidypopgen_window_sums_cpp`, x, loci, lo, hi, long_double)
+}
+
+chromosome_groups_cpp <- function(chrom, as_character, need_id) {
+    .Call(`_tidypopgen_chromosome_groups_cpp`, chrom, as_character, need_id)
+}
+
+window_definitions_cpp <- function(position, loci, chrom_first, chrom_last, n_loci, window_size, step_size, is_bp, locus_windows) {
+    .Call(`_tidypopgen_window_definitions_cpp`, position, loci, chrom_first, chrom_last, n_loci, window_size, step_size, is_bp, locus_windows)
+}
+
+jackknife_block_ids_cpp <- function(chrom, coord, block_size, unit_code) {
+    .Call(`_tidypopgen_jackknife_block_ids_cpp`, chrom, coord, block_size, unit_code)
+}
+
+jackknife_weighted_cpp <- function(theta_full, theta_loo, m) {
+    .Call(`_tidypopgen_jackknife_weighted_cpp`, theta_full, theta_loo, m)
 }
 

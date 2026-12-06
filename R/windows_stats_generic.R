@@ -224,117 +224,91 @@ windows_stats_generic <- function(.x, loci_table,
                                 locus_windows = TRUE) {
   size_unit <- match.arg(size_unit)
   chrom <- loci_table$chromosome
-  chromosomes <- .chromosomes_in_order(chrom)
-  n_chrom <- length(chromosomes)
-  # the chromosome of each locus, as an index into chromosomes
-  chrom_id <- .chromosome_index(chrom, chromosomes)
-  # the loci ordered by chromosome, keeping the order of the table within
-  # each chromosome (the radix sort is stable). As chromosomes are numbered
-  # in order of appearance, chrom_id is sorted when the loci of each
-  # chromosome are adjacent, and the order is then the identity, which we
-  # keep as a compact sequence (rather than splitting the indices of the
-  # loci by chromosome, which takes several bytes per locus)
-  if (is.unsorted(chrom_id)) {
-    loci <- order(chrom_id, method = "radix")
+  n_loci <- length(chrom)
+
+  # group loci by chromosome in order of appearance (C++ fast path for factor,
+  # integer and ASCII character chromosomes; R fallback for other types)
+  grp <- chromosome_groups_cpp(chrom, as_character = TRUE, need_id = FALSE)
+  if (!is.null(grp)) {
+    chromosomes <- grp$chromosomes
+    chrom_first <- grp$chrom_first
+    chrom_last <- grp$chrom_last
+    contiguous <- grp$contiguous
+    loci_cpp <- if (contiguous) integer(0) else grp$loci
+    loci <- if (contiguous) seq_len(n_loci) else grp$loci
   } else {
-    loci <- seq_along(chrom_id)
-  }
-  # the loci of chromosome i are loci[chrom_first[i]:chrom_last[i]]
-  chrom_n <- tabulate(chrom_id, nbins = n_chrom)
-  rm(chrom_id)
-  chrom_last <- cumsum(chrom_n)
-  chrom_first <- chrom_last - chrom_n + 1L
-  # chromosome names as used in the results (factors are converted to
-  # character, as when looping over them)
-  if (is.factor(chromosomes)) {
-    chromosomes <- as.character(chromosomes)
-  }
-  windows_at <- lo <- hi <- complete <- vector("list", n_chrom)
-  if (locus_windows) {
-    locus_first <- locus_last <- integer(length(chrom))
-  }
-  # number of loci and windows on the previous chromosomes
-  loci_offset <- 0L
-  win_offset <- 0L
-  for (i_chrom in seq_len(n_chrom)) {
-    # the loci of this chromosome
-    chrom_loci <- loci[seq.int(chrom_first[i_chrom], chrom_last[i_chrom])]
-    if (size_unit == "bp") {
-      position_sub <- loci_table$position[chrom_loci]
+    chromosomes <- .chromosomes_in_order(chrom)
+    n_chrom <- length(chromosomes)
+    chrom_id <- .chromosome_index(chrom, chromosomes)
+    contiguous <- !is.unsorted(chrom_id)
+    if (contiguous) {
+      loci <- seq_along(chrom_id)
+      loci_cpp <- integer(0)
     } else {
-      position_sub <- seq_along(chrom_loci)
+      loci <- order(chrom_id, method = "radix")
+      loci_cpp <- loci
     }
-    # window ends
-    window_range <- ceiling(range(position_sub) / window_size)
-    window_at <- seq(
-      from = window_range[1] * window_size,
-      to = window_range[2] * window_size,
-      by = step_size
-    )
-    # if the last loci are beyond the last window (as the range is not a
-    # multiple of step_size), add one more step to include them (unless they
-    # fall in a gap between windows, when step_size is larger than
-    # window_size)
-    last_at <- window_at[length(window_at)]
-    max_pos <- max(position_sub)
-    if (last_at < max_pos && last_at + step_size - window_size < max_pos) {
-      window_at <- c(window_at, last_at + step_size)
+    chrom_n <- tabulate(chrom_id, nbins = n_chrom)
+    rm(chrom_id)
+    chrom_last <- cumsum(chrom_n)
+    chrom_first <- chrom_last - chrom_n + 1L
+    if (is.factor(chromosomes)) {
+      chromosomes <- as.character(chromosomes)
     }
-    windows_at[[i_chrom]] <- window_at
-    # runner works with integer indices, window ends and sizes
-    idx <- as.integer(position_sub)
-    at <- as.integer(window_at)
-    k <- as.integer(window_size)
-    if (is.unsorted(idx)) {
-      stop("loci must be sorted by position within each chromosome")
-    }
-    # the number of loci on this chromosome before each window, and up to its
-    # end: the loci in a window are those with idx > at - k and idx <= at
-    lo_chrom <- findInterval(at - k, idx)
-    hi_chrom <- findInterval(at, idx)
-    lo[[i_chrom]] <- loci_offset + lo_chrom
-    hi[[i_chrom]] <- loci_offset + hi_chrom
-    # windows that extend beyond the first or last locus are incomplete
-    complete[[i_chrom]] <- (at - k + 1 >= idx[1]) & (at <= idx[length(idx)])
-    # for each locus (with rank p on the chromosome), the windows that
-    # include it are those with lo_chrom < p <= hi_chrom; as lo_chrom and
-    # hi_chrom are non-decreasing, these are a contiguous range of windows
-    if (locus_windows) {
-      p <- seq_along(idx)
-      locus_first[chrom_loci] <- win_offset + findInterval(p - 1L, hi_chrom)
-      locus_last[chrom_loci] <-
-        win_offset + findInterval(p - 1L, lo_chrom) - 1L
-    }
-    loci_offset <- loci_offset + length(idx)
-    win_offset <- win_offset + length(at)
   }
-  n_windows <- lengths(windows_at)
-  window_at <- unlist(windows_at)
+
+  # define windows across all chromosomes in two linear C++ passes
+  is_bp <- (size_unit == "bp")
+  wd <- window_definitions_cpp(
+    position = if (is_bp) loci_table$position else NULL,
+    loci = loci_cpp,
+    chrom_first = chrom_first,
+    chrom_last = chrom_last,
+    n_loci = n_loci,
+    window_size = as.numeric(window_size),
+    step_size = as.numeric(step_size),
+    is_bp = is_bp,
+    locus_windows = locus_windows
+  )
+
+  # avoid copying the chromosome vector when every chromosome has 1 window
+  win_chrom <- if (isTRUE(wd$all_one_window)) {
+    chromosomes
+  } else {
+    rep(chromosomes, wd$n_windows)
+  }
   res <- list(
-    windows = tibble(
-      chromosome = rep(chromosomes, n_windows),
-      start = window_at - window_size + 1,
-      end = window_at
+    windows = tibble::new_tibble(
+      list(
+        chromosome = win_chrom,
+        start = wd$start,
+        end = wd$end
+      ),
+      nrow = length(wd$start)
     ),
-    windows_chrom = rep(seq_len(n_chrom), n_windows),
+    windows_chrom = wd$windows_chrom,
     loci = loci,
     chrom_first = chrom_first,
     chrom_last = chrom_last,
-    lo = unlist(lo),
-    hi = unlist(hi),
-    complete = unlist(complete)
+    lo = wd$lo,
+    hi = wd$hi,
+    complete = wd$complete
   )
   if (locus_windows) {
-    res$locus_first <- locus_first
-    res$locus_last <- locus_last
+    res$locus_first <- wd$locus_first
+    res$locus_last <- wd$locus_last
   }
   res
 }
 
-# The chromosomes in order of appearance, i.e. unique(chrom). We take the
-# unique values of the runs of chromosomes, which are few (the loci of a
-# chromosome are usually adjacent), rather than hashing every locus
+# The chromosomes in order of appearance, i.e. unique(chrom). Uses the C++
+# single-pass path for factor, integer and ASCII character vectors (avoiding
+# hashing millions of contigs), falling back to unique(vec_unrep()) otherwise.
 .chromosomes_in_order <- function(chrom) {
+  grp <- chromosome_groups_cpp(chrom, as_character = FALSE, need_id = FALSE)
+  if (!is.null(grp)) {
+    return(grp$chromosomes)
+  }
   unique(vctrs::vec_unrep(chrom)$key)
 }
 
@@ -345,7 +319,14 @@ windows_stats_generic <- function(.x, loci_table,
 # character vectors (with one element per locus, which are large for big
 # datasets)
 .chromosome_index <- function(chrom,
-                              chromosomes = .chromosomes_in_order(chrom)) {
+                              chromosomes = NULL) {
+  if (is.null(chromosomes)) {
+    grp <- chromosome_groups_cpp(chrom, as_character = FALSE, need_id = TRUE)
+    if (!is.null(grp)) {
+      return(grp$chrom_id)
+    }
+    chromosomes <- .chromosomes_in_order(chrom)
+  }
   if (is.factor(chrom)) {
     level_index <- match(seq_along(levels(chrom)), as.integer(chromosomes))
     chrom_id <- level_index[chrom]

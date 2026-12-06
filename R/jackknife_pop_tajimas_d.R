@@ -137,31 +137,43 @@ jackknife_pop_tajimas_d.gen_tbl <- function(
     n_cores = n_cores
   )
 
-  res <- list()
-  # now we can loop around each population to compute the jackknife
-  for (i_grp in seq_len(ncol(term_sums$k_hat))) {
-    res[[i_grp]] <- .jackknife_tajimas_d_blocks(
-      .tajimas_d_group_sums(term_sums, i_grp)
-    )
-  }
-  if (length(res) == 1) { # if we only have one pop, return a data.frame
-    res <- res[[1]]
-    return(res)
+  # compute the weighted block jackknife directly from the per-block sums
+  # in C++ (all groups in parallel, without materialising leave-one-out
+  # matrices or per-block temporary vectors)
+  n_groups <- ncol(term_sums$k_hat)
+  jack <- jackknife_tajimas_d_cpp(
+    k_hat = term_sums$k_hat,
+    seg = term_sums$seg,
+    theta_w = term_sums$theta_w,
+    n_sum = term_sums$n,
+    n_loci = term_sums$n_loci,
+    ncores = n_cores
+  )
+  rm(term_sums)
+  jack_tbl <- tibble::new_tibble(jack, nrow = n_groups)
+
+  if (n_groups == 1L) { # if we only have one pop, return a data.frame
+    return(jack_tbl)
   }
 
   groups <- .group_info(.x)
-  names(res) <- groups$labels
 
   if (type == "matrix") {
-    res <- .jackknife_format(dplyr::bind_rows(res),
-      stat_names = names(res),
+    res <- .jackknife_format(jack_tbl,
+      stat_names = groups$labels,
       type = "matrix"
     )
     return(res)
   } else if (type == "tidy") {
-    res <- .bind_group_rows(res, groups)
+    group_cols <- .group_columns(groups, seq_len(groups$n))
+    .check_group_col_names(names(group_cols), names(jack_tbl))
+    res <- dplyr::bind_cols(group_cols, jack_tbl)
     return(res)
   } else if (type == "list") {
+    res <- lapply(seq_len(n_groups), function(i_grp) {
+      jack_tbl[i_grp, , drop = FALSE]
+    })
+    names(res) <- groups$labels
     return(res)
   }
 }
@@ -184,19 +196,15 @@ jackknife_pop_tajimas_d.gen_tbl <- function(
 #' @keywords internal
 #' @noRd
 .jackknife_tajimas_d_blocks <- function(term_blocks) {
-  # sum across all loci, and leaving out each block in turn
-  term_tot <- colSums(term_blocks)
-  term_loo <- rep_rows(term_tot, nrow(term_blocks)) - term_blocks
-  colnames(term_loo) <- colnames(term_blocks)
-  # the sample size for the variance, from all loci
-  n_var <- tajimas_d_n_var(term_tot[["n"]], term_tot[["n_loci"]])
-  # Tajima's D on all loci, and leaving out each block in turn
-  .jackknife_weighted(
-    theta_full = tajimas_d_from_term_sums(term_tot, n_var = n_var),
-    theta_loo = tajimas_d_from_term_sums(term_loo, n_var = n_var),
-    # the number of loci with at least one valid allele copy in each block
-    m = term_blocks[, "n_loci", drop = FALSE]
+  jack <- jackknife_tajimas_d_cpp(
+    k_hat = term_blocks[, "k_hat", drop = FALSE],
+    seg = term_blocks[, "seg", drop = FALSE],
+    theta_w = term_blocks[, "theta_w", drop = FALSE],
+    n_sum = term_blocks[, "n", drop = FALSE],
+    n_loci = term_blocks[, "n_loci", drop = FALSE],
+    ncores = 1L
   )
+  tibble::new_tibble(jack, nrow = 1L)
 }
 
 # a data frame that has lost the class of its tibble (e.g. a gen_tibble
