@@ -204,15 +204,17 @@ double any_duplicated_strings_cpp(const CharacterVector& x) {
 //
 // A recognised name has at most max_chars characters (the longest is
 // "chromosome_PAR1"). A name has at most as many characters as bytes, and
-// exactly as many if it is ASCII, so the candidates are the (non-missing)
-// names of at most max_chars bytes, and the names with non-ASCII characters
-// (whose characters are then counted by nchar(), in R). The names that can be
-// declared are also candidates: R keeps a single CHARSXP for each ASCII
-// string, so an ASCII name equals a declared ASCII name only if it is the
-// same CHARSXP, and it never equals a non-ASCII one (whose translation to
-// UTF-8 is not ASCII); non-ASCII names are candidates anyway. The candidates
-// are then checked in R exactly as before (nchar(), the regular expression,
-// and match() with the declared names).
+// exactly as many if it is ASCII, so ASCII strings are matched directly by
+// ascii_is_recognised_chr() (zero allocations, rejecting millions of short
+// contig names such as "contig_1" without handing them to R's regex), while
+// non-ASCII names (whose characters are counted by nchar(), in R) are always
+// kept as candidates. The names that can be declared are also candidates: R
+// keeps a single CHARSXP for each ASCII string, so an ASCII name equals a
+// declared ASCII name only if it is the same CHARSXP, and it never equals a
+// non-ASCII one (whose translation to UTF-8 is not ASCII); non-ASCII names
+// are candidates anyway. The candidates are then checked in R exactly as
+// before (nchar(), the regular expression, and match() with the declared
+// names).
 //
 // With millions of chromosomes (e.g. the contigs of RAD loci assembled de
 // novo), this replaces nchar() and the logical vectors as long as chr_names
@@ -233,6 +235,56 @@ inline bool bytes_are_ascii(const char* c, int len) {
   }
   for (; k < len; k++) acc |= (unsigned char) c[k];
   return (acc & 0x8080808080808080ULL) == 0;
+}
+inline unsigned char ascii_lower(unsigned char c) {
+  return (c >= 'A' && c <= 'Z') ? (unsigned char)(c + 32) : c;
+}
+
+// Match the exact recognised ASCII chromosome names of
+// chromosome_name_special_types(): optional prefix
+// "chromosome_" / "chromosome" / "chr_" / "chr" (case-insensitive) followed by
+// one of X, Y, Z, W, XY, PAR, PAR1, PAR2, MT, M, 0M.
+inline bool ascii_is_recognised_chr(const char* s, int len) {
+  if (len <= 0 || len > 15) return false;
+  int off = 0;
+  unsigned char c0 = ascii_lower((unsigned char)s[0]);
+  if (c0 == 'c') {
+    if (len >= 3 &&
+        ascii_lower((unsigned char)s[1]) == 'h' &&
+        ascii_lower((unsigned char)s[2]) == 'r') {
+      if (len >= 10 &&
+          ascii_lower((unsigned char)s[3]) == 'o' &&
+          ascii_lower((unsigned char)s[4]) == 'm' &&
+          ascii_lower((unsigned char)s[5]) == 'o' &&
+          ascii_lower((unsigned char)s[6]) == 's' &&
+          ascii_lower((unsigned char)s[7]) == 'o' &&
+          ascii_lower((unsigned char)s[8]) == 'm' &&
+          ascii_lower((unsigned char)s[9]) == 'e') {
+        off = (len > 10 && s[10] == '_') ? 11 : 10;
+      } else {
+        off = (len > 3 && s[3] == '_') ? 4 : 3;
+      }
+    } else {
+      return false;
+    }
+  }
+  int rem = len - off;
+  if (rem <= 0 || rem > 4) return false;
+  unsigned char a = ascii_lower((unsigned char)s[off]);
+  if (rem == 1) {
+    return a == 'x' || a == 'y' || a == 'z' || a == 'w' || a == 'm';
+  }
+  unsigned char b = ascii_lower((unsigned char)s[off + 1]);
+  if (rem == 2) {
+    return (a == 'x' && b == 'y') || (a == 'm' && b == 't') ||
+           (a == '0' && b == 'm');
+  }
+  unsigned char c = ascii_lower((unsigned char)s[off + 2]);
+  if (rem == 3) {
+    return a == 'p' && b == 'a' && c == 'r';
+  }
+  unsigned char d = ascii_lower((unsigned char)s[off + 3]);
+  return a == 'p' && b == 'a' && c == 'r' && (d == '1' || d == '2');
 }
 } // namespace
 
@@ -261,7 +313,9 @@ IntegerVector chromosome_name_candidates_cpp(const CharacterVector& chr_names,
     SEXP s = p[i];
     if (s == NA_STRING) continue;
     int len = LENGTH(s);
-    if ((len <= max_chars) || !bytes_are_ascii(CHAR(s), len) ||
+    const char* c = CHAR(s);
+    if (!bytes_are_ascii(c, len) ||
+        (len <= max_chars && ascii_is_recognised_chr(c, len)) ||
         (any_declared && std::binary_search(declared_ascii.begin(),
                                             declared_ascii.end(), s,
                                             std::less<SEXP>()))) {

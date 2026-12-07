@@ -128,11 +128,70 @@ Notes:
    X) next, followed by `loci_pi()` (directly reusing
    `alt_valid_counts_by_class()`) and a `gt_set_hh_missing()` utility — confirm
    priority order.
-2. **[desktop] Autosomal regression benchmark:** `-O2` library is already built
-   on `manica01` (`~/project_temp/claude/tidypopgen/overnight_dec6/lib_sex_chromosomes_phase2`,
-   `-O0 count = 0`), queued for HGDP650 / SGDP / RAD once `tidygensel`'s
-   `05_run_selscan.sh` finishes (rebuild after the 7 Dec update before final
-   timing if needed, though C++ kernels are unchanged).
+2. **Autosomal regression & sex-mix benchmarks (`laptopX1gen14`, `-O2`, 7 Dec 2026):**
+   - Balanced `-O2` A B B A A B runs (3 pairs, separate `R CMD INSTALL`
+     libraries, `-O0 count = 0`, separate R process per run) plus pinned
+     P-core `perf stat -e cpu_core/instructions/u` user-instruction counts
+     (`K = 11` minus `K = 1`, divided by 10).
+   - **Caught and fixed a 750k-contig regression:** `rad_like` (56 × 1M,
+     750,000 short contig names `contig_1`..`contig_750000`) initially added
+     `+0.38 s`/call because `chromosome_name_candidates_cpp()` only filtered on
+     byte length `<= 15`, forwarding all 750k short contig names to R's regex.
+     Adding zero-allocation `ascii_is_recognised_chr()` inside
+     `chromosome_name_candidates_cpp()` (`src/strings_in_cpp.cpp`) reduced the
+     750k-contig scan **~75×** (`380 ms -> ~5 ms`).
+
+### Laptop `-O2` A B B A A B wall timings and `perf stat` instruction counts (7 Dec 2026)
+
+Indicative `laptopX1gen14` medians (ranges in parentheses); `hgdp_like` = 400 × 500k (22 autosomes, 20 pops); `rad_like` = 56 × 1M (750k contigs, 4 pops); `sex_mix` = 200 × 200k (18 auto + 15k X + 4k Y + 1k MT, 4 pops; `same = FALSE` expected because `new` computes sex-aware counts while `dev` treats all loci as diploid autosomes).
+
+| Dataset | Function | Threads | `dev` med (s) | `new` med (s) | Ratio (`new/dev`) | Identical |
+|---|---|---:|---:|---:|---:|---|
+| `hgdp_like` | `loci_alt_freq` | 1 | 0.041 (0.041–0.042) | 0.041 (0.041–0.042) | 1.000 | TRUE |
+| `hgdp_like` | `loci_alt_freq` | 4 | 0.013 (0.013–0.013) | 0.014 (0.013–0.014) | 1.077 | TRUE |
+| `hgdp_like` | `loci_alt_freq` (counts) | 1 | 0.043 (0.043–0.043) | 0.043 (0.043–0.043) | 1.000 | TRUE |
+| `hgdp_like` | `loci_alt_freq` (counts) | 4 | 0.015 (0.014–0.015) | 0.015 (0.014–0.015) | 1.000 | TRUE |
+| `hgdp_like` | `loci_maf` | 1 | 0.042 (0.041–0.042) | 0.041 (0.041–0.041) | 0.976 | TRUE |
+| `hgdp_like` | `loci_maf` | 4 | 0.013 (0.013–0.013) | 0.013 (0.012–0.013) | 1.000 | TRUE |
+| `hgdp_like` | `loci_missingness` | 1 | 0.040 (0.040–0.040) | 0.040 (0.039–0.040) | 1.000 | TRUE |
+| `hgdp_like` | `loci_missingness` | 4 | 0.011 (0.011–0.012) | 0.011 (0.011–0.012) | 1.000 | TRUE |
+| `hgdp_like` | `loci_alt_freq` (20 pops) | 1 | 0.449 (0.448–0.452) | 0.447 (0.447–0.449) | 0.996 | TRUE |
+| `hgdp_like` | `loci_alt_freq` (20 pops) | 4 | 0.407 (0.404–0.407) | 0.405 (0.404–0.406) | 0.995 | TRUE |
+| `hgdp_like` | `loci_missingness` (20 pops) | 1 | 0.220 (0.219–0.221) | 0.220 (0.218–0.220) | 1.000 | TRUE |
+| `hgdp_like` | `loci_missingness` (20 pops) | 4 | 0.177 (0.176–0.178) | 0.176 (0.175–0.177) | 0.994 | TRUE |
+| `rad_like` (after fix) | `loci_alt_freq` | 1 | 0.016 (0.015–0.017) | 0.021 (0.020–0.021) | 1.31 | TRUE |
+| `rad_like` (after fix) | `loci_alt_freq` | 4 | 0.006 (0.006–0.008) | 0.015 (0.011–0.016) | 2.50 | TRUE |
+| `rad_like` (after fix) | `loci_alt_freq` (counts) | 1 | 0.013 (0.013–0.014) | 0.020 (0.019–0.021) | 1.54 | TRUE |
+| `rad_like` (after fix) | `loci_alt_freq` (counts) | 4 | 0.005 (0.005–0.006) | 0.010 (0.010–0.010) | 2.00 | TRUE |
+| `rad_like` (after fix) | `loci_maf` | 1 | 0.016 (0.015–0.016) | 0.021 (0.020–0.022) | 1.31 | TRUE |
+| `rad_like` (after fix) | `loci_maf` | 4 | 0.006 (0.006–0.009) | 0.011 (0.011–0.012) | 1.83 | TRUE |
+| `rad_like` (after fix) | `loci_missingness` | 1 | 0.015 (0.014–0.015) | 0.020 (0.020–0.020) | 1.33 | TRUE |
+| `rad_like` (after fix) | `loci_missingness` | 4 | 0.006 (0.005–0.008) | 0.011 (0.011–0.011) | 1.83 | TRUE |
+| `rad_like` (after fix) | `loci_alt_freq` (4 pops) | 1 | 0.209 (0.207–0.217) | 0.217 (0.214–0.219) | 1.04 | TRUE |
+| `rad_like` (after fix) | `loci_alt_freq` (4 pops) | 4 | 0.191 (0.190–0.196) | 0.196 (0.196–0.197) | 1.03 | TRUE |
+| `rad_like` (after fix) | `loci_missingness` (4 pops) | 1 | 0.085 (0.084–0.089) | 0.090 (0.089–0.091) | 1.06 | TRUE |
+| `rad_like` (after fix) | `loci_missingness` (4 pops) | 4 | 0.073 (0.071–0.078) | 0.077 (0.076–0.077) | 1.05 | TRUE |
+| `sex_mix` | `loci_alt_freq` | 1 | 0.009 (0.008–0.009) | 0.012 (0.011–0.012) | 1.33 | FALSE (expected) |
+| `sex_mix` | `loci_alt_freq` | 4 | 0.003 (0.003–0.004) | 0.007 (0.007–0.009) | 2.33 | FALSE (expected) |
+| `sex_mix` | `loci_missingness` | 1 | 0.008 (0.008–0.008) | 0.012 (0.011–0.013) | 1.50 | FALSE (expected) |
+| `sex_mix` | `loci_missingness` | 4 | 0.003 (0.003–0.003) | 0.006 (0.005–0.006) | 2.00 | FALSE (expected) |
+| `sex_mix` | `loci_alt_freq` (4 pops) | 1 | 0.022 (0.022–0.022) | 0.028 (0.025–0.028) | 1.27 | FALSE (expected) |
+| `sex_mix` | `loci_alt_freq` (4 pops) | 4 | 0.016 (0.015–0.016) | 0.018 (0.018–0.019) | 1.13 | FALSE (expected) |
+| `sex_mix` | `loci_missingness` (4 pops) | 1 | 0.020 (0.020–0.020) | 0.026 (0.024–0.027) | 1.30 | FALSE (expected) |
+| `sex_mix` | `loci_missingness` (4 pops) | 4 | 0.014 (0.014–0.015) | 0.017 (0.017–0.018) | 1.21 | FALSE (expected) |
+
+Load-independent `perf stat -e cpu_core/instructions/u` (single-threaded, pinned to P-core 2, `(K=11 - K=1) / 10` per call):
+
+| Dataset | Function | `dev` (M ins) | `new` (M ins) | Ratio (`new/dev`) |
+|---|---|---:|---:|---:|
+| `hgdp_like` (22 chroms) | `loci_alt_freq` | 596.8 | 597.4 | **1.0010** |
+| `hgdp_like` (22 chroms) | `loci_missingness` | 595.6 | 596.0 | **1.0007** |
+| `hgdp_like` (22 chroms) | `loci_alt_freq` (20 pops) | 2,888.3 | 2,890.2 | **1.0006** |
+| `rad_like` (750k contigs) | `loci_alt_freq` | 242.2 | 331.3 | 1.3676 (+89.1 M) |
+| `rad_like` (750k contigs) | `loci_missingness` | 234.2 | 323.2 | 1.3802 (+89.0 M) |
+| `rad_like` (750k contigs) | `loci_alt_freq` (4 pops) | 1,104.1 | 1,193.0 | 1.0805 (+88.9 M) |
+
+(Before the `ascii_is_recognised_chr()` fix, `rad_like` ungrouped `loci_alt_freq` was `0.395 s` vs `0.015 s` — +380 ms/call — instead of `0.021 s` vs `0.016 s`.)
 
 ## Empirical PLINK 1.9 cross-check (manica01, 6 Dec 2026)
 
