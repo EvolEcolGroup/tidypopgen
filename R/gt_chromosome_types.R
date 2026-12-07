@@ -740,13 +740,26 @@ int_chromosome_types <- function(.x) {
     } else {
       cols <- unclass(loci)[intersect(loci_cols, names(loci))]
     }
+    col_kind <- vapply(cols, function(col) {
+      if (!is.object(col) && is.null(attributes(col))) {
+        1L
+      } else if (
+        is.factor(col) &&
+          identical(class(col), "factor") &&
+          length(attributes(col)) == 2L
+      ) {
+        2L
+      } else {
+        0L
+      }
+    }, integer(1))
     if (is.null(res$keep_idx)) {
       sliced <- slice_loci_cols_cpp(
-        cols, NULL,
+        cols, col_kind, NULL,
         keep_start = res$keep_start, keep_len = res$n_keep
       )
     } else {
-      sliced <- slice_loci_cols_cpp(cols, res$keep_idx)
+      sliced <- slice_loci_cols_cpp(cols, col_kind, res$keep_idx)
     }
     # columns with custom classes or extra attributes fall back to vctrs
     fallback <- vapply(sliced, is.null, logical(1))

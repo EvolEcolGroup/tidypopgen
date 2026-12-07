@@ -365,15 +365,6 @@ struct ParLookup {
   }
 };
 
-// true if `col` is a plain factor (only levels and class attributes)
-bool is_plain_factor(SEXP col) {
-  if (TYPEOF(col) != INTSXP || !Rf_isFactor(col)) return false;
-  for (SEXP a = ATTRIB(col); a != R_NilValue; a = CDR(a)) {
-    SEXP tag = TAG(a);
-    if (tag != R_LevelsSymbol && tag != R_ClassSymbol) return false;
-  }
-  return true;
-}
 } // namespace
 
 // [[Rcpp::export]]
@@ -582,6 +573,7 @@ SEXP autosomal_filter_cpp(const IntegerVector& chr,
 
 // [[Rcpp::export]]
 List slice_loci_cols_cpp(const List& cols,
+                         const IntegerVector& col_kind,
                          SEXP idx_sexp,
                          R_xlen_t keep_start = 1,
                          R_xlen_t keep_len = 0) {
@@ -598,12 +590,16 @@ List slice_loci_cols_cpp(const List& cols,
   }
 
   const R_xlen_t n_cols = cols.size();
+  if (col_kind.size() != n_cols) {
+    Rcpp::stop("col_kind must match cols length");
+  }
+  const int* p_kind = INTEGER_RO(col_kind);
   List out_list(n_cols);
 
   for (R_xlen_t k = 0; k < n_cols; k++) {
     SEXP col = cols[k];
-    const bool plain = !Rf_isObject(col) && (ATTRIB(col) == R_NilValue);
-    const bool plain_fac = !plain && is_plain_factor(col);
+    const bool plain = (p_kind[k] == 1);
+    const bool plain_fac = (p_kind[k] == 2) && (TYPEOF(col) == INTSXP);
 
     if ((plain && TYPEOF(col) == INTSXP) || plain_fac) {
       const int* p_in = INTEGER_RO(col);

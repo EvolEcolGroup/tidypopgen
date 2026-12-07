@@ -237,8 +237,8 @@ autosomal_filter_cpp <- function(chr, other_codes, other_types, x_code, position
     .Call(`_tidypopgen_autosomal_filter_cpp`, chr, other_codes, other_types, x_code, position_sexp, par_start, par_end, par_chr_code, big_index_sexp)
 }
 
-slice_loci_cols_cpp <- function(cols, idx_sexp, keep_start = 1L, keep_len = 0L) {
-    .Call(`_tidypopgen_slice_loci_cols_cpp`, cols, idx_sexp, keep_start, keep_len)
+slice_loci_cols_cpp <- function(cols, col_kind, idx_sexp, keep_start = 1L, keep_len = 0L) {
+    .Call(`_tidypopgen_slice_loci_cols_cpp`, cols, col_kind, idx_sexp, keep_start, keep_len)
 }
 
 tajimas_d_window_sums_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, locus_first, locus_last, n_windows, ncores, block_size) {

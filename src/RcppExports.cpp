@@ -970,16 +970,17 @@ BEGIN_RCPP
 END_RCPP
 }
 // slice_loci_cols_cpp
-List slice_loci_cols_cpp(const List& cols, SEXP idx_sexp, R_xlen_t keep_start, R_xlen_t keep_len);
-RcppExport SEXP _tidypopgen_slice_loci_cols_cpp(SEXP colsSEXP, SEXP idx_sexpSEXP, SEXP keep_startSEXP, SEXP keep_lenSEXP) {
+List slice_loci_cols_cpp(const List& cols, const IntegerVector& col_kind, SEXP idx_sexp, R_xlen_t keep_start, R_xlen_t keep_len);
+RcppExport SEXP _tidypopgen_slice_loci_cols_cpp(SEXP colsSEXP, SEXP col_kindSEXP, SEXP idx_sexpSEXP, SEXP keep_startSEXP, SEXP keep_lenSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const List& >::type cols(colsSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type col_kind(col_kindSEXP);
     Rcpp::traits::input_parameter< SEXP >::type idx_sexp(idx_sexpSEXP);
     Rcpp::traits::input_parameter< R_xlen_t >::type keep_start(keep_startSEXP);
     Rcpp::traits::input_parameter< R_xlen_t >::type keep_len(keep_lenSEXP);
-    rcpp_result_gen = Rcpp::wrap(slice_loci_cols_cpp(cols, idx_sexp, keep_start, keep_len));
+    rcpp_result_gen = Rcpp::wrap(slice_loci_cols_cpp(cols, col_kind, idx_sexp, keep_start, keep_len));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1206,7 +1207,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_any_duplicated_strings_cpp", (DL_FUNC) &_tidypopgen_any_duplicated_strings_cpp, 1},
     {"_tidypopgen_chromosome_name_candidates_cpp", (DL_FUNC) &_tidypopgen_chromosome_name_candidates_cpp, 3},
     {"_tidypopgen_autosomal_filter_cpp", (DL_FUNC) &_tidypopgen_autosomal_filter_cpp, 9},
-    {"_tidypopgen_slice_loci_cols_cpp", (DL_FUNC) &_tidypopgen_slice_loci_cols_cpp, 4},
+    {"_tidypopgen_slice_loci_cols_cpp", (DL_FUNC) &_tidypopgen_slice_loci_cols_cpp, 5},
     {"_tidypopgen_tajimas_d_window_sums_cpp", (DL_FUNC) &_tidypopgen_tajimas_d_window_sums_cpp, 12},
     {"_tidypopgen_vcf_gt_dosages_cpp", (DL_FUNC) &_tidypopgen_vcf_gt_dosages_cpp, 3},
     {"_tidypopgen_merge_sites_new", (DL_FUNC) &_tidypopgen_merge_sites_new, 3},
