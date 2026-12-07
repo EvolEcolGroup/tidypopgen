@@ -4,6 +4,13 @@
 
 ### New features and changes
 
+- [`pop_global_stats()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_global_stats.md),
+  [`pop_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_het_obs.md),
+  [`pop_het_exp()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_het_exp.md)
+  and
+  [`pop_fis()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_fis.md)
+  are faster and use less memory, especially with `by_locus = TRUE` and
+  `include_global = TRUE` on datasets with millions of loci
 - [`gt_pcadapt()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pcadapt.md)
   speeds up the robust Mahalanobis distance reweighting, genomic
   control, and OGK scale passes on large datasets with millions of loci

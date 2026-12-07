@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9020</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9021</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,6 +53,8 @@
 <div class="section level3">
 <h3 id="new-features-and-changes-development-version">New features and changes<a class="anchor" aria-label="anchor" href="#new-features-and-changes-development-version"></a></h3>
 <ul><li>
+<code><a href="../reference/pop_global_stats.html">pop_global_stats()</a></code>, <code><a href="../reference/pop_het_obs.html">pop_het_obs()</a></code>, <code><a href="../reference/pop_het_exp.html">pop_het_exp()</a></code> and <code><a href="../reference/pop_fis.html">pop_fis()</a></code> are faster and use less memory, especially with <code>by_locus = TRUE</code> and <code>include_global = TRUE</code> on datasets with millions of loci</li>
+<li>
 <code><a href="../reference/gt_pcadapt.html">gt_pcadapt()</a></code> speeds up the robust Mahalanobis distance reweighting, genomic control, and OGK scale passes on large datasets with millions of loci</li>
 <li>
 <code>gt_pca(method = "partial")</code> gains <code>pseudohaploid_diag = c("half", "none")</code> (default <code>"half"</code>, matching GCTA’s unbiased diagonal summand for 0/2 genotypes; diploid-only PCAs are unchanged)</li>

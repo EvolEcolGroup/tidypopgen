@@ -88,13 +88,13 @@ example_gt <- load_example_gt("gen_tbl")
 
 # Write a bed file
 example_gt %>% gt_as_plink(type = "bed", file = paste0(tempfile(), "_plink"))
-#> [1] "/tmp/RtmpU21UsX/file235d6b7d5029_plink.bed"
+#> [1] "/tmp/RtmpJsiQ2g/file2247165f1049_plink.bed"
 
 # Write a ped file
 example_gt %>% gt_as_plink(type = "ped", file = paste0(tempfile(), "_plink"))
-#> [1] "/tmp/RtmpU21UsX/file235d362492e5_plink.ped"
+#> [1] "/tmp/RtmpJsiQ2g/file22476f2925ed_plink.ped"
 
 # Write a raw file
 example_gt %>% gt_as_plink(type = "raw", file = paste0(tempfile(), "_plink"))
-#> [1] "/tmp/RtmpU21UsX/file235d3ca9ccb3_plink.raw"
+#> [1] "/tmp/RtmpJsiQ2g/file22475c9d29ca_plink.raw"
 ```
