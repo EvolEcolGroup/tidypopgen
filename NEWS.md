@@ -2,9 +2,9 @@
 
 ## New features and changes
 
-* `gt_pca(method = "partial")` gains `pseudohaploid_diag` to adjust the GRM
-  diagonal of pseudohaploid individuals (`"half"` matches GCTA's unbiased
-  diagonal formula for 0/2 genotypes)
+* `gt_pca(method = "partial")` gains `pseudohaploid_diag = c("half", "none")`
+  (default `"half"`, matching GCTA's unbiased diagonal summand for 0/2
+  genotypes; diploid-only PCAs are unchanged)
 * `loci_ld_prune()` and `loci_ld_clump()` accept pseudohaploid individuals
   (marked with `gt_pseudohaploid()`), with an r^2 that estimates that of
   diploid genotypes: PLINK's r^2 of pseudohaploid genotypes is about a

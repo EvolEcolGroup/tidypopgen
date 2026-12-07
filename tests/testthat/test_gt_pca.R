@@ -1619,7 +1619,17 @@ test_that("gt_pca works with pseudohaploids, coded as homozygous diploids", {
   z <- sweep(sweep(geno, 2, 2 * freq), 2, sqrt(2 * freq * (1 - freq)), "/")
   ref <- svd(z, nu = 3, nv = 3)
   for (method in c("partial", "random")) {
-    pca <- gt_pca(pseudo_gt, k = 3, method = method, n_cores = 1)
+    # Compare raw SVD against "partial" with pseudohaploid_diag = "none" and
+    # against "random" (which operates directly on the genotype matrix)
+    pca <- if (method == "partial") {
+      gt_pca(
+        pseudo_gt,
+        k = 3, method = method, n_cores = 1,
+        pseudohaploid_diag = "none"
+      )
+    } else {
+      gt_pca(pseudo_gt, k = 3, method = method, n_cores = 1)
+    }
     tol <- if (method == "partial") 1e-6 else 1e-3
     expect_equal(pca$d, ref$d[1:3], tolerance = tol)
     expect_equal(abs(pca$u), abs(ref$u), tolerance = tol, ignore_attr = TRUE)
@@ -1729,12 +1739,14 @@ test_that("gt_pca pseudohaploid_diag adjusts GRM diagonal as expected", {
   gcta_diag_ph <- rowSums(h_gcta) / rowSums(!is.na(g_ph))
   expect_equal(gcta_diag_ph, diag(grm_raw)[is_ph] / 2, tolerance = 1e-12)
 
+  # Default for method = "partial" is "half"
+  pca_default <- gt_pca(mixed_gt, k = 3, engine = "blas", n_cores = 1)
+  expect_identical(pca_default$pseudohaploid_diag, "half")
+
   # Check each pseudohaploid_diag option against R reference (double precision)
-  for (mode in c("none", "half", "minus_one", "one")) {
+  for (mode in c("half", "none")) {
     grm_ref <- grm_raw
     if (mode == "half") diag(grm_ref)[is_ph] <- diag(grm_ref)[is_ph] / 2
-    if (mode == "minus_one") diag(grm_ref)[is_ph] <- diag(grm_ref)[is_ph] - 1
-    if (mode == "one") diag(grm_ref)[is_ph] <- 1
     eig_ref <- eigen(grm_ref, symmetric = TRUE)
     pca <- gt_pca(
       mixed_gt,
@@ -1752,66 +1764,32 @@ test_that("gt_pca pseudohaploid_diag adjusts GRM diagonal as expected", {
       tolerance = 1e-10
     )
   }
+  expect_equal(pca_default$d, gt_pca(
+    mixed_gt,
+    k = 3, engine = "blas", n_cores = 1, pseudohaploid_diag = "half"
+  )$d)
 
-  # All-pseudohaploid data: minus_one shifts eigenvalues by -1 and leaves
-  # eigenvectors unchanged
-  ph_only <- mixed_gt[is_ph, ]
-  pca_ph_none <- gt_pca(
-    ph_only,
-    k = 2, engine = "blas", n_cores = 1, pseudohaploid_diag = "none"
-  )
-  pca_ph_m1 <- gt_pca(
-    ph_only,
-    k = 2, engine = "blas", n_cores = 1, pseudohaploid_diag = "minus_one"
-  )
-  expect_equal(
-    pca_ph_none$d^2 / m_used - pca_ph_m1$d^2 / m_used,
-    c(1, 1),
-    tolerance = 1e-10
-  )
-  expect_equal(
-    abs(pca_ph_none$u), abs(pca_ph_m1$u),
-    tolerance = 1e-9, ignore_attr = TRUE
-  )
-
-  # Diploid-only data: all modes are a no-op
+  # Diploid-only data: "half" and "none" give identical results
   dip_only <- mixed_gt[!is_ph, ]
   pca_dip_none <- gt_pca(
     dip_only,
     k = 2, engine = "blas", n_cores = 1, pseudohaploid_diag = "none"
   )
-  for (mode in c("half", "minus_one", "one")) {
-    pca_dip <- gt_pca(
-      dip_only,
-      k = 2, engine = "blas", n_cores = 1, pseudohaploid_diag = mode
-    )
-    expect_equal(pca_dip$d, pca_dip_none$d)
-    expect_equal(pca_dip$u, pca_dip_none$u)
-  }
+  pca_dip_half <- gt_pca(
+    dip_only,
+    k = 2, engine = "blas", n_cores = 1, pseudohaploid_diag = "half"
+  )
+  expect_equal(pca_dip_half$d, pca_dip_none$d)
+  expect_equal(pca_dip_half$u, pca_dip_none$u)
 
-  # Input validation: random method and custom scaling
+  # Input validation: explicit pseudohaploid_diag = "half" with "random"
+  # errors, while default method = "random" works without supplying it
   expect_error(
     gt_pca(
       mixed_gt,
       k = 2, method = "random", pseudohaploid_diag = "half"
     ),
     "only supported with method"
-  )
-  expect_error(
-    gt_pca(
-      dip_only,
-      k = 2, fun_scaling = bigstatsr::big_scale(),
-      pseudohaploid_diag = "minus_one"
-    ),
-    "requires the default binomial scaling"
-  )
-  expect_error(
-    gt_pca(
-      dip_only,
-      k = 2, fun_scaling = bigstatsr::big_scale(),
-      pseudohaploid_diag = "one"
-    ),
-    "requires the default binomial scaling"
   )
   # "half" works with custom scaling on complete pseudohaploid data
   geno_comp <- show_genotypes(mixed_gt)

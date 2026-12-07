@@ -898,11 +898,9 @@ PC1–10) while leaving diploid-only PCA 100% unchanged. `"one"` collapses on
 real panels with population structure (HGDP650 90% ph PC11–20 `cancor = 0.809`,
 worse than `"none"`).
 
-### Decisions for Andrea (`[decide]`)
+### Decisions (Andrea, 7 Dec 2026)
 
-1. **Default for `pseudohaploid_diag` in `gt_pca(method = "partial")`:**
-   Prototype keeps `pseudohaploid_diag = c("none", "half", "minus_one", "one")`
-   defaulting to `"none"` for backwards compatibility. Recommended: make
-   `"half"` the default (diploid-only PCAs are untouched; mixed/pseudohaploid
-   PCAs gain accurate variance explained and unbiased moderate/weak PCs).
-2. **API surface:** Keep all 4 options or simplify to `pseudohaploid_diag = c("half", "none")`? Recommended: simplify to `c("half", "none")` (or keep `"one"` only as an option for extreme low-coverage ancient outliers).
+- `pseudohaploid_diag = c("half", "none")` in `gt_pca(method = "partial")`,
+  defaulting to `"half"` (`G_ii / 2`, equal to GCTA's diagonal summand for 0/2
+  genotypes). Diploid-only PCAs are untouched; `"none"` recovers raw PLINK 1.9
+  diagonals.
