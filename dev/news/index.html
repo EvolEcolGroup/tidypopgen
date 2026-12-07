@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9017</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9018</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -141,6 +141,9 @@
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
 <ul><li>
+<code><a href="../reference/bootstrap_sfs.html">bootstrap_pairwise_pop_sfs()</a></code> and <code><a href="../reference/bootstrap_sfs.html">bootstrap_nwise_pop_sfs()</a></code>: fix missing autosome-only filter so sex chromosomes and mtDNA are left out as in <code><a href="../reference/bootstrap_sfs.html">bootstrap_pop_sfs()</a></code>
+</li>
+<li>
 <code><a href="../reference/gt_dapc.html">gt_dapc()</a></code>: fix the column names of <code>var.contr</code> with a single locus (they were dropped)</li>
 <li>
 <code><a href="../reference/gt_pcadapt.html">gt_pcadapt()</a></code> computes its t-scores with its own kernel, in one pass over the genotypes that also counts the missing ones: 5 to 10 times faster than bigsnpr’s (equal up to rounding)</li>

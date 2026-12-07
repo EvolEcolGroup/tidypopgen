@@ -306,6 +306,12 @@
 
 ### Bug fixes
 
+- [`bootstrap_pairwise_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/bootstrap_sfs.md)
+  and
+  [`bootstrap_nwise_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/bootstrap_sfs.md):
+  fix missing autosome-only filter so sex chromosomes and mtDNA are left
+  out as in
+  [`bootstrap_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/bootstrap_sfs.md)
 - [`gt_dapc()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_dapc.md):
   fix the column names of `var.contr` with a single locus (they were
   dropped)

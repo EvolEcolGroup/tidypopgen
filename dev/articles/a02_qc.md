@@ -446,20 +446,21 @@ gt_save(ld_data, file_name = tempfile())
 ```
 
     ## 
-    ## gen_tibble saved to /tmp/RtmpsneFg8/file316c141b9b14.gt
+    ## gen_tibble saved to /tmp/RtmpEnnVU3/file2f036cf7a849.gt
 
-    ## using FBM RDS: /tmp/RtmpsneFg8/file316c3a2ad4d.rds
+    ## using FBM RDS: /tmp/RtmpEnnVU3/file2f032cd1a570.rds
 
-    ## with FBM backing file: /tmp/RtmpsneFg8/file316c3a2ad4d.bk
+    ## with FBM backing file: /tmp/RtmpEnnVU3/file2f032cd1a570.bk
 
     ## make sure that you do NOT delete those files!
 
     ## to reload the gen_tibble in another session, use:
 
-    ## gt_load('/tmp/RtmpsneFg8/file316c141b9b14.gt')
+    ## gt_load('/tmp/RtmpEnnVU3/file2f036cf7a849.gt')
 
-    ## [1] "/tmp/RtmpsneFg8/file316c141b9b14.gt" "/tmp/RtmpsneFg8/file316c3a2ad4d.rds"
-    ## [3] "/tmp/RtmpsneFg8/file316c3a2ad4d.bk"
+    ## [1] "/tmp/RtmpEnnVU3/file2f036cf7a849.gt" 
+    ## [2] "/tmp/RtmpEnnVU3/file2f032cd1a570.rds"
+    ## [3] "/tmp/RtmpEnnVU3/file2f032cd1a570.bk"
 
 ## Grouping data
 
