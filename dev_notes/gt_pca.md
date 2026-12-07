@@ -831,3 +831,76 @@ Stand-alone benchmarks on manica01 (`syrk_bench.c`, `eigen_bench.cpp`,
 - The posterior probabilities of DAPC do not account for the noisier scores
   of individuals with many missing genotypes; a weighting by missingness
   could be explored.
+
+## Pseudohaploid GRM diagonal (6 Dec 2026, branch `pca_pseudohaploid_diag`)
+
+In `gt_pca(method = "partial")`, pseudohaploids are coded `0`/`2` and scaled
+by the diploid SD $\sqrt{2 p_l (1 - p_l)}$ (with $p_l$ counting 1 allele per
+pseudohaploid). Off-diagonal GRM entries are unbiased for all pair types, but
+the pseudohaploid self-term has expectation $E[G_{ii}^{\text{ph}}] = 2 - 1/W$
+instead of $1 + F_{ST}^{(i)} - 1/W$ (extra $+1$ binomial variance from drawing
+one allele instead of two). On an axis with GRM eigenvalue $\mu = \lambda + 1$,
+a $+1$ diagonal excess inflates pseudohaploid scores relative to diploids of
+identical ancestry by $(\mu - 1) / (\mu - 2)$ — small on strong PCs, but large
+on moderate/weak PCs — and inflates `square_frobenius = m * sum(diag(G))`,
+underestimating `% variance explained`.
+
+### Exact identity with GCTA's diagonal formula
+
+GCTA's unbiased diploid diagonal summand is
+$h(g, p) = (g^2 - (1 + 2p)g + 2p^2) / (2p(1 - p))$. For any `0`/`2` genotype:
+
+$$h(0, p) = \frac{p}{1 - p} = \frac{z^2}{2}, \qquad h(2, p) = \frac{1 - p}{p} = \frac{z^2}{2}.$$
+
+Thus replacing a pseudohaploid's $z_{il}^2$ by GCTA's $h(g_{il}, p_l)$ is
+**algebraically identical** to halving its GRM diagonal (`G_ii / 2`), verified
+numerically to `< 1e-12` in double precision (`test_gt_pca.R`). Compared against
+the other options:
+
+- `"none"` (`G_ii`, PLINK 1.9): bias $+(1 - F_{ST}^{(i)})$, ~8x diploid
+  variance at rare variants, deflates `% variance explained`.
+- `"minus_one"` (`G_ii - 1`): bias $-F_{ST}^{(i)}$, keeps full 8x variance
+  (can go negative, doubles the linear ascertainment shift), breaks under
+  custom `fun_scaling` or monomorphic loci.
+- **`"half"` (`G_ii / 2`, recommended):** same $-F_{ST}^{(i)}$ bias, **4x lower
+  variance** than `"minus_one"`, strictly $\ge 0$, preserves the exact diploid
+  linear ascertainment shift, works with custom `fun_scaling` and monomorphic
+  loci, and costs $O(n)$ microseconds in R (zero extra C++ passes, zero effect
+  on diploid-only datasets).
+- `"one"` (`1`): zero variance (immune to extreme diagonal spikes), but erases
+  genuine population-specific linear ascertainment variation on real panels.
+
+### Real-data results (manica01, 6 Dec 2026)
+
+Run with `dev_notes/gt_pca/test_pseudohaploid_diag.R` (`lib_pca_pseudohaploid_diag`
+`-O2`, `NC = 8`, `K = 20`, `ENGINE = "auto"`). Raw tables in
+`dev_notes/gt_pca/ph_diag_results/`. Reference truth: true diploid PCs (for
+HGDP650 and AADR-DG conversions) and `predict(project_method = "least_squares")`
+of ancients onto modern diploid PCs (for NearEastPublic and full AADR).
+
+| dataset | window | `none` (cancor / nRMSE_ph / infl) | `minus_one` | **`half` (`G_ii / 2`)** | `one` |
+|---|---|---|---|---|---|
+| HGDP650 50% ph, 0–80% miss | PC4–10 | 0.994 / 0.146 / 1.19 | 0.999 / 0.060 / 0.99 | **0.999 / 0.049 / 0.98** | 0.997 / 0.082 / 0.99 |
+| (1,043 × 644k) | PC11–20 | 0.866 / 0.677 / 1.45 | 0.989 / 0.192 / 0.95 | **0.995 / 0.124 / 0.96** | 0.942 / 0.336 / 1.01 |
+| HGDP650 90% ph, 0–80% miss | PC11–20 | 0.887 / 0.530 / 1.43 | 0.892 / 0.451 / 0.95 | **0.988 / 0.145 / 0.98** | 0.809 / 0.551 / 1.02 |
+| AADR-DG 50% ph, 0–80% miss | PC4–10 | 0.764 / 0.695 / 1.16 | 0.894 / 0.438 / 0.99 | **0.991 / 0.139 / 0.98** | 0.846 / 0.508 / 1.00 |
+| (1,000 × 190k) | PC11–20 | 0.493 / 1.369 / 3.10 | 0.724 / 0.867 / 1.31 | **0.805 / 0.733 / 1.10** | 0.470 / 1.293 / 1.08 |
+| AADR-DG 90% ph, 0–80% miss | PC4–10 | 0.881 / 0.407 / 1.15 | 0.946 / 0.256 / 0.98 | **0.978 / 0.202 / 1.01** | 0.814 / 0.543 / 1.01 |
+| NearEastPublic joint vs lsq (1,145 × 568k, 269 ph) | PC1–3 | 0.364 / 2.449 / 2.63 (`max u^2` 0.64) | 0.392 / 2.287 / 2.19 | **0.638 / 1.566 / 2.35** (`max u^2` 0.095) | 0.675 / 1.368 / 2.23 (`max u^2` 0.019) |
+| Full AADR joint vs lsq (16,161 × 1.23M, 12,397 ph) | PC1–3 | 0.834 / 0.391 (`var` PC1–10: 7.46%) | 0.834 / 0.391 (13.78%) | **0.834 / 0.390 (12.68%)** | 0.834 / 0.390 (11.73%) |
+
+Summary: **`"half"` beats `"none"`, `"minus_one"`, and `"one"` across all
+controlled real-data benchmarks** (cutting PC11–20 error 3.7–5.5x on HGDP650
+and raising AADR-DG PC4–10 canonical correlation from 0.764 to 0.991), rescues
+NearEastPublic's top PCs from ancient diagonal spikes (`diag_ph_max` 11.39 →
+5.69), and fixes `% variance explained` on full AADR (7.46% → 12.68% for
+PC1–10) while leaving diploid-only PCA 100% unchanged. `"one"` collapses on
+real panels with population structure (HGDP650 90% ph PC11–20 `cancor = 0.809`,
+worse than `"none"`).
+
+### Decisions (Andrea, 7 Dec 2026)
+
+- `pseudohaploid_diag = c("half", "none")` in `gt_pca(method = "partial")`,
+  defaulting to `"half"` (`G_ii / 2`, equal to GCTA's diagonal summand for 0/2
+  genotypes). Diploid-only PCAs are untouched; `"none"` recovers raw PLINK 1.9
+  diagonals.
