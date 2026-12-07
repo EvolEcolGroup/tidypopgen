@@ -4,6 +4,53 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-07 (laptopX1gen14 and manica01): Andrea's decisions applied; sex coherence/assign/fix
+
+- **`pca_pseudohaploid_diag`** (`79b44fbe`, pushed): per Andrea's decision,
+  simplified to `pseudohaploid_diag = c("half", "none")` with `"half"` as the
+  default in `gt_pca(method = "partial")`; 498 passes, 0 lints.
+- **`fix_bootstrap_sfs_autosomes`** (`38a91782`, pushed): added missing
+  `.gt_autosomes_only()` filter to `bootstrap_pairwise_pop_sfs()` and
+  `bootstrap_nwise_pop_sfs()`; 101 passes, 0 lints.
+- **`sex_chromosomes_phase2`** (`c71305d8`, pushed): per Andrea's decision
+  (no assumptions on unknown sex), excluded unknown-sex individuals (`0`) on
+  X/Z as well as Y/W with messaging; added incomplete-sex alerts in
+  `gen_tibble()`, `gt_set_chromosome_types()`, `gt_merge_vcfs()`/`gt_concat_vcfs()`,
+  and `gt_as_vcf()` (VCF serialisation kept as-is); 6,087 passes, 0 lints.
+- **`sex_check_assign_fix`** (`758f89bb`, pushed): extended `indiv_sex_check()`
+  with block-wise coherence diagnostics (`n_x_called`, `n_x_het`, `n_y_called`,
+  `n_y_het`, `y_call_rate`, `n_mt_het`, `coherence`, `ycount = "auto"`,
+  suspicious X-locus detection); added `gt_assign_sex()` (coherence-gated
+  assignment) and `gt_fix_sex_genotypes()` (writes new backing file, erases
+  sporadic incoherent calls guarded by `max_incoherent_rate`); 6,033 passes,
+  0 lints.
+- **Cleanup (manica01):** deleted approved old scratch (~10 GB freed; 41 GB
+  free on `/`); `tidygensel` finished, Zoom active so P-core windows still held.
+
+## 2026-12-07 (laptopX1gen14 and manica01): seven overnight branches for #5 issues
+
+- **Desktop timings (`bench_thread_mgmt`, `56172f39`):** PR #254 functions
+  1.21–7.24x faster on 8 P-cores; ADMIXTURE `-j8` on HGDP650 (1,043 × 100k,
+  K = 3) 0.95x (139.2 vs 132.1 s, confirming `n_cores = 1` default);
+  `gen_tibble()` on SGDP 3.1 GB `.vcf.gz` 3.08x (41.2 → 13.4 s) and RAD 26 GB
+  `.vcf` 1.39x (17.9 → 12.9 s), identical `.bk` MD5s (`thread_management.md`).
+- **Benchmarked speed branches (manica01 P-cores, A B B A A B, 100% identical
+  digests):** `speed_by_locus` (`pop_global_stats(by_locus = TRUE)` 2.94x RAD,
+  5.58x HGDP 8t, `speed_by_locus.md`); `speed_autosome_filter` (SGDP
+  `pairwise_king` 6.1x, `indiv_het_obs` 5.6x, RAD declared MT 4.3–8.2x,
+  `speed_many_loci.md`); `speed_pcadapt_tail` (`gt_pcadapt` 1.8–3.4x,
+  `snp_gc` ~20x, `speed_pcadapt.md`).
+- **Real-data PCA experiment (`pca_pseudohaploid_diag`, `gt_pca.md`):** proved
+  GCTA's diagonal formula for 0/2 genotypes equals `G_ii / 2` (`"half"`); on
+  HGDP650, AADR-DG, NearEastPublic and full AADR (16,161), `"half"` beats
+  `"none"`, `"minus_one"` and `"one"` (3.7–5.5x lower PC11–20 error on HGDP).
+- **Implemented & parity-checked, P-core windows queued after `tidygensel`:**
+  `speed_windows_tajima` (667/667 `identical()` checks on manica01, 944 tests,
+  ~23–28x local on 300k contigs, `speed_windows_tajima.md`);
+  `sex_chromosomes_phase2` (sex-aware `loci_alt_freq`/`loci_maf`/
+  `loci_missingness`, 6,056 tests, 0 diff vs PLINK 1.9 frequencies on chr
+  1/X/Y/MT, `sex_chromosomes_phase2.md`). All 7 branches pushed to `origin`.
+
 ## 2026-12-05 (CI): parallel package compilation in workflows, PR #269
 
 - **Branch `ci-parallel-builds`, PR #269** (merged `1998b176`, no version
