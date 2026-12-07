@@ -4,6 +4,29 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-07 (laptopX1gen14): PRs #270–#274 merged; `-O2` benchmarks + `perf stat` for `speed_windows_tajima` and `sex_chromosomes_phase2`
+
+- **PRs #270–#274 merged into `dev` (`1.1.0.9021`):** `bench_thread_mgmt` (#270),
+  `fix_bootstrap_sfs_autosomes` (#271), `pca_pseudohaploid_diag` (#272),
+  `speed_pcadapt_tail` (#273), and `speed_by_locus` (#274); 5 merged local
+  worktrees removed. PR #275 (`speed_autosome_filter`) open.
+
+- **`speed_windows_tajima`** (`ca32aef2`, pushed): balanced `-O2` A B B A A B
+  runs on `laptopX1gen14` (1 & 4 threads, all `same = TRUE`): `hgdp_like`
+  (400 × 500k, 22 chroms, 20 pops) `windows_pop_tajimas_d` SNP `3.0–5.4x`, bp
+  `1.7–2.1x`, `jackknife_pop_tajimas_d` `1.6–1.9x`; `rad_like` (56 × 1M, 750k
+  contigs, 4 pops) `windows_pop_tajimas_d` SNP `19.7–20.7x`, bp `27.4–29.4x`,
+  `windows_pairwise_pop_fst` `17.7–17.9x`, `jackknife_pop_tajimas_d` `2.4–2.7x`.
+- **`sex_chromosomes_phase2`** (`736a04ca`, pushed): balanced `-O2` A B B A A B
+  runs + pinned P-core `perf stat -e cpu_core/instructions/u`. On `hgdp_like`
+  (22 autosomes), instruction ratio is `1.0006–1.0010` and wall times are
+  identical (`0.041 / 0.041 s`). On `rad_like` (750k short contig names
+  `contig_1`..`contig_750000`), the benchmark caught a `+380 ms`/call regression
+  because `chromosome_name_candidates_cpp()` forwarded every string `<= 15`
+  bytes to R's regex; adding zero-allocation `ascii_is_recognised_chr()` cut
+  that overhead ~75x (`380 ms -> ~5 ms`, `+89 M` instructions across 750k
+  levels, 216 targeted tests pass, 0 lints). Temporary `bench_laptop/` deleted.
+
 ## 2026-12-07 (laptopX1gen14 and manica01): Andrea's decisions applied; sex coherence/assign/fix
 
 - **`pca_pseudohaploid_diag`** (`79b44fbe`, pushed): per Andrea's decision,
