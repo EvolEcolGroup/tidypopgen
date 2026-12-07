@@ -161,6 +161,9 @@
 
 ## Bug fixes
 
+* `bootstrap_pairwise_pop_sfs()` and `bootstrap_nwise_pop_sfs()`: fix missing
+  autosome-only filter so sex chromosomes and mtDNA are left out as in
+  `bootstrap_pop_sfs()`
 * `gt_dapc()`: fix the column names of `var.contr` with a single locus (they
   were dropped)
 * `gt_pcadapt()` computes its t-scores with its own kernel, in one pass over

@@ -180,6 +180,9 @@ bootstrap_pairwise_pop_sfs.gen_tbl <- function(
   if (!inherits(.x, "gen_tbl") || !inherits(.x, "grouped_df")) {
     stop(".x should be a grouped gen_tibble")
   }
+  # only the autosomal loci (and pseudo-autosomal regions) are used
+  # (see gt_chromosome_types())
+  .x <- .gt_autosomes_only(.x)
   type <- match.arg(type)
   size_unit <- match.arg(size_unit)
   fastest <- match.arg(fastest)
@@ -255,6 +258,9 @@ bootstrap_nwise_pop_sfs.gen_tbl <- function(
   if (!inherits(.x, "gen_tbl") || !inherits(.x, "grouped_df")) {
     stop(".x should be a grouped gen_tibble")
   }
+  # only the autosomal loci (and pseudo-autosomal regions) are used
+  # (see gt_chromosome_types())
+  .x <- .gt_autosomes_only(.x)
   type <- match.arg(type)
   size_unit <- match.arg(size_unit)
   fastest <- match.arg(fastest)
