@@ -102,6 +102,41 @@ loci_missingness(
 
 a vector of frequencies, one per locus
 
+## Details
+
+When a `gen_tibble` has loci on sex chromosomes or mtDNA (recognised
+from their names or declared with
+[`gt_set_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)),
+missingness follows sex-specific ploidy (matching PLINK's 0/2 coding of
+hemizygous calls):
+
+- **Autosomes and PAR:** all individuals are eligible; missing genotypes
+  are `NA`.
+
+- **X (or Z in ZW systems):** individuals of known sex are eligible (for
+  the heterogametic sex, males on X and females on Z, heterozygous
+  haploid calls are also counted as missing); individuals of unknown sex
+  (or without a `sex` column) are excluded from both the missing count
+  and the denominator (returning `0` counts and `NaN` rates when no
+  individuals are eligible), with an informative message.
+
+- **Y (or W in ZW systems):** only the heterogametic sex (males on Y,
+  females on W) is eligible (heterozygous haploid calls are counted as
+  missing); the homogametic sex and individuals of unknown sex are
+  excluded from both the missing count and the denominator. When no
+  individuals in a group (or dataset) are eligible, counts are `0` and
+  rates are `NaN` (as for empty groups).
+
+- **MT:** all individuals are eligible and haploid (heterozygous calls
+  are counted as missing), regardless of sex.
+
+Pass the `gen_tibble` (rather than its `genotypes` column alone) so that
+the `sex` column can be used on X, Y, Z and W; see
+[`indiv_sex_check()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_sex_check.md)
+to check or infer sex from sex-chromosome genotypes. To treat a sex
+chromosome or mtDNA as an autosome instead, declare it with
+[`gt_set_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md).
+
 ## Examples
 
 ``` r

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9023</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9024</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,6 +53,10 @@
 <div class="section level3">
 <h3 id="new-features-and-changes-development-version">New features and changes<a class="anchor" aria-label="anchor" href="#new-features-and-changes-development-version"></a></h3>
 <ul><li>
+<code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code>, <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code> and <code><a href="../reference/loci_missingness.html">loci_missingness()</a></code> (ungrouped and grouped) now use sex-specific ploidy on X, Y, Z and W (ignoring individuals with unknown sex, with a message) and haploid ploidy on MT</li>
+<li>
+<code><a href="../reference/gen_tibble.html">gen_tibble()</a></code> (unless <code>quiet = TRUE</code>), <code><a href="../reference/gt_chromosome_types.html">gt_set_chromosome_types()</a></code> and <code><a href="../reference/gt_as_vcf.html">gt_as_vcf()</a></code> now emit a message when sex chromosomes (X, Y, Z, W) are present and <code>sex</code> is missing or incomplete</li>
+<li>
 <code><a href="../reference/windows_pop_tajimas_d.html">windows_pop_tajimas_d()</a></code>, <code><a href="../reference/jackknife_pop_tajimas_d.html">jackknife_pop_tajimas_d()</a></code>, <code><a href="../reference/windows_pairwise_pop_fst.html">windows_pairwise_pop_fst()</a></code>, <code><a href="../reference/windows_nwise_pop_pbs.html">windows_nwise_pop_pbs()</a></code> and <code><a href="../reference/windows_stats_generic.html">windows_stats_generic()</a></code> are much faster on data with many chromosomes or contigs (e.g. RAD loci)</li>
 <li>filtering to autosomal loci in functions that assume diploid autosomes (e.g. <code><a href="../reference/indiv_het_obs.html">indiv_het_obs()</a></code>, <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>, <code><a href="../reference/pop_het_obs.html">pop_het_obs()</a></code>, <code><a href="../reference/qc_report_indiv.html">qc_report_indiv()</a></code>) is much faster on datasets with millions of loci and sex chromosomes or declared non-autosomal contigs</li>
 <li>

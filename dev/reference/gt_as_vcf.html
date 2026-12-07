@@ -15,7 +15,7 @@ memory."><meta property="og:image" content="https://evolecolgroup.github.io/tidy
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9023</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9024</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -109,7 +109,10 @@ pseudo-autosomal regions and on Y (or W), and those of all individuals on
 MT (and on Y or W if their sex is unknown). Heterozygous genotypes of
 hemizygous individuals are written as missing (<code>.</code>), as PLINK treats them
 as missing, with a message giving their number, and the genotypes of the
-homogametic sex on Y (or W) are written as missing.</p>
+homogametic sex on Y (or W) are written as missing. When sex chromosomes
+(X, Y, Z or W) are present and <code>sex</code> is missing or incomplete, a message is
+emitted noting that unknown-sex individuals' genotypes on X and Z are written
+as stored and those on Y and W are written as haploid (see above).</p>
     </div>
 
     <div class="section level2">
@@ -118,7 +121,7 @@ homogametic sex on Y (or W) are written as missing.</p>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Write a vcf file</span></span></span>
 <span class="r-in"><span><span class="va">example_gt</span> <span class="op"><a href="pipe.html">%&gt;%</a></span> <span class="fu">gt_as_vcf</span><span class="op">(</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "/tmp/RtmpgzzaRT/file229a5fbbf1f0.vcf"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "/tmp/RtmpU7BDbD/file23a858a8abea.vcf"</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

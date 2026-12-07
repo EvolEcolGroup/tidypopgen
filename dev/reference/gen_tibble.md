@@ -118,7 +118,9 @@ gen_tibble(
 
 - quiet:
 
-  provide information on the files used to store the data
+  if `TRUE`, suppress messages about the files used to store the data
+  and about missing `sex` information when sex chromosomes (X, Y, Z, W)
+  are detected.
 
 - parser:
 

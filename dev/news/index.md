@@ -4,6 +4,20 @@
 
 ### New features and changes
 
+- [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),
+  [`loci_maf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
+  and
+  [`loci_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_missingness.md)
+  (ungrouped and grouped) now use sex-specific ploidy on X, Y, Z and W
+  (ignoring individuals with unknown sex, with a message) and haploid
+  ploidy on MT
+- [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
+  (unless `quiet = TRUE`),
+  [`gt_set_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)
+  and
+  [`gt_as_vcf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_as_vcf.md)
+  now emit a message when sex chromosomes (X, Y, Z, W) are present and
+  `sex` is missing or incomplete
 - [`windows_pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_pop_tajimas_d.md),
   [`jackknife_pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/jackknife_pop_tajimas_d.md),
   [`windows_pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_pairwise_pop_fst.md),

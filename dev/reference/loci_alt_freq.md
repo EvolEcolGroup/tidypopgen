@@ -157,6 +157,43 @@ as many alleles as its ploidy (see
 [`indiv_ploidy()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_ploidy.md)),
 and pseudohaploids a single allele.
 
+When a `gen_tibble` has loci on sex chromosomes or mtDNA (recognised
+from their names or declared with
+[`gt_set_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)),
+allele counts follow sex-specific ploidy (matching PLINK's 0/2 coding of
+hemizygous calls):
+
+- **Autosomes and PAR:** unchanged (each individual contributes its full
+  ploidy).
+
+- **X (or Z in ZW systems):** the homogametic sex (females on X, males
+  on Z) contributes its full ploidy (two alleles for diploids); the
+  heterogametic sex (males on X, females on Z) is hemizygous and
+  contributes one allele (0/2 coded as 0/1 alt, heterozygous calls
+  treated as missing); individuals of unknown sex (or without a `sex`
+  column) are excluded (0 valid alleles; groups or datasets with no
+  eligible individuals return `NA`), with an informative message.
+
+- **Y (or W in ZW systems):** only the heterogametic sex (males on Y,
+  females on W) contributes one allele (heterozygous calls treated as
+  missing); the homogametic sex and individuals of unknown sex are
+  excluded (0 valid alleles; groups or datasets with no eligible
+  individuals return `NA`).
+
+- **MT:** all individuals are haploid (one allele each, heterozygous
+  calls treated as missing), regardless of sex.
+
+Pass the `gen_tibble` (rather than its `genotypes` column alone) so that
+the `sex` column can be used on X, Y, Z and W (for example, compute a
+mask with `loci_maf(dplyr::ungroup(gt)) > 0.2` before passing it to
+[`select_loci_if()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/select_loci_if.md),
+since `select_loci_if(loci_maf(genotypes) > 0.2)` only sees the bare
+`genotypes` column); see
+[`indiv_sex_check()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_sex_check.md)
+to check or infer sex from sex-chromosome genotypes. To treat a sex
+chromosome or mtDNA as an autosome instead, declare it with
+[`gt_set_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md).
+
 ## Examples
 
 ``` r

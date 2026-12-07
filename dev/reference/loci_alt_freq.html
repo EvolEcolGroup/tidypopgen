@@ -21,7 +21,7 @@ matrix."><meta property="og:image" content="https://evolecolgroup.github.io/tidy
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9023</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9024</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -215,6 +215,33 @@ its group, and "matrix" gives a list of two matrices, <code>n_alt</code> and
 polyploid or mixed-ploidy, grouped or not): each individual contributes as
 many alleles as its ploidy (see <code><a href="indiv_ploidy.html">indiv_ploidy()</a></code>), and pseudohaploids a
 single allele.</p>
+<p>When a <code>gen_tibble</code> has loci on sex chromosomes or mtDNA (recognised
+from their names or declared with <code><a href="gt_chromosome_types.html">gt_set_chromosome_types()</a></code>), allele
+counts follow sex-specific ploidy (matching PLINK's 0/2 coding of
+hemizygous calls):</p><ul><li><p><strong>Autosomes and PAR:</strong> unchanged (each individual contributes its full
+ploidy).</p></li>
+<li><p><strong>X (or Z in ZW systems):</strong> the homogametic sex (females on X, males on
+Z) contributes its full ploidy (two alleles for diploids); the
+heterogametic sex (males on X, females on Z) is hemizygous and
+contributes one allele (0/2 coded as 0/1 alt, heterozygous calls treated
+as missing); individuals of unknown sex (or without a <code>sex</code> column) are
+excluded (0 valid alleles; groups or datasets with no eligible
+individuals return <code>NA</code>), with an informative message.</p></li>
+<li><p><strong>Y (or W in ZW systems):</strong> only the heterogametic sex (males on Y,
+females on W) contributes one allele (heterozygous calls treated as
+missing); the homogametic sex and individuals of unknown sex are excluded
+(0 valid alleles; groups or datasets with no eligible individuals return
+<code>NA</code>).</p></li>
+<li><p><strong>MT:</strong> all individuals are haploid (one allele each, heterozygous calls
+treated as missing), regardless of sex.</p></li>
+</ul><p>Pass the <code>gen_tibble</code> (rather than its <code>genotypes</code> column alone) so that
+the <code>sex</code> column can be used on X, Y, Z and W (for example, compute a
+mask with <code>loci_maf(dplyr::ungroup(gt)) &gt; 0.2</code> before passing it to
+<code><a href="select_loci_if.html">select_loci_if()</a></code>, since <code>select_loci_if(loci_maf(genotypes) &gt; 0.2)</code> only
+sees the bare <code>genotypes</code> column); see <code><a href="indiv_sex_check.html">indiv_sex_check()</a></code> to check or
+infer sex from sex-chromosome genotypes. To treat a sex chromosome or
+mtDNA as an autosome instead, declare it with
+<code><a href="gt_chromosome_types.html">gt_set_chromosome_types()</a></code>.</p>
     </div>
 
     <div class="section level2">

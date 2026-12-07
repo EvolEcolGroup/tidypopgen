@@ -11,7 +11,7 @@ tidied tibble, a list, or a matrix."><meta property="og:image" content="https://
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9023</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9024</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -154,6 +154,33 @@ output is sorted or plotted.</p></dd>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>a vector of frequencies, one per locus</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>When a <code>gen_tibble</code> has loci on sex chromosomes or mtDNA (recognised
+from their names or declared with <code><a href="gt_chromosome_types.html">gt_set_chromosome_types()</a></code>),
+missingness follows sex-specific ploidy (matching PLINK's 0/2 coding of
+hemizygous calls):</p><ul><li><p><strong>Autosomes and PAR:</strong> all individuals are eligible; missing genotypes
+are <code>NA</code>.</p></li>
+<li><p><strong>X (or Z in ZW systems):</strong> individuals of known sex are eligible (for
+the heterogametic sex, males on X and females on Z, heterozygous haploid
+calls are also counted as missing); individuals of unknown sex (or
+without a <code>sex</code> column) are excluded from both the missing count and the
+denominator (returning <code>0</code> counts and <code>NaN</code> rates when no individuals are
+eligible), with an informative message.</p></li>
+<li><p><strong>Y (or W in ZW systems):</strong> only the heterogametic sex (males on Y,
+females on W) is eligible (heterozygous haploid calls are counted as
+missing); the homogametic sex and individuals of unknown sex are excluded
+from both the missing count and the denominator. When no individuals in a
+group (or dataset) are eligible, counts are <code>0</code> and rates are <code>NaN</code> (as
+for empty groups).</p></li>
+<li><p><strong>MT:</strong> all individuals are eligible and haploid (heterozygous calls are
+counted as missing), regardless of sex.</p></li>
+</ul><p>Pass the <code>gen_tibble</code> (rather than its <code>genotypes</code> column alone) so that
+the <code>sex</code> column can be used on X, Y, Z and W; see <code><a href="indiv_sex_check.html">indiv_sex_check()</a></code> to
+check or infer sex from sex-chromosome genotypes. To treat a sex
+chromosome or mtDNA as an autosome instead, declare it with
+<code><a href="gt_chromosome_types.html">gt_set_chromosome_types()</a></code>.</p>
     </div>
 
     <div class="section level2">
