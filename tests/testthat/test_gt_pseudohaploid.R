@@ -478,7 +478,7 @@ test_that("gt_pseudohaploid tests all the loci by default", {
     indiv_ploidy(gt_pseudohaploid(long_gt, n_cores = 1)),
     c(2, 1, 1)
   )
-  # the first 10,000 loci (the default before 1.1.0.9018) miss the
+  # the first 10,000 loci (the default until December 2026) miss the
   # heterozygote of "a", and "c", with no genotype among them, stays diploid
   expect_message(
     ph_10k <- gt_pseudohaploid(long_gt, test_n_loci = 10000),
