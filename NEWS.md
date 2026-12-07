@@ -2,6 +2,10 @@
 
 ## New features and changes
 
+* filtering to autosomal loci in functions that assume diploid autosomes (e.g.
+  `indiv_het_obs()`, `pairwise_king()`, `pop_het_obs()`, `qc_report_indiv()`)
+  is much faster on datasets with millions of loci and sex chromosomes or
+  declared non-autosomal contigs
 * `pop_global_stats()`, `pop_het_obs()`, `pop_het_exp()` and `pop_fis()` are
   faster and use less memory, especially with `by_locus = TRUE` and
   `include_global = TRUE` on datasets with millions of loci

@@ -91,5 +91,7 @@ show_loci.vctrs_bigSNP <- function(.x, ...) {
     value$big_index <- as.integer(big_index)
   }
   attr(.x, "loci") <- tibble::as_tibble(value)
+  # clear any cached autosomes-only marker now that the loci table changed
+  attr(.x, "autosomes_only") <- NULL
   .x
 }

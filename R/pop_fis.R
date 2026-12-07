@@ -74,7 +74,7 @@ pop_fis <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   method <- match.arg(method)
   if (method == "Nei87") {
     if (!is.null(allele_sharing_mat)) {

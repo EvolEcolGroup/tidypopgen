@@ -14,6 +14,19 @@
 # 2. sfs_project_cpp() projects the configurations of each spectrum (in
 #    parallel), which are then folded (if needed) in R by .sfs_fold().
 
+# loci columns needed by the SFS functions after filtering to autosomes: only
+# big_index unless unfolded spectra are polarised with an ancestral allele
+.sfs_autosome_cols <- function(ancestral = NULL, folded = FALSE) {
+  if (is.null(ancestral) || isTRUE(folded)) {
+    return("big_index")
+  }
+  cols <- c("big_index", "allele_ref", "allele_alt")
+  if (is.character(ancestral) && length(ancestral) == 1L) {
+    cols <- unique(c(cols, ancestral))
+  }
+  cols
+}
+
 #' The genotypes and groups used to compute site frequency spectra
 #'
 #' @param .x a gen_tibble (grouped or not), or a vctrs_bigSNP

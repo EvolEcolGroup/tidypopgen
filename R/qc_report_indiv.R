@@ -61,7 +61,7 @@ qc_report_indiv.gen_tbl <- function(.x, kings_threshold = NULL,
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   rlang::check_dots_empty()
 
   if (show_ploidy(.x) == -2) {
@@ -134,7 +134,7 @@ qc_report_indiv.grouped_gen_tbl <- function(.x, kings_threshold = NULL,
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   rlang::check_dots_empty()
 
   if (show_ploidy(.x) == -2) {

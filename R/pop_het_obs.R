@@ -71,7 +71,7 @@ pop_het_obs <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   stopifnot_gen_tibble(.x)
   stopifnot_no_pseudohaploid(.x)
   # keep the diploid path on the kernel shared with

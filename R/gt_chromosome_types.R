@@ -136,6 +136,8 @@ gt_set_chromosome_types <- function(.x, types = NULL, chr_set = NULL,
       types = declared, par = par, chr_set = chr_set
     )
   }
+  # clear any cached autosomes-only marker now that chromosome types changed
+  attr(.x$genotypes, "autosomes_only") <- NULL
   .x
 }
 
@@ -551,44 +553,47 @@ int_chromosome_types <- function(.x) {
   res
 }
 
-# for the loci of .x (a genotypes column), whether each is autosomal (or in
-# a pseudo-autosomal region), with the types of the other loci as attribute
-# "left_out", or NULL if they all are autosomal. Most gen_tibbles have
-# no chromosome of another type, which is checked first on the levels of the
-# chromosomes (or on the cached codes of integer chromosomes), so that the
-# type of each locus is only found when it is needed
-autosomal_loci <- function(.x) {
-  chr_types <- attr(.x, "chr_types")
-  chromosome <- attr(.x, "loci")$chromosome
-  keep_codes <- match(autosomal_types, chromosome_type_levels)
-  if (is.factor(chromosome)) {
-    # the levels of other types (found without vectors as long as the
-    # levels, which can be millions, e.g. the contigs of RAD loci)
-    level_types <- chromosome_name_special_types(levels(chromosome), chr_types)
-    other <- level_types$index[!level_types$type %in% keep_codes]
-    # (levels of other types may be unused, e.g. after selecting loci)
-    if ((length(other) == 0) ||
-          !any(tabulate(chromosome, nbins = nlevels(chromosome))[other] > 0)) {
-      return(NULL)
+# mark a gen_tibble or genotypes column as already restricted to autosomal
+# loci, optionally replacing its loci table (used by .gt_autosomes_only() so
+# nested calls skip re-checking chromosome types)
+.set_autosomes_only <- function(.x, loci = NULL) {
+  if (inherits(.x, "vctrs_bigSNP")) {
+    if (!is.null(loci)) {
+      attr(.x, "loci") <- loci
     }
-  } else if (is_int_column(chromosome) && (length(chr_types$types) == 0)) {
-    special <- int_chromosome_types(.x)
-    other_codes <- special$code[!special$type %in% keep_codes]
-    # (without codes of other types, the loci are not checked)
-    if ((length(other_codes) == 0) || !any(chromosome %in% other_codes)) {
-      return(NULL)
+    attr(.x, "autosomes_only") <- TRUE
+    return(.x)
+  }
+  geno <- .x[["genotypes"]]
+  if (!is.null(loci)) {
+    attr(geno, "loci") <- loci
+  }
+  attr(geno, "autosomes_only") <- TRUE
+  # replace the column on the underlying list so dplyr's `$<-.grouped_df` does
+  # not recompute groups and drop empty groups (e.g. filter(.preserve = TRUE))
+  attrs <- attributes(.x)
+  .x <- unclass(.x)
+  .x[["genotypes"]] <- geno
+  attributes(.x) <- attrs
+  .x
+}
+
+# loci columns needed by windows_*(), jackknife_*() and bootstrap_*()
+# functions for a given size_unit (handles default vector arguments and
+# partial matching safely by falling back to all four numeric/factor columns)
+.block_autosome_cols <- function(size_unit) {
+  if (is.character(size_unit) && length(size_unit) >= 1L) {
+    if (identical(size_unit[1L], "snp")) {
+      return(c("big_index", "chromosome"))
+    }
+    if (identical(size_unit[1L], "bp")) {
+      return(c("big_index", "chromosome", "position"))
+    }
+    if (identical(size_unit[1L], "cM")) {
+      return(c("big_index", "chromosome", "genetic_dist"))
     }
   }
-  types <- loci_type_index(.x)
-  # (a lookup by type code: faster than %in% on millions of loci)
-  keep <- (seq_along(chromosome_type_levels) %in% keep_codes)[types]
-  if (all(keep)) {
-    return(NULL)
-  }
-  # the types of the loci that are left out (for the message of
-  # .gt_autosomes_only(), without finding the types of all loci again)
-  attr(keep, "left_out") <- types[!keep]
-  keep
+  c("big_index", "chromosome", "position", "genetic_dist")
 }
 
 # the gen_tibble (or genotypes column) .x restricted to its autosomal loci
@@ -596,8 +601,15 @@ autosomal_loci <- function(.x) {
 # of loci that are left out, for the functions that assume that loci are on
 # diploid autosomes (as PLINK does for, e.g., KING); .x is returned as it is
 # if all its loci are autosomal (or if it is not a gen_tibble, e.g. the
-# name of a file, which is left to the caller)
-.gt_autosomes_only <- function(.x) {
+# name of a file, which is left to the caller).
+#
+# When `loci_cols` is given (e.g. "big_index" for C++ kernels that only read
+# .gt_fbm_cols(.x), or c("big_index", "chromosome", "position") for windowed
+# analyses), only those columns of the loci table are sliced when loci are
+# dropped, avoiding copying tens of millions of strings and triggering GC
+# sweeps; for `loci_cols = "big_index"`, the kept big_index values are
+# extracted directly in C++ without allocating a row-index vector.
+.gt_autosomes_only <- function(.x, loci_cols = NULL) {
   if (inherits(.x, "vctrs_bigSNP")) {
     geno <- .x
   } else if (is.data.frame(.x) && ("genotypes" %in% names(.x)) &&
@@ -606,30 +618,165 @@ autosomal_loci <- function(.x) {
   } else {
     return(.x)
   }
-  keep <- autosomal_loci(geno)
-  if (is.null(keep)) {
+  # already restricted to autosomal loci by an outer caller
+  if (isTRUE(attr(geno, "autosomes_only"))) {
     return(.x)
   }
-  if (!any(keep)) {
+  loci <- attr(geno, "loci")
+  chromosome <- loci$chromosome
+  if (length(chromosome) == 0L) {
+    return(.set_autosomes_only(.x))
+  }
+  chr_types <- attr(geno, "chr_types")
+  keep_codes <- match(autosomal_types, chromosome_type_levels)
+  # find the (typically few) chromosome codes that are not autosomal or PAR,
+  # without allocating vectors as long as the loci table or chromosome levels
+  if (is.factor(chromosome)) {
+    lvls <- levels(chromosome)
+    special <- chromosome_name_special_types(lvls, chr_types)
+    other_idx <- which(!special$type %in% keep_codes)
+    if (length(other_idx) == 0L) {
+      return(.set_autosomes_only(.x))
+    }
+    chr_codes <- unclass(chromosome)
+    other_codes <- special$index[other_idx]
+    other_types <- special$type[other_idx]
+    other_names <- lvls[other_codes]
+  } else if (is_int_column(chromosome) && (length(chr_types$types) == 0L)) {
+    special <- int_chromosome_types(geno)
+    other_idx <- which(!special$type %in% keep_codes)
+    if (length(other_idx) == 0L) {
+      return(.set_autosomes_only(.x))
+    }
+    chr_codes <- chromosome
+    other_codes <- special$code[other_idx]
+    other_types <- special$type[other_idx]
+    other_names <- special$name[other_idx]
+  } else {
+    chr <- chromosome_index(geno, chromosome)
+    special <- chromosome_name_special_types(chr$names, chr_types)
+    other_idx <- which(!special$type %in% keep_codes)
+    if (length(other_idx) == 0L) {
+      return(.set_autosomes_only(.x))
+    }
+    chr_codes <- chr$index
+    other_codes <- special$index[other_idx]
+    other_types <- special$type[other_idx]
+    other_names <- chr$names[other_codes]
+  }
+
+  # pseudo-autosomal regions (only relevant when a chromosome of type X is
+  # among the non-autosomal chromosomes)
+  x_code <- match("X", chromosome_type_levels)
+  par <- chr_types$par
+  par_start <- numeric(0)
+  par_end <- numeric(0)
+  par_chr_code <- integer(0)
+  position <- NULL
+  if (!is.null(par) && any(other_types == x_code)) {
+    x_mask <- other_types == x_code
+    x_codes <- other_codes[x_mask]
+    x_names <- other_names[x_mask]
+    for (i in seq_len(nrow(par))) {
+      if (is.na(par$chromosome[i])) {
+        par_start <- c(par_start, par$start[i])
+        par_end <- c(par_end, par$end[i])
+        par_chr_code <- c(par_chr_code, NA_integer_)
+      } else {
+        matched <- x_codes[x_names == par$chromosome[i]]
+        if (length(matched) > 0L) {
+          par_start <- c(par_start, rep(par$start[i], length(matched)))
+          par_end <- c(par_end, rep(par$end[i], length(matched)))
+          par_chr_code <- c(par_chr_code, matched)
+        }
+      }
+    }
+    if (length(par_start) > 0L) {
+      position <- loci$position
+      if (!is.numeric(position)) {
+        position <- as.numeric(position)
+      }
+    }
+  }
+
+  # when the caller only needs big_index, extract it directly in C++ without
+  # allocating a row-index vector or slicing any other loci column
+  big_index_only <- identical(loci_cols, "big_index") &&
+    is.integer(loci$big_index) && is.null(attributes(loci$big_index))
+  res <- autosomal_filter_cpp(
+    chr = chr_codes,
+    other_codes = other_codes,
+    other_types = other_types,
+    x_code = x_code,
+    position_sexp = position,
+    par_start = par_start,
+    par_end = par_end,
+    par_chr_code = par_chr_code,
+    big_index_sexp = if (big_index_only) loci$big_index else NULL
+  )
+  if (is.null(res)) {
+    return(.set_autosomes_only(.x))
+  }
+  if (res$n_keep == 0) {
     stop(
       "there are no autosomal loci (this function only uses autosomes): ",
       "declare the chromosomes to use as autosomes with ",
       "gt_set_chromosome_types()"
     )
   }
-  left_out <- attr(keep, "left_out")
   message(
-    "Using autosomal loci only: ", length(left_out), " loci on ",
-    paste(chromosome_type_levels[sort(unique(left_out))], collapse = ", "),
+    "Using autosomal loci only: ", res$n_left_out, " loci on ",
+    paste(chromosome_type_levels[res$left_out_types], collapse = ", "),
     " are left out (see ?gt_chromosome_types)"
   )
-  loci <- vctrs::vec_slice(attr(geno, "loci"), which(keep))
-  if (inherits(.x, "vctrs_bigSNP")) {
-    attr(.x, "loci") <- loci
+  if (big_index_only) {
+    new_loci <- tibble::new_tibble(
+      list(big_index = res$big_index),
+      nrow = length(res$big_index)
+    )
   } else {
-    attr(.x$genotypes, "loci") <- loci
+    if (is.null(loci_cols)) {
+      cols <- unclass(loci)
+    } else {
+      cols <- unclass(loci)[intersect(loci_cols, names(loci))]
+    }
+    col_kind <- vapply(cols, function(col) {
+      if (!is.object(col) && is.null(attributes(col))) {
+        1L
+      } else if (
+        is.factor(col) &&
+          identical(class(col), "factor") &&
+          length(attributes(col)) == 2L
+      ) {
+        2L
+      } else {
+        0L
+      }
+    }, integer(1))
+    if (is.null(res$keep_idx)) {
+      sliced <- slice_loci_cols_cpp(
+        cols, col_kind, NULL,
+        keep_start = res$keep_start, keep_len = res$n_keep
+      )
+    } else {
+      sliced <- slice_loci_cols_cpp(cols, col_kind, res$keep_idx)
+    }
+    # columns with custom classes or extra attributes fall back to vctrs
+    fallback <- vapply(sliced, is.null, logical(1))
+    if (any(fallback)) {
+      idx_fallback <- if (is.null(res$keep_idx)) {
+        seq.int(res$keep_start, length.out = res$n_keep)
+      } else {
+        res$keep_idx
+      }
+      for (j in which(fallback)) {
+        sliced[[j]] <- vctrs::vec_slice(cols[[j]], idx_fallback)
+      }
+    }
+    names(sliced) <- names(cols)
+    new_loci <- tibble::new_tibble(sliced, nrow = res$n_keep)
   }
-  .x
+  .set_autosomes_only(.x, loci = new_loci)
 }
 
 # the declared types of chromosomes of two gen_tibbles that are bound

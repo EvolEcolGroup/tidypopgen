@@ -72,7 +72,7 @@ indiv_inbreeding.gen_tbl <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   stopifnot_has_genotypes(.x)
   # the matrix of allele sharing is computed from the whole gen_tibble (it is
   # labelled with its ids), then the genotypes column is handed over to its
@@ -105,7 +105,7 @@ indiv_inbreeding.vctrs_bigSNP <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   rlang::check_dots_empty()
   stopifnot_diploid(.x)
   if (is.null(allele_sharing_mat)) {
@@ -139,7 +139,7 @@ indiv_inbreeding.grouped_gen_tbl <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   rlang::check_dots_empty()
   stopifnot_diploid(.x)
   if (!is.null(allele_sharing_mat)) {

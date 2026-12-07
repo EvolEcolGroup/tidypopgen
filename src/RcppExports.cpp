@@ -1007,6 +1007,40 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// autosomal_filter_cpp
+SEXP autosomal_filter_cpp(const IntegerVector& chr, const IntegerVector& other_codes, const IntegerVector& other_types, int x_code, SEXP position_sexp, const NumericVector& par_start, const NumericVector& par_end, const IntegerVector& par_chr_code, SEXP big_index_sexp);
+RcppExport SEXP _tidypopgen_autosomal_filter_cpp(SEXP chrSEXP, SEXP other_codesSEXP, SEXP other_typesSEXP, SEXP x_codeSEXP, SEXP position_sexpSEXP, SEXP par_startSEXP, SEXP par_endSEXP, SEXP par_chr_codeSEXP, SEXP big_index_sexpSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type chr(chrSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type other_codes(other_codesSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type other_types(other_typesSEXP);
+    Rcpp::traits::input_parameter< int >::type x_code(x_codeSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type position_sexp(position_sexpSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type par_start(par_startSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type par_end(par_endSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type par_chr_code(par_chr_codeSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type big_index_sexp(big_index_sexpSEXP);
+    rcpp_result_gen = Rcpp::wrap(autosomal_filter_cpp(chr, other_codes, other_types, x_code, position_sexp, par_start, par_end, par_chr_code, big_index_sexp));
+    return rcpp_result_gen;
+END_RCPP
+}
+// slice_loci_cols_cpp
+List slice_loci_cols_cpp(const List& cols, const IntegerVector& col_kind, SEXP idx_sexp, R_xlen_t keep_start, R_xlen_t keep_len);
+RcppExport SEXP _tidypopgen_slice_loci_cols_cpp(SEXP colsSEXP, SEXP col_kindSEXP, SEXP idx_sexpSEXP, SEXP keep_startSEXP, SEXP keep_lenSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const List& >::type cols(colsSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type col_kind(col_kindSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type idx_sexp(idx_sexpSEXP);
+    Rcpp::traits::input_parameter< R_xlen_t >::type keep_start(keep_startSEXP);
+    Rcpp::traits::input_parameter< R_xlen_t >::type keep_len(keep_lenSEXP);
+    rcpp_result_gen = Rcpp::wrap(slice_loci_cols_cpp(cols, col_kind, idx_sexp, keep_start, keep_len));
+    return rcpp_result_gen;
+END_RCPP
+}
 // tajimas_d_window_sums_cpp
 List tajimas_d_window_sums_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool is_pseudohaploid, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, int ncores, int block_size);
 RcppExport SEXP _tidypopgen_tajimas_d_window_sums_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP is_pseudohaploidSEXP, SEXP locus_firstSEXP, SEXP locus_lastSEXP, SEXP n_windowsSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP) {
@@ -1233,6 +1267,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_which_in_cpp", (DL_FUNC) &_tidypopgen_which_in_cpp, 2},
     {"_tidypopgen_any_duplicated_strings_cpp", (DL_FUNC) &_tidypopgen_any_duplicated_strings_cpp, 1},
     {"_tidypopgen_chromosome_name_candidates_cpp", (DL_FUNC) &_tidypopgen_chromosome_name_candidates_cpp, 3},
+    {"_tidypopgen_autosomal_filter_cpp", (DL_FUNC) &_tidypopgen_autosomal_filter_cpp, 9},
+    {"_tidypopgen_slice_loci_cols_cpp", (DL_FUNC) &_tidypopgen_slice_loci_cols_cpp, 5},
     {"_tidypopgen_tajimas_d_window_sums_cpp", (DL_FUNC) &_tidypopgen_tajimas_d_window_sums_cpp, 12},
     {"_tidypopgen_vcf_gt_dosages_cpp", (DL_FUNC) &_tidypopgen_vcf_gt_dosages_cpp, 3},
     {"_tidypopgen_merge_sites_new", (DL_FUNC) &_tidypopgen_merge_sites_new, 3},

@@ -93,7 +93,7 @@ indiv_het_obs.vctrs_bigSNP <- function(.x, as_counts = FALSE,
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   rlang::check_dots_empty()
   stopifnot_no_pseudohaploid(.x)
   # get the FBM
