@@ -670,3 +670,34 @@ test_that("autosome filter handles non-contiguous loci, PARs, ints & extras", {
   expect_identical(names(res_ho), c("pop1", "pop2"))
   expect_true(is.nan(res_ho[["pop2"]]))
 })
+
+test_that("chromosome_name_candidates_cpp filters short ASCII contig names", {
+  names_in <- c(
+    "contig_1", "contig_999999", "chr1", "chr_1", "chromosome_1",
+    "chrchromosome_X", "chromosome_", "PAR3", "0MT", "cX",
+    "x", "CHR_Y", "chrZ", "ChromosomeW", "chromosome_par1", "chromosomePAR2",
+    "chr_0m", "MT", "m", "XY", "chr_par", "caf\u00e9", NA_character_
+  )
+  cands <- chromosome_name_candidates_cpp(names_in, 15L, c("contig_999999"))
+  expect_identical(
+    names_in[cands],
+    c(
+      "contig_999999",
+      "x", "CHR_Y", "chrZ", "ChromosomeW", "chromosome_par1", "chromosomePAR2",
+      "chr_0m", "MT", "m", "XY", "chr_par", "caf\u00e9"
+    )
+  )
+  # recognised types agree with the full R path
+  sp <- chromosome_name_special_types(
+    names_in,
+    list(types = c(contig_999999 = "X"))
+  )
+  expect_identical(
+    names_in[sp$index],
+    c(
+      "contig_999999",
+      "x", "CHR_Y", "chrZ", "ChromosomeW", "chromosome_par1", "chromosomePAR2",
+      "chr_0m", "MT", "m", "XY", "chr_par"
+    )
+  )
+})

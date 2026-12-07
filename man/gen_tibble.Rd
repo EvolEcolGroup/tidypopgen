@@ -94,7 +94,9 @@ appearing more than once). If FALSE, an error will be thrown if duplicated
 loci are found. These validations run before backing files are saved.
 Default is FALSE.}
 
-\item{quiet}{provide information on the files used to store the data}
+\item{quiet}{if \code{TRUE}, suppress messages about the files used to store the
+data and about missing \code{sex} information when sex chromosomes (X, Y, Z, W)
+are detected.}
 
 \item{parser}{the name of the parser used for \emph{VCF}, either "cpp" to use a
 fast C++ parser (the default), or "vcfR" to use the R package \code{vcfR}. The

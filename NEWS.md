@@ -2,6 +2,12 @@
 
 ## New features and changes
 
+* `loci_alt_freq()`, `loci_maf()` and `loci_missingness()` (ungrouped and
+  grouped) now use sex-specific ploidy on X, Y, Z and W (ignoring individuals
+  with unknown sex, with a message) and haploid ploidy on MT
+* `gen_tibble()` (unless `quiet = TRUE`), `gt_set_chromosome_types()` and
+  `gt_as_vcf()` now emit a message when sex chromosomes (X, Y, Z, W) are
+  present and `sex` is missing or incomplete
 * `windows_pop_tajimas_d()`, `jackknife_pop_tajimas_d()`,
   `windows_pairwise_pop_fst()`, `windows_nwise_pop_pbs()` and
   `windows_stats_generic()` are much faster on data with many chromosomes or

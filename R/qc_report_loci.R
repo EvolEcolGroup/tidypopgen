@@ -133,7 +133,8 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
     n_groups <- 1L
   }
   code256 <- geno_fbm$code256
-  if (all(is.na(code256) | code256 %in% c(0, 1, 2)) && nrow(.x) > 1) {
+  if (all(is.na(code256) | code256 %in% c(0, 1, 2)) && nrow(.x) > 1 &&
+        is.null(non_autosomal_locus_types(.x$genotypes))) {
     # a single pass over the genotypes (openMP is used for parallelisation)
     qc_stats <- loci_qc_cpp(
       BM = geno_fbm,
@@ -148,10 +149,12 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
       block_size = bigstatsr::block_size(nrow(.x), 1)
     )
   } else {
-    # compute each statistic separately
+    # compute each statistic separately (pass the ungrouped gen_tibble so sex
+    # metadata is preserved on X/Y/Z/W and ungrouped methods are dispatched)
+    ungrouped <- dplyr::ungroup(.x)
     qc_stats <- list(
-      maf = loci_maf(.x$genotypes, n_cores = n_cores),
-      missingness = loci_missingness(.x$genotypes, n_cores = n_cores)
+      maf = loci_maf(ungrouped, n_cores = n_cores),
+      missingness = loci_missingness(ungrouped, n_cores = n_cores)
     )
     if (hwe) {
       if (inherits(.x, "grouped_df")) {

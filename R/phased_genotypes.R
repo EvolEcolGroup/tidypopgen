@@ -53,6 +53,9 @@ gen_tibble_haplotypes <- function(x, indiv_meta, loci, ploidy, valid_alleles,
   fbm$save()
   attr(x_gt$genotypes, "fbm_md5sum") <- tools::md5sum(fbm$rds)
   gt_save(x_gt, quiet = quiet)
+  if (!quiet) {
+    .gt_message_incomplete_sex(x_gt)
+  }
   x_gt
 }
 
