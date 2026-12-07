@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9019</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9020</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,6 +53,8 @@
 <div class="section level3">
 <h3 id="new-features-and-changes-development-version">New features and changes<a class="anchor" aria-label="anchor" href="#new-features-and-changes-development-version"></a></h3>
 <ul><li>
+<code><a href="../reference/gt_pcadapt.html">gt_pcadapt()</a></code> speeds up the robust Mahalanobis distance reweighting, genomic control, and OGK scale passes on large datasets with millions of loci</li>
+<li>
 <code>gt_pca(method = "partial")</code> gains <code>pseudohaploid_diag = c("half", "none")</code> (default <code>"half"</code>, matching GCTA’s unbiased diagonal summand for 0/2 genotypes; diploid-only PCAs are unchanged)</li>
 <li>
 <code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code> and <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code> accept pseudohaploid individuals (marked with <code><a href="../reference/gt_pseudohaploid.html">gt_pseudohaploid()</a></code>), with an r^2 that estimates that of diploid genotypes: PLINK’s r^2 of pseudohaploid genotypes is about a quarter of it, so that linked loci were rarely found</li>

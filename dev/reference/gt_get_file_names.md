@@ -40,6 +40,6 @@ example_gt <- load_example_gt("gen_tbl")
 
 # To retrieve the names of and paths to the .bk and .rds files use:
 gt_get_file_names(example_gt)
-#> [1] "/tmp/RtmpRbr7nR/file224f307ba1e6.rds"
-#> [2] "/tmp/RtmpRbr7nR/file224f307ba1e6.bk" 
+#> [1] "/tmp/RtmpU21UsX/file235d7f347ed4.rds"
+#> [2] "/tmp/RtmpU21UsX/file235d7f347ed4.bk" 
 ```

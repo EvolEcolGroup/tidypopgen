@@ -285,12 +285,12 @@ merged_gt <- gt_merge_vcfs(c(vcf_a, vcf_b),
 #> reading the genotypes of /home/runner/work/_temp/Library/tidypopgen/extdata/pop_a.vcf
 #> reading the genotypes of /home/runner/work/_temp/Library/tidypopgen/extdata/pop_b.vcf
 #> 
-#> gen_tibble saved to /tmp/RtmpRbr7nR/merged_224f5b05847b.gt
-#> using FBM RDS: /tmp/RtmpRbr7nR/merged_224f5b05847b.rds
-#> with FBM backing file: /tmp/RtmpRbr7nR/merged_224f5b05847b.bk
+#> gen_tibble saved to /tmp/RtmpU21UsX/merged_235d1d07b164.gt
+#> using FBM RDS: /tmp/RtmpU21UsX/merged_235d1d07b164.rds
+#> with FBM backing file: /tmp/RtmpU21UsX/merged_235d1d07b164.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpRbr7nR/merged_224f5b05847b.gt')
+#> gt_load('/tmp/RtmpU21UsX/merged_235d1d07b164.gt')
 merged_gt
 #> # A gen_tibble: 8 loci
 #> # A tibble:     8 × 2

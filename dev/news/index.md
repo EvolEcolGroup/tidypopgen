@@ -4,6 +4,9 @@
 
 ### New features and changes
 
+- [`gt_pcadapt()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pcadapt.md)
+  speeds up the robust Mahalanobis distance reweighting, genomic
+  control, and OGK scale passes on large datasets with millions of loci
 - `gt_pca(method = "partial")` gains
   `pseudohaploid_diag = c("half", "none")` (default `"half"`, matching
   GCTA’s unbiased diagonal summand for 0/2 genotypes; diploid-only PCAs

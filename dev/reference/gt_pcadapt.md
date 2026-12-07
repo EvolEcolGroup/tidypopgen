@@ -57,17 +57,16 @@ of the `k` principal components, their robust Mahalanobis distance (as
 [`bigutilsr::dist_ogk()`](https://rdrr.io/pkg/bigutilsr/man/covrob_ogk.html);
 with `k = 1`, the squared deviation of the t-score from the median of
 the t-scores of all the loci tested), and the genomic control of these
-statistics
-([`bigsnpr::snp_gc()`](https://privefl.github.io/bigsnpr/reference/snp_gc.html)).
+statistics (as
+[`bigsnpr::snp_gc()`](https://privefl.github.io/bigsnpr/reference/snp_gc.html)).
 tidypopgen computes them with its own code: the t-scores read each
 genotype once, and sum the scores only over the individuals with a
 genotype other than 0 and over those with a missing genotype (bigsnpr
-does 3 `k` multiply-adds for every genotype); the robust scales of the
-distance are computed in parallel, with faster medians. The distances
-are identical to bigutilsr's for the same t-scores, and the t-scores
-equal bigsnpr's up to rounding (with the same compiler, they are
-identical for loci without missing genotypes; with missing genotypes,
-their sums are made in another order).
+does 3 `k` multiply-adds for every genotype); the robust scales,
+reweighted Mahalanobis distances and genomic control are computed in
+parallel with fast single-pass medians and without intermediate
+full-size copies. The results match bigsnpr's up to floating-point
+rounding.
 
 The genotypes tested are those that the PCA was computed on:
 
