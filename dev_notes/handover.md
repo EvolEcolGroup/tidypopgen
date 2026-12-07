@@ -1,32 +1,27 @@
 # tidypopgen: handover
 
-Updated 2026-12-07 (manica01: branch `pseudohaploid_all_loci` pushed, PR
-#279, task 2; `dev` now also has #275-#277, at 1.1.0.9024.
-laptopX1gen14 and manica01: PRs #270–#274 merged into
-`dev`, now 1.1.0.9021; PR #275 `speed_autosome_filter` open; three remaining
-ready branches — `speed_windows_tajima`, `sex_chromosomes_phase2`,
-`sex_check_assign_fix` — queued for PRs right after #275 merges). 1.1.0 is on
-CRAN (27 Nov, tag `v1.1.0`; `main` is the release, #249). Note:
-`package_split.md`, `test_times_2026-11.md` and `article_timings/` remain only
-on `split_plan`. For the next session: read this and `summary.md` first.
-History is in `progress.md`; designs are in the topic documents listed in
-`README.md`.
+Updated 2026-12-07 (manica01): `dev` is 1.1.0.9024 with PRs #270-#277
+merged; PRs #278 (`sex_check_assign_fix`) and #279 (`pseudohaploid_all_loci`)
+are open (tasks 1 and 2). 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`; `main` is
+the release, #249). Note: `package_split.md`, `test_times_2026-11.md` and
+`article_timings/` remain only on `split_plan`. For the next session: read
+this and `summary.md` first. History is in `progress.md`; designs are in the
+topic documents listed in `README.md`.
 
 ## Branches
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
 | `pseudohaploid_all_loci` | `gt_pseudohaploid()` tests all the autosomal loci by default, takes `n_cores`, and says how many individuals stay diploid for lack of genotypes (`dev_notes/pseudohaploid_detection.md`); 1.1.0.9025, `origin/dev` merged in on 7 Dec (after #277) | `dev` at `eb35e82b` | yes | open (#279) |
-| `speed_autosome_filter` | Avoid loci-table copy in `.gt_autosomes_only()` (up to 6.1x on SGDP, 7.7x on declared RAD, identical digests; `dev_notes/speed_many_loci.md`; **PR #275 open**) | `dev` | yes | open (#275) |
-| `speed_windows_tajima` | C++ window/chromosome/jackknife builders + parallel Tajima's D stats (667/667 `identical()` checks, 944 tests, laptop `-O2` 17.7–29.4x on 750k contigs & 1.6–5.4x on 22 chroms; `ca32aef2`, `dev_notes/speed_windows_tajima.md`) | `dev` at `6e930c64` | yes | queued (after #275) |
-| `sex_chromosomes_phase2` | Phase 2 step 1: sex-aware `loci_alt_freq()`, `loci_maf()`, `loci_missingness()` on X/Y/Z/W/MT; unknown sex excluded on X/Z+Y/W with alerts; `ascii_is_recognised_chr()` 75x RAD contig-name fix; laptop `-O2` + `perf stat` `1.001x` instructions on autosomes (`736a04ca`) | `dev` at `6e930c64` | yes | queued (after #275) |
-| `sex_check_assign_fix` | Extended `indiv_sex_check()` coherence diagnostics + new `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests, `758f89bb`) | `dev` at `eb35e82b` | yes | queued (after #275) |
+| `sex_check_assign_fix` | Extended `indiv_sex_check()` coherence diagnostics + new `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests, `758f89bb`) | `dev` at `eb35e82b` | yes | open (#278) |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
 
 (Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
-`pca_pseudohaploid_diag` #272, `speed_pcadapt_tail` #273, `speed_by_locus` #274.
+`pca_pseudohaploid_diag` #272, `speed_pcadapt_tail` #273, `speed_by_locus` #274,
+`speed_autosome_filter` #275, `speed_windows_tajima` #276,
+`sex_chromosomes_phase2` #277.
 Remaining 4 worktrees live on `laptopX1gen14` under
 `~/project_temp/claude/tidypopgen/wt_<branch>`; `-O2` libraries and benchmark
 results live on `manica01` under
@@ -34,13 +29,15 @@ results live on `manica01` under
 
 ## Next tasks
 
-### 1. **P2** [review] Merge PR #275, then open PRs for the remaining three ready branches
+### 1. **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`)
 
-- **Open now:** PR #275 (`speed_autosome_filter`, CI running).
-- **Queued right after #275 merges** (rebase each onto `origin/dev`, bump `Version` sequentially, regenerate `RcppExports` if needed, open PR):
-  - `speed_windows_tajima` (`ca32aef2`): `dev_notes/speed_windows_tajima.md` (laptop `-O2` A B B A A B: 17.7–29.4x on 750k contigs, 1.6–5.4x on 22 chroms, all identical; 667/667 parity checks).
-  - `sex_chromosomes_phase2` (`736a04ca`): `dev_notes/sex_chromosomes_phase2.md` (sex-aware `loci_alt_freq()`/`loci_maf()`/`loci_missingness()`, unknown sex excluded + alerts, `1.001x` instructions on autosomes, 75x RAD contig-name filter fix).
-  - `sex_check_assign_fix` (`758f89bb`): extended `indiv_sex_check()` coherence diagnostics, `gt_assign_sex()`, and `gt_fix_sex_genotypes()` (6,033 tests).
+- PRs #275 (`speed_autosome_filter`), #276 (`speed_windows_tajima`) and #277
+  (`sex_chromosomes_phase2`) are merged (`dev` 1.1.0.9024).
+- PR #278 (`758f89bb` and later): extended `indiv_sex_check()` coherence
+  diagnostics, `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests).
+- #278 and #279 both set 1.1.0.9025 and add NEWS items at the top: whichever
+  merges second merges `origin/dev` in, takes 1.1.0.9026, and keeps both
+  NEWS items.
 
 ### 2. **P2** [review] Review and merge PR #279 (`pseudohaploid_all_loci`)
 
