@@ -17,7 +17,8 @@
 #' `test_n_loci` loci is faster, but a diploid individual with few genotypes
 #' among them (e.g. a low-coverage ancient sample) may then have no
 #' heterozygote among them by chance, and is called pseudohaploid; an
-#' individual with no genotype among them is kept as diploid. ADMIXTOOLS 2
+#' individual with no genotype among them is kept as diploid, with a message.
+#' ADMIXTOOLS 2
 #' tests the first 1,000 loci (`extract_f2(adjust_pseudohaploid = TRUE)`).
 #'
 #' @param x a `gen_tibble` object
@@ -115,7 +116,8 @@ gt_pseudohaploid <- function(x, test_n_loci = NULL,
 #' @param x the gen_tibble
 #' @param n_test the number of loci being tested (`NULL` for all the loci)
 #' @param n_cores the number of cores
-#' @return a numeric vector of ploidy
+#' @return a numeric vector of ploidy (individuals with no genotype on the
+#'   tested loci are kept as diploid, with a message)
 #' @keywords internal
 #' @noRd
 identify_pseudohaploids <- function(x, n_test = NULL,
@@ -126,13 +128,32 @@ identify_pseudohaploids <- function(x, n_test = NULL,
   # select the first n_test loci only when fewer than all of them are tested
   # (selecting all the loci would copy the loci table for nothing, about half
   # a second with a million loci)
-  if (!is.null(n_test) && (n_test < count_loci(x))) {
+  subset_tested <- !is.null(n_test) && (n_test < count_loci(x))
+  if (subset_tested) {
     x <- select_loci(x, .sel_arg = dplyr::all_of(seq_len(n_test)))
   }
-  het_obs <- indiv_het_obs(dplyr::ungroup(x), n_cores = n_cores)
-  # individuals without heterozygotes are pseudohaploids (those without any
-  # genotype on the tested loci have a NaN heterozygosity, and stay diploid)
+  # count the heterozygous and the missing genotypes of each individual
+  counts <- indiv_het_obs(
+    dplyr::ungroup(x),
+    as_counts = TRUE,
+    n_cores = n_cores
+  )
+  # the number of tested loci genotyped in each individual
+  n_genotyped <- count_loci(x) - counts[, "na_n"]
+  # individuals without heterozygotes are pseudohaploids; those without any
+  # genotype on the tested loci can not be told apart, and stay diploid
   ploidy <- rep(2, nrow(x))
-  ploidy[het_obs == 0] <- 1
+  ploidy[(counts[, "het_n"] == 0) & (n_genotyped > 0)] <- 1
+  n_untested <- sum(n_genotyped == 0)
+  if (n_untested > 0) {
+    message(
+      n_untested,
+      if (n_untested == 1) " individual has" else " individuals have",
+      " no genotype on the ",
+      if (subset_tested) paste(count_loci(x), "loci tested") else "autosomes",
+      ", and ", if (n_untested == 1) "is" else "are", " kept as diploid",
+      if (subset_tested) " (test more loci with `test_n_loci`)"
+    )
+  }
   return(ploidy)
 }

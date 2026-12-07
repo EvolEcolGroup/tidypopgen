@@ -479,11 +479,25 @@ test_that("gt_pseudohaploid tests all the loci by default", {
     c(2, 1, 1)
   )
   # the first 10,000 loci (the default before 1.1.0.9018) miss the
-  # heterozygote of "a", and "c" has no genotype among them
-  expect_equal(
-    indiv_ploidy(gt_pseudohaploid(long_gt, test_n_loci = 10000)),
-    c(1, 1, 2)
+  # heterozygote of "a", and "c", with no genotype among them, stays diploid
+  expect_message(
+    ph_10k <- gt_pseudohaploid(long_gt, test_n_loci = 10000),
+    "1 individual has no genotype on the 10000 loci tested"
   )
+  expect_equal(indiv_ploidy(ph_10k), c(1, 1, 2))
+  # an individual with no genotype at all stays diploid too
+  no_geno_gt <- gen_tibble(
+    x = rbind(c(0, 2, 2, 0, 0, 2), rep(NA, 6), c(1, 0, 2, 0, 0, 2)),
+    loci = test_loci,
+    indiv_meta = test_indiv_meta[1:3, ],
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  expect_message(
+    ph_all <- gt_pseudohaploid(no_geno_gt),
+    "1 individual has no genotype on the autosomes, and is kept as diploid"
+  )
+  expect_equal(indiv_ploidy(ph_all), c(1, 2, 2))
   # the number of loci is NULL or a positive number
   expect_error(
     gt_pseudohaploid(long_gt, test_n_loci = 0),

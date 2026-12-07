@@ -42,7 +42,8 @@ are tested, which reads every genotype once. Testing only the first
 \code{test_n_loci} loci is faster, but a diploid individual with few genotypes
 among them (e.g. a low-coverage ancient sample) may then have no
 heterozygote among them by chance, and is called pseudohaploid; an
-individual with no genotype among them is kept as diploid. ADMIXTOOLS 2
+individual with no genotype among them is kept as diploid, with a message.
+ADMIXTOOLS 2
 tests the first 1,000 loci (\code{extract_f2(adjust_pseudohaploid = TRUE)}).
 }
 \examples{
