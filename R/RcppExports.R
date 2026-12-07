@@ -169,8 +169,8 @@ ped_to_fbm <- function(filename, BM, locus_names, na_strings, n_threads = 1L) {
     .Call(`_tidypopgen_ped_to_fbm`, filename, BM, locus_names, na_strings, n_threads)
 }
 
-pop_stats_dip_pseudo_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus_ho, by_locus_hs, by_locus_fis, by_locus_global, block_size, ncores) {
-    .Call(`_tidypopgen_pop_stats_dip_pseudo_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus_ho, by_locus_hs, by_locus_fis, by_locus_global, block_size, ncores)
+pop_stats_dip_pseudo_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus_ho, by_locus_hs, by_locus_fis, by_locus_global, block_size, ncores, include_global = FALSE, global_as_df = FALSE, compute_means = TRUE, stat_mode = 0L) {
+    .Call(`_tidypopgen_pop_stats_dip_pseudo_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus_ho, by_locus_hs, by_locus_fis, by_locus_global, block_size, ncores, include_global, global_as_df, compute_means, stat_mode)
 }
 
 read_bed_to_fbm <- function(filename, BM, tab, n_threads) {

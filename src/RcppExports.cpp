@@ -695,8 +695,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // pop_stats_dip_pseudo_cpp
-List pop_stats_dip_pseudo_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, size_t ngroups, const NumericVector& ploidy, bool by_locus_ho, bool by_locus_hs, bool by_locus_fis, bool by_locus_global, int block_size, int ncores);
-RcppExport SEXP _tidypopgen_pop_stats_dip_pseudo_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP by_locus_hoSEXP, SEXP by_locus_hsSEXP, SEXP by_locus_fisSEXP, SEXP by_locus_globalSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP) {
+List pop_stats_dip_pseudo_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, size_t ngroups, const NumericVector& ploidy, bool by_locus_ho, bool by_locus_hs, bool by_locus_fis, bool by_locus_global, int block_size, int ncores, bool include_global, bool global_as_df, bool compute_means, int stat_mode);
+RcppExport SEXP _tidypopgen_pop_stats_dip_pseudo_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP by_locus_hoSEXP, SEXP by_locus_hsSEXP, SEXP by_locus_fisSEXP, SEXP by_locus_globalSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP, SEXP include_globalSEXP, SEXP global_as_dfSEXP, SEXP compute_meansSEXP, SEXP stat_modeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -712,7 +712,11 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type by_locus_global(by_locus_globalSEXP);
     Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    rcpp_result_gen = Rcpp::wrap(pop_stats_dip_pseudo_cpp(BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus_ho, by_locus_hs, by_locus_fis, by_locus_global, block_size, ncores));
+    Rcpp::traits::input_parameter< bool >::type include_global(include_globalSEXP);
+    Rcpp::traits::input_parameter< bool >::type global_as_df(global_as_dfSEXP);
+    Rcpp::traits::input_parameter< bool >::type compute_means(compute_meansSEXP);
+    Rcpp::traits::input_parameter< int >::type stat_mode(stat_modeSEXP);
+    rcpp_result_gen = Rcpp::wrap(pop_stats_dip_pseudo_cpp(BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus_ho, by_locus_hs, by_locus_fis, by_locus_global, block_size, ncores, include_global, global_as_df, compute_means, stat_mode));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1209,7 +1213,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_pcadapt_subset_rows_cpp", (DL_FUNC) &_tidypopgen_pcadapt_subset_rows_cpp, 3},
     {"_tidypopgen_count_ped_individuals", (DL_FUNC) &_tidypopgen_count_ped_individuals, 2},
     {"_tidypopgen_ped_to_fbm", (DL_FUNC) &_tidypopgen_ped_to_fbm, 5},
-    {"_tidypopgen_pop_stats_dip_pseudo_cpp", (DL_FUNC) &_tidypopgen_pop_stats_dip_pseudo_cpp, 12},
+    {"_tidypopgen_pop_stats_dip_pseudo_cpp", (DL_FUNC) &_tidypopgen_pop_stats_dip_pseudo_cpp, 16},
     {"_tidypopgen_read_bed_to_fbm", (DL_FUNC) &_tidypopgen_read_bed_to_fbm, 4},
     {"_tidypopgen_read_packedancestry_to_fbm", (DL_FUNC) &_tidypopgen_read_packedancestry_to_fbm, 6},
     {"_tidypopgen_roh_sliding_cpp", (DL_FUNC) &_tidypopgen_roh_sliding_cpp, 17},

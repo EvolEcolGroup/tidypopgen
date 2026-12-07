@@ -1,5 +1,3 @@
-skip_if_not_installed("hierfstat")
-
 test_genotypes <- rbind(
   c(1, 1, 0, 1, 1, 0),
   c(2, 1, 0, NA, 0, 0),
@@ -30,6 +28,7 @@ test_gt <- gen_tibble(
 )
 
 test_that("pop_* basic stats functions work correctly", {
+  skip_if_not_installed("hierfstat")
   test_gt <- test_gt %>% dplyr::group_by(population)
   test_hier <- gt_as_hierfstat(test_gt)
   basic_hier <- hierfstat::basic.stats(test_hier)
@@ -307,6 +306,7 @@ test_that("pop_stats_dip_pseudo_cpp means are colMeans with infinite values", {
 })
 
 test_that("pop_global_stats handles a population with no data at a locus", {
+  skip_if_not_installed("hierfstat")
   set.seed(3)
   missing_genotypes <- matrix(
     sample(c(0, 1, 2), 12 * 30, replace = TRUE, prob = c(0.4, 0.35, 0.25)),
@@ -349,4 +349,270 @@ test_that("pop_global_stats handles a population with no data at a locus", {
     round(test_global_stats, 4),
     check.attributes = FALSE
   ))
+})
+
+test_that("by_locus and stat_mode outputs match full kernel on edge cases", {
+  set.seed(7)
+  # 3 populated groups (a, b, c) plus an empty group level ("empty")
+  pops <- factor(
+    rep(c("a", "b", "c"), times = c(4, 4, 2)),
+    levels = c("a", "b", "c", "empty")
+  )
+  n_ind <- length(pops)
+  n_loc <- 25L
+  gmat <- matrix(
+    sample(c(0, 1, 2), n_ind * n_loc, replace = TRUE),
+    nrow = n_ind
+  )
+  # locus 1: all missing
+  gmat[, 1] <- NA
+  # loci 2-6: only group "a" has data (infinite global stats)
+  gmat[pops != "a", 2:6] <- NA
+  # loci 7-11: only group "b" has data (infinities of opposite sign)
+  gmat[pops != "b", 7:11] <- NA
+  # locus 12: monomorphic (all 0)
+  gmat[, 12] <- 0
+  # locus 13: single individual with data in group "c"
+  gmat[pops == "c", 13] <- c(1, NA)
+
+  edge_gt <- gen_tibble(
+    x = gmat,
+    loci = data.frame(
+      name = paste0("rs", seq_len(n_loc)),
+      chromosome = 1L,
+      position = seq_len(n_loc) * 10L,
+      genetic_dist = as.double(rep(0, n_loc)),
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    indiv_meta = data.frame(
+      id = paste0("i", seq_len(n_ind)),
+      population = pops
+    ),
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  bits <- function(x) writeBin(as.double(x), raw())
+  stat_names <- c(
+    "Ho", "Hs", "Ht", "Dst", "Htp", "Dstp", "Fst", "Fstp", "Fis", "Dest"
+  )
+
+  # check both grouped (with empty group) and ungrouped, and single-locus
+  cases <- list(
+    grouped = dplyr::group_by(edge_gt, population, .drop = FALSE),
+    ungrouped = edge_gt,
+    one_locus = dplyr::group_by(
+      select_loci(edge_gt, .sel_arg = 1L),
+      population,
+      .drop = FALSE
+    )
+  )
+
+  for (case_gt in cases) {
+    groups <- if (inherits(case_gt, "grouped_df")) {
+      .group_info(case_gt)
+    } else {
+      list(n = 1L, ids = rep(0L, nrow(case_gt)), labels = "pop")
+    }
+    # reference from legacy STAT_ALL path with all matrices requested
+    ref <- pop_stats_dip_pseudo_cpp(
+      .gt_get_fbm(case_gt),
+      rowInd = .gt_fbm_rows(case_gt),
+      colInd = .gt_fbm_cols(case_gt),
+      groupIds = groups$ids,
+      ngroups = groups$n,
+      ploidy = indiv_ploidy(case_gt),
+      by_locus_ho = TRUE,
+      by_locus_hs = TRUE,
+      by_locus_fis = TRUE,
+      by_locus_global = TRUE,
+      block_size = 7L,
+      ncores = 1L
+    )
+    ref_df <- data.frame(ref$global)
+    names(ref_df) <- stat_names
+
+    # pop_global_stats by_locus = TRUE: exact class, attributes, and bits
+    g1 <- pop_global_stats(case_gt, by_locus = TRUE, n_cores = 1L)
+    g2 <- pop_global_stats(case_gt, by_locus = TRUE, n_cores = 2L)
+    expect_identical(g1, ref_df)
+    expect_identical(g1, g2)
+    expect_identical(
+      lapply(g1, bits),
+      lapply(ref_df, bits)
+    )
+    expect_identical(
+      pop_global_stats(case_gt, by_locus = FALSE, n_cores = 1L),
+      pop_global_stats(case_gt, by_locus = FALSE, n_cores = 2L)
+    )
+
+    # pop_het_obs, pop_het_exp, pop_fis: by_locus = TRUE/FALSE,
+    # include_global = FALSE/TRUE, n_cores = 1/2
+    for (inc_g in c(FALSE, TRUE)) {
+      ho1 <- pop_het_obs(
+        case_gt,
+        by_locus = TRUE, include_global = inc_g, n_cores = 1L
+      )
+      ho2 <- pop_het_obs(
+        case_gt,
+        by_locus = TRUE, include_global = inc_g, n_cores = 2L
+      )
+      ref_ho <- ref$ho
+      colnames(ref_ho) <- groups$labels
+      if (inc_g) {
+        global <- ref$global[, 1]
+        ref_ho <- cbind(ref_ho, global)
+      }
+      expect_identical(ho1, ref_ho)
+      expect_identical(bits(ho1), bits(ref_ho))
+      expect_identical(ho1, ho2)
+      expect_identical(
+        bits(pop_het_obs(
+          case_gt,
+          by_locus = FALSE, include_global = inc_g, n_cores = 1L
+        )),
+        bits(pop_het_obs(
+          case_gt,
+          by_locus = FALSE, include_global = inc_g, n_cores = 2L
+        ))
+      )
+
+      hs1 <- pop_het_exp(
+        case_gt,
+        by_locus = TRUE, include_global = inc_g, n_cores = 1L
+      )
+      hs2 <- pop_het_exp(
+        case_gt,
+        by_locus = TRUE, include_global = inc_g, n_cores = 2L
+      )
+      ref_hs <- ref$hs
+      colnames(ref_hs) <- groups$labels
+      if (inc_g) {
+        global <- ref$global[, 2]
+        ref_hs <- cbind(ref_hs, global)
+      }
+      expect_identical(hs1, ref_hs)
+      expect_identical(bits(hs1), bits(ref_hs))
+      expect_identical(hs1, hs2)
+      expect_identical(
+        bits(pop_het_exp(
+          case_gt,
+          by_locus = FALSE, include_global = inc_g, n_cores = 1L
+        )),
+        bits(pop_het_exp(
+          case_gt,
+          by_locus = FALSE, include_global = inc_g, n_cores = 2L
+        ))
+      )
+
+      fis1 <- pop_fis(
+        case_gt,
+        by_locus = TRUE, include_global = inc_g, n_cores = 1L
+      )
+      fis2 <- pop_fis(
+        case_gt,
+        by_locus = TRUE, include_global = inc_g, n_cores = 2L
+      )
+      ref_fis <- ref$fis
+      colnames(ref_fis) <- groups$labels
+      if (inc_g) {
+        global <- ref$global[, 9]
+        ref_fis <- cbind(ref_fis, global)
+      }
+      expect_identical(fis1, ref_fis)
+      expect_identical(bits(fis1), bits(ref_fis))
+      expect_identical(fis1, fis2)
+      expect_identical(
+        bits(pop_fis(
+          case_gt,
+          by_locus = FALSE, include_global = inc_g, n_cores = 1L
+        )),
+        bits(pop_fis(
+          case_gt,
+          by_locus = FALSE, include_global = inc_g, n_cores = 2L
+        ))
+      )
+    }
+  }
+})
+
+test_that("by_locus buffered path (>16 groups) matches full kernel", {
+  set.seed(11)
+  n_grp <- 20L
+  n_ind <- n_grp * 2L
+  n_loc <- 30L
+  gmat <- matrix(
+    sample(c(0, 1, 2, NA), n_ind * n_loc,
+      replace = TRUE, prob = c(0.4, 0.3, 0.2, 0.1)
+    ),
+    nrow = n_ind
+  )
+  gmat[, 1] <- NA
+  gt20 <- gen_tibble(
+    x = gmat,
+    loci = data.frame(
+      name = paste0("rs", seq_len(n_loc)),
+      chromosome = 1L,
+      position = seq_len(n_loc) * 10L,
+      genetic_dist = as.double(rep(0, n_loc)),
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    indiv_meta = data.frame(
+      id = paste0("i", seq_len(n_ind)),
+      population = rep(paste0("g", sprintf("%02d", seq_len(n_grp))), each = 2L)
+    ),
+    quiet = TRUE,
+    backingfile = tempfile()
+  ) |>
+    dplyr::group_by(population)
+
+  groups <- .group_info(gt20)
+  ref <- pop_stats_dip_pseudo_cpp(
+    .gt_get_fbm(gt20),
+    rowInd = .gt_fbm_rows(gt20),
+    colInd = .gt_fbm_cols(gt20),
+    groupIds = groups$ids,
+    ngroups = groups$n,
+    ploidy = indiv_ploidy(gt20),
+    by_locus_ho = TRUE,
+    by_locus_hs = TRUE,
+    by_locus_fis = TRUE,
+    by_locus_global = TRUE,
+    block_size = 7L,
+    ncores = 1L
+  )
+
+  # Exercises buffered memcpy path (n_out_cols = 20 or 21 > 16) with no_init
+  ho_g1 <- pop_het_obs(
+    gt20, by_locus = TRUE, include_global = TRUE, n_cores = 1L
+  )
+  ho_g2 <- pop_het_obs(
+    gt20, by_locus = TRUE, include_global = TRUE, n_cores = 2L
+  )
+  ref_ho <- ref$ho
+  colnames(ref_ho) <- groups$labels
+  global <- ref$global[, 1]
+  expect_identical(ho_g1, cbind(ref_ho, global))
+  expect_identical(ho_g1, ho_g2)
+
+  hs_g1 <- pop_het_exp(
+    gt20, by_locus = TRUE, include_global = TRUE, n_cores = 1L
+  )
+  hs_g2 <- pop_het_exp(
+    gt20, by_locus = TRUE, include_global = TRUE, n_cores = 2L
+  )
+  ref_hs <- ref$hs
+  colnames(ref_hs) <- groups$labels
+  global <- ref$global[, 2]
+  expect_identical(hs_g1, cbind(ref_hs, global))
+  expect_identical(hs_g1, hs_g2)
+
+  fis_g1 <- pop_fis(gt20, by_locus = TRUE, include_global = TRUE, n_cores = 1L)
+  fis_g2 <- pop_fis(gt20, by_locus = TRUE, include_global = TRUE, n_cores = 2L)
+  ref_fis <- ref$fis
+  colnames(ref_fis) <- groups$labels
+  global <- ref$global[, 9]
+  expect_identical(fis_g1, cbind(ref_fis, global))
+  expect_identical(fis_g1, fis_g2)
 })
