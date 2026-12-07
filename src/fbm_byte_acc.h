@@ -646,10 +646,45 @@ void dosage_sums(const FBMByteAcc& acc,
 // The same as dosage_sums(), over a subset of loci given by their 0-based
 // indices in `locus_indices`. finish(j, tot) receives the original locus
 // index j = locus_indices[idx].
+// Does raw FBM byte `b` represent a hard-called heterozygous genotype for a
+// hemizygous individual stored as 0 / stored_max (e.g. male on X, stored as
+// 0/2)?
+// - With integer-only code tables (CODE_012, CODE_IMPUTE_PRED, polyploid 0..p,
+//   phased codes), every decoded value strictly between 0 and stored_max is a
+//   heterozygous haploid call.
+// - With fractional dosage code tables (e.g. bigsnpr::CODE_DOSAGE, where bytes
+//   0..2 are hard calls 0/1/2, byte 3 is NA, bytes 4..6 are hard-imputed 0/1/2
+//   and bytes 7..207 are fractional dosages 0.00..2.00), only hard-called
+//   heterozygote bytes (0 < b < stored_max with code(b) == b, plus byte 5 in
+//   CODE_DOSAGE's hard-imputed 0/1/2 slot) are marked as heterozygous haploid
+//   calls; fractional dosage bytes (e.g. byte 107 decoding to 1.00) remain
+//   valid weighted dosages.
+inline bool is_hemizygous_het_byte(const FBMByteAcc& acc,
+                                   int b,
+                                   int stored_max,
+                                   bool int_codes) {
+  double x = acc.code(b);
+  if (!(x > -1)) return false;
+  if (int_codes) {
+    return x > 0.0 && x < static_cast<double>(stored_max);
+  }
+  if (b > 0 && b < stored_max && x == static_cast<double>(b)) {
+    return true;
+  }
+  if (stored_max == 2 && b == 5 &&
+      acc.code(0) == 0.0 && acc.code(1) == 1.0 && acc.code(2) == 2.0 &&
+      !(acc.code(3) > -1) &&
+      acc.code(4) == 0.0 && acc.code(5) == 1.0 && acc.code(6) == 2.0) {
+    return true;
+  }
+  return false;
+}
+
 template <class Finish, class BlockDone = NoBlockDone>
 void dosage_sums_indexed(const FBMByteAcc& acc,
                          const std::vector<size_t>& locus_indices,
                          const GroupedRows& grouped,
+                         const std::vector<double>& code_tables,
                          const std::vector<double>& weight,
                          const std::vector<double>& copies,
                          size_t ngroups,
@@ -667,8 +702,6 @@ void dosage_sums_indexed(const FBMByteAcc& acc,
     weight_sorted[k] = weight[grouped.order[k]];
     copies_sorted[k] = copies[grouped.order[k]];
   }
-  double code256[256];
-  for (int b = 0; b < 256; b++) code256[b] = acc.code(b);
   if (block_size < 1) block_size = 1;
 
   for (size_t i0 = 0; i0 < k_m; i0 += block_size) {
@@ -684,6 +717,7 @@ void dosage_sums_indexed(const FBMByteAcc& acc,
       for (size_t r = 0; r < runs.size(); r++) {
         const RowRun& run = runs[r];
         double* t = tot.data() + run.group * 2;
+        const double* code256 = code_tables.data() + run.lut * 256;
         for (size_t i = run.start; i < run.end; i++) {
           double x = code256[col[rows[i]]];
           if (x > -1) {
@@ -999,24 +1033,45 @@ void alt_valid_counts_by_class(const FBMByteAcc& acc,
       }
     } else {
       std::vector<double> sub_weight(sub_n), sub_copies(sub_n);
+      std::vector<int> sub_key(sub_n);
       for (size_t i = 0; i < sub_n; i++) {
         int mode = sub_mode[i];
         if (mode > 0) {
           sub_weight[i] = 1.0;
           sub_copies[i] = static_cast<double>(mode);
+          sub_key[i] = 0;
         } else if (mode == -1) {
           sub_weight[i] = 0.5;
           sub_copies[i] = 1.0;
+          sub_key[i] = 0;
         } else {
           sub_weight[i] = 1.0 / static_cast<double>(-mode);
           sub_copies[i] = 1.0;
+          sub_key[i] = mode;
         }
       }
-      std::vector<size_t> lut_ids(sub_n, 0);
+      // Build one 256-entry decoding table per distinct hemizygous key so that
+      // hard-called haploid heterozygotes are masked to NA while genuine
+      // fractional imputed dosages remain weighted.
+      std::vector<size_t> first;
+      std::vector<size_t> lut_ids = class_ids(sub_n, [&](size_t i, size_t k) {
+        return sub_key[i] == sub_key[k];
+      }, first);
+      std::vector<double> code_tables(256 * first.size());
+      for (size_t cls = 0; cls < first.size(); cls++) {
+        int key = sub_key[first[cls]];
+        for (int b = 0; b < 256; b++) {
+          if (key <= -2 && is_hemizygous_het_byte(acc, b, -key, int_codes)) {
+            code_tables[256 * cls + b] = NA_REAL;
+          } else {
+            code_tables[256 * cls + b] = acc.code(b);
+          }
+        }
+      }
       GroupedRows grouped(sub_rows, sub_groups, lut_ids,
                           std::numeric_limits<size_t>::max());
-      dosage_sums_indexed(acc, loci, grouped, sub_weight, sub_copies, ngroups,
-                          ncores, block_size,
+      dosage_sums_indexed(acc, loci, grouped, code_tables, sub_weight,
+                          sub_copies, ngroups, ncores, block_size,
                           [&](size_t j, const double* tot) {
                             for (size_t g = 0; g < ngroups; g++) {
                               finish(j, g, tot[2 * g], tot[2 * g + 1]);

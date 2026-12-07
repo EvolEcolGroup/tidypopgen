@@ -82,7 +82,8 @@ Notes:
 
 | Behaviour | PLINK 1.9 (`--freq`, `--missing`) | PLINK 2 (`--freq`, `--missing`) | tidypopgen (this branch) |
 |---|---|---|---|
-| Male on non-PAR X | 1 allele; het haploid -> missing | 1 allele; het haploid -> missing | Matches both |
+| Male on non-PAR X (`--freq`) | 1 allele; het haploid -> missing | 1 allele; het haploid -> missing | Matches both |
+| Male on non-PAR X (`--missing`) | 1 allele; het haploid -> missing only with `--set-hh-missing` | 1 allele; het haploid -> missing | Matches PLINK 1.9 `--set-hh-missing` and PLINK 2 |
 | Female on Y | Excluded from freq & missingness | Excluded from freq & missingness | Matches both |
 | MT | 1 allele for all; het -> missing | 1 allele for all; het -> missing | Matches both |
 | Unknown sex on X | Treated as female (diploid) | Treated as female (diploid); errors if no sex info at all | Excluded (`0`) + informative message (Andrea, 7 Dec 2026) |
@@ -118,8 +119,9 @@ Notes:
      noting this when X/Y/Z/W loci are present and `sex` is incomplete.
 4. **`NaN` for `loci_missingness()` when 0 individuals are eligible** (e.g.
    female-only group on Y, or all-unknown sex on X/Y), matching existing
-   empty-group `loci_missingness()` behaviour so `group_map()` and grouped
-   methods agree identically.
+   empty-group `loci_missingness()` behaviour. `group_map()` matches the
+   grouped methods when the callback's `.x` keeps `sex` (when grouping by
+   `sex`, pass `.keep = TRUE` since dplyr drops grouping columns by default).
 
 ## Open questions (`[decide]` / `[desktop]`)
 

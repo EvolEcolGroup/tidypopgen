@@ -869,4 +869,102 @@ test_that("gen_tibble() and gt_set_chromosome_types() alert on missing sex", {
   expect_no_message(
     gt_as_vcf(mt_nosex, file = tempfile(fileext = ".vcf"))
   )
+
+  # non-standard sex values must not make gen_tibble(quiet = FALSE) throw
+  meta_badsex <- data.frame(
+    id = c("i1", "i2"),
+    population = c("p1", "p1"),
+    sex = c("not recorded", "female")
+  )
+  gt_badsex <- gen_tibble(
+    geno,
+    loci = loci_xy, indiv_meta = meta_badsex,
+    backingfile = tempfile(), quiet = FALSE
+  )
+  expect_s3_class(gt_badsex, "gen_tbl")
+})
+
+test_that("CODE_DOSAGE masks hard het and keeps fractional dosage", {
+  # Two males on X:
+  # - locus 1: hard call 1 (byte 1) and hard call 2 (byte 2) -> byte 1 missing,
+  #   freq = 1/1 = 1, missingness = 1/2 = 0.5
+  # - locus 2: fractional dosage 1.00 (byte 107) and hard call 2 (byte 2) ->
+  #   both non-missing, alt = 0.5 + 1.0 = 1.5, valid = 2, freq = 0.75, miss = 0
+  loci <- data.frame(
+    name = c("x1", "x2"),
+    chromosome = c("X", "X"),
+    position = c(10000000L, 10000010L),
+    genetic_dist = c(0, 0),
+    allele_ref = c("A", "A"),
+    allele_alt = c("G", "G")
+  )
+  meta <- data.frame(
+    id = c("m1", "m2"),
+    population = c("p1", "p1"),
+    sex = c("male", "male")
+  )
+  gt <- gen_tibble(
+    matrix(c(1L, 2L, 0L, 2L), nrow = 2),
+    loci = loci, indiv_meta = meta,
+    backingfile = tempfile(), quiet = TRUE
+  )
+  fbm <- .gt_get_fbm(gt)
+  fbm$code256 <- bigsnpr::CODE_DOSAGE
+  # store fractional dosage 1.00 (byte 107 in CODE_DOSAGE) at row 1, col 2
+  raw_fbm <- bigstatsr::FBM(
+    nrow = nrow(fbm), ncol = ncol(fbm), type = "raw",
+    backingfile = sub("\\.bk$", "", fbm$backingfile), create_bk = FALSE
+  )
+  raw_fbm[1, 2] <- as.raw(107L)
+
+  expect_equal(loci_alt_freq(gt), c(1.0, 0.75))
+  expect_equal(
+    loci_alt_freq(gt, as_counts = TRUE),
+    cbind(n_alt = c(1.0, 1.5), n_valid = c(1, 2))
+  )
+  expect_equal(loci_missingness(gt), c(0.5, 0.0))
+  expect_equal(loci_missingness(gt, as_counts = TRUE), c(1, 0))
+})
+
+test_that("qc_report_loci() matches sex-aware MAF and missingness", {
+  loci <- data.frame(
+    name = c("a1", "x1", "y1", "m1"),
+    chromosome = c("1", "X", "Y", "MT"),
+    position = c(1000L, 10000000L, 1000L, 100L),
+    genetic_dist = rep(0, 4),
+    allele_ref = rep("A", 4),
+    allele_alt = rep("G", 4)
+  )
+  meta <- data.frame(
+    id = c("f1", "m1", "m2"),
+    population = c("p1", "p1", "p2"),
+    sex = c("female", "male", "male")
+  )
+  geno <- matrix(
+    c(
+      0L, 2L, 1L,
+      2L, 1L, 0L,
+      0L, 2L, 0L,
+      2L, 1L, 0L
+    ),
+    nrow = 3
+  )
+  gt <- gen_tibble(
+    geno,
+    loci = loci, indiv_meta = meta,
+    backingfile = tempfile(), quiet = TRUE
+  )
+  # multi-individual (previously took autosomal-only loci_qc_cpp)
+  qc <- qc_report_loci(gt, hwe = FALSE)
+  expect_equal(qc$maf, loci_maf(gt))
+  expect_equal(qc$missingness, loci_missingness(gt))
+  # grouped gen_tibble
+  qc_g <- qc_report_loci(dplyr::group_by(gt, population), hwe = FALSE)
+  expect_equal(qc_g$maf, loci_maf(gt))
+  expect_equal(qc_g$missingness, loci_missingness(gt))
+  # single known-sex male fallback
+  gt1 <- gt[2, ]
+  qc1 <- qc_report_loci(gt1, hwe = FALSE)
+  expect_equal(qc1$maf, loci_maf(gt1))
+  expect_equal(qc1$missingness, loci_missingness(gt1))
 })

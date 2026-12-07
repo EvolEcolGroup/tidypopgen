@@ -41,8 +41,8 @@ hemizygous individuals are written as missing (\code{.}), as PLINK treats them
 as missing, with a message giving their number, and the genotypes of the
 homogametic sex on Y (or W) are written as missing. When sex chromosomes
 (X, Y, Z or W) are present and \code{sex} is missing or incomplete, a message is
-emitted noting that unknown-sex individuals' stored genotypes are written
-as-is.
+emitted noting that unknown-sex individuals' genotypes on X and Z are written
+as stored and those on Y and W are written as haploid (see above).
 }
 \examples{
 example_gt <- load_example_gt("gen_tbl")

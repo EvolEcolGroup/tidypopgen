@@ -159,9 +159,12 @@ treated as missing), regardless of sex.
 }
 
 Pass the \code{gen_tibble} (rather than its \code{genotypes} column alone) so that
-the \code{sex} column can be used on X, Y, Z and W; see \code{\link[=indiv_sex_check]{indiv_sex_check()}} to
-check or infer sex from sex-chromosome genotypes. To treat a sex
-chromosome or mtDNA as an autosome instead, declare it with
+the \code{sex} column can be used on X, Y, Z and W (for example, compute a
+mask with \code{loci_maf(dplyr::ungroup(gt)) > 0.2} before passing it to
+\code{select_loci_if()}, since \code{select_loci_if(loci_maf(genotypes) > 0.2)} only
+sees the bare \code{genotypes} column); see \code{\link[=indiv_sex_check]{indiv_sex_check()}} to check or
+infer sex from sex-chromosome genotypes. To treat a sex chromosome or
+mtDNA as an autosome instead, declare it with
 \code{gt_set_chromosome_types()}.
 }
 \examples{

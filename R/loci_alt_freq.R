@@ -36,9 +36,12 @@
 #'     treated as missing), regardless of sex.
 #'
 #'   Pass the `gen_tibble` (rather than its `genotypes` column alone) so that
-#'   the `sex` column can be used on X, Y, Z and W; see [indiv_sex_check()] to
-#'   check or infer sex from sex-chromosome genotypes. To treat a sex
-#'   chromosome or mtDNA as an autosome instead, declare it with
+#'   the `sex` column can be used on X, Y, Z and W (for example, compute a
+#'   mask with `loci_maf(dplyr::ungroup(gt)) > 0.2` before passing it to
+#'   `select_loci_if()`, since `select_loci_if(loci_maf(genotypes) > 0.2)` only
+#'   sees the bare `genotypes` column); see [indiv_sex_check()] to check or
+#'   infer sex from sex-chromosome genotypes. To treat a sex chromosome or
+#'   mtDNA as an autosome instead, declare it with
 #'   `gt_set_chromosome_types()`.
 #'
 #' @param .x a vector of class `vctrs_bigSNP` (usually the `genotypes` column of

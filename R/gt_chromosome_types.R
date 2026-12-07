@@ -931,7 +931,11 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
   if (!"sex" %in% names(.x)) {
     n_unknown <- n_indiv
   } else {
-    n_unknown <- sum(is.na(.gt_sex(.x)))
+    sex_vals <- tryCatch(.gt_sex(.x), error = function(e) NULL)
+    if (is.null(sex_vals)) {
+      return(invisible(FALSE))
+    }
+    n_unknown <- sum(is.na(sex_vals))
   }
   if (n_unknown == 0L) {
     return(invisible(FALSE))
@@ -950,7 +954,8 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
   if (vcf) {
     message(
       chr_word, chr_lbl, ") detected, but sex is missing for ", indiv_lbl,
-      "; their stored genotypes are written as-is (see ?gt_as_vcf)."
+      "; their genotypes are written as stored on X/Z and as haploid on ",
+      "Y/W (see ?gt_as_vcf)."
     )
   } else {
     subj <- if (n_unknown == 1L) "That individual" else "Those individuals"

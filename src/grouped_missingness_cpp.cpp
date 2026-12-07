@@ -236,9 +236,9 @@ SEXP grouped_missingness_classes_cpp(Environment BM,
       sub_rows.push_back(all_rows[i]);
       sub_groups.push_back(group_ids[i]);
       group_eligible[group_ids[i]] += 1.0;
-      // key 0 for standard missingness; mode (<= -2) for hemizygous integer
-      // codes where heterozygous calls (0 < x < -mode) also count as missing
-      int key = (int_codes && mode <= -2) ? mode : 0;
+      // key 0 for standard missingness; mode (<= -2) for hemizygous calls
+      // where hard-called heterozygotes also count as missing
+      int key = (mode <= -2) ? mode : 0;
       sub_key.push_back(key);
     }
 
@@ -286,10 +286,12 @@ SEXP grouped_missingness_classes_cpp(Environment BM,
           luts[256 * cls + b] = (acc.code(b) > -1) ? 0 : 1;
         }
       } else {
-        double stored_max = static_cast<double>(-key);
+        int stored_max = -key;
         for (int b = 0; b < 256; b++) {
           double x = acc.code(b);
-          luts[256 * cls + b] = (x == 0 || x == stored_max) ? 0 : 1;
+          bool miss = !(x > -1) ||
+            is_hemizygous_het_byte(acc, b, stored_max, int_codes);
+          luts[256 * cls + b] = miss ? 1 : 0;
         }
       }
     }
