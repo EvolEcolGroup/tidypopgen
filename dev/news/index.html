@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9018</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9019</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,6 +53,8 @@
 <div class="section level3">
 <h3 id="new-features-and-changes-development-version">New features and changes<a class="anchor" aria-label="anchor" href="#new-features-and-changes-development-version"></a></h3>
 <ul><li>
+<code>gt_pca(method = "partial")</code> gains <code>pseudohaploid_diag = c("half", "none")</code> (default <code>"half"</code>, matching GCTA’s unbiased diagonal summand for 0/2 genotypes; diploid-only PCAs are unchanged)</li>
+<li>
 <code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code> and <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code> accept pseudohaploid individuals (marked with <code><a href="../reference/gt_pseudohaploid.html">gt_pseudohaploid()</a></code>), with an r^2 that estimates that of diploid genotypes: PLINK’s r^2 of pseudohaploid genotypes is about a quarter of it, so that linked loci were rarely found</li>
 <li>new <code><a href="../reference/gt_chromosome_types.html">gt_set_chromosome_types()</a></code>, <code><a href="../reference/gt_chromosome_types.html">gt_chromosome_types()</a></code> and <code><a href="../reference/gt_chromosome_types.html">loci_chromosome_types()</a></code> tell autosomes from sex chromosomes (X, Y, Z, W), pseudo-autosomal regions and mtDNA, recognised from their names or declared (e.g. PLINK’s numeric codes with <code>chr_set = "human"</code>)</li>
 <li>the VCF readers (<code><a href="../reference/gen_tibble.html">gen_tibble()</a></code>, <code><a href="../reference/gt_merge_vcfs.html">gt_merge_vcfs()</a></code>, <code><a href="../reference/gt_concat_vcfs.html">gt_concat_vcfs()</a></code>) store a haploid genotype of a diploid individual (e.g. the X of a male) as a homozygote (0 or 2), as PLINK does, rather than as 0 or 1; haploid genotypes on sex chromosomes and mtDNA no longer set the ploidy of individuals</li>

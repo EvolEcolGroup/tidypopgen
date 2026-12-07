@@ -4,6 +4,10 @@
 
 ### New features and changes
 
+- `gt_pca(method = "partial")` gains
+  `pseudohaploid_diag = c("half", "none")` (default `"half"`, matching
+  GCTA’s unbiased diagonal summand for 0/2 genotypes; diploid-only PCAs
+  are unchanged)
 - [`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
   and
   [`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md)

@@ -25,7 +25,8 @@ gt_pca(
   verbose = FALSE,
   fun_prod = bigstatsr::big_prodVec,
   fun_cprod = bigstatsr::big_cprodVec,
-  total_var = TRUE
+  total_var = TRUE,
+  pseudohaploid_diag = c("half", "none")
 )
 ```
 
@@ -121,6 +122,15 @@ gt_pca(
   [`gt_pca_tidiers`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidy_gt_pca.md)).
   Default is `TRUE`.
 
+- pseudohaploid_diag:
+
+  for `"partial"`, how to treat the GRM diagonal entries of
+  pseudohaploid individuals (marked by
+  [`gt_pseudohaploid()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pseudohaploid.md)):
+  `"half"` (the default: halve their diagonal entries, equal to GCTA's
+  diagonal summand for 0/2 genotypes) or `"none"` (raw PLINK 1.9
+  diagonal). See Pseudohaploids.
+
 ## Value
 
 a `gt_pca` object, which is a subclass of `big_SVD`; this is an S3 list
@@ -143,6 +153,9 @@ with elements:
 
 - `engine`, with `"partial"`, the engine of the matrix products:
   `"blas_single"`, `"blas"` or `"internal"` (see Speed)
+
+- `pseudohaploid_diag`, with `"partial"`, the diagonal adjustment used
+  for pseudohaploid individuals (`"half"` or `"none"`)
 
 - `call`, the call to the function
 
@@ -257,9 +270,24 @@ and `smartpca` with pseudohaploid ancient DNA: half their dosage is
 their allele frequency, as for diploids, while the allele frequencies of
 the default scaling count one allele per pseudohaploid (as
 [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
-does). Their own entries on the diagonal of the GRM are about twice
-those of diploids, which does not change the relationships between
-individuals.
+does). With diploid scaling \\\sqrt{2 p_l (1 - p_l)}\\, their
+off-diagonal GRM entries are unbiased estimates of pairwise relatedness,
+but their diagonal self-terms have expectation 2 rather than \\1 +
+F\_{ST}^{(i)}\\ (extra binomial sampling variance from drawing one
+allele instead of two). With `method = "partial"`, `pseudohaploid_diag`
+controls how these diagonal entries are handled:
+
+- `"half"` (the default): halve the pseudohaploid diagonal entries
+  (\\G\_{ii} / 2\\). For 0/2 genotypes this equals GCTA's diagonal
+  summand \\(g\_{il}^2 - (1 + 2p_l) g\_{il} + 2p_l^2) / (2p_l(1 -
+  p_l))\\ averaged over genotyped loci (expectation 1 under
+  Hardy-Weinberg equilibrium, non-negative, and compatible with
+  monomorphic loci and custom scalings). It leaves diploid-only PCAs
+  unchanged while preventing the +1 diagonal excess from inflating
+  pseudohaploid scores on weaker components or deflating
+  `square_frobenius`.
+
+- `"none"`: keep the raw diagonal (as PLINK 1.9 does).
 
 ## Speed
 
@@ -325,6 +353,10 @@ challenge of larger and richer datasets. GigaScience 4: 7.
 Privé F., Luu K., Blum M.G.B., McGrath J.J. and Vilhjálmsson B.J. (2020)
 Efficient toolkit implementing best practices for principal component
 analysis of population genetic data. Bioinformatics 36: 4449-4457.
+
+Yang J., Benyamin B., McEvoy B.P. et al. (2010) Common SNPs explain a
+large proportion of the heritability for human height. Nature Genetics
+42: 565-569.
 
 ## See also
 
