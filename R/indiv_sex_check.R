@@ -164,6 +164,7 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
                             quiet = FALSE, ...) {
   rlang::check_dots_empty()
   stopifnot_gen_tibble(.x)
+  stopifnot_diploid(.x)
   validate_sex_check_args(
     max_female_xf = max_female_xf,
     min_male_xf = min_male_xf,
@@ -182,17 +183,15 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
   sys <- sex_system_info(loci_type_index(.x$genotypes))
   check_sex_chr_availability(sys, ycount)
 
-  # recorded sex (1 for males, 2 for females, NA if unknown) and max dosage
+  # recorded sex (1 for males, 2 for females, NA if unknown)
   recorded_sex <- .gt_sex(.x)
-  max_dosage <- .gt_max_dosage(.x)
 
   # block-wise scan of X/Z loci (for PLINK F and all-X coherence counts)
   x_scan <- scan_x_loci(
     .x = .x,
     x_loci = sys$x_loci,
     recorded_sex = recorded_sex,
-    heterogametic = sys$heterogametic,
-    max_dosage = max_dosage
+    heterogametic = sys$heterogametic
   )
   # without any polymorphic X locus, error if X is required or Y is absent
   if (x_scan$n_x_used == 0L &&
@@ -207,8 +206,7 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
   ymt_scan <- scan_y_mt_loci(
     .x = .x,
     y_loci = sys$y_loci,
-    mt_loci = sys$mt_loci,
-    max_dosage = max_dosage
+    mt_loci = sys$mt_loci
   )
   has_x <- x_scan$n_x_used > 0L
   has_y <- length(sys$y_loci) > 0L
@@ -300,8 +298,7 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
       .x = .x,
       x_loci = sys$x_loci,
       hetero_mask = hetero_mask,
-      n_x_het = x_scan$n_x_het,
-      max_dosage = max_dosage
+      n_x_het = x_scan$n_x_het
     )
     if (!is.null(susp)) {
       attr(res, "suspicious_x_loci") <- susp
@@ -413,7 +410,7 @@ check_sex_chr_availability <- function(sys, ycount) {
 }
 
 # block-wise scan of X/Z loci for PLINK 1.9 F and all-X coherence counts
-scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic, max_dosage) {
+scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic) {
   fbm <- .gt_get_fbm(.x)
   rows <- .gt_fbm_rows(.x)
   cols <- show_loci(.x)$big_index
@@ -448,21 +445,16 @@ scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic, max_dosage) {
   for (block in split_in_blocks(x_loci, bigstatsr::block_size(n_indiv))) {
     geno <- fbm[rows, cols[block], drop = FALSE]
     called_all <- !is.na(geno)
-    het_all <- .gt_is_het_matrix(geno, max_dosage)
     n_x_called <- n_x_called + as.integer(rowSums(called_all))
-    n_x_het <- n_x_het + as.integer(rowSums(het_all))
+    n_x_het <- n_x_het + as.integer(rowSums(geno == 1, na.rm = TRUE))
 
     # allele frequencies as PLINK 1.9 on X: hemizygous founders count one
-    # allele (a heterozygous genotype is missing), the others count their ploidy
+    # allele (a heterozygous genotype is missing), the others two
     hemi <- geno[hemizygous_founder, , drop = FALSE]
-    hemi_max <- max_dosage[hemizygous_founder]
-    hemi[.gt_is_het_matrix(hemi, hemi_max)] <- NA
+    hemi[hemi == 1] <- NA
     dip <- geno[diploid_founder, , drop = FALSE]
-    dip_max <- max_dosage[diploid_founder]
-    alt_alleles <- colSums(hemi / hemi_max, na.rm = TRUE) +
-      colSums(dip, na.rm = TRUE)
-    n_alleles <- colSums(!is.na(hemi)) +
-      colSums((!is.na(dip)) * dip_max)
+    alt_alleles <- colSums(hemi, na.rm = TRUE) / 2 + colSums(dip, na.rm = TRUE)
+    n_alleles <- colSums(!is.na(hemi)) + 2 * colSums(!is.na(dip))
     freq <- alt_alleles / n_alleles
     # monomorphic loci (or loci with no genotypes) are not used for F
     used <- (colSums(called_all) > 0) & (n_alleles > 0) &
@@ -478,8 +470,7 @@ scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic, max_dosage) {
     nei <- 1 - 2 * freq_u * (1 - freq_u)
     genotyped <- !is.na(geno_u)
     n_genotyped <- n_genotyped + rowSums(genotyped)
-    n_het_poly <- n_het_poly +
-      rowSums(.gt_is_het_matrix(geno_u, max_dosage), na.rm = TRUE)
+    n_het_poly <- n_het_poly + rowSums(geno_u == 1, na.rm = TRUE)
     exp_hom <- exp_hom + as.vector(genotyped %*% nei)
   }
   if (n_x_used == 0L) {
@@ -498,7 +489,7 @@ scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic, max_dosage) {
 }
 
 # block-wise scan of Y/W and MT loci for call counts and heterozygote counts
-scan_y_mt_loci <- function(.x, y_loci, mt_loci, max_dosage) {
+scan_y_mt_loci <- function(.x, y_loci, mt_loci) {
   fbm <- .gt_get_fbm(.x)
   rows <- .gt_fbm_rows(.x)
   cols <- show_loci(.x)$big_index
@@ -510,8 +501,7 @@ scan_y_mt_loci <- function(.x, y_loci, mt_loci, max_dosage) {
     for (block in split_in_blocks(y_loci, bigstatsr::block_size(n_indiv))) {
       geno <- fbm[rows, cols[block], drop = FALSE]
       n_y_called <- n_y_called + as.integer(rowSums(!is.na(geno)))
-      n_y_het <- n_y_het +
-        as.integer(rowSums(.gt_is_het_matrix(geno, max_dosage)))
+      n_y_het <- n_y_het + as.integer(rowSums(geno == 1, na.rm = TRUE))
     }
     y_call_rate <- n_y_called / length(y_loci)
   } else {
@@ -522,8 +512,7 @@ scan_y_mt_loci <- function(.x, y_loci, mt_loci, max_dosage) {
   if (length(mt_loci) > 0L) {
     for (block in split_in_blocks(mt_loci, bigstatsr::block_size(n_indiv))) {
       geno <- fbm[rows, cols[block], drop = FALSE]
-      n_mt_het <- n_mt_het +
-        as.integer(rowSums(.gt_is_het_matrix(geno, max_dosage)))
+      n_mt_het <- n_mt_het + as.integer(rowSums(geno == 1, na.rm = TRUE))
     }
   }
 
@@ -657,8 +646,7 @@ classify_sex_coherence <- function(recorded_sex, genetic_sex, no_data,
 
 # scan X/Z loci for high heterozygosity in heterogametic individuals (>5% and
 # at least 2 het calls), skipping the pass if fewer than 2 total hets exist
-find_suspicious_x_loci <- function(.x, x_loci, hetero_mask, n_x_het,
-                                   max_dosage) {
+find_suspicious_x_loci <- function(.x, x_loci, hetero_mask, n_x_het) {
   hetero_idx <- which(hetero_mask)
   if (length(hetero_idx) < 2L || sum(n_x_het[hetero_idx]) < 2L) {
     return(NULL)
@@ -666,7 +654,6 @@ find_suspicious_x_loci <- function(.x, x_loci, hetero_mask, n_x_het,
   fbm <- .gt_get_fbm(.x)
   rows <- .gt_fbm_rows(.x)[hetero_idx]
   cols <- show_loci(.x)$big_index
-  hetero_dosage <- max_dosage[hetero_idx]
 
   susp_idx <- integer(0)
   susp_het <- integer(0)
@@ -674,7 +661,7 @@ find_suspicious_x_loci <- function(.x, x_loci, hetero_mask, n_x_het,
   for (block in split_in_blocks(x_loci, bigstatsr::block_size(length(rows)))) {
     geno <- fbm[rows, cols[block], drop = FALSE]
     loc_called <- colSums(!is.na(geno))
-    loc_het <- colSums(.gt_is_het_matrix(geno, hetero_dosage))
+    loc_het <- colSums(geno == 1, na.rm = TRUE)
     hit <- which((loc_called > 0L) & (loc_het >= 2L) &
                    ((loc_het / loc_called) > 0.05))
     if (length(hit) > 0L) {
@@ -701,21 +688,6 @@ find_suspicious_x_loci <- function(.x, x_loci, hetero_mask, n_x_het,
 # convert PLINK sex codes (1 male, 2 female, NA unknown) to a standard factor
 sex_factor <- function(codes) {
   factor(c("male", "female")[codes], levels = c("female", "male"))
-}
-
-# maximum allele dosage per individual (2 for diploids and pseudohaploids,
-# which store genotypes as 0/2; otherwise indiv_ploidy(.x))
-.gt_max_dosage <- function(.x) {
-  ind_ploidy <- indiv_ploidy(.x)
-  if (show_ploidy(.x) == -2L) {
-    return(rep(2L, length(ind_ploidy)))
-  }
-  ind_ploidy
-}
-
-# logical matrix indicating integer heterozygous dosages (0 < g < max_dosage)
-.gt_is_het_matrix <- function(geno, max_dosage) {
-  !is.na(geno) & (geno > 0) & (geno < max_dosage) & ((geno %% 1) == 0)
 }
 
 # the sex of each individual of a gen_tibble, from its `sex` column: 1 for

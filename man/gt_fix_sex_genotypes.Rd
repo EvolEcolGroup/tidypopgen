@@ -47,7 +47,7 @@ chromosome types (see \code{\link[=gt_set_chromosome_types]{gt_set_chromosome_ty
 \code{gt_fix_sex_genotypes()} sets the following genotypes to \code{NA} in a new
 file-backed matrix:
 \itemize{
-\item Heterozygous genotypes (\verb{0 < g < ploidy}, e.g. \code{1} in diploids) on X/Z
+\item Heterozygous genotypes (\code{1}) on X/Z
 and Y/W chromosomes of heterogametic individuals (males on X and Y in
 XY systems; females on Z and W in ZW systems).
 \item Any non-missing genotype on Y/W chromosomes of homogametic individuals

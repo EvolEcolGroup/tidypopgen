@@ -707,4 +707,55 @@ test_that("sex check/assign/fix edge cases and backingfile guard work", {
     as.character(dplyr::group_data(gt_assigned)$sex),
     c("female", "male")
   )
+
+  # 6. Ploidy guards: polyploids rejected everywhere; pseudohaploids rejected
+  # in indiv_sex_check()/gt_assign_sex() but accepted in gt_fix_sex_genotypes()
+  gt_poly <- gen_tibble(
+    rbind(
+      c(0L, 2L, NA_integer_, NA_integer_),
+      c(4L, 0L, 4L, 0L)
+    ),
+    loci = loci,
+    indiv_meta = data.frame(id = c("f1", "m1"), sex = c("female", "male")),
+    ploidy = 4L,
+    backingfile = tempfile("poly_sex_"),
+    quiet = TRUE
+  )
+  expect_error(indiv_sex_check(gt_poly), "only works on diploid data")
+  expect_error(gt_assign_sex(gt_poly), "only works on diploid data")
+  expect_error(
+    gt_fix_sex_genotypes(gt_poly),
+    "only works on diploid or pseudohaploid data"
+  )
+
+  pseudo_loci <- rbind(
+    data.frame(
+      name = "a1", chromosome = "1", position = 100L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    loci
+  )
+  gt_pseudo <- suppressMessages(
+    gen_tibble(
+      rbind(
+        c(0L, 0L, 2L, 0L, NA_integer_),
+        c(2L, 2L, 0L, 2L, 0L)
+      ),
+      loci = pseudo_loci,
+      indiv_meta = data.frame(id = c("f1", "m1"), sex = c("female", "male")),
+      backingfile = tempfile("pseudo_sex_"),
+      quiet = TRUE
+    ) |>
+      gt_pseudohaploid(test_n_loci = 1L)
+  )
+  expect_error(indiv_sex_check(gt_pseudo), "only works on diploid data")
+  expect_error(gt_assign_sex(gt_pseudo), "only works on diploid data")
+  pseudo_fixed <- gt_fix_sex_genotypes(
+    gt_pseudo,
+    backingfile = tempfile("pseudo_fixed_"),
+    max_incoherent_rate = 0.6,
+    quiet = TRUE
+  )
+  expect_true(is.na(show_genotypes(pseudo_fixed)[1, 4]))
+  expect_identical(show_genotypes(pseudo_fixed)[2, 4], 2)
 })

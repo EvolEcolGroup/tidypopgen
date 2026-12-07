@@ -9,7 +9,7 @@
 #'   chromosome types (see [gt_set_chromosome_types()]),
 #'   `gt_fix_sex_genotypes()` sets the following genotypes to `NA` in a new
 #'   file-backed matrix:
-#'   * Heterozygous genotypes (`0 < g < ploidy`, e.g. `1` in diploids) on X/Z
+#'   * Heterozygous genotypes (`1`) on X/Z
 #'     and Y/W chromosomes of heterogametic individuals (males on X and Y in
 #'     XY systems; females on Z and W in ZW systems).
 #'   * Any non-missing genotype on Y/W chromosomes of homogametic individuals
@@ -94,6 +94,7 @@ gt_fix_sex_genotypes <- function(
 ) {
   rlang::check_dots_empty()
   stopifnot_gen_tibble(.x)
+  stopifnot_dip_pseudo(.x)
   if (!is.numeric(max_incoherent_rate) || length(max_incoherent_rate) != 1L ||
         is.na(max_incoherent_rate) || !is.finite(max_incoherent_rate) ||
         max_incoherent_rate < 0 || max_incoherent_rate > 1) {
@@ -128,18 +129,16 @@ gt_fix_sex_genotypes <- function(
     }
   }
 
-  # identify chromosome types, sex system, recorded sex and max dosage
+  # identify chromosome types, sex system and recorded sex
   sys <- sex_system_info(loci_type_index(.x$genotypes))
   recorded_sex <- .gt_sex(.x)
-  max_dosage <- .gt_max_dosage(.x)
 
   # pass 1: scan non-autosomal blocks for per-individual incoherent counts
   # and locus-level heterogametic X/Z heterozygosity
   scan <- scan_incoherent_sex_genotypes(
     .x = .x,
     sys = sys,
-    recorded_sex = recorded_sex,
-    max_dosage = max_dosage
+    recorded_sex = recorded_sex
   )
 
   # report suspicious X/Z loci (possible unsplit PAR or paralogs)
@@ -210,7 +209,6 @@ gt_fix_sex_genotypes <- function(
     new_gt = new_gt,
     sys = sys,
     recorded_sex = recorded_sex,
-    max_dosage = max_dosage,
     totals = list(
       x = total_x,
       y_homo = total_y_homo,
@@ -233,7 +231,7 @@ gt_fix_sex_genotypes <- function(
 }
 
 # pass 1: block-wise scan of X/Z, Y/W and MT to count incoherent genotypes
-scan_incoherent_sex_genotypes <- function(.x, sys, recorded_sex, max_dosage) {
+scan_incoherent_sex_genotypes <- function(.x, sys, recorded_sex) {
   fbm <- .gt_get_fbm(.x)
   rows <- .gt_fbm_rows(.x)
   cols <- show_loci(.x)$big_index
@@ -248,13 +246,12 @@ scan_incoherent_sex_genotypes <- function(.x, sys, recorded_sex, max_dosage) {
   if (length(sys$x_loci) > 0L && any(is_hetero)) {
     hetero_idx <- which(is_hetero)
     h_rows <- rows[hetero_idx]
-    h_dosage <- max_dosage[hetero_idx]
     for (block in split_in_blocks(
       sys$x_loci, bigstatsr::block_size(length(hetero_idx))
     )) {
       geno <- fbm[h_rows, cols[block], drop = FALSE]
       called <- !is.na(geno)
-      het <- .gt_is_het_matrix(geno, h_dosage)
+      het <- called & (geno == 1)
       n_x_called[hetero_idx] <- n_x_called[hetero_idx] +
         as.integer(rowSums(called))
       n_x_het[hetero_idx] <- n_x_het[hetero_idx] + as.integer(rowSums(het))
@@ -274,7 +271,6 @@ scan_incoherent_sex_genotypes <- function(.x, sys, recorded_sex, max_dosage) {
   known_idx <- which(is_hetero | is_homo)
   if (length(sys$y_loci) > 0L && length(known_idx) > 0L) {
     k_rows <- rows[known_idx]
-    k_dosage <- max_dosage[known_idx]
     for (block in split_in_blocks(
       sys$y_loci, bigstatsr::block_size(length(known_idx))
     )) {
@@ -282,7 +278,7 @@ scan_incoherent_sex_genotypes <- function(.x, sys, recorded_sex, max_dosage) {
       n_y_called[known_idx] <- n_y_called[known_idx] +
         as.integer(rowSums(!is.na(geno)))
       n_y_het[known_idx] <- n_y_het[known_idx] +
-        as.integer(rowSums(.gt_is_het_matrix(geno, k_dosage)))
+        as.integer(rowSums(geno == 1, na.rm = TRUE))
     }
   }
 
@@ -292,8 +288,7 @@ scan_incoherent_sex_genotypes <- function(.x, sys, recorded_sex, max_dosage) {
       sys$mt_loci, bigstatsr::block_size(n_indiv)
     )) {
       geno <- fbm[rows, cols[block], drop = FALSE]
-      n_mt_het <- n_mt_het +
-        as.integer(rowSums(.gt_is_het_matrix(geno, max_dosage)))
+      n_mt_het <- n_mt_het + as.integer(rowSums(geno == 1, na.rm = TRUE))
     }
   }
 
@@ -362,8 +357,7 @@ check_incoherent_rate_guard <- function(ids, scan, sys, recorded_sex,
 }
 
 # pass 2: erase incoherent genotypes directly in the new FBM's raw bytes
-erase_incoherent_blocks <- function(new_gt, sys, recorded_sex, max_dosage,
-                                    totals) {
+erase_incoherent_blocks <- function(new_gt, sys, recorded_sex, totals) {
   new_fbm <- .gt_get_fbm(new_gt)
   na_idx <- which(is.na(new_fbm$code256))
   if (length(na_idx) == 0L) {
@@ -395,13 +389,12 @@ erase_incoherent_blocks <- function(new_gt, sys, recorded_sex, max_dosage,
   if (totals$x > 0L) {
     hetero_idx <- which(is_hetero)
     t_rows <- new_rows[hetero_idx]
-    h_dosage <- max_dosage[hetero_idx]
     for (block in split_in_blocks(
       sys$x_loci, bigstatsr::block_size(length(hetero_idx))
     )) {
       b_cols <- new_cols[block]
       geno <- new_fbm[t_rows, b_cols, drop = FALSE]
-      erase_block(t_rows, b_cols, .gt_is_het_matrix(geno, h_dosage))
+      erase_block(t_rows, b_cols, !is.na(geno) & (geno == 1))
     }
   }
 
@@ -422,13 +415,12 @@ erase_incoherent_blocks <- function(new_gt, sys, recorded_sex, max_dosage,
   if (totals$y_het > 0L) {
     hetero_idx <- which(is_hetero)
     t_rows <- new_rows[hetero_idx]
-    h_dosage <- max_dosage[hetero_idx]
     for (block in split_in_blocks(
       sys$y_loci, bigstatsr::block_size(length(hetero_idx))
     )) {
       b_cols <- new_cols[block]
       geno <- new_fbm[t_rows, b_cols, drop = FALSE]
-      erase_block(t_rows, b_cols, .gt_is_het_matrix(geno, h_dosage))
+      erase_block(t_rows, b_cols, !is.na(geno) & (geno == 1))
     }
   }
 
@@ -439,7 +431,7 @@ erase_incoherent_blocks <- function(new_gt, sys, recorded_sex, max_dosage,
     )) {
       b_cols <- new_cols[block]
       geno <- new_fbm[new_rows, b_cols, drop = FALSE]
-      erase_block(new_rows, b_cols, .gt_is_het_matrix(geno, max_dosage))
+      erase_block(new_rows, b_cols, !is.na(geno) & (geno == 1))
     }
   }
   invisible(NULL)

@@ -99,6 +99,7 @@ gt_assign_sex <- function(
 ) {
   rlang::check_dots_empty()
   stopifnot_gen_tibble(.x)
+  stopifnot_diploid(.x)
   on_mismatch <- match.arg(on_mismatch)
   if (!is.logical(fix_incoherent) || length(fix_incoherent) != 1L ||
         is.na(fix_incoherent)) {
