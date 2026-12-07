@@ -11,6 +11,10 @@ indiv_sex_check(
   ycount = FALSE,
   max_female_ycount = 0,
   min_male_ycount = 0,
+  max_female_y_rate = 0.05,
+  min_male_y_rate = 0.5,
+  max_incoherent_rate = 0.05,
+  quiet = FALSE,
   ...
 )
 }
@@ -21,14 +25,20 @@ PLINK .fam file), the sex of each individual is checked against it. The
 or "F" and "M"), or PLINK's codes (2 for females, 1 for males, 0 for
 unknown).}
 
-\item{max_female_xf}{the largest F of a female (0.2 by default, as in PLINK
-1.9).}
+\item{max_female_xf}{the largest F of a female (homogametic sex; 0.2 by
+default, as in PLINK 1.9).}
 
-\item{min_male_xf}{the smallest F of a male (0.8 by default, as in PLINK
-1.9).}
+\item{min_male_xf}{the smallest F of a male (heterogametic sex; 0.8 by
+default, as in PLINK 1.9).}
 
-\item{ycount}{boolean, whether to also use the number of genotypes on the Y
-chromosome (as PLINK 1.9's \verb{--check-sex ycount}).}
+\item{ycount}{controls how Y (or W) chromosome genotypes affect \code{snp_sex}
+and \code{status}: \code{FALSE} (default) uses X/Z F alone (matching PLINK 1.9's
+\code{--check-sex}); \code{TRUE} uses Y/W counts with \code{max_female_ycount} and
+\code{min_male_ycount} (matching PLINK 1.9's \verb{--check-sex ycount}, or
+\code{y_call_rate} in Y/W-only datasets); \code{"auto"} uses X/Z F together with
+\code{y_call_rate} whenever Y/W loci are present (and works on Y/W-only
+datasets). Note that the \code{coherence} column always incorporates Y/W
+when Y/W loci are present.}
 
 \item{max_female_ycount}{the largest number of genotypes on Y of a female
 (with \code{ycount = TRUE}; 0 by default, as in PLINK 1.9).}
@@ -36,52 +46,113 @@ chromosome (as PLINK 1.9's \verb{--check-sex ycount}).}
 \item{min_male_ycount}{the smallest number of genotypes on Y of a male
 (with \code{ycount = TRUE}; 0 by default, as in PLINK 1.9).}
 
+\item{max_female_y_rate}{the largest Y/W call rate of the homogametic sex
+(0.05 by default) used for \code{coherence} and \code{ycount = "auto"}.}
+
+\item{min_male_y_rate}{the smallest Y/W call rate of the heterogametic sex
+(0.5 by default) used for \code{coherence} and \code{ycount = "auto"}.}
+
+\item{max_incoherent_rate}{maximum allowed rate of incoherent genotypes on
+X/Z (heterozygote rate in the heterogametic sex) or Y/W (call rate in
+the homogametic sex, heterozygote rate in the heterogametic sex) for an
+individual to be classified as \code{"fixable"} or \code{"unassigned"} rather than
+\code{"mismatch"} or \code{"ambiguous"} (0.05 by default).}
+
+\item{quiet}{boolean; if \code{TRUE}, suppresses the message about suspicious
+X/Z loci with high heterozygosity in heterogametic individuals.}
+
 \item{...}{currently unused.}
 }
 \value{
 a tibble with one row per individual (in the order of \code{.x}) and
 the columns of PLINK's \code{.sexcheck} file: \code{id}; \code{sex}, the recorded sex (a
-factor with levels "female" and "male"; NA if unknown, or if \code{.x} has no
-\code{sex} column); \code{snp_sex}, the sex estimated from the genotypes; \code{status},
-"OK" if the recorded and estimated sexes are known and the same, and
-"PROBLEM" otherwise; \code{f}, the F of the X chromosome (NaN without
-genotypes on X); and, with \code{ycount = TRUE}, \code{y_count}, the number of
-genotypes on Y that are not missing.
+factor with levels \code{"female"} and \code{"male"}; \code{NA} if unknown, or if \code{.x}
+has no \code{sex} column); \code{snp_sex}, the sex estimated from the genotypes;
+\code{status}, \code{"OK"} if the recorded and estimated sexes are known and the
+same, and \code{"PROBLEM"} otherwise; \code{f}, the F of the X/Z chromosome (\code{NaN}
+without usable genotypes on X/Z); \code{y_count} (only when \code{ycount = TRUE}),
+the number of non-missing genotypes on Y/W; plus coherence diagnostics
+\code{n_x_called}, \code{n_x_het}, (when Y/W loci are present) \code{n_y_called},
+\code{n_y_het}, \code{y_call_rate}, (when MT loci are present) \code{n_mt_het}, and
+\code{coherence}. If any X/Z loci exceed 5\% heterozygosity (with at least 2
+heterozygous calls) in heterogametic individuals, a tibble of those loci
+is attached as attribute \code{"suspicious_x_loci"}.
 }
 \description{
 Estimate the sex of each individual from the inbreeding coefficient F of
-its X chromosome (optionally also using the number of its genotypes on the
-Y chromosome), and compare it with the sex recorded in the \code{sex} column of
-the \code{gen_tibble}, as PLINK 1.9's \code{--check-sex}.
+its X chromosome (optionally also using genotypes on the Y chromosome),
+compare it with the sex recorded in the \code{sex} column of the \code{gen_tibble}
+(as PLINK 1.9's \code{--check-sex}), and report per-individual sex-chromosome
+coherence diagnostics.
 }
 \details{
 Males have a single X chromosome, so their genotypes on X are
 homozygous (stored as homozygotes, as in PLINK), and their F on X is
 close to 1; females have two, and an F close to 0. F is computed as in
 PLINK 1.9 (\code{--check-sex}, the same F as \code{--het}): for each individual,
-F = (O - E) / (N - E), where N is the number of loci on X at which it is
-genotyped, O the number of those at which it is homozygous, and E the
-number expected under Hardy-Weinberg equilibrium (the sum of 1 - 2pq over
-those loci, where p is the frequency of the alternate allele, without a
-small-sample correction). Loci that are monomorphic (or with no
-genotypes) are not used. Allele frequencies are computed as PLINK 1.9
-computes them on the X chromosome: from the founders (individuals with
-no known parent in the columns \code{paternal_ID} and \code{maternal_ID}, if
-present), counting one allele for each male (whose heterozygous
-genotypes are missing) and two for each other individual.
+F = (O - E) / (N - E), where N is the number of polymorphic loci on X at
+which it is genotyped, O the number of those at which it is homozygous,
+and E the number expected under Hardy-Weinberg equilibrium (the sum of
+1 - 2pq over those loci, where p is the frequency of the alternate
+allele, without a small-sample correction). Loci that are monomorphic
+(or with no genotypes) are not used for F. Allele frequencies are
+computed as PLINK 1.9 computes them on the X chromosome: from the
+founders (individuals with no known parent in the columns \code{paternal_ID}
+and \code{maternal_ID}, if present), counting one allele for each male (whose
+heterozygous genotypes are missing) and two for each other individual.
 
 An individual is male if F is larger than \code{min_male_xf}, and female if F
 is smaller than \code{max_female_xf}; otherwise (or if it has no genotype on
-X), its sex is unknown (NA). With \code{ycount = TRUE}, the number of its
-genotypes (that are not missing) on the Y chromosome must also be at
-least \code{min_male_ycount} for a male, and at most \code{max_female_ycount} for a
-female, as PLINK 1.9's \verb{--check-sex ycount}. Only loci of type "X" and
-"Y" are used: loci in the pseudo-autosomal regions should be declared as
-such (see \code{\link[=gt_set_chromosome_types]{gt_set_chromosome_types()}}), as with PLINK's \code{--split-x}.
+X), its X-inferred sex is unknown (\code{NA}). With \code{ycount = TRUE}, the
+number of its non-missing genotypes on the Y chromosome must also be at
+least \code{min_male_ycount} for a male, and at most \code{max_female_ycount} for
+a female, matching PLINK 1.9's \verb{--check-sex ycount}. With
+\code{ycount = "auto"}, both X F and the Y call rate (\code{max_female_y_rate} and
+\code{min_male_y_rate}) are used whenever Y loci are present, and Y-only
+datasets (without X loci) infer sex from \code{y_call_rate} alone (\code{f} is
+\code{NaN}). Only loci of type \code{"X"} and \code{"Y"} are used: loci in the
+pseudo-autosomal regions should be declared as such (see
+\code{\link[=gt_set_chromosome_types]{gt_set_chromosome_types()}}), as with PLINK's \code{--split-x}.
+
+In addition to the PLINK 1.9 columns, \code{indiv_sex_check()} reports
+per-individual counts of called and heterozygous genotypes on sex
+chromosomes and mtDNA (\code{n_x_called}, \code{n_x_het}, and when present
+\code{n_y_called}, \code{n_y_het}, \code{y_call_rate} and \code{n_mt_het}) together with a
+\code{coherence} classification:
+\itemize{
+\item \code{"ok"}: recorded sex matches genetic sex (across X and Y if both are
+present) with zero incoherent calls (no X or Y heterozygotes in the
+heterogametic sex, no Y calls in the homogametic sex, and no MT
+heterozygotes).
+\item \code{"fixable"}: recorded sex matches genetic sex, with sporadic
+incoherent calls (> 0) at a rate not exceeding \code{max_incoherent_rate}
+on X and Y (see \code{\link[=gt_fix_sex_genotypes]{gt_fix_sex_genotypes()}}).
+\item \code{"unassigned"}: recorded sex is \code{NA}, genetic sex is unambiguously
+inferred (coherent across X and Y if both are present), and incoherent
+call rates on X and Y do not exceed \code{max_incoherent_rate} (see
+\code{\link[=gt_assign_sex]{gt_assign_sex()}}).
+\item \code{"mismatch"}: recorded sex is known and contradicts unambiguous
+genetic sex, or has an incoherent call rate above
+\code{max_incoherent_rate} on X or Y.
+\item \code{"ambiguous"}: intermediate X F (\verb{max_female_xf <= f <= min_male_xf}),
+intermediate Y call rate (\verb{max_female_y_rate < y_call_rate < min_male_y_rate}), X and Y signals contradicting each other (e.g.
+XXY, XO, contamination or unsplit PAR), or unassigned sex with
+incoherent rate above \code{max_incoherent_rate}.
+\item \code{"no_data"}: no usable non-missing genotypes on X/Z or Y/W.
+}
+
+When X/Z loci and heterogametic individuals are present,
+\code{indiv_sex_check()} also performs a locus-level sanity check: if any X/Z
+locus is heterozygous in more than 5\% of called heterogametic individuals
+(with at least 2 heterozygous calls), those loci are attached as the
+\code{"suspicious_x_loci"} attribute on the returned tibble and a message is
+emitted (unless \code{quiet = TRUE}) flagging possible unsplit PARs or
+paralogs.
 
 In ZW systems (e.g. birds), females are the heterogametic sex: Z and W
-take the place of X and Y, and a high F on Z means a female (the
-thresholds named after males then apply to females, and vice versa).
+take the place of X and Y, and a high F on Z or high call rate on W
+means a female (the thresholds named after males then apply to females,
+and vice versa).
 
 The chromosomes must be recognised as sex chromosomes from their names,
 or declared with \code{\link[=gt_set_chromosome_types]{gt_set_chromosome_types()}} (e.g. PLINK's numeric codes,
@@ -119,4 +190,8 @@ Bender D, Maller J, Sklar P, de Bakker PIW, Daly MJ, Sham PC (2007)
 PLINK: a tool set for whole-genome association and population-based
 linkage analyses. American Journal of Human Genetics, 81(3), 559-575.
 \doi{10.1086/519795}
+}
+\seealso{
+\code{\link[=gt_assign_sex]{gt_assign_sex()}}, \code{\link[=gt_fix_sex_genotypes]{gt_fix_sex_genotypes()}},
+\code{\link[=gt_set_chromosome_types]{gt_set_chromosome_types()}}
 }

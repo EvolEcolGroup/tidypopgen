@@ -1,37 +1,77 @@
 #' Check the sex of individuals from their sex chromosomes
 #'
 #' Estimate the sex of each individual from the inbreeding coefficient F of
-#' its X chromosome (optionally also using the number of its genotypes on the
-#' Y chromosome), and compare it with the sex recorded in the `sex` column of
-#' the `gen_tibble`, as PLINK 1.9's `--check-sex`.
+#' its X chromosome (optionally also using genotypes on the Y chromosome),
+#' compare it with the sex recorded in the `sex` column of the `gen_tibble`
+#' (as PLINK 1.9's `--check-sex`), and report per-individual sex-chromosome
+#' coherence diagnostics.
 #'
 #' @details Males have a single X chromosome, so their genotypes on X are
 #'   homozygous (stored as homozygotes, as in PLINK), and their F on X is
 #'   close to 1; females have two, and an F close to 0. F is computed as in
 #'   PLINK 1.9 (`--check-sex`, the same F as `--het`): for each individual,
-#'   F = (O - E) / (N - E), where N is the number of loci on X at which it is
-#'   genotyped, O the number of those at which it is homozygous, and E the
-#'   number expected under Hardy-Weinberg equilibrium (the sum of 1 - 2pq over
-#'   those loci, where p is the frequency of the alternate allele, without a
-#'   small-sample correction). Loci that are monomorphic (or with no
-#'   genotypes) are not used. Allele frequencies are computed as PLINK 1.9
-#'   computes them on the X chromosome: from the founders (individuals with
-#'   no known parent in the columns `paternal_ID` and `maternal_ID`, if
-#'   present), counting one allele for each male (whose heterozygous
-#'   genotypes are missing) and two for each other individual.
+#'   F = (O - E) / (N - E), where N is the number of polymorphic loci on X at
+#'   which it is genotyped, O the number of those at which it is homozygous,
+#'   and E the number expected under Hardy-Weinberg equilibrium (the sum of
+#'   1 - 2pq over those loci, where p is the frequency of the alternate
+#'   allele, without a small-sample correction). Loci that are monomorphic
+#'   (or with no genotypes) are not used for F. Allele frequencies are
+#'   computed as PLINK 1.9 computes them on the X chromosome: from the
+#'   founders (individuals with no known parent in the columns `paternal_ID`
+#'   and `maternal_ID`, if present), counting one allele for each male (whose
+#'   heterozygous genotypes are missing) and two for each other individual.
 #'
 #'   An individual is male if F is larger than `min_male_xf`, and female if F
 #'   is smaller than `max_female_xf`; otherwise (or if it has no genotype on
-#'   X), its sex is unknown (NA). With `ycount = TRUE`, the number of its
-#'   genotypes (that are not missing) on the Y chromosome must also be at
-#'   least `min_male_ycount` for a male, and at most `max_female_ycount` for a
-#'   female, as PLINK 1.9's `--check-sex ycount`. Only loci of type "X" and
-#'   "Y" are used: loci in the pseudo-autosomal regions should be declared as
-#'   such (see [gt_set_chromosome_types()]), as with PLINK's `--split-x`.
+#'   X), its X-inferred sex is unknown (`NA`). With `ycount = TRUE`, the
+#'   number of its non-missing genotypes on the Y chromosome must also be at
+#'   least `min_male_ycount` for a male, and at most `max_female_ycount` for
+#'   a female, matching PLINK 1.9's `--check-sex ycount`. With
+#'   `ycount = "auto"`, both X F and the Y call rate (`max_female_y_rate` and
+#'   `min_male_y_rate`) are used whenever Y loci are present, and Y-only
+#'   datasets (without X loci) infer sex from `y_call_rate` alone (`f` is
+#'   `NaN`). Only loci of type `"X"` and `"Y"` are used: loci in the
+#'   pseudo-autosomal regions should be declared as such (see
+#'   [gt_set_chromosome_types()]), as with PLINK's `--split-x`.
+#'
+#'   In addition to the PLINK 1.9 columns, `indiv_sex_check()` reports
+#'   per-individual counts of called and heterozygous genotypes on sex
+#'   chromosomes and mtDNA (`n_x_called`, `n_x_het`, and when present
+#'   `n_y_called`, `n_y_het`, `y_call_rate` and `n_mt_het`) together with a
+#'   `coherence` classification:
+#'   * `"ok"`: recorded sex matches genetic sex (across X and Y if both are
+#'     present) with zero incoherent calls (no X or Y heterozygotes in the
+#'     heterogametic sex, no Y calls in the homogametic sex, and no MT
+#'     heterozygotes).
+#'   * `"fixable"`: recorded sex matches genetic sex, with sporadic
+#'     incoherent calls (> 0) at a rate not exceeding `max_incoherent_rate`
+#'     on X and Y (see [gt_fix_sex_genotypes()]).
+#'   * `"unassigned"`: recorded sex is `NA`, genetic sex is unambiguously
+#'     inferred (coherent across X and Y if both are present), and incoherent
+#'     call rates on X and Y do not exceed `max_incoherent_rate` (see
+#'     [gt_assign_sex()]).
+#'   * `"mismatch"`: recorded sex is known and contradicts unambiguous
+#'     genetic sex, or has an incoherent call rate above
+#'     `max_incoherent_rate` on X or Y.
+#'   * `"ambiguous"`: intermediate X F (`max_female_xf <= f <= min_male_xf`),
+#'     intermediate Y call rate (`max_female_y_rate < y_call_rate <
+#'     min_male_y_rate`), X and Y signals contradicting each other (e.g.
+#'     XXY, XO, contamination or unsplit PAR), or unassigned sex with
+#'     incoherent rate above `max_incoherent_rate`.
+#'   * `"no_data"`: no usable non-missing genotypes on X/Z or Y/W.
+#'
+#'   When X/Z loci and heterogametic individuals are present,
+#'   `indiv_sex_check()` also performs a locus-level sanity check: if any X/Z
+#'   locus is heterozygous in more than 5% of called heterogametic individuals
+#'   (with at least 2 heterozygous calls), those loci are attached as the
+#'   `"suspicious_x_loci"` attribute on the returned tibble and a message is
+#'   emitted (unless `quiet = TRUE`) flagging possible unsplit PARs or
+#'   paralogs.
 #'
 #'   In ZW systems (e.g. birds), females are the heterogametic sex: Z and W
-#'   take the place of X and Y, and a high F on Z means a female (the
-#'   thresholds named after males then apply to females, and vice versa).
+#'   take the place of X and Y, and a high F on Z or high call rate on W
+#'   means a female (the thresholds named after males then apply to females,
+#'   and vice versa).
 #'
 #'   The chromosomes must be recognised as sex chromosomes from their names,
 #'   or declared with [gt_set_chromosome_types()] (e.g. PLINK's numeric codes,
@@ -46,25 +86,49 @@
 #'   `sex` column can be a factor or a character vector ("female" and "male",
 #'   or "F" and "M"), or PLINK's codes (2 for females, 1 for males, 0 for
 #'   unknown).
-#' @param max_female_xf the largest F of a female (0.2 by default, as in PLINK
-#'   1.9).
-#' @param min_male_xf the smallest F of a male (0.8 by default, as in PLINK
-#'   1.9).
-#' @param ycount boolean, whether to also use the number of genotypes on the Y
-#'   chromosome (as PLINK 1.9's `--check-sex ycount`).
+#' @param max_female_xf the largest F of a female (homogametic sex; 0.2 by
+#'   default, as in PLINK 1.9).
+#' @param min_male_xf the smallest F of a male (heterogametic sex; 0.8 by
+#'   default, as in PLINK 1.9).
+#' @param ycount controls how Y (or W) chromosome genotypes affect `snp_sex`
+#'   and `status`: `FALSE` (default) uses X/Z F alone (matching PLINK 1.9's
+#'   `--check-sex`); `TRUE` uses Y/W counts with `max_female_ycount` and
+#'   `min_male_ycount` (matching PLINK 1.9's `--check-sex ycount`, or
+#'   `y_call_rate` in Y/W-only datasets); `"auto"` uses X/Z F together with
+#'   `y_call_rate` whenever Y/W loci are present (and works on Y/W-only
+#'   datasets). Note that the `coherence` column always incorporates Y/W
+#'   when Y/W loci are present.
 #' @param max_female_ycount the largest number of genotypes on Y of a female
 #'   (with `ycount = TRUE`; 0 by default, as in PLINK 1.9).
 #' @param min_male_ycount the smallest number of genotypes on Y of a male
 #'   (with `ycount = TRUE`; 0 by default, as in PLINK 1.9).
+#' @param max_female_y_rate the largest Y/W call rate of the homogametic sex
+#'   (0.05 by default) used for `coherence` and `ycount = "auto"`.
+#' @param min_male_y_rate the smallest Y/W call rate of the heterogametic sex
+#'   (0.5 by default) used for `coherence` and `ycount = "auto"`.
+#' @param max_incoherent_rate maximum allowed rate of incoherent genotypes on
+#'   X/Z (heterozygote rate in the heterogametic sex) or Y/W (call rate in
+#'   the homogametic sex, heterozygote rate in the heterogametic sex) for an
+#'   individual to be classified as `"fixable"` or `"unassigned"` rather than
+#'   `"mismatch"` or `"ambiguous"` (0.05 by default).
+#' @param quiet boolean; if `TRUE`, suppresses the message about suspicious
+#'   X/Z loci with high heterozygosity in heterogametic individuals.
 #' @param ... currently unused.
 #' @returns a tibble with one row per individual (in the order of `.x`) and
 #'   the columns of PLINK's `.sexcheck` file: `id`; `sex`, the recorded sex (a
-#'   factor with levels "female" and "male"; NA if unknown, or if `.x` has no
-#'   `sex` column); `snp_sex`, the sex estimated from the genotypes; `status`,
-#'   "OK" if the recorded and estimated sexes are known and the same, and
-#'   "PROBLEM" otherwise; `f`, the F of the X chromosome (NaN without
-#'   genotypes on X); and, with `ycount = TRUE`, `y_count`, the number of
-#'   genotypes on Y that are not missing.
+#'   factor with levels `"female"` and `"male"`; `NA` if unknown, or if `.x`
+#'   has no `sex` column); `snp_sex`, the sex estimated from the genotypes;
+#'   `status`, `"OK"` if the recorded and estimated sexes are known and the
+#'   same, and `"PROBLEM"` otherwise; `f`, the F of the X/Z chromosome (`NaN`
+#'   without usable genotypes on X/Z); `y_count` (only when `ycount = TRUE`),
+#'   the number of non-missing genotypes on Y/W; plus coherence diagnostics
+#'   `n_x_called`, `n_x_het`, (when Y/W loci are present) `n_y_called`,
+#'   `n_y_het`, `y_call_rate`, (when MT loci are present) `n_mt_het`, and
+#'   `coherence`. If any X/Z loci exceed 5% heterozygosity (with at least 2
+#'   heterozygous calls) in heterogametic individuals, a tibble of those loci
+#'   is attached as attribute `"suspicious_x_loci"`.
+#' @seealso [gt_assign_sex()], [gt_fix_sex_genotypes()],
+#'   [gt_set_chromosome_types()]
 #' @export
 #' @examples
 #' # three females and two males (hemizygous on X, so homozygous), with
@@ -93,59 +157,298 @@
 #' indiv_sex_check(example_gt)
 indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
                             ycount = FALSE, max_female_ycount = 0,
-                            min_male_ycount = 0, ...) {
+                            min_male_ycount = 0,
+                            max_female_y_rate = 0.05,
+                            min_male_y_rate = 0.5,
+                            max_incoherent_rate = 0.05,
+                            quiet = FALSE, ...) {
   rlang::check_dots_empty()
   stopifnot_gen_tibble(.x)
+  stopifnot_diploid(.x)
+  validate_sex_check_args(
+    max_female_xf = max_female_xf,
+    min_male_xf = min_male_xf,
+    ycount = ycount,
+    max_female_y_rate = max_female_y_rate,
+    min_male_y_rate = min_male_y_rate,
+    max_incoherent_rate = max_incoherent_rate,
+    quiet = quiet
+  )
+  if (is.logical(ycount)) {
+    ycount <- unname(ycount)
+  }
   # the sex of individuals is checked over all of them, whatever their groups
   .x <- dplyr::ungroup(.x)
-  # the types of the loci, and the sex chromosomes of the system (XY or ZW)
-  locus_types <- loci_type_index(.x$genotypes)
+  # identify the sex system (XY or ZW) and indices of X/Z, Y/W and MT loci
+  sys <- sex_system_info(loci_type_index(.x$genotypes))
+  check_sex_chr_availability(sys, ycount)
+
+  # recorded sex (1 for males, 2 for females, NA if unknown)
+  recorded_sex <- .gt_sex(.x)
+
+  # block-wise scan of X/Z loci (for PLINK F and all-X coherence counts)
+  x_scan <- scan_x_loci(
+    .x = .x,
+    x_loci = sys$x_loci,
+    recorded_sex = recorded_sex,
+    heterogametic = sys$heterogametic
+  )
+  # without any polymorphic X locus, error if X is required or Y is absent
+  if (x_scan$n_x_used == 0L &&
+        (identical(ycount, FALSE) || length(sys$y_loci) == 0L)) {
+    stop(
+      "the sex check requires at least one polymorphic locus on the X (or ",
+      "Z) chromosome"
+    )
+  }
+
+  # block-wise scan of Y/W and MT loci (for call rates and het counts)
+  ymt_scan <- scan_y_mt_loci(
+    .x = .x,
+    y_loci = sys$y_loci,
+    mt_loci = sys$mt_loci
+  )
+  has_x <- x_scan$n_x_used > 0L
+  has_y <- length(sys$y_loci) > 0L
+  has_mt <- length(sys$mt_loci) > 0L
+
+  # infer genetic sex from X F and Y call rate (for coherence and ycount="auto")
+  inferred <- infer_genetic_sex(
+    f = x_scan$f,
+    n_x_called = x_scan$n_x_called,
+    has_x = has_x,
+    has_x_loci = length(sys$x_loci) > 0L,
+    y_call_rate = ymt_scan$y_call_rate,
+    n_y_called = ymt_scan$n_y_called,
+    has_y = has_y,
+    heterogametic = sys$heterogametic,
+    homogametic = sys$homogametic,
+    max_female_xf = max_female_xf,
+    min_male_xf = min_male_xf,
+    max_female_y_rate = max_female_y_rate,
+    min_male_y_rate = min_male_y_rate
+  )
+
+  # estimate snp_sex according to ycount mode (preserving PLINK 1.9 parity)
+  snp_sex <- resolve_snp_sex(
+    ycount = ycount,
+    inferred = inferred,
+    f = x_scan$f,
+    n_y_called = ymt_scan$n_y_called,
+    has_x_loci = length(sys$x_loci) > 0L,
+    heterogametic = sys$heterogametic,
+    homogametic = sys$homogametic,
+    max_female_xf = max_female_xf,
+    min_male_xf = min_male_xf,
+    max_female_ycount = max_female_ycount,
+    min_male_ycount = min_male_ycount
+  )
+
+  # as PLINK, the status is "OK" only if both sexes are known and the same
+  status <- ifelse(
+    !is.na(recorded_sex) & !is.na(snp_sex) & (recorded_sex == snp_sex),
+    "OK", "PROBLEM"
+  )
+
+  # per-individual coherence status combining X, Y and MT diagnostics
+  coherence <- classify_sex_coherence(
+    recorded_sex = recorded_sex,
+    genetic_sex = inferred$genetic_sex,
+    no_data = inferred$no_data,
+    heterogametic = sys$heterogametic,
+    n_x_called = x_scan$n_x_called,
+    n_x_het = x_scan$n_x_het,
+    has_y = has_y,
+    n_y_called = ymt_scan$n_y_called,
+    n_y_het = ymt_scan$n_y_het,
+    y_call_rate = ymt_scan$y_call_rate,
+    has_mt = has_mt,
+    n_mt_het = ymt_scan$n_mt_het,
+    max_incoherent_rate = max_incoherent_rate
+  )
+
+  # assemble output tibble (PLINK columns first, then coherence diagnostics)
+  res <- tibble::tibble(
+    id = .x$id,
+    sex = sex_factor(recorded_sex),
+    snp_sex = sex_factor(snp_sex),
+    status = status,
+    f = x_scan$f
+  )
+  if (identical(ycount, TRUE)) {
+    res$y_count <- as.integer(ymt_scan$n_y_called)
+  }
+  res$n_x_called <- x_scan$n_x_called
+  res$n_x_het <- x_scan$n_x_het
+  if (has_y) {
+    res$n_y_called <- ymt_scan$n_y_called
+    res$n_y_het <- ymt_scan$n_y_het
+    res$y_call_rate <- ymt_scan$y_call_rate
+  }
+  if (has_mt) {
+    res$n_mt_het <- ymt_scan$n_mt_het
+  }
+  res$coherence <- coherence
+
+  # locus-level sanity check for suspicious X/Z loci (possible PAR or paralogs)
+  if (length(sys$x_loci) > 0L) {
+    hetero_mask <- (inferred$genetic_sex %in% sys$heterogametic) |
+      (is.na(inferred$genetic_sex) & (recorded_sex %in% sys$heterogametic))
+    susp <- find_suspicious_x_loci(
+      .x = .x,
+      x_loci = sys$x_loci,
+      hetero_mask = hetero_mask,
+      n_x_het = x_scan$n_x_het
+    )
+    if (!is.null(susp)) {
+      attr(res, "suspicious_x_loci") <- susp
+      if (!quiet) {
+        n_susp <- nrow(susp)
+        loc_word <- if (n_susp == 1L) "locus" else "loci"
+        message(
+          n_susp, " ", loc_word, " on ", sys$x_type, " ",
+          if (n_susp == 1L) "has" else "have",
+          " >5% heterozygous genotypes in ", sys$hetero_label,
+          " individuals (possible unsplit PAR or paralogs); see ",
+          "attr(res, \"suspicious_x_loci\")"
+        )
+      }
+    }
+  }
+  res
+}
+
+# validate thresholds and flags passed to indiv_sex_check()
+validate_sex_check_args <- function(max_female_xf, min_male_xf, ycount,
+                                    max_female_y_rate, min_male_y_rate,
+                                    max_incoherent_rate, quiet) {
+  valid_ycount <- (is.logical(ycount) && length(ycount) == 1L &&
+                     !is.na(ycount)) || identical(ycount, "auto")
+  if (!valid_ycount) {
+    stop("'ycount' should be FALSE, TRUE, or \"auto\"", call. = FALSE)
+  }
+  check_scalar_num <- function(val, name, lo = -Inf, hi = Inf) {
+    if (!is.numeric(val) || length(val) != 1L || is.na(val) ||
+          !is.finite(val) || val < lo || val > hi) {
+      stop("'", name, "' should be a single finite number in [", lo, ", ", hi,
+        "]",
+        call. = FALSE
+      )
+    }
+  }
+  check_scalar_num(max_female_xf, "max_female_xf")
+  check_scalar_num(min_male_xf, "min_male_xf")
+  if (max_female_xf > min_male_xf) {
+    stop("'max_female_xf' must be less than or equal to 'min_male_xf'",
+      call. = FALSE
+    )
+  }
+  check_scalar_num(max_female_y_rate, "max_female_y_rate", 0, 1)
+  check_scalar_num(min_male_y_rate, "min_male_y_rate", 0, 1)
+  if (max_female_y_rate >= min_male_y_rate) {
+    stop("'max_female_y_rate' must be strictly less than 'min_male_y_rate'",
+      call. = FALSE
+    )
+  }
+  check_scalar_num(max_incoherent_rate, "max_incoherent_rate", 0, 1)
+  if (!is.logical(quiet) || length(quiet) != 1L || is.na(quiet)) {
+    stop("'quiet' should be TRUE or FALSE", call. = FALSE)
+  }
+  invisible(NULL)
+}
+
+# describe the sex-chromosome system and locus indices of a gen_tibble
+sex_system_info <- function(locus_types) {
   sex_system <- gt_sex_system(locus_types)
   if (sex_system == "ZW") {
     x_type <- "Z"
     y_type <- "W"
-    # the heterogametic sex (1, male in PLINK's codes; 2, female)
     heterogametic <- 2L
+    homogametic <- 1L
+    hetero_label <- "female"
   } else {
     x_type <- "X"
     y_type <- "Y"
     heterogametic <- 1L
+    homogametic <- 2L
+    hetero_label <- "male"
   }
-  x_loci <- which(locus_types == match(x_type, chromosome_type_levels))
-  if (length(x_loci) == 0) {
-    stop(
-      "there are no loci on the X (or Z) chromosome: name it X, or declare ",
-      "it with gt_set_chromosome_types()"
-    )
+  list(
+    system = sex_system,
+    x_type = x_type,
+    y_type = y_type,
+    heterogametic = heterogametic,
+    homogametic = homogametic,
+    hetero_label = hetero_label,
+    x_loci = which(locus_types == match(x_type, chromosome_type_levels)),
+    y_loci = which(locus_types == match(y_type, chromosome_type_levels)),
+    mt_loci = which(locus_types == match("MT", chromosome_type_levels))
+  )
+}
+
+# check that the requested sex chromosomes exist for the chosen ycount mode
+check_sex_chr_availability <- function(sys, ycount) {
+  if (identical(ycount, FALSE)) {
+    if (length(sys$x_loci) == 0L) {
+      stop(
+        "there are no loci on the X (or Z) chromosome: name it X, or declare ",
+        "it with gt_set_chromosome_types()"
+      )
+    }
+  } else {
+    if (length(sys$x_loci) == 0L && length(sys$y_loci) == 0L) {
+      stop(
+        "there are no loci on the X/Y (or Z/W) chromosomes: name them X/Y ",
+        "(or Z/W), or declare them with gt_set_chromosome_types()"
+      )
+    }
+    if (identical(ycount, TRUE) && length(sys$y_loci) == 0L) {
+      warning("there are no loci on the Y (or W) chromosome")
+    }
   }
-  # the recorded sex (1 for males, 2 for females, NA if unknown)
-  recorded_sex <- .gt_sex(.x)
+  invisible(NULL)
+}
+
+# block-wise scan of X/Z loci for PLINK 1.9 F and all-X coherence counts
+scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic) {
+  fbm <- .gt_get_fbm(.x)
+  rows <- .gt_fbm_rows(.x)
+  cols <- show_loci(.x)$big_index
+  n_indiv <- length(rows)
+  n_x_called <- integer(n_indiv)
+  n_x_het <- integer(n_indiv)
+  if (length(x_loci) == 0L) {
+    return(list(
+      f = rep(NaN, n_indiv),
+      n_x_called = n_x_called,
+      n_x_het = n_x_het,
+      n_x_used = 0L
+    ))
+  }
   # the founders, whose genotypes give the allele frequencies (as in PLINK,
   # individuals with no known parent)
-  founder <- rep(TRUE, nrow(.x))
+  founder <- rep(TRUE, n_indiv)
   for (parent in c("paternal_ID", "maternal_ID")) {
     if (parent %in% names(.x)) {
       founder <- founder & is.na(.x[[parent]])
     }
   }
-  # the founders of the heterogametic sex count one allele, the others two
+  # founders of the heterogametic sex count one allele, the others two
   hemizygous_founder <- founder & (recorded_sex %in% heterogametic)
   diploid_founder <- founder & !(recorded_sex %in% heterogametic)
 
-  fbm <- .gt_get_fbm(.x)
-  rows <- .gt_fbm_rows(.x)
-  cols <- show_loci(.x)$big_index
-  n_indiv <- length(rows)
-  # the counts of each individual over the loci on X: genotyped loci (N),
-  # heterozygous genotypes, and the expected homozygosity (E)
+  # accumulators over polymorphic X loci for PLINK 1.9 F
   n_genotyped <- numeric(n_indiv)
-  n_het <- numeric(n_indiv)
+  n_het_poly <- numeric(n_indiv)
   exp_hom <- numeric(n_indiv)
-  n_x_used <- 0
+  n_x_used <- 0L
   for (block in split_in_blocks(x_loci, bigstatsr::block_size(n_indiv))) {
-    # the genotypes of the block (individuals as rows; NA if missing)
     geno <- fbm[rows, cols[block], drop = FALSE]
-    # allele frequencies, as PLINK 1.9 on X: hemizygous founders count one
+    called_all <- !is.na(geno)
+    n_x_called <- n_x_called + as.integer(rowSums(called_all))
+    n_x_het <- n_x_het + as.integer(rowSums(geno == 1, na.rm = TRUE))
+
+    # allele frequencies as PLINK 1.9 on X: hemizygous founders count one
     # allele (a heterozygous genotype is missing), the others two
     hemi <- geno[hemizygous_founder, , drop = FALSE]
     hemi[hemi == 1] <- NA
@@ -153,77 +456,238 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
     alt_alleles <- colSums(hemi, na.rm = TRUE) / 2 + colSums(dip, na.rm = TRUE)
     n_alleles <- colSums(!is.na(hemi)) + 2 * colSums(!is.na(dip))
     freq <- alt_alleles / n_alleles
-    # monomorphic loci (or loci with no genotypes) are not used
-    used <- (colSums(!is.na(geno)) > 0) & (n_alleles > 0) &
+    # monomorphic loci (or loci with no genotypes) are not used for F
+    used <- (colSums(called_all) > 0) & (n_alleles > 0) &
       (freq >= 1e-8) & (freq <= 1 - 1e-8)
     if (!any(used)) {
       next
     }
-    geno <- geno[, used, drop = FALSE]
-    freq <- freq[used]
+    geno_u <- geno[, used, drop = FALSE]
+    freq_u <- freq[used]
     n_x_used <- n_x_used + sum(used)
-    # expected homozygosity of each locus (Nei's, without the small-sample
+    # expected homozygosity of each locus (Nei's, without small-sample
     # correction, as PLINK 1.9)
-    nei <- 1 - 2 * freq * (1 - freq)
-    genotyped <- !is.na(geno)
+    nei <- 1 - 2 * freq_u * (1 - freq_u)
+    genotyped <- !is.na(geno_u)
     n_genotyped <- n_genotyped + rowSums(genotyped)
-    n_het <- n_het + rowSums(geno == 1, na.rm = TRUE)
+    n_het_poly <- n_het_poly + rowSums(geno_u == 1, na.rm = TRUE)
     exp_hom <- exp_hom + as.vector(genotyped %*% nei)
   }
-  # as PLINK, at least one locus on X must be polymorphic
-  if (n_x_used == 0) {
-    stop(
-      "the sex check requires at least one polymorphic locus on the X (or ",
-      "Z) chromosome"
-    )
+  if (n_x_used == 0L) {
+    f <- rep(NaN, n_indiv)
+  } else {
+    # F = (O - E) / (N - E), with O = N - heterozygous genotypes
+    f <- (n_genotyped - exp_hom - n_het_poly) / (n_genotyped - exp_hom)
+    f[n_genotyped == 0] <- NaN
   }
-  # F = (O - E) / (N - E), with O = N - heterozygous genotypes
-  f <- (n_genotyped - exp_hom - n_het) / (n_genotyped - exp_hom)
-  f[n_genotyped == 0] <- NaN
-  # the number of genotypes on Y (that are not missing)
-  y_count <- NULL
-  if (ycount) {
-    y_loci <- which(locus_types == match(y_type, chromosome_type_levels))
-    y_count <- numeric(n_indiv)
+  list(
+    f = f,
+    n_x_called = n_x_called,
+    n_x_het = n_x_het,
+    n_x_used = as.integer(n_x_used)
+  )
+}
+
+# block-wise scan of Y/W and MT loci for call counts and heterozygote counts
+scan_y_mt_loci <- function(.x, y_loci, mt_loci) {
+  fbm <- .gt_get_fbm(.x)
+  rows <- .gt_fbm_rows(.x)
+  cols <- show_loci(.x)$big_index
+  n_indiv <- length(rows)
+
+  n_y_called <- integer(n_indiv)
+  n_y_het <- integer(n_indiv)
+  if (length(y_loci) > 0L) {
     for (block in split_in_blocks(y_loci, bigstatsr::block_size(n_indiv))) {
       geno <- fbm[rows, cols[block], drop = FALSE]
-      y_count <- y_count + rowSums(!is.na(geno))
+      n_y_called <- n_y_called + as.integer(rowSums(!is.na(geno)))
+      n_y_het <- n_y_het + as.integer(rowSums(geno == 1, na.rm = TRUE))
     }
-    if (length(y_loci) == 0) {
-      warning("there are no loci on the Y (or W) chromosome")
+    y_call_rate <- n_y_called / length(y_loci)
+  } else {
+    y_call_rate <- rep(NA_real_, n_indiv)
+  }
+
+  n_mt_het <- integer(n_indiv)
+  if (length(mt_loci) > 0L) {
+    for (block in split_in_blocks(mt_loci, bigstatsr::block_size(n_indiv))) {
+      geno <- fbm[rows, cols[block], drop = FALSE]
+      n_mt_het <- n_mt_het + as.integer(rowSums(geno == 1, na.rm = TRUE))
     }
   }
-  # the sex estimated from F (and the counts on Y), with the thresholds of the
-  # heterogametic sex (male in PLINK) and of the homogametic sex
-  homogametic <- 3L - heterogametic
-  snp_sex <- rep(NA_integer_, n_indiv)
-  is_hetero <- !is.na(f) & (f > min_male_xf)
-  is_homo <- !is.na(f) & !is_hetero & (f < max_female_xf)
-  if (ycount) {
-    is_hetero <- is_hetero & (y_count >= min_male_ycount)
-    is_homo <- is_homo & (y_count <= max_female_ycount)
+
+  list(
+    n_y_called = n_y_called,
+    n_y_het = n_y_het,
+    y_call_rate = y_call_rate,
+    n_mt_het = n_mt_het
+  )
+}
+
+# infer genetic sex from X F and Y call rate (handling X-only, Y-only and both)
+infer_genetic_sex <- function(f, n_x_called, has_x, has_x_loci, y_call_rate,
+                              n_y_called, has_y, heterogametic, homogametic,
+                              max_female_xf, min_male_xf, max_female_y_rate,
+                              min_male_y_rate) {
+  n_indiv <- length(f)
+  x_sex <- rep(NA_integer_, n_indiv)
+  if (has_x) {
+    x_sex[!is.na(f) & (f > min_male_xf)] <- heterogametic
+    x_sex[!is.na(f) & is.na(x_sex) & (f < max_female_xf)] <- homogametic
   }
+  y_sex <- rep(NA_integer_, n_indiv)
+  if (has_y) {
+    y_sex[y_call_rate >= min_male_y_rate] <- heterogametic
+    y_sex[is.na(y_sex) & (y_call_rate <= max_female_y_rate)] <- homogametic
+  }
+
+  genetic_sex <- rep(NA_integer_, n_indiv)
+  no_data <- rep(FALSE, n_indiv)
+  xy_discordant <- rep(FALSE, n_indiv)
+  if (has_x && has_y) {
+    no_data <- is.na(f) & (n_y_called == 0L)
+    xy_discordant <- !no_data & !is.na(x_sex) & !is.na(y_sex) &
+      (x_sex != y_sex)
+    # both chromosomes agree on the sex
+    agree <- !no_data & !is.na(x_sex) & !is.na(y_sex) & (x_sex == y_sex)
+    genetic_sex[agree] <- x_sex[agree]
+    # if X has no usable calls but Y strongly signals heterogametic sex
+    y_only_hetero <- !no_data & is.na(f) & (y_sex %in% heterogametic)
+    genetic_sex[y_only_hetero] <- heterogametic
+  } else if (has_x) {
+    no_data <- is.na(f)
+    genetic_sex <- x_sex
+  } else {
+    # Y/W-only: absent Y calls are expected for the homogametic sex; if X/Z
+    # loci exist but none is polymorphic (has_x is FALSE), monomorphic X calls
+    # provide no sex signal, so zero Y calls means no usable data
+    if (has_x_loci) {
+      no_data <- n_y_called == 0L
+    }
+    genetic_sex <- ifelse(no_data, NA_integer_, y_sex)
+  }
+  list(
+    x_sex = x_sex,
+    y_sex = y_sex,
+    genetic_sex = genetic_sex,
+    no_data = no_data,
+    xy_discordant = xy_discordant
+  )
+}
+
+# resolve snp_sex for the requested ycount mode (keeping PLINK 1.9 parity)
+resolve_snp_sex <- function(ycount, inferred, f, n_y_called, has_x_loci,
+                            heterogametic, homogametic, max_female_xf,
+                            min_male_xf, max_female_ycount, min_male_ycount) {
+  if (identical(ycount, FALSE)) {
+    return(inferred$x_sex)
+  }
+  if (identical(ycount, "auto") || !has_x_loci) {
+    return(inferred$genetic_sex)
+  }
+  # ycount = TRUE with X/Z loci present: exact PLINK 1.9 --check-sex ycount
+  # rules (monomorphic X gives f = NaN -> snp_sex = NA without bypassing counts)
+  snp_sex <- rep(NA_integer_, length(f))
+  is_hetero <- !is.na(f) & (f > min_male_xf) & (n_y_called >= min_male_ycount)
+  is_homo <- !is.na(f) & !is_hetero & (f < max_female_xf) &
+    (n_y_called <= max_female_ycount)
   snp_sex[is_hetero] <- heterogametic
   snp_sex[is_homo] <- homogametic
-  # as PLINK, the status is "OK" only if both sexes are known and the same
-  status <- ifelse(
-    !is.na(recorded_sex) & !is.na(snp_sex) & (recorded_sex == snp_sex),
-    "OK", "PROBLEM"
-  )
-  sex_factor <- function(codes) {
-    factor(c("male", "female")[codes], levels = c("female", "male"))
+  snp_sex
+}
+
+# classify per-individual coherence across X/Z, Y/W and MT
+classify_sex_coherence <- function(recorded_sex, genetic_sex, no_data,
+                                   heterogametic, n_x_called, n_x_het, has_y,
+                                   n_y_called, n_y_het, y_call_rate, has_mt,
+                                   n_mt_het, max_incoherent_rate) {
+  n_indiv <- length(recorded_sex)
+  coherence <- rep("ambiguous", n_indiv)
+  coherence[no_data] <- "no_data"
+
+  resolved <- !no_data & !is.na(genetic_sex)
+  if (!any(resolved)) {
+    return(coherence)
   }
-  res <- tibble::tibble(
-    id = .x$id,
-    sex = sex_factor(recorded_sex),
-    snp_sex = sex_factor(snp_sex),
-    status = status,
-    f = f
-  )
-  if (ycount) {
-    res$y_count <- as.integer(y_count)
+  is_gen_hetero <- genetic_sex == heterogametic
+  # incoherent genotype rates on X/Z and Y/W relative to genetic sex
+  x_rate <- ifelse(is_gen_hetero & (n_x_called > 0L), n_x_het / n_x_called, 0)
+  if (has_y) {
+    y_rate <- ifelse(
+      is_gen_hetero,
+      ifelse(n_y_called > 0L, n_y_het / n_y_called, 0),
+      y_call_rate
+    )
+    y_incoh <- ifelse(is_gen_hetero, n_y_het, n_y_called)
+  } else {
+    y_rate <- rep(0, n_indiv)
+    y_incoh <- integer(n_indiv)
   }
-  res
+  mt_incoh <- if (has_mt) n_mt_het else integer(n_indiv)
+  n_incoh <- ifelse(is_gen_hetero, n_x_het, 0L) + y_incoh + mt_incoh
+  xy_exceeds <- (x_rate > max_incoherent_rate) | (y_rate > max_incoherent_rate)
+
+  # unassigned individuals (recorded sex is NA)
+  unassigned <- resolved & is.na(recorded_sex)
+  coherence[unassigned & !xy_exceeds] <- "unassigned"
+  coherence[unassigned & xy_exceeds] <- "ambiguous"
+
+  # individuals with recorded sex contradicting genetic sex
+  mismatch <- resolved & !is.na(recorded_sex) & (recorded_sex != genetic_sex)
+  coherence[mismatch] <- "mismatch"
+
+  # individuals whose recorded sex matches genetic sex
+  matched <- resolved & !is.na(recorded_sex) & (recorded_sex == genetic_sex)
+  coherence[matched & xy_exceeds] <- "mismatch"
+  coherence[matched & !xy_exceeds & (n_incoh > 0L)] <- "fixable"
+  coherence[matched & !xy_exceeds & (n_incoh == 0L)] <- "ok"
+  coherence
+}
+
+# scan X/Z loci for high heterozygosity in heterogametic individuals (>5% and
+# at least 2 het calls), skipping the pass if fewer than 2 total hets exist
+find_suspicious_x_loci <- function(.x, x_loci, hetero_mask, n_x_het) {
+  hetero_idx <- which(hetero_mask)
+  if (length(hetero_idx) < 2L || sum(n_x_het[hetero_idx]) < 2L) {
+    return(NULL)
+  }
+  fbm <- .gt_get_fbm(.x)
+  rows <- .gt_fbm_rows(.x)[hetero_idx]
+  cols <- show_loci(.x)$big_index
+
+  susp_idx <- integer(0)
+  susp_het <- integer(0)
+  susp_called <- integer(0)
+  for (block in split_in_blocks(x_loci, bigstatsr::block_size(length(rows)))) {
+    geno <- fbm[rows, cols[block], drop = FALSE]
+    loc_called <- colSums(!is.na(geno))
+    loc_het <- colSums(geno == 1, na.rm = TRUE)
+    hit <- which((loc_called > 0L) & (loc_het >= 2L) &
+                   ((loc_het / loc_called) > 0.05))
+    if (length(hit) > 0L) {
+      susp_idx <- c(susp_idx, block[hit])
+      susp_het <- c(susp_het, as.integer(loc_het[hit]))
+      susp_called <- c(susp_called, as.integer(loc_called[hit]))
+    }
+  }
+  if (length(susp_idx) == 0L) {
+    return(NULL)
+  }
+  loci_tbl <- show_loci(.x)
+  tibble::tibble(
+    index = as.integer(susp_idx),
+    name = as.character(loci_tbl$name[susp_idx]),
+    chromosome = as.character(loci_tbl$chromosome[susp_idx]),
+    position = loci_tbl$position[susp_idx],
+    n_het = susp_het,
+    n_called = susp_called,
+    het_rate = susp_het / susp_called
+  )
+}
+
+# convert PLINK sex codes (1 male, 2 female, NA unknown) to a standard factor
+sex_factor <- function(codes) {
+  factor(c("male", "female")[codes], levels = c("female", "male"))
 }
 
 # the sex of each individual of a gen_tibble, from its `sex` column: 1 for
