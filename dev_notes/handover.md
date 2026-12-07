@@ -1,7 +1,7 @@
 # tidypopgen: handover
 
-Updated 2026-12-07 (manica01: branch `pseudohaploid_all_loci` pushed with
-its PR, task 2; `dev` now also has #275-#277, at 1.1.0.9024.
+Updated 2026-12-07 (manica01: branch `pseudohaploid_all_loci` pushed, PR
+#279, task 2; `dev` now also has #275-#277, at 1.1.0.9024.
 laptopX1gen14 and manica01: PRs #270–#274 merged into
 `dev`, now 1.1.0.9021; PR #275 `speed_autosome_filter` open; three remaining
 ready branches — `speed_windows_tajima`, `sex_chromosomes_phase2`,
@@ -16,7 +16,7 @@ History is in `progress.md`; designs are in the topic documents listed in
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `pseudohaploid_all_loci` | `gt_pseudohaploid()` tests all the autosomal loci by default, takes `n_cores`, and says how many individuals stay diploid for lack of genotypes (`dev_notes/pseudohaploid_detection.md`); 1.1.0.9025, `origin/dev` merged in on 7 Dec (after #277) | `dev` at `eb35e82b` | yes | PR open |
+| `pseudohaploid_all_loci` | `gt_pseudohaploid()` tests all the autosomal loci by default, takes `n_cores`, and says how many individuals stay diploid for lack of genotypes (`dev_notes/pseudohaploid_detection.md`); 1.1.0.9025, `origin/dev` merged in on 7 Dec (after #277) | `dev` at `eb35e82b` | yes | open (#279) |
 | `speed_autosome_filter` | Avoid loci-table copy in `.gt_autosomes_only()` (up to 6.1x on SGDP, 7.7x on declared RAD, identical digests; `dev_notes/speed_many_loci.md`; **PR #275 open**) | `dev` | yes | open (#275) |
 | `speed_windows_tajima` | C++ window/chromosome/jackknife builders + parallel Tajima's D stats (667/667 `identical()` checks, 944 tests, laptop `-O2` 17.7–29.4x on 750k contigs & 1.6–5.4x on 22 chroms; `ca32aef2`, `dev_notes/speed_windows_tajima.md`) | `dev` at `6e930c64` | yes | queued (after #275) |
 | `sex_chromosomes_phase2` | Phase 2 step 1: sex-aware `loci_alt_freq()`, `loci_maf()`, `loci_missingness()` on X/Y/Z/W/MT; unknown sex excluded on X/Z+Y/W with alerts; `ascii_is_recognised_chr()` 75x RAD contig-name fix; laptop `-O2` + `perf stat` `1.001x` instructions on autosomes (`736a04ca`) | `dev` at `6e930c64` | yes | queued (after #275) |
@@ -42,7 +42,7 @@ results live on `manica01` under
   - `sex_chromosomes_phase2` (`736a04ca`): `dev_notes/sex_chromosomes_phase2.md` (sex-aware `loci_alt_freq()`/`loci_maf()`/`loci_missingness()`, unknown sex excluded + alerts, `1.001x` instructions on autosomes, 75x RAD contig-name filter fix).
   - `sex_check_assign_fix` (`758f89bb`): extended `indiv_sex_check()` coherence diagnostics, `gt_assign_sex()`, and `gt_fix_sex_genotypes()` (6,033 tests).
 
-### 2. **P2** [review] Review and merge the PR of `pseudohaploid_all_loci`
+### 2. **P2** [review] Review and merge PR #279 (`pseudohaploid_all_loci`)
 
 - Three commits, a test-comment fix and a version bump (1.1.0.9025, after
   merging `origin/dev` with #275-#277) on `R/gt_pseudohaploid.R`, its test

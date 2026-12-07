@@ -12,7 +12,7 @@ files, SFS, CRAN checks) is described in the topic documents listed in
   genotypes on the tested loci (Andrea: "we are fast enough that we should be
   thorough").
 - **Where:** branch `pseudohaploid_all_loci` (from `dev` at `eb35e82b`,
-  `origin/dev` merged in after #277), version 1.1.0.9025, PR into `dev`.
+  `origin/dev` merged in after #277), version 1.1.0.9025, PR #279 (open).
 - **Result:** on the AADR v62 (17,468 x 1.23M), the first 10,000 loci left 14
   pseudohaploids without any genotype, so they stayed diploid; all the loci
   call them, and no pseudohaploid has a stray heterozygote. 2.0 s on 8

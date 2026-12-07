@@ -1,6 +1,6 @@
 # tidypopgen: summary
 
-Updated 2026-12-07 (manica01: `pseudohaploid_all_loci` PR open; `dev` now
+Updated 2026-12-07 (manica01: PR #279 `pseudohaploid_all_loci` open; `dev` now
 also has #275-#277, at 1.1.0.9024. laptopX1gen14 and manica01: PRs
 #270–#274 merged into
 `dev`, now 1.1.0.9021; PR #275 open; 3 branches queued after #275). One
@@ -139,7 +139,7 @@ leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
 - [ ] **P2** [review] Merge open PR #275 (`speed_autosome_filter`, up to 6.1x SGDP / 7.7x RAD), then rebase and open PRs for the remaining three ready branches: `speed_windows_tajima` (17.7–29.4x on 750k contigs, 1.6–5.4x on 22 chroms), `sex_chromosomes_phase2` (1.001x instructions on autosomes + 75x RAD contig-name filter fix), and `sex_check_assign_fix` (`indiv_sex_check()` coherence + `gt_assign_sex()` + `gt_fix_sex_genotypes()`).
-- [ ] **P2** [review] Review and merge the PR of `pseudohaploid_all_loci` (1.1.0.9025): `gt_pseudohaploid()` tests all the autosomal loci by default (2.0 s on the whole AADR on 8 P-cores; the first 10,000 left 14 AADR pseudohaploids diploid), with `n_cores` and a message for individuals without genotypes; confirm no heterozygosity threshold.
+- [ ] **P2** [review] Review and merge PR #279 (`pseudohaploid_all_loci`, 1.1.0.9025): `gt_pseudohaploid()` tests all the autosomal loci by default (2.0 s on the whole AADR on 8 P-cores; the first 10,000 left 14 AADR pseudohaploids diploid), with `n_cores` and a message for individuals without genotypes; confirm no heterozygosity threshold.
 - [ ] **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD for `speed_windows_tajima` and `sex_chromosomes_phase2` (already verified at `-O2` + `perf stat` on `laptopX1gen14`).
 - [ ] **P2** [claude] Sex chromosomes Phase 2 next step: sex-aware `qc_report_loci()` (with het-haploid count + Graffelman & Weir exact HWE on X) and `loci_pi()` (reusing `alt_valid_counts_by_class()`).
 - [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 5): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
