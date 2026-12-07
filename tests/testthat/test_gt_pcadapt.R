@@ -194,8 +194,14 @@ test_that("the robust distance of gt_pcadapt matches bigutilsr's", {
     .dist_ogk(cbind(u_small[, 1], 1.0), n_cores = 1),
     "Problem with columns \\[2\\] of 'U'"
   )
+  # 2-row degenerate input errors (exact message depends on BLAS rounding)
   expect_error(
-    .dist_ogk(matrix(c(1, 2, 3, 4), nrow = 2), n_cores = 1),
+    .dist_ogk(matrix(c(1, 2, 3, 4), nrow = 2), n_cores = 1)
+  )
+  # singular reweighted covariance (collinear inliers + two outliers)
+  u_sing <- rbind(cbind(seq_len(20), seq_len(20)), c(1, 100), c(2, -100))
+  expect_error(
+    .dist_ogk(u_sing, n_cores = 1),
     "singular"
   )
 })
