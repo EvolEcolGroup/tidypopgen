@@ -79,8 +79,8 @@ XXY, XO, contamination or unsplit PAR), directing the user to
 individuals and assigns genetic sex to \code{"unassigned"} individuals.
 \item \code{"overwrite"}: replaces the recorded sex of mismatched individuals with
 their inferred genetic sex (\code{snp_sex}), sets X/Z-vs-Y/W discordant
-individuals to \code{NA}, and assigns \code{"unassigned"} individuals (leaving
-\code{"ambiguous"} and \code{"no_data"} individuals as \code{NA}).
+individuals to \code{NA}, and assigns \code{"unassigned"} individuals (other
+\code{"ambiguous"} and \code{"no_data"} individuals retain their recorded sex).
 \item \code{"na"}: sets mismatched and X/Z-vs-Y/W discordant individuals to \code{NA},
 and assigns \code{"unassigned"} individuals.
 }
@@ -88,6 +88,9 @@ and assigns \code{"unassigned"} individuals.
 When \code{fix_incoherent = FALSE} (the default), this is a metadata-only
 operation and does not copy the backing file. When \code{fix_incoherent = TRUE}, \code{\link[=gt_fix_sex_genotypes]{gt_fix_sex_genotypes()}} is called after updating \code{sex} to erase
 sporadic incoherent sex-chromosome genotypes into a new backing file.
+Because \code{sex} is assigned from pre-cleanup genotypes before erasure, a
+borderline individual near \code{min_male_y_rate} may classify as \code{"ambiguous"}
+if \code{\link[=indiv_sex_check]{indiv_sex_check()}} is re-run on the cleaned object.
 
 Works for both XY (male heterogametic) and ZW (female heterogametic)
 systems, and preserves \code{gen_tbl} and \code{grouped_gen_tbl} classes, groups

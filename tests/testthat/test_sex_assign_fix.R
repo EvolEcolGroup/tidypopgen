@@ -612,3 +612,99 @@ test_that("gt_fix_sex_genotypes enforces guard, clean path, PAR, ZW, groups", {
   # original phased gen_tibble untouched
   expect_identical(unname(show_haplotypes(ph_gt)), haps)
 })
+
+test_that("sex check/assign/fix edge cases and backingfile guard work", {
+  # 1. gt_fix_sex_genotypes() refuses backingfile matching source .bk/.rds
+  loci <- data.frame(
+    name = c("x1", "x2", "y1", "y2"),
+    chromosome = c("X", "X", "Y", "Y"),
+    position = c(100L, 200L, 100L, 200L),
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  geno <- rbind(
+    c(0L, 2L, NA_integer_, NA_integer_),
+    c(2L, 0L, 2L, 0L)
+  )
+  stem <- tempfile("guard_src_")
+  gt <- gen_tibble(
+    geno,
+    loci = loci,
+    indiv_meta = data.frame(id = c("f1", "m1"), sex = c("female", "male")),
+    backingfile = stem,
+    quiet = TRUE
+  )
+  expect_error(
+    gt_fix_sex_genotypes(gt, backingfile = stem, quiet = TRUE),
+    "must differ from the source backing file"
+  )
+  expect_error(
+    gt_fix_sex_genotypes(gt, backingfile = paste0(stem, ".bk"), quiet = TRUE),
+    "must differ from the source backing file"
+  )
+
+  # 2. Overlapping inclusive Y/W cutoffs are rejected
+  expect_error(
+    indiv_sex_check(
+      gt,
+      max_female_y_rate = 0.5,
+      min_male_y_rate = 0.5,
+      quiet = TRUE
+    ),
+    "strictly less than"
+  )
+
+  # 3. Named logical ycount dispatches identically to unnamed logical
+  chk_f <- indiv_sex_check(gt, ycount = FALSE, quiet = TRUE)
+  chk_fn <- indiv_sex_check(gt, ycount = c(use_y = FALSE), quiet = TRUE)
+  expect_identical(chk_fn, chk_f)
+  chk_t <- indiv_sex_check(gt, ycount = TRUE, quiet = TRUE)
+  chk_tn <- indiv_sex_check(gt, ycount = c(use_y = TRUE), quiet = TRUE)
+  expect_identical(chk_tn, chk_t)
+
+  # 4. Monomorphic X + zero Y calls -> no_data; ycount = TRUE stays NA
+  mono_geno <- rbind(
+    c(0L, 0L, NA_integer_, NA_integer_),
+    c(0L, 0L, 2L, 0L)
+  )
+  mono_gt <- gen_tibble(
+    mono_geno,
+    loci = loci,
+    indiv_meta = data.frame(id = c("i1", "i2")),
+    backingfile = tempfile("mono_x_"),
+    quiet = TRUE
+  )
+  chk_mono <- indiv_sex_check(mono_gt, ycount = "auto", quiet = TRUE)
+  expect_identical(chk_mono$coherence[1], "no_data")
+  expect_true(is.na(chk_mono$snp_sex[1]))
+  chk_mono_t <- indiv_sex_check(
+    mono_gt,
+    ycount = TRUE,
+    min_male_ycount = 10L,
+    quiet = TRUE
+  )
+  expect_true(all(is.na(chk_mono_t$snp_sex)))
+
+  # 5. gt_assign_sex() preserves .drop = FALSE when grouped by sex
+  gt_male_only <- gen_tibble(
+    rbind(
+      c(0L, 2L, 2L, 0L),
+      c(2L, 0L, 2L, 2L)
+    ),
+    loci = loci,
+    indiv_meta = data.frame(
+      id = c("m1", "m2"),
+      sex = factor(c(NA, NA), levels = c("female", "male"))
+    ),
+    backingfile = tempfile("drop_false_"),
+    quiet = TRUE
+  )
+  gt_grp <- dplyr::group_by(gt_male_only, sex, .drop = FALSE)
+  gt_assigned <- gt_assign_sex(gt_grp, quiet = TRUE)
+  expect_false(dplyr::group_by_drop_default(gt_assigned))
+  expect_identical(
+    as.character(dplyr::group_data(gt_assigned)$sex),
+    c("female", "male")
+  )
+})

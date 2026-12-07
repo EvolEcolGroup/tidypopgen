@@ -18,8 +18,8 @@
 #'     individuals and assigns genetic sex to `"unassigned"` individuals.
 #'   * `"overwrite"`: replaces the recorded sex of mismatched individuals with
 #'     their inferred genetic sex (`snp_sex`), sets X/Z-vs-Y/W discordant
-#'     individuals to `NA`, and assigns `"unassigned"` individuals (leaving
-#'     `"ambiguous"` and `"no_data"` individuals as `NA`).
+#'     individuals to `NA`, and assigns `"unassigned"` individuals (other
+#'     `"ambiguous"` and `"no_data"` individuals retain their recorded sex).
 #'   * `"na"`: sets mismatched and X/Z-vs-Y/W discordant individuals to `NA`,
 #'     and assigns `"unassigned"` individuals.
 #'
@@ -27,6 +27,9 @@
 #'   operation and does not copy the backing file. When `fix_incoherent =
 #'   TRUE`, [gt_fix_sex_genotypes()] is called after updating `sex` to erase
 #'   sporadic incoherent sex-chromosome genotypes into a new backing file.
+#'   Because `sex` is assigned from pre-cleanup genotypes before erasure, a
+#'   borderline individual near `min_male_y_rate` may classify as `"ambiguous"`
+#'   if [indiv_sex_check()] is re-run on the cleaned object.
 #'
 #'   Works for both XY (male heterogametic) and ZW (female heterogametic)
 #'   systems, and preserves `gen_tbl` and `grouped_gen_tbl` classes, groups
@@ -236,9 +239,14 @@ assign_sex_column <- function(.x, new_sex) {
   grp_vars <- dplyr::group_vars(.x)
   if ("sex" %in% grp_vars) {
     # re-group if the tibble is grouped by sex so group metadata stays in sync
+    grp_drop <- dplyr::group_by_drop_default(.x)
     .x <- dplyr::ungroup(.x)
     .x$sex <- new_sex
-    .x <- dplyr::group_by(.x, dplyr::across(dplyr::all_of(grp_vars)))
+    .x <- dplyr::group_by(
+      .x,
+      dplyr::across(dplyr::all_of(grp_vars)),
+      .drop = grp_drop
+    )
   } else {
     .x$sex <- new_sex
   }

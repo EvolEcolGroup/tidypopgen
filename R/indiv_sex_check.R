@@ -173,6 +173,9 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
     max_incoherent_rate = max_incoherent_rate,
     quiet = quiet
   )
+  if (is.logical(ycount)) {
+    ycount <- unname(ycount)
+  }
   # the sex of individuals is checked over all of them, whatever their groups
   .x <- dplyr::ungroup(.x)
   # identify the sex system (XY or ZW) and indices of X/Z, Y/W and MT loci
@@ -234,7 +237,7 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
     inferred = inferred,
     f = x_scan$f,
     n_y_called = ymt_scan$n_y_called,
-    has_x = has_x,
+    has_x_loci = length(sys$x_loci) > 0L,
     heterogametic = sys$heterogametic,
     homogametic = sys$homogametic,
     max_female_xf = max_female_xf,
@@ -345,8 +348,8 @@ validate_sex_check_args <- function(max_female_xf, min_male_xf, ycount,
   }
   check_scalar_num(max_female_y_rate, "max_female_y_rate", 0, 1)
   check_scalar_num(min_male_y_rate, "min_male_y_rate", 0, 1)
-  if (max_female_y_rate > min_male_y_rate) {
-    stop("'max_female_y_rate' must be less than or equal to 'min_male_y_rate'",
+  if (max_female_y_rate >= min_male_y_rate) {
+    stop("'max_female_y_rate' must be strictly less than 'min_male_y_rate'",
       call. = FALSE
     )
   }
@@ -450,12 +453,16 @@ scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic, max_dosage) {
     n_x_het <- n_x_het + as.integer(rowSums(het_all))
 
     # allele frequencies as PLINK 1.9 on X: hemizygous founders count one
-    # allele (a heterozygous genotype is missing), the others two
+    # allele (a heterozygous genotype is missing), the others count their ploidy
     hemi <- geno[hemizygous_founder, , drop = FALSE]
-    hemi[hemi == 1] <- NA
+    hemi_max <- max_dosage[hemizygous_founder]
+    hemi[.gt_is_het_matrix(hemi, hemi_max)] <- NA
     dip <- geno[diploid_founder, , drop = FALSE]
-    alt_alleles <- colSums(hemi, na.rm = TRUE) / 2 + colSums(dip, na.rm = TRUE)
-    n_alleles <- colSums(!is.na(hemi)) + 2 * colSums(!is.na(dip))
+    dip_max <- max_dosage[diploid_founder]
+    alt_alleles <- colSums(hemi / hemi_max, na.rm = TRUE) +
+      colSums(dip, na.rm = TRUE)
+    n_alleles <- colSums(!is.na(hemi)) +
+      colSums((!is.na(dip)) * dip_max)
     freq <- alt_alleles / n_alleles
     # monomorphic loci (or loci with no genotypes) are not used for F
     used <- (colSums(called_all) > 0) & (n_alleles > 0) &
@@ -471,7 +478,8 @@ scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic, max_dosage) {
     nei <- 1 - 2 * freq_u * (1 - freq_u)
     genotyped <- !is.na(geno_u)
     n_genotyped <- n_genotyped + rowSums(genotyped)
-    n_het_poly <- n_het_poly + rowSums(geno_u == 1, na.rm = TRUE)
+    n_het_poly <- n_het_poly +
+      rowSums(.gt_is_het_matrix(geno_u, max_dosage), na.rm = TRUE)
     exp_hom <- exp_hom + as.vector(genotyped %*% nei)
   }
   if (n_x_used == 0L) {
@@ -561,10 +569,11 @@ infer_genetic_sex <- function(f, n_x_called, has_x, has_x_loci, y_call_rate,
     no_data <- is.na(f)
     genetic_sex <- x_sex
   } else {
-    # Y/W-only: absent Y calls are expected for the homogametic sex; only mark
-    # no_data if X loci existed too and both X and Y had zero calls
+    # Y/W-only: absent Y calls are expected for the homogametic sex; if X/Z
+    # loci exist but none is polymorphic (has_x is FALSE), monomorphic X calls
+    # provide no sex signal, so zero Y calls means no usable data
     if (has_x_loci) {
-      no_data <- (n_x_called == 0L) & (n_y_called == 0L)
+      no_data <- n_y_called == 0L
     }
     genetic_sex <- ifelse(no_data, NA_integer_, y_sex)
   }
@@ -578,16 +587,17 @@ infer_genetic_sex <- function(f, n_x_called, has_x, has_x_loci, y_call_rate,
 }
 
 # resolve snp_sex for the requested ycount mode (keeping PLINK 1.9 parity)
-resolve_snp_sex <- function(ycount, inferred, f, n_y_called, has_x,
+resolve_snp_sex <- function(ycount, inferred, f, n_y_called, has_x_loci,
                             heterogametic, homogametic, max_female_xf,
                             min_male_xf, max_female_ycount, min_male_ycount) {
   if (identical(ycount, FALSE)) {
     return(inferred$x_sex)
   }
-  if (identical(ycount, "auto") || !has_x) {
+  if (identical(ycount, "auto") || !has_x_loci) {
     return(inferred$genetic_sex)
   }
-  # ycount = TRUE with usable X loci: exact PLINK 1.9 --check-sex ycount rules
+  # ycount = TRUE with X/Z loci present: exact PLINK 1.9 --check-sex ycount
+  # rules (monomorphic X gives f = NaN -> snp_sex = NA without bypassing counts)
   snp_sex <- rep(NA_integer_, length(f))
   is_hetero <- !is.na(f) & (f > min_male_xf) & (n_y_called >= min_male_ycount)
   is_homo <- !is.na(f) & !is_hetero & (f < max_female_xf) &

@@ -104,6 +104,26 @@ gt_fix_sex_genotypes <- function(
   if (!is.logical(quiet) || length(quiet) != 1L || is.na(quiet)) {
     stop("'quiet' should be TRUE or FALSE", call. = FALSE)
   }
+  if (!is.null(backingfile)) {
+    if (!is.character(backingfile) || length(backingfile) != 1L ||
+          is.na(backingfile) || !nzchar(backingfile)) {
+      stop("'backingfile' should be a single non-empty path or NULL",
+        call. = FALSE
+      )
+    }
+    fbm <- .gt_get_fbm(.x)
+    stem <- sub("\\.(bk|rds)$", "", backingfile)
+    norm <- function(p) normalizePath(p, mustWork = FALSE)
+    src_paths <- c(norm(fbm$backingfile), norm(fbm$rds))
+    dst_paths <- c(norm(paste0(stem, ".bk")), norm(paste0(stem, ".rds")))
+    if (any(dst_paths %in% src_paths)) {
+      stop(
+        "'backingfile' must differ from the source backing file so the ",
+        "original genotypes are never overwritten",
+        call. = FALSE
+      )
+    }
+  }
 
   # identify chromosome types, sex system, recorded sex and max dosage
   sys <- sex_system_info(loci_type_index(.x$genotypes))
