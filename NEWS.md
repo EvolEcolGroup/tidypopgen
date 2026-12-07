@@ -3,7 +3,7 @@
 ## New features and changes
 
 * `gt_pseudohaploid()` tests all the autosomal loci by default, rather than
-  the first 10,000 (`test_n_loci` still tests fewer)
+  the first 10,000 (`test_n_loci` still tests fewer), on `n_cores` cores
 * `loci_ld_prune()` and `loci_ld_clump()` accept pseudohaploid individuals
   (marked with `gt_pseudohaploid()`), with an r^2 that estimates that of
   diploid genotypes: PLINK's r^2 of pseudohaploid genotypes is about a

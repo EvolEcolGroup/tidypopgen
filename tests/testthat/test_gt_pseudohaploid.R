@@ -424,7 +424,7 @@ test_that("gt_pseudohaploid tests individuals again as diploids", {
   # reprocessing resets the label and the ploidy of the individuals to
   # diploid while they are tested again (so that the label describes them)
   seen <- NULL
-  local_mocked_bindings(identify_pseudohaploids = function(x, n_test) {
+  local_mocked_bindings(identify_pseudohaploids = function(x, ...) {
     seen <<- list(
       label = show_ploidy(x),
       ploidy = attr(x$genotypes, "fbm_ploidy")[vctrs::vec_data(x$genotypes)]
@@ -474,6 +474,10 @@ test_that("gt_pseudohaploid tests all the loci by default", {
   )
   # all the loci: "a" is diploid, "b" and "c" pseudohaploid
   expect_equal(indiv_ploidy(gt_pseudohaploid(long_gt)), c(2, 1, 1))
+  expect_equal(
+    indiv_ploidy(gt_pseudohaploid(long_gt, n_cores = 1)),
+    c(2, 1, 1)
+  )
   # the first 10,000 loci (the default before 1.1.0.9018) miss the
   # heterozygote of "a", and "c" has no genotype among them
   expect_equal(

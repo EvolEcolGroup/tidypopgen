@@ -4,7 +4,7 @@
 \alias{gt_pseudohaploid}
 \title{Set the ploidy of a \code{gen_tibble} to include pseudohaploids}
 \usage{
-gt_pseudohaploid(x, test_n_loci = NULL)
+gt_pseudohaploid(x, test_n_loci = NULL, n_cores = tidypopgen_cores())
 }
 \arguments{
 \item{x}{a \code{gen_tibble} object}
@@ -14,6 +14,10 @@ is pseudohaploid: if \code{NULL} (the default), all the autosomal loci are
 tested; otherwise, the first \code{test_n_loci} autosomal loci only. If there
 are no heterozygotes among the tested loci, the individual is considered
 a pseudohaploid.}
+
+\item{n_cores}{number of cores to be used, it defaults to
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 a \code{gen_tibble} object with the ploidy set to -2 and the individual

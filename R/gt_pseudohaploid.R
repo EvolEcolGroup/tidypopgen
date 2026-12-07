@@ -26,6 +26,9 @@
 #'   tested; otherwise, the first `test_n_loci` autosomal loci only. If there
 #'   are no heterozygotes among the tested loci, the individual is considered
 #'   a pseudohaploid.
+#' @param n_cores number of cores to be used, it defaults to
+#'   [tidypopgen_cores()].
+#'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @return a `gen_tibble` object with the ploidy set to -2 and the individual
 #' ploidy values updated to 1 or 2.
 #' @references Maier R, Flegontov P, Flegontova O, Isildak U, Changmai P,
@@ -45,7 +48,8 @@
 #'
 #' # Individual ploidy now varies between 1 (pseudohaploid) and 2 (diploid)
 #' indiv_ploidy(example_gt)
-gt_pseudohaploid <- function(x, test_n_loci = NULL) {
+gt_pseudohaploid <- function(x, test_n_loci = NULL,
+                             n_cores = tidypopgen_cores()) {
   # check that the input is a gen_tibble
   stopifnot_gen_tibble(x)
   # pseudohaploids can only be identified in diploid data
@@ -56,6 +60,8 @@ gt_pseudohaploid <- function(x, test_n_loci = NULL) {
            is.na(test_n_loci) || (test_n_loci < 1))) {
     stop("test_n_loci should be NULL (all the loci) or a positive number")
   }
+  # the number of cores (0 for all the available cores)
+  n_cores <- check_n_cores(n_cores)
 
   # if this is already set to pseudohaploid, reset it to diploid to reprocess it
   # (its individuals too, so that the label describes them while they are
@@ -85,7 +91,7 @@ gt_pseudohaploid <- function(x, test_n_loci = NULL) {
   }
 
   fbm_ploidy[.gt_fbm_rows(x)] <-
-    identify_pseudohaploids(x, n_test = test_n_loci)
+    identify_pseudohaploids(x, n_test = test_n_loci, n_cores = n_cores)
   # (with "fbm_ploidy_single", see .gt_set_fbm_ploidy())
   x$genotypes <- .gt_set_fbm_ploidy(x$genotypes, fbm_ploidy)
 
@@ -108,10 +114,12 @@ gt_pseudohaploid <- function(x, test_n_loci = NULL) {
 #' strategy, on the first 1000 loci)
 #' @param x the gen_tibble
 #' @param n_test the number of loci being tested (`NULL` for all the loci)
+#' @param n_cores the number of cores
 #' @return a numeric vector of ploidy
 #' @keywords internal
 #' @noRd
-identify_pseudohaploids <- function(x, n_test = NULL) {
+identify_pseudohaploids <- function(x, n_test = NULL,
+                                    n_cores = tidypopgen_cores()) {
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
@@ -121,7 +129,7 @@ identify_pseudohaploids <- function(x, n_test = NULL) {
   if (!is.null(n_test) && (n_test < count_loci(x))) {
     x <- select_loci(x, .sel_arg = dplyr::all_of(seq_len(n_test)))
   }
-  het_obs <- indiv_het_obs(dplyr::ungroup(x))
+  het_obs <- indiv_het_obs(dplyr::ungroup(x), n_cores = n_cores)
   # individuals without heterozygotes are pseudohaploids (those without any
   # genotype on the tested loci have a NaN heterozygosity, and stay diploid)
   ploidy <- rep(2, nrow(x))
