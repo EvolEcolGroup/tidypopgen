@@ -450,6 +450,47 @@ test_that("gt_pseudohaploid keeps ploidy of individuals not in the tibble", {
   )
 })
 
+test_that("gt_pseudohaploid tests all the loci by default", {
+  # over 10,001 loci, "a" is heterozygous at the last locus only, "b" is
+  # homozygous everywhere, and "c" is genotyped at the last locus only
+  n_loci <- 10001
+  long_gt <- gen_tibble(
+    x = rbind(
+      c(rep(0, n_loci - 1), 1),
+      rep(2, n_loci),
+      c(rep(NA, n_loci - 1), 2)
+    ),
+    loci = data.frame(
+      name = paste0("rs", seq_len(n_loci)),
+      chromosome = "chr1",
+      position = seq_len(n_loci),
+      genetic_dist = 0,
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    indiv_meta = data.frame(id = c("a", "b", "c"), population = "pop1"),
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  # all the loci: "a" is diploid, "b" and "c" pseudohaploid
+  expect_equal(indiv_ploidy(gt_pseudohaploid(long_gt)), c(2, 1, 1))
+  # the first 10,000 loci (the default before 1.1.0.9018) miss the
+  # heterozygote of "a", and "c" has no genotype among them
+  expect_equal(
+    indiv_ploidy(gt_pseudohaploid(long_gt, test_n_loci = 10000)),
+    c(1, 1, 2)
+  )
+  # the number of loci is NULL or a positive number
+  expect_error(
+    gt_pseudohaploid(long_gt, test_n_loci = 0),
+    "test_n_loci should be NULL"
+  )
+  expect_error(
+    gt_pseudohaploid(long_gt, test_n_loci = "all"),
+    "test_n_loci should be NULL"
+  )
+})
+
 test_that("gt_pseudohaploid only works on diploid data", {
   test_gt_tetra <- gen_tibble(
     x = rbind(c(4, 0, 4, 0), c(1, 2, 3, 0), c(0, 4, 0, 4), c(2, 2, 1, 3)),

@@ -10,18 +10,34 @@
 #' individuals (e.g. with `filter()` or `slice()`) also resets the ploidy to 2
 #' once no pseudohaploid individual remains.
 #'
+#' An individual is considered pseudohaploid if it has no heterozygous
+#' genotype on the autosomal loci tested (loci on sex chromosomes and mtDNA are
+#' not used, see [gt_chromosome_types()]). By default, all the autosomal loci
+#' are tested, which reads every genotype once. Testing only the first
+#' `test_n_loci` loci is faster, but a diploid individual with few genotypes
+#' among them (e.g. a low-coverage ancient sample) may then have no
+#' heterozygote among them by chance, and is called pseudohaploid; an
+#' individual with no genotype among them is kept as diploid. ADMIXTOOLS 2
+#' tests the first 1,000 loci (`extract_f2(adjust_pseudohaploid = TRUE)`).
+#'
 #' @param x a `gen_tibble` object
 #' @param test_n_loci the number of loci to test to determine if an individual
-#' is pseudohaploid. If there are no heterozygotes in the first `test_n_loci`
-#' loci, the individual is considered a pseudohaploid. If `NULL`, all loci are
-#' tested.
+#'   is pseudohaploid: if `NULL` (the default), all the autosomal loci are
+#'   tested; otherwise, the first `test_n_loci` autosomal loci only. If there
+#'   are no heterozygotes among the tested loci, the individual is considered
+#'   a pseudohaploid.
 #' @return a `gen_tibble` object with the ploidy set to -2 and the individual
 #' ploidy values updated to 1 or 2.
+#' @references Maier R, Flegontov P, Flegontova O, Isildak U, Changmai P,
+#'   Reich D (2023) On the limits of fitting complex models of population
+#'   history to f-statistics. eLife 12:e85492.
 #' @export
 #' @examples
 #' example_gt <- load_example_gt("gen_tbl")
 #'
-#' # Detect pseudohaploids and set ploidy for the whole gen_tibble
+#' # Detect pseudohaploids and set ploidy for the whole gen_tibble (testing
+#' # only the first 3 loci: on all 6, every individual of these diploid data
+#' # has a heterozygote)
 #' example_gt <- example_gt %>% gt_pseudohaploid(test_n_loci = 3)
 #'
 #' # Ploidy is now set to -2
@@ -29,11 +45,17 @@
 #'
 #' # Individual ploidy now varies between 1 (pseudohaploid) and 2 (diploid)
 #' indiv_ploidy(example_gt)
-gt_pseudohaploid <- function(x, test_n_loci = 10000) {
+gt_pseudohaploid <- function(x, test_n_loci = NULL) {
   # check that the input is a gen_tibble
   stopifnot_gen_tibble(x)
   # pseudohaploids can only be identified in diploid data
   stopifnot_dip_pseudo(x)
+  # the number of loci to test: NULL (all of them), or a positive number
+  if (!is.null(test_n_loci) &&
+        (!is.numeric(test_n_loci) || (length(test_n_loci) != 1) ||
+           is.na(test_n_loci) || (test_n_loci < 1))) {
+    stop("test_n_loci should be NULL (all the loci) or a positive number")
+  }
 
   # if this is already set to pseudohaploid, reset it to diploid to reprocess it
   # (its individuals too, so that the label describes them while they are
@@ -48,7 +70,7 @@ gt_pseudohaploid <- function(x, test_n_loci = 10000) {
   # get the number of loci
   n_loci <- count_loci(x)
 
-  # if test_n_loci is NULL, set it to n_loci
+  # if test_n_loci is NULL (the default), test all the loci
   if (is.null(test_n_loci)) {
     test_n_loci <- n_loci
   }
@@ -81,23 +103,27 @@ gt_pseudohaploid <- function(x, test_n_loci = 10000) {
 #' Identify pseudohaploids
 #'
 #' Pseudohaploids are coded as all homozygotes; we find them by checking the
-#' first 'n_test' loci and call a pseudohaploid if they have zero heterozygosity
-#' (this is the same strategy employed in admixtools)
+#' first 'n_test' autosomal loci (all of them by default) and call a
+#' pseudohaploid if they have zero heterozygosity (admixtools uses the same
+#' strategy, on the first 1000 loci)
 #' @param x the gen_tibble
-#' @param n_test the number of loci being tested
+#' @param n_test the number of loci being tested (`NULL` for all the loci)
 #' @return a numeric vector of ploidy
 #' @keywords internal
 #' @noRd
-identify_pseudohaploids <- function(x, n_test = 1000) {
+identify_pseudohaploids <- function(x, n_test = NULL) {
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
-  if (n_test > count_loci(x)) {
-    n_test <- count_loci(x)
+  # select the first n_test loci only when fewer than all of them are tested
+  # (selecting all the loci would copy the loci table for nothing, about half
+  # a second with a million loci)
+  if (!is.null(n_test) && (n_test < count_loci(x))) {
+    x <- select_loci(x, .sel_arg = dplyr::all_of(seq_len(n_test)))
   }
-  sub_x <- select_loci(x, .sel_arg = dplyr::all_of(c(1:n_test))) %>%
-    dplyr::ungroup()
-  het_obs <- indiv_het_obs(sub_x)
+  het_obs <- indiv_het_obs(dplyr::ungroup(x))
+  # individuals without heterozygotes are pseudohaploids (those without any
+  # genotype on the tested loci have a NaN heterozygosity, and stay diploid)
   ploidy <- rep(2, nrow(x))
   ploidy[het_obs == 0] <- 1
   return(ploidy)
