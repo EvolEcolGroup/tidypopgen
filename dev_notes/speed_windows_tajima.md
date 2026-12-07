@@ -49,21 +49,35 @@ and `jackknife_pop_tajimas_d()` ran >8 minutes in `dev` (`dev_notes/speed_x87.md
 
 ## Timings
 
-### Indicative local `-O2` A/B medians (laptopX1gen14, 4 threads, A B B A)
+### Balanced `-O2` A B B A A B benchmark (`laptopX1gen14`, 7 Dec 2026)
 
-- Synthetic RAD (300k contigs, 435k loci, 56 indivs, 4 groups):
-  - `.window_definitions()` SNP: `7.142 → 0.010 s` (**~714×**); bp: `5.978 → 0.036 s` (**~166×**)
-  - `windows_pop_tajimas_d()` (100 SNPs, step 50): `6.70 → 0.257 s` (**26×**; ~0.15 s is `.gt_autosomes_only`)
-  - `windows_pop_tajimas_d()` (200 bp, step 100): `7.56 → 0.270 s` (**28×**)
-  - `jackknife_pop_tajimas_d()` (10,000 SNPs): `0.599 → 0.212 s` (**2.8×**)
-  - `windows_pairwise_pop_fst()` (100 SNPs, step 50): `6.54 → 0.284 s` (**23×**)
-- Synthetic HGDP (22 chroms, 440k loci, 200 indivs, 20 groups):
-  - `windows_pop_tajimas_d()` SNP / bp: **2.3× / 2.1×**; `jackknife_pop_tajimas_d()`: **2.0×**.
+Indicative local `-O2` benchmark (separate `R CMD INSTALL` libraries, `-O0 count = 0`, 3 balanced `dev`/`new` pairs in A B B A A B order, separate R process per run, `same` = exact `digest` match across all 6 runs):
 
-### Desktop P-core timing window (`manica01`)
+- `hgdp_like`: 400 individuals × 500,000 loci, 22 autosomes, 20 populations.
+- `rad_like`: 56 individuals × 1,000,000 loci, 750,000 contigs (`contig_1`..`contig_750000`), 4 populations.
+
+| Dataset | Function | Threads | `dev` med (s) | `new` med (s) | Ratio (`new/dev`) | Speedup | Identical |
+|---|---|---:|---:|---:|---:|---:|---|
+| `hgdp_like` | `windows_pop_tajimas_d` (SNP) | 1 | 0.333 (0.332–0.334) | 0.110 (0.110–0.110) | 0.330 | **3.0×** | TRUE |
+| `hgdp_like` | `windows_pop_tajimas_d` (SNP) | 4 | 0.228 (0.226–0.228) | 0.042 (0.042–0.044) | 0.184 | **5.4×** | TRUE |
+| `hgdp_like` | `windows_pop_tajimas_d` (bp) | 1 | 0.175 (0.174–0.176) | 0.101 (0.101–0.102) | 0.577 | **1.7×** | TRUE |
+| `hgdp_like` | `windows_pop_tajimas_d` (bp) | 4 | 0.071 (0.070–0.071) | 0.034 (0.034–0.041) | 0.479 | **2.1×** | TRUE |
+| `hgdp_like` | `jackknife_pop_tajimas_d` (SNP) | 1 | 0.141 (0.141–0.142) | 0.090 (0.090–0.090) | 0.638 | **1.6×** | TRUE |
+| `hgdp_like` | `jackknife_pop_tajimas_d` (SNP) | 4 | 0.060 (0.059–0.061) | 0.032 (0.032–0.033) | 0.533 | **1.9×** | TRUE |
+| `hgdp_like` | `windows_pairwise_pop_fst` (SNP) | 1 | 0.540 (0.540–0.545) | 0.530 (0.529–0.530) | 0.981 | 1.02× | TRUE |
+| `hgdp_like` | `windows_pairwise_pop_fst` (SNP) | 4 | 0.319 (0.314–0.487) | 0.306 (0.301–0.314) | 0.959 | 1.04× | TRUE |
+| `rad_like` | `windows_pop_tajimas_d` (SNP) | 1 | 16.276 (16.271–16.322) | 0.828 (0.828–0.830) | 0.051 | **19.7×** | TRUE |
+| `rad_like` | `windows_pop_tajimas_d` (SNP) | 4 | 16.241 (16.237–16.314) | 0.783 (0.783–0.785) | 0.048 | **20.7×** | TRUE |
+| `rad_like` | `windows_pop_tajimas_d` (bp) | 1 | 15.946 (15.831–15.969) | 0.583 (0.581–0.586) | 0.037 | **27.4×** | TRUE |
+| `rad_like` | `windows_pop_tajimas_d` (bp) | 4 | 15.870 (15.767–16.006) | 0.539 (0.534–0.543) | 0.034 | **29.4×** | TRUE |
+| `rad_like` | `jackknife_pop_tajimas_d` (SNP) | 1 | 1.307 (1.220–1.308) | 0.535 (0.533–0.537) | 0.409 | **2.4×** | TRUE |
+| `rad_like` | `jackknife_pop_tajimas_d` (SNP) | 4 | 1.283 (1.190–1.292) | 0.477 (0.477–0.479) | 0.372 | **2.7×** | TRUE |
+| `rad_like` | `windows_pairwise_pop_fst` (SNP) | 1 | 14.727 (14.699–14.735) | 0.830 (0.826–0.839) | 0.056 | **17.7×** | TRUE |
+| `rad_like` | `windows_pairwise_pop_fst` (SNP) | 4 | 14.734 (14.657–14.851) | 0.825 (0.825–0.835) | 0.056 | **17.9×** | TRUE |
+
+Note: on `rad_like`, `new` spends ~0.38 s inside `.gt_autosomes_only()` (scanning the 750,000 short contig names in R's regex before the `ascii_is_recognised_chr()` fix on `sex_chromosomes_phase2`); combined with `speed_autosome_filter` + `ascii_is_recognised_chr()`, the `rad_like` end-to-end speedup will be even larger.
+
+### Optional desktop P-core confirmation (`manica01`)
 
 - `-O2` library already built on `manica01` (`~/project_temp/claude/tidypopgen/overnight_dec6/lib_speed_windows_tajima`, `-O0 count = 0`).
-- Queued to run once `tidygensel`'s `05_run_selscan.sh` (pinned to P-core 2)
-  finishes: `BENCH_EXTRA=dev_notes/speed_windows_tajima/bench_extra.R`,
-  `suite = windows_tajima` on `hgdp`, `sgdp` (A B B A A B, 1 and 8 threads) and
-  `rad` (`new` 1 and 8 threads + capped `dev` check).
+- Optional final confirmation on real `hgdp`, `sgdp`, and `rad` once `manica01` is idle: `BENCH_EXTRA=dev_notes/speed_windows_tajima/bench_extra.R`, `suite = windows_tajima`.
