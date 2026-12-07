@@ -5,6 +5,12 @@
 * `pop_global_stats()`, `pop_het_obs()`, `pop_het_exp()` and `pop_fis()` are
   faster and use less memory, especially with `by_locus = TRUE` and
   `include_global = TRUE` on datasets with millions of loci
+* `gt_pcadapt()` speeds up the robust Mahalanobis distance reweighting,
+  genomic control, and OGK scale passes on large datasets with millions of
+  loci
+* `gt_pca(method = "partial")` gains `pseudohaploid_diag = c("half", "none")`
+  (default `"half"`, matching GCTA's unbiased diagonal summand for 0/2
+  genotypes; diploid-only PCAs are unchanged)
 * `loci_ld_prune()` and `loci_ld_clump()` accept pseudohaploid individuals
   (marked with `gt_pseudohaploid()`), with an r^2 that estimates that of
   diploid genotypes: PLINK's r^2 of pseudohaploid genotypes is about a
@@ -160,6 +166,9 @@
 
 ## Bug fixes
 
+* `bootstrap_pairwise_pop_sfs()` and `bootstrap_nwise_pop_sfs()`: fix missing
+  autosome-only filter so sex chromosomes and mtDNA are left out as in
+  `bootstrap_pop_sfs()`
 * `gt_dapc()`: fix the column names of `var.contr` with a single locus (they
   were dropped)
 * `gt_pcadapt()` computes its t-scores with its own kernel, in one pass over

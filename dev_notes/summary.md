@@ -1,17 +1,35 @@
 # tidypopgen: summary
 
-Updated 2026-12-06 (laptopX1gen14: PR #267 LD clumping scan and re-timed
-articles, PR #268 pseudohaploid LD pruning/clumping, and PR #269 parallel CI
-builds merged into `dev`, now 1.1.0.9017). One section: the package's issue
-in dramanica/claude_jobs, with the single list of its tasks. Its first
-paragraph, status and next steps are copied into the issue
-(`scripts/sync_issue.py`).
+Updated 2026-12-07 (laptopX1gen14 and manica01: seven overnight branches
+pushed to `origin` covering all open `#5` tasks; `dev` is 1.1.0.9017). One
+section: the package's issue in dramanica/claude_jobs, with the single list
+of its tasks. Its first paragraph, status and next steps are copied into the
+issue (`scripts/sync_issue.py`).
 
 ## tidypopgen: dramanica/claude_jobs#5
 
 Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
 
-**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9017 with CI green after PRs #267 (LD clumping scan and re-timed articles), #268 (pseudohaploid LD pruning and clumping) and #269 (parallel CI builds). Headline: pseudohaploid LD recovers 96% of diploid linked pairs (vs 4% under PLINK's r^2). Handover: `dev_notes/handover.md` on `dev`.
+**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9017 (CI green), and nine branches (6–7 Dec) are implemented, full-suite tested, lint-clean and pushed for review (`bench_thread_mgmt`, `speed_by_locus`, `speed_autosome_filter`, `speed_pcadapt_tail`, `speed_windows_tajima`, `pca_pseudohaploid_diag`, `fix_bootstrap_sfs_autosomes`, `sex_chromosomes_phase2`, `sex_check_assign_fix`). Headline: `speed_autosome_filter` speeds up SGDP calls up to 6.1x (`pairwise_king` 0.71 → 0.12 s), `speed_by_locus` 2.9–5.6x, and `speed_pcadapt_tail` 1.8–3.4x on manica01 P-cores with identical outputs. Handover: `dev_notes/handover.md` on `dev`.
+
+Overnight work on `#5` issues (6–7 Dec, 7 pushed branches, all unit-tested,
+lint-clean, built at `-O2` on manica01):
+- `bench_thread_mgmt`: manica01 1 vs 8 P-core timings for PR #254 (all moved
+  functions 1.21–7.24x faster), ADMIXTURE `-j8` on HGDP650 100k loci (0.95x,
+  confirming `n_cores = 1` default), and `gen_tibble()` on large VCFs (SGDP
+  3.1 GB `.vcf.gz` 3.08x, RAD 26 GB `.vcf` 1.39x, identical `.bk` MD5s).
+- `speed_by_locus`, `speed_autosome_filter`, `speed_pcadapt_tail`: full
+  manica01 P-core A B B A A B timings across HGDP650, SGDP and RAD with 100%
+  matching digests.
+- `pca_pseudohaploid_diag`: proved GCTA's diagonal formula on 0/2 genotypes
+  equals `G_ii / 2` (`"half"`); real-data tests on HGDP650, AADR-DG,
+  NearEastPublic and full AADR (16,161) confirm `"half"` beats `"none"`,
+  `"minus_one"` and `"one"` (3.7–5.5x lower PC11–20 error on HGDP650).
+- `speed_windows_tajima` (667/667 `identical()` checks on manica01, 944 tests,
+  23–28x faster locally on 300k contigs) and `sex_chromosomes_phase2`
+  (sex-aware `loci_alt_freq()`, `loci_maf()`, `loci_missingness()`, 6,056
+  tests, exact 0 diff vs PLINK 1.9 frequencies on chr 1/X/Y/MT): P-core
+  timing windows queued until `tidygensel`'s `05_run_selscan.sh` finishes.
 
 LD for pseudohaploids and clumping scan (30 Nov–5 Dec, PRs #267–#269,
 merged): `loci_ld_prune()` and `loci_ld_clump()` now accept pseudohaploid
@@ -116,15 +134,14 @@ stored as homozygotes (as PLINK), and about 40 diploid-autosome functions
 leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
-- [ ] **P2** [desktop] Re-time the speed of 1 vs 8 cores of PR #254's new defaults and of ADMIXTURE `-j` (`dev_notes/thread_management/run_speed.sh`), and `gen_tibble()` on one large VCF (#240): medians in `thread_management.md`.
-- [ ] **P2** [claude] Next speed-ups, from the ranked list in handover task 2 (kernels are near saturation; the leads are R-level overheads and file input on RAD/SGDP-scale data): first `windows_pop_tajimas_d()` on many contigs, `gt_pcadapt()`'s R tail, by-locus outputs, and the autosome filter's loci-table copy: done when >5% faster with identical outputs.
-- [ ] **P3** [decide] The GRM diagonal of pseudohaploids in `gt_pca(method = "partial")`: coded 0/2 with the diploid scaling, their relationships are unbiased but their self-term is about 2 instead of 1; subtract their expected extra sampling variance from the diagonal (as GCTA does), never rescale them? Test on NORNE against projection (handover, task 3).
-- [ ] **P3** [decide] Sex chromosomes and mtDNA, phase 2: which sex-aware statistics first (frequencies and missingness on X, HWE on X, Fst on X/MT, heterozygous haploid counts)? Recommended: frequencies and missingness on X first, as most others build on them.
-- [ ] **P3** [cleanup] Check and delete remaining old local branches/worktrees on laptopX1 (`codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, `threads/`) and old scratch on manica01 (27 Nov `check/`, `parser_ab/`, `pr_timing/`, `articles_2026-11-22/`, older benchmark files; ask first — Andrea keeps `grm_single/` and `pca_speed/`).
+- [ ] **P2** [review] Review and merge the seven ready branches into `dev`: `bench_thread_mgmt` (PR #254 P-core timings + ADMIXTURE HGDP650 0.95x + large VCFs 3.1x), `speed_by_locus` (2.9–5.6x), `speed_autosome_filter` (up to 6.1x SGDP, 7.7x RAD), `speed_pcadapt_tail` (1.8–3.4x, `snp_gc` 20x), `pca_pseudohaploid_diag` (`"half"` default), `fix_bootstrap_sfs_autosomes` and `sex_check_assign_fix` (`indiv_sex_check()` coherence + `gt_assign_sex()` + `gt_fix_sex_genotypes()`).
+- [ ] **P2** [desktop] Run the two remaining quiet P-core A/B timing windows on manica01 once idle (rebuild `lib_sex_chromosomes_phase2` from `c71305d8` first): `speed_windows_tajima` (HGDP/SGDP/RAD) and `sex_chromosomes_phase2` (autosomal zero-regression), then review/merge both.
+- [ ] **P2** [claude] Sex chromosomes Phase 2 next step: sex-aware `qc_report_loci()` (with het-haploid count + Graffelman & Weir exact HWE on X) and `loci_pi()` (reusing `alt_valid_counts_by_class()`).
+- [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 4): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
+- [ ] **P3** [cleanup] Delete `laptopX1gen14` worktrees (`~/project_temp/claude/tidypopgen/wt_*`, 9 dirs) and `manica01` `overnight_dec6/` (2.2 GB) once the branches merge; check remaining old scratch/branches on `laptopX1` (`codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, `threads/`).
 
 **Done**
-- PR #269 merged (`1998b176`, parallel package compilation in CI workflows): 5 Dec.
-- PR #268 merged (`aa24d7dc`, 1.1.0.9017, LD pruning and clumping for pseudohaploids, `ld_pseudohaploid.md`): 2 Dec.
-- Ticked by Andrea in `#5` (1 Dec): `code_review_2026-11_cpp.md` review (PR #253) and `v1.1.0` GitHub release.
-- PR #267 merged (`48761301`, 1.1.0.9016, `loci_ld_clump()` branchless window scan 2.2-2.6x on SGDP, timed articles re-knitted; formatting polish `f02376a0`): 30 Nov.
-- Clean-up of merged remote branches (`speed_*`, `avx2_hybrid`, `speed_clump_scan`, `thread_management`, `codereview_cpp`, `ld_pseudohaploid`, `ci-parallel-builds`), their worktrees, and manica01 `overnight/` and `gcc15/`: 30 Nov–5 Dec.
+- `sex_check_assign_fix` (`758f89bb`) and updated `sex_chromosomes_phase2` (`c71305d8`, unknown sex excluded on X/Z+Y/W, incomplete-sex alerts) tested (6,033 / 6,087 passes, 0 lints) and pushed: 7 Dec.
+- `pca_pseudohaploid_diag` (`79b44fbe`, `"half"` default) and `fix_bootstrap_sfs_autosomes` (`38a91782`) tested (498 / 101 passes, 0 lints) and pushed: 7 Dec.
+- Approved old scratch on `manica01` deleted (~10 GB freed, 41 GB free on `/`): 7 Dec.
+- Desktop P-core timings completed on manica01 for `bench_thread_mgmt`, `speed_by_locus`, `speed_autosome_filter`, `speed_pcadapt_tail`, plus NORNE/AADR/NearEast/HGDP real-data PCA experiment: 6–7 Dec.
