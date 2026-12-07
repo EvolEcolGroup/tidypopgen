@@ -1619,7 +1619,17 @@ test_that("gt_pca works with pseudohaploids, coded as homozygous diploids", {
   z <- sweep(sweep(geno, 2, 2 * freq), 2, sqrt(2 * freq * (1 - freq)), "/")
   ref <- svd(z, nu = 3, nv = 3)
   for (method in c("partial", "random")) {
-    pca <- gt_pca(pseudo_gt, k = 3, method = method, n_cores = 1)
+    # Compare raw SVD against "partial" with pseudohaploid_diag = "none" and
+    # against "random" (which operates directly on the genotype matrix)
+    pca <- if (method == "partial") {
+      gt_pca(
+        pseudo_gt,
+        k = 3, method = method, n_cores = 1,
+        pseudohaploid_diag = "none"
+      )
+    } else {
+      gt_pca(pseudo_gt, k = 3, method = method, n_cores = 1)
+    }
     tol <- if (method == "partial") 1e-6 else 1e-3
     expect_equal(pca$d, ref$d[1:3], tolerance = tol)
     expect_equal(abs(pca$u), abs(ref$u), tolerance = tol, ignore_attr = TRUE)
@@ -1678,4 +1688,129 @@ test_that("gt_pca asks to update the code of diploids of mixed data", {
     backingfile = tempfile(), quiet = TRUE
   )
   expect_equal(dim(gt_pca(dip_gt, k = 2, n_cores = 1)$u), c(5, 2))
+})
+
+test_that("gt_pca pseudohaploid_diag adjusts GRM diagonal as expected", {
+  set.seed(42)
+  n <- 30
+  m <- 300
+  freq_true <- stats::runif(m, 0.1, 0.9)
+  # two populations so leading PC has clear structure
+  geno <- matrix(
+    stats::rbinom(n * m, 2, rep(freq_true, each = n)),
+    nrow = n, ncol = m
+  )
+  # first 15 individuals are pseudohaploids (0 or 2) with 20% missingness
+  is_ph <- c(rep(TRUE, 15), rep(FALSE, 15))
+  for (i in which(is_ph)) {
+    het <- which(geno[i, ] == 1)
+    geno[i, het] <- 2L * stats::rbinom(length(het), 1, 0.5)
+    geno[i, stats::runif(m) < 0.2] <- NA_integer_
+  }
+  mixed_gt <- gen_tibble(
+    x = geno,
+    indiv_meta = data.frame(id = paste0("i", seq_len(n)), population = "a"),
+    loci = data.frame(
+      name = paste0("rs", seq_len(m)), chromosome = 1L, position = seq_len(m),
+      genetic_dist = 0, allele_ref = "A", allele_alt = "T"
+    ),
+    backingfile = tempfile("ph_diag_"), quiet = TRUE
+  )
+  mixed_gt <- gt_pseudohaploid(mixed_gt, test_n_loci = m)
+  mixed_gt <- select_loci_if(mixed_gt, loci_maf(genotypes) > 0)
+  geno_used <- show_genotypes(mixed_gt)
+  m_used <- ncol(geno_used)
+  # R reference GRM with diploid scaling and loci_alt_freq()
+  freq <- loci_alt_freq(mixed_gt)
+  z <- sweep(sweep(geno_used, 2, 2 * freq), 2, sqrt(2 * freq * (1 - freq)), "/")
+  z[!is.finite(z)] <- 0
+  valid <- (!is.na(geno_used)) * 1
+  grm_raw <- tcrossprod(z) / tcrossprod(valid)
+  # Verify algebraic identity: for 0/2 genotypes, GCTA's diagonal summand
+  # (g^2 - (1 + 2 f) g + 2 f^2) / (2 f (1 - f)) equals z^2 / 2 exactly
+  g_ph <- geno_used[is_ph, , drop = FALSE]
+  h_gcta <- sweep(
+    sweep(g_ph^2, 2, 1 + 2 * freq, function(a, b) a) -
+      sweep(g_ph, 2, 1 + 2 * freq, "*"),
+    2, 2 * freq^2, "+"
+  )
+  h_gcta <- sweep(h_gcta, 2, 2 * freq * (1 - freq), "/")
+  h_gcta[!is.finite(h_gcta)] <- 0
+  gcta_diag_ph <- rowSums(h_gcta) / rowSums(!is.na(g_ph))
+  expect_equal(gcta_diag_ph, diag(grm_raw)[is_ph] / 2, tolerance = 1e-12)
+
+  # Default for method = "partial" is "half"
+  pca_default <- gt_pca(mixed_gt, k = 3, engine = "blas", n_cores = 1)
+  expect_identical(pca_default$pseudohaploid_diag, "half")
+
+  # Check each pseudohaploid_diag option against R reference (double precision)
+  for (mode in c("half", "none")) {
+    grm_ref <- grm_raw
+    if (mode == "half") diag(grm_ref)[is_ph] <- diag(grm_ref)[is_ph] / 2
+    eig_ref <- eigen(grm_ref, symmetric = TRUE)
+    pca <- gt_pca(
+      mixed_gt,
+      k = 3, engine = "blas", n_cores = 1,
+      pseudohaploid_diag = mode
+    )
+    expect_identical(pca$pseudohaploid_diag, mode)
+    expect_equal(pca$d, sqrt(eig_ref$values[1:3] * m_used), tolerance = 1e-10)
+    expect_equal(
+      abs(pca$u), abs(eig_ref$vectors[, 1:3]),
+      tolerance = 1e-9, ignore_attr = TRUE
+    )
+    expect_equal(
+      pca$square_frobenius, m_used * sum(diag(grm_ref)),
+      tolerance = 1e-10
+    )
+  }
+  expect_equal(pca_default$d, gt_pca(
+    mixed_gt,
+    k = 3, engine = "blas", n_cores = 1, pseudohaploid_diag = "half"
+  )$d)
+
+  # Diploid-only data: "half" and "none" give identical results
+  dip_only <- mixed_gt[!is_ph, ]
+  pca_dip_none <- gt_pca(
+    dip_only,
+    k = 2, engine = "blas", n_cores = 1, pseudohaploid_diag = "none"
+  )
+  pca_dip_half <- gt_pca(
+    dip_only,
+    k = 2, engine = "blas", n_cores = 1, pseudohaploid_diag = "half"
+  )
+  expect_equal(pca_dip_half$d, pca_dip_none$d)
+  expect_equal(pca_dip_half$u, pca_dip_none$u)
+
+  # Input validation: explicit pseudohaploid_diag = "half" with "random"
+  # errors, while default method = "random" works without supplying it
+  expect_error(
+    gt_pca(
+      mixed_gt,
+      k = 2, method = "random", pseudohaploid_diag = "half"
+    ),
+    "only supported with method"
+  )
+  # "half" works with custom scaling on complete pseudohaploid data
+  geno_comp <- show_genotypes(mixed_gt)
+  geno_comp[is.na(geno_comp)] <- 0L
+  comp_gt <- gen_tibble(
+    x = geno_comp,
+    indiv_meta = data.frame(id = paste0("i", seq_len(n)), population = "a"),
+    loci = show_loci(mixed_gt) |> dplyr::select(-"big_index"),
+    backingfile = tempfile("ph_comp_"), quiet = TRUE
+  )
+  comp_gt <- gt_pseudohaploid(comp_gt, test_n_loci = ncol(geno_comp))
+  expect_s3_class(
+    gt_pca(
+      comp_gt,
+      k = 2, fun_scaling = bigstatsr::big_scale(),
+      pseudohaploid_diag = "half", n_cores = 1
+    ),
+    "gt_pca"
+  )
+  expect_error(
+    gt_pca(mixed_gt, k = 2, pseudohaploid_diag = "invalid"),
+    "should be one of"
+  )
 })

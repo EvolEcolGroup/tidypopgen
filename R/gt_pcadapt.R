@@ -10,15 +10,13 @@
 #' components, their robust Mahalanobis distance (as [bigutilsr::dist_ogk()];
 #' with `k = 1`, the squared deviation of the t-score from the median of the
 #' t-scores of all the loci tested), and the genomic control of these
-#' statistics ([bigsnpr::snp_gc()]). tidypopgen computes them with its own
+#' statistics (as [bigsnpr::snp_gc()]). tidypopgen computes them with its own
 #' code: the t-scores read each genotype once, and sum the scores only over
 #' the individuals with a genotype other than 0 and over those with a missing
 #' genotype (bigsnpr does 3 `k` multiply-adds for every genotype); the robust
-#' scales of the distance are computed in parallel, with faster medians. The
-#' distances are identical to bigutilsr's for the same t-scores, and the
-#' t-scores equal bigsnpr's up to rounding (with the same compiler, they are
-#' identical for loci without missing genotypes; with missing genotypes,
-#' their sums are made in another order).
+#' scales, reweighted Mahalanobis distances and genomic control are computed
+#' in parallel with fast single-pass medians and without intermediate full-size
+#' copies. The results match bigsnpr's up to floating-point rounding.
 #'
 #' The genotypes tested are those that the PCA was computed on:
 #' - with a PCA of genotypes with missing values (the default method of
@@ -168,7 +166,7 @@ gt_pcadapt <- function(x, pca, k, n_cores = tidypopgen_cores(),
     )
   }
   if (!all(tested)) {
-    tscores <- tscores[tested, , drop = FALSE]
+    tscores <- pcadapt_subset_rows_cpp(tscores, tested, ncores = n_cores)
   }
 
   # the statistics of the loci tested
@@ -189,9 +187,19 @@ gt_pcadapt <- function(x, pca, k, n_cores = tidypopgen_cores(),
   if (!all(tested)) {
     # the loci not tested get NA statistics (the robust distances and the
     # genomic control, in the attributes of res, are those of the loci tested)
-    all_res <- data.frame(score = rep(NA_real_, length(tested)))
-    all_res$score[tested] <- res$score
-    for (a in setdiff(names(attributes(res)), c("names", "row.names"))) {
+    score_all <- rep(NA_real_, length(tested))
+    score_all[tested] <- res$score
+    all_res <- structure(
+      list(score = score_all),
+      names = "score",
+      row.names = c(NA_integer_, -length(tested)),
+      class = class(res)
+    )
+    extra_attrs <- setdiff(
+      names(attributes(res)),
+      c("names", "row.names", "class")
+    )
+    for (a in extra_attrs) {
       attr(all_res, a) <- attr(res, a)
     }
     res <- all_res
@@ -217,7 +225,8 @@ gt_pcadapt <- function(x, pca, k, n_cores = tidypopgen_cores(),
 .pcadapt_from_tscores <- function(tscores, n_cores) {
   k <- ncol(tscores)
   dist <- if (k == 1) {
-    (drop(tscores) - stats::median(tscores))^2
+    med <- ogk_median_range_cpp(tscores, na_rm = FALSE)[["median"]]
+    (drop(tscores) - med)^2
   } else {
     .dist_ogk(tscores, n_cores = n_cores)
   }
@@ -229,13 +238,58 @@ gt_pcadapt <- function(x, pca, k, n_cores = tidypopgen_cores(),
      }", k
   )))
   environment(fun_pred) <- baseenv()
-  bigsnpr::snp_gc(
-    structure(data.frame(score = dist),
-      class = c("mhtest", "data.frame"),
-      transfo = identity,
-      predict = fun_pred
-    )
+  gwas <- structure(
+    list(score = dist),
+    names = "score",
+    row.names = c(NA_integer_, -length(dist)),
+    class = c("mhtest", "data.frame"),
+    transfo = identity,
+    predict = fun_pred
   )
+  .snp_gc(gwas)
+}
+
+# Genomic control of an `mhtest` object, matching bigsnpr::snp_gc() exactly
+# without na.omit() on a large data.frame or sorting copies of the scores.
+# @param gwas an `mhtest` data.frame with `score`, `transfo` and `predict`
+# @param tol tolerance passed to stats::uniroot() (same default as bigsnpr)
+# @keywords internal
+# @noRd
+.snp_gc <- function(gwas, tol = 1e-8) {
+  transfo <- attr(gwas, "transfo")
+  scores <- gwas[["score"]]
+  # Compute exact median and range of non-NA transformed scores in one C++ pass
+  if (identical(transfo, identity)) {
+    stats_vec <- ogk_median_range_cpp(scores, na_rm = TRUE)
+  } else {
+    scores_obs <- scores[!is.na(scores)]
+    stats_vec <- ogk_median_range_cpp(transfo(scores_obs), na_rm = TRUE)
+  }
+  pred_fun <- attr(gwas, "predict")
+  med_log10 <- log10(0.5)
+  f_opt <- function(x) pred_fun(x) - med_log10
+  rng <- if (stats_vec[["n"]] == 0) {
+    c(Inf, -Inf)
+  } else {
+    c(stats_vec[["min"]], stats_vec[["max"]])
+  }
+  root <- stats::uniroot(
+    f_opt,
+    interval = rng,
+    check.conv = TRUE,
+    tol = tol
+  )$root
+  lam_gc <- stats_vec[["median"]] / root
+  # Match bigsnpr::snp_gc()'s transfo closure environment (stores lamGC and
+  # transfo, with baseenv() parent so large objects are not captured)
+  env <- new.env(parent = baseenv())
+  env$transfo <- transfo
+  env$lamGC <- lam_gc
+  attr(gwas, "transfo") <- eval(
+    quote(function(x) transfo(x) / lamGC),
+    envir = env
+  )
+  gwas
 }
 
 # Stop if some loci have the same genotype in every individual genotyped
@@ -312,11 +366,30 @@ stopifnot_variable_loci <- function(x, ind_row, ind_col,
   # the reweighted estimate, from the distances of the last step
   d <- ogk_dist_cpp(z, ncores = n_cores)
   df <- ncol(tscores)
-  cdelta <- stats::median(d) / stats::qchisq(0.5, df)
+  med_d <- ogk_median_range_cpp(d, na_rm = FALSE)[["median"]]
+  cdelta <- med_d / stats::qchisq(0.5, df)
   quantile <- stats::qchisq(0.9, df)
-  # (with a single row, as in bigutilsr, this is not a matrix)
-  u_in <- tscores[d < (quantile * cdelta), ]
-  wcenter <- colMeans(u_in)
-  wcov <- crossprod(sweep(u_in, 2, wcenter, "-")) / nrow(u_in)
-  stats::mahalanobis(tscores, wcenter, wcov)
+  thr <- quantile * cdelta
+  if (df < 2L || is.na(thr)) {
+    # degenerate cases: fall back to bigutilsr's R lines for identical errors
+    u_in <- tscores[d < thr, ]
+    wcenter <- colMeans(u_in)
+    wcov <- crossprod(sweep(u_in, 2, wcenter, "-")) / nrow(u_in)
+    return(stats::mahalanobis(tscores, wcenter, wcov))
+  }
+  rw <- ogk_reweight_cov_cpp(tscores, d, thr, ncores = n_cores)
+  if (rw$n_in <= 1) {
+    # (with <= 1 row, as in bigutilsr, tscores[d < thr, ] drops dimensions)
+    u_in <- tscores[d < thr, ]
+    wcenter <- colMeans(u_in)
+    wcov <- crossprod(sweep(u_in, 2, wcenter, "-")) / nrow(u_in)
+    return(stats::mahalanobis(tscores, wcenter, wcov))
+  }
+  # Keep k x k inversion in R so LAPACK singular errors match bigutilsr
+  inv_cov <- solve(rw$cov)
+  dist <- ogk_mahalanobis_cpp(tscores, rw$center, inv_cov, ncores = n_cores)
+  if (!is.null(rownames(tscores))) {
+    names(dist) <- rownames(tscores)
+  }
+  dist
 }

@@ -145,6 +145,22 @@ ogk_dist_cpp <- function(Z, ncores) {
     .Call(`_tidypopgen_ogk_dist_cpp`, Z, ncores)
 }
 
+ogk_median_range_cpp <- function(x, na_rm = TRUE) {
+    .Call(`_tidypopgen_ogk_median_range_cpp`, x, na_rm)
+}
+
+ogk_reweight_cov_cpp <- function(X, d, thr, ncores) {
+    .Call(`_tidypopgen_ogk_reweight_cov_cpp`, X, d, thr, ncores)
+}
+
+ogk_mahalanobis_cpp <- function(X, center, inv_cov, ncores) {
+    .Call(`_tidypopgen_ogk_mahalanobis_cpp`, X, center, inv_cov, ncores)
+}
+
+pcadapt_subset_rows_cpp <- function(X, keep, ncores) {
+    .Call(`_tidypopgen_pcadapt_subset_rows_cpp`, X, keep, ncores)
+}
+
 count_ped_individuals <- function(filename, n_threads = 1L) {
     .Call(`_tidypopgen_count_ped_individuals`, filename, n_threads)
 }
@@ -153,8 +169,8 @@ ped_to_fbm <- function(filename, BM, locus_names, na_strings, n_threads = 1L) {
     .Call(`_tidypopgen_ped_to_fbm`, filename, BM, locus_names, na_strings, n_threads)
 }
 
-pop_stats_dip_pseudo_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus_ho, by_locus_hs, by_locus_fis, by_locus_global, block_size, ncores) {
-    .Call(`_tidypopgen_pop_stats_dip_pseudo_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus_ho, by_locus_hs, by_locus_fis, by_locus_global, block_size, ncores)
+pop_stats_dip_pseudo_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus_ho, by_locus_hs, by_locus_fis, by_locus_global, block_size, ncores, include_global = FALSE, global_as_df = FALSE, compute_means = TRUE, stat_mode = 0L) {
+    .Call(`_tidypopgen_pop_stats_dip_pseudo_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus_ho, by_locus_hs, by_locus_fis, by_locus_global, block_size, ncores, include_global, global_as_df, compute_means, stat_mode)
 }
 
 read_bed_to_fbm <- function(filename, BM, tab, n_threads) {

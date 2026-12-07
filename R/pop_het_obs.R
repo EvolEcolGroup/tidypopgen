@@ -74,14 +74,6 @@ pop_het_obs <- function(
   .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   stopifnot_gen_tibble(.x)
   stopifnot_no_pseudohaploid(.x)
-  # get the populations if it is a grouped gen_tibble
-  if (inherits(.x, "grouped_df")) {
-    groups <- .group_info(.x)
-  } else {
-    # create a dummy pop
-    groups <- list(n = 1L, ids = rep(0L, nrow(.x)), labels = "pop")
-  }
-
   # keep the diploid path on the kernel shared with
   # pop_het_exp()/pop_fis()/pop_global_stats() (which also gives the global
   # Ho in the same pass over the genotypes), and only use the more general,
@@ -91,16 +83,17 @@ pop_het_obs <- function(
     pop_stats <- .pop_stats_dip_pseudo(
       .x,
       by_locus_ho = by_locus,
-      by_locus_global = by_locus && include_global,
+      include_global = include_global,
+      compute_means = !by_locus,
+      stat_mode = 1L,
       n_cores = n_cores
     )
     if (by_locus) {
       Ho <- pop_stats$ho # nolint
-      colnames(Ho) <- pop_stats$group_names # nolint
-      if (include_global) {
-        # Ho is the first global statistic
-        global <- pop_stats$global[, 1]
-        Ho <- cbind(Ho, global) # nolint
+      colnames(Ho) <- if (include_global) { # nolint
+        c(pop_stats$group_names, "global")
+      } else {
+        pop_stats$group_names
       }
       return(Ho)
     } else {
@@ -113,6 +106,13 @@ pop_het_obs <- function(
       return(Ho)
     }
   } else {
+    # get the populations if it is a grouped gen_tibble
+    if (inherits(.x, "grouped_df")) {
+      groups <- .group_info(.x)
+    } else {
+      # create a dummy pop
+      groups <- list(n = 1L, ids = rep(0L, nrow(.x)), labels = "pop")
+    }
     het_obs_df <- grouped_het_obs_polyploid(
       .gt_get_fbm(.x),
       rowInd = .gt_fbm_rows(.x),

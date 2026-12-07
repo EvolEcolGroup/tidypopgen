@@ -137,29 +137,150 @@ test_that("gt_pcadapt gives the statistics of bigsnpr's snp_pcadapt()", {
   expect_identical(dosage_pcadapt$score, sub_pcadapt$score)
 })
 
-test_that("the robust distance of gt_pcadapt is bigutilsr's", {
+test_that("the robust distance of gt_pcadapt matches bigutilsr's", {
   skip_if_not_installed("bigutilsr")
   set.seed(1)
   # more rows than the sample of the medians of .dist_ogk() (8 x 16384), with
-  # heavily tied values in the last column; an even, then an odd, number of
-  # rows
-  u <- cbind(
+  # heavily tied values in column 3; covers k = 2, k = 3, k = 5, even and odd m
+  u5 <- cbind(
     stats::rnorm(140000), stats::rt(140000, df = 3),
-    round(stats::rnorm(140000))
+    round(stats::rnorm(140000)),
+    stats::rnorm(140000, mean = 2, sd = 0.5),
+    stats::rnorm(140000, mean = -1, sd = 3)
   )
-  expect_identical(.dist_ogk(u, n_cores = 2), bigutilsr::dist_ogk(u))
-  expect_identical(
-    .dist_ogk(u[-1, 1:2], n_cores = 1), bigutilsr::dist_ogk(u[-1, 1:2])
-  )
+  u <- u5[, 1:3]
+  # full reweighted distances match bigutilsr within 1e-12 and are identical
+  # across thread counts
+  d3_2 <- .dist_ogk(u, n_cores = 2)
+  expect_identical(.dist_ogk(u, n_cores = 1), d3_2)
+  expect_equal(d3_2, bigutilsr::dist_ogk(u), tolerance = 1e-12)
+  # k = 2, odd m (tests single-pair path on 1 and 2 cores)
+  d2_1 <- .dist_ogk(u[-1, 1:2], n_cores = 1)
+  expect_identical(d2_1, .dist_ogk(u[-1, 1:2], n_cores = 2))
+  expect_equal(d2_1, bigutilsr::dist_ogk(u[-1, 1:2]), tolerance = 1e-12)
+  # k = 5 (tests fused pair medians and grouped passes 3-4)
+  d5_2 <- .dist_ogk(u5, n_cores = 2)
+  expect_identical(.dist_ogk(u5, n_cores = 1), d5_2)
+  expect_equal(d5_2, bigutilsr::dist_ogk(u5), tolerance = 1e-12)
   # a column whose regular sample (every 8th row) holds only outliers: the
-  # medians are found from all the values (in the buffer shared by the
-  # workers)
+  # medians fall back to all values (in the buffer shared by the workers)
   outl <- u[, 1]
   outl[seq(1, 140000, by = 8)] <- outl[seq(1, 140000, by = 8)] + 1000
-  expect_identical(
+  expect_equal(
     .dist_ogk(cbind(u[, 2], outl), n_cores = 2),
-    bigutilsr::dist_ogk(cbind(u[, 2], outl))
+    bigutilsr::dist_ogk(cbind(u[, 2], outl)),
+    tolerance = 1e-12
   )
+  # small m with rownames preserved
+  u_small <- u5[1:200, ]
+  rownames(u_small) <- paste0("r", seq_len(nrow(u_small)))
+  expect_equal(
+    .dist_ogk(u_small, n_cores = 2),
+    bigutilsr::dist_ogk(u_small),
+    tolerance = 1e-12
+  )
+  # error paths match bigutilsr: NAs, k = 1, constant column, singular cov
+  u_na <- u_small
+  u_na[5, 2] <- NA_real_
+  expect_error(
+    .dist_ogk(u_na, n_cores = 1),
+    "You can't have missing values in 'U'"
+  )
+  expect_error(
+    .dist_ogk(u_small[, 1, drop = FALSE], n_cores = 1),
+    "at least two dimensions"
+  )
+  expect_error(
+    .dist_ogk(cbind(u_small[, 1], 1.0), n_cores = 1),
+    "Problem with columns \\[2\\] of 'U'"
+  )
+  # 2-row degenerate input errors (exact message depends on BLAS rounding)
+  expect_error(
+    .dist_ogk(matrix(c(1, 2, 3, 4), nrow = 2), n_cores = 1)
+  )
+  # singular reweighted covariance (collinear inliers + two outliers)
+  u_sing <- rbind(cbind(seq_len(20), seq_len(20)), c(1, 100), c(2, -100))
+  expect_error(
+    .dist_ogk(u_sing, n_cores = 1),
+    "singular"
+  )
+})
+
+test_that("genomic control (.snp_gc) and k = 1 match bigsnpr::snp_gc()", {
+  set.seed(11)
+  # helper to build an un-adjusted mhtest object as snp_pcadapt() does
+  make_mhtest <- function(scores, k, transfo = identity) {
+    fun_pred <- eval(parse(text = sprintf(
+      "function(xtr) {
+         stats::pchisq(xtr, df = %d, lower.tail = FALSE, log.p = TRUE) / log(10)
+       }", k
+    )))
+    environment(fun_pred) <- baseenv()
+    structure(
+      data.frame(score = scores),
+      class = c("mhtest", "data.frame"),
+      transfo = transfo,
+      predict = fun_pred
+    )
+  }
+  # large m > 131072 (triggers bracketed median), odd & even, ties, and NAs
+  for (k in c(1L, 5L)) {
+    s_large <- stats::rchisq(140000, df = k)
+    s_large[seq(1, 140000, by = 10)] <- round(s_large[seq(1, 140000, by = 10)])
+    # without NAs (even length)
+    gwas_even <- make_mhtest(s_large, k)
+    ref_even <- bigsnpr::snp_gc(gwas_even)
+    new_even <- .snp_gc(gwas_even)
+    expect_identical(class(new_even), class(ref_even))
+    expect_identical(
+      environment(attr(new_even, "transfo"))$lamGC,
+      environment(attr(ref_even, "transfo"))$lamGC
+    )
+    expect_identical(stats::predict(new_even), stats::predict(ref_even))
+    expect_identical(
+      stats::predict(new_even, log10 = FALSE),
+      stats::predict(ref_even, log10 = FALSE)
+    )
+    # with NAs (odd length after dropping NAs)
+    s_na <- s_large[-1]
+    s_na[c(1, 500, 100000)] <- NA_real_
+    gwas_na <- make_mhtest(s_na, k)
+    ref_na <- bigsnpr::snp_gc(gwas_na)
+    new_na <- .snp_gc(gwas_na)
+    expect_identical(
+      environment(attr(new_na, "transfo"))$lamGC,
+      environment(attr(ref_na, "transfo"))$lamGC
+    )
+    expect_identical(stats::predict(new_na), stats::predict(ref_na))
+  }
+  # small m with non-identity transfo and NAs
+  s_small <- stats::rnorm(501)
+  s_small[c(3, 100)] <- NA_real_
+  gwas_tr <- make_mhtest(s_small, k = 1L, transfo = function(x) x^2)
+  ref_tr <- bigsnpr::snp_gc(gwas_tr)
+  new_tr <- .snp_gc(gwas_tr)
+  expect_identical(
+    environment(attr(new_tr, "transfo"))$lamGC,
+    environment(attr(ref_tr, "transfo"))$lamGC
+  )
+  expect_identical(stats::predict(new_tr), stats::predict(ref_tr))
+  # all-NA scores fail with the same uniroot error as bigsnpr::snp_gc()
+  gwas_all_na <- make_mhtest(rep(NA_real_, 50), k = 1L)
+  expect_error(.snp_gc(gwas_all_na), "invalid 'xmin' value")
+  # .pcadapt_from_tscores() with k = 1 on large m > 131072 matches bigsnpr
+  t1 <- matrix(stats::rnorm(140001), ncol = 1)
+  res1 <- .pcadapt_from_tscores(t1, n_cores = 2)
+  ref1 <- bigsnpr::snp_gc(
+    make_mhtest((drop(t1) - stats::median(t1))^2, k = 1L)
+  )
+  expect_identical(res1$score, ref1$score)
+  expect_identical(stats::predict(res1), stats::predict(ref1))
+  # ogk_median_range_cpp() edge cases: NA with na_rm = FALSE, empty, single
+  expect_true(
+    is.na(ogk_median_range_cpp(c(1, NA, 3), na_rm = FALSE)[["median"]])
+  )
+  expect_identical(ogk_median_range_cpp(numeric(0))[["n"]], 0)
+  expect_identical(ogk_median_range_cpp(42.5)[["median"]], 42.5)
 })
 
 test_that("gt_pcadapt does not test loci with many missing genotypes", {
