@@ -21,8 +21,10 @@ For the next session: read this and `summary.md` first. History is in
 | `speed_autosome_filter` | Avoid loci-table copy in `.gt_autosomes_only()` (up to 6.1x on SGDP, 7.7x on declared RAD, identical digests; `dev_notes/speed_many_loci.md`) | `dev` at `6e930c64` | yes | no |
 | `speed_pcadapt_tail` | Faster `.dist_ogk()` tail, `.snp_gc()` (~20x) and OGK pair scales (1.8–3.4x total on manica01, matching digests; `dev_notes/speed_pcadapt.md`) | `dev` at `6e930c64` | yes | no |
 | `speed_windows_tajima` | C++ window/chromosome/jackknife builders + parallel Tajima's D stats (667/667 `identical()` checks, 944 tests, P-core window queued; `dev_notes/speed_windows_tajima.md`) | `dev` at `6e930c64` | yes | no |
-| `pca_pseudohaploid_diag` | `pseudohaploid_diag` option in `gt_pca()` (`"half"` = GCTA formula for 0/2) + manica01 real-data results (`dev_notes/gt_pca.md`) | `dev` at `6e930c64` | yes | no |
-| `sex_chromosomes_phase2` | Phase 2 step 1: sex-aware `loci_alt_freq()`, `loci_maf()`, `loci_missingness()` on X/Y/Z/W/MT (6,056 tests, 0 diff vs PLINK 1.9 freqs, P-core window queued; `dev_notes/sex_chromosomes_phase2.md`) | `dev` at `6e930c64` | yes | no |
+| `pca_pseudohaploid_diag` | `pseudohaploid_diag = c("half", "none")` defaulting to `"half"` in `gt_pca()` + manica01 real-data results (`dev_notes/gt_pca.md`; `79b44fbe`) | `dev` at `6e930c64` | yes | no |
+| `fix_bootstrap_sfs_autosomes` | Add missing `.gt_autosomes_only()` filter to `bootstrap_pairwise_pop_sfs()` and `bootstrap_nwise_pop_sfs()` (`38a91782`) | `dev` at `eb35e82b` | yes | no |
+| `sex_chromosomes_phase2` | Phase 2 step 1: sex-aware `loci_alt_freq()`, `loci_maf()`, `loci_missingness()` on X/Y/Z/W/MT; unknown sex excluded on X/Z+Y/W with alerts in `gen_tibble()`/`gt_set_chromosome_types()`/`gt_as_vcf()` (6,087 tests, `c71305d8`, P-core window queued) | `dev` at `6e930c64` | yes | no |
+| `sex_check_assign_fix` | Extended `indiv_sex_check()` coherence diagnostics + new `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests, `758f89bb`) | `dev` at `eb35e82b` | yes | no |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
@@ -34,56 +36,34 @@ benchmark results live on `manica01` under
 
 ## Next tasks
 
-### 1. **P2** [review] Review and merge the four benchmarked overnight branches
+### 1. **P2** [review] Review and merge the seven ready branches into `dev`
 
-- All four have full `manica01` quiet P-core A B B A A B timings (7 Dec
-  02:05–03:28, 100% matching digests), zero lints, unit tests passing, and
-  `Version: 1.1.0.9018` (bump sequentially as each merges into `dev`):
+- All have unit tests passing, 0 lints, and `Version: 1.1.0.9018` (bump
+  sequentially as each merges into `dev`):
   - `bench_thread_mgmt` (`56172f39`, notes-only): `dev_notes/thread_management.md`.
-  - `speed_by_locus`: `dev_notes/speed_by_locus.md` (RAD `pop_global_stats(by_locus = TRUE)` 6.77 → 2.31 s, HGDP 8t 0.29 → 0.052 s).
-  - `speed_autosome_filter`: `dev_notes/speed_many_loci.md` (SGDP `pairwise_king` 0.71 → 0.12 s, `indiv_het_obs` 0.68 → 0.12 s, RAD declared MT 4.3–8.2x).
-  - `speed_pcadapt_tail`: `dev_notes/speed_pcadapt.md` (`gt_pcadapt(k = 5)` HGDP 8t 1.01 → 0.29 s, SGDP 9.95 → 5.46 s, RAD 9.89 → 5.01 s; `snp_gc` ~20x).
+  - `speed_by_locus` (`8648b58e`): `dev_notes/speed_by_locus.md` (RAD `pop_global_stats(by_locus = TRUE)` 6.77 → 2.31 s, HGDP 8t 0.29 → 0.052 s).
+  - `speed_autosome_filter` (`9217eb23`): `dev_notes/speed_many_loci.md` (SGDP `pairwise_king` 0.71 → 0.12 s, `indiv_het_obs` 0.68 → 0.12 s, RAD declared MT 4.3–8.2x).
+  - `speed_pcadapt_tail` (`121ef769`): `dev_notes/speed_pcadapt.md` (`gt_pcadapt(k = 5)` HGDP 8t 1.01 → 0.29 s, SGDP 9.95 → 5.46 s, RAD 9.89 → 5.01 s; `snp_gc` ~20x).
+  - `pca_pseudohaploid_diag` (`79b44fbe`): `dev_notes/gt_pca.md` (`pseudohaploid_diag = c("half", "none")`, default `"half"`, 498 tests).
+  - `fix_bootstrap_sfs_autosomes` (`38a91782`): adds `.gt_autosomes_only()` to `bootstrap_pairwise_pop_sfs()` and `bootstrap_nwise_pop_sfs()` (101 tests).
+  - `sex_check_assign_fix` (`758f89bb`): extended `indiv_sex_check()` coherence diagnostics, `gt_assign_sex()`, and `gt_fix_sex_genotypes()` (6,033 tests).
 
 ### 2. **P2** [desktop] Run the two remaining P-core timing windows on manica01
 
-- Blocked only by `tidygensel`'s `05_run_selscan.sh` (currently running on
-  P-core 2 of manica01). Once `uptime` load < 1 and `selscan` finishes, run
-  from `B=~/project_temp/claude/tidypopgen/overnight_dec6` (libraries already
-  built at `-O2`, `-O0 count = 0`):
-  - **`speed_windows_tajima`** (~12 min, 1 & 8 P-cores): `BENCH_EXTRA=$B/src_speed_windows_tajima/dev_notes/speed_windows_tajima/bench_extra.R`, `bench_driver.sh` on `hgdp` and `sgdp`, plus 3 repeats of `new` on `rad` and a capped `dev` check; record medians in `dev_notes/speed_windows_tajima.md`.
-  - **`sex_chromosomes_phase2`** (~8 min, 1 & 8 P-cores): `BENCH_ONLY="loci_alt_freq,loci_alt_freq_counts,loci_maf,loci_missingness,g_loci_alt_freq,g_loci_missingness"`, `bench_driver.sh` on `hgdp`, `sgdp`, `rad` against `lib_dev` to verify zero regression on autosomal data; record medians in `dev_notes/sex_chromosomes_phase2.md`.
+- Once `manica01` is idle (no Zoom/other jobs, load < 1), run from
+  `B=~/project_temp/claude/tidypopgen/overnight_dec6`:
+  - **`speed_windows_tajima`** (~12 min, 1 & 8 P-cores; `-O2` library already built): `BENCH_EXTRA=$B/src_speed_windows_tajima/dev_notes/speed_windows_tajima/bench_extra.R`, `bench_driver.sh` on `hgdp` and `sgdp`, plus 3 repeats of `new` on `rad` and a capped `dev` check; record medians in `dev_notes/speed_windows_tajima.md`.
+  - **`sex_chromosomes_phase2`** (~8 min, 1 & 8 P-cores; rebuild `lib_sex_chromosomes_phase2` from `c71305d8` first): `BENCH_ONLY="loci_alt_freq,loci_alt_freq_counts,loci_maf,loci_missingness,g_loci_alt_freq,g_loci_missingness"`, `bench_driver.sh` on `hgdp`, `sgdp`, `rad` against `lib_dev` to verify zero regression on autosomal data; record medians in `dev_notes/sex_chromosomes_phase2.md`.
 
-### 3. **P2** [decide] Pseudohaploid GRM diagonal (`pca_pseudohaploid_diag`)
+### 3. **P2** [claude] Sex chromosomes Phase 2 next step
 
-- Full mathematical derivation and `manica01` real-data tables in
-  `dev_notes/gt_pca.md` (on branch `pca_pseudohaploid_diag`, raw TSVs in
-  `dev_notes/gt_pca/ph_diag_results/`).
-- Decisions for Andrea: (1) make `"half"` (`G_ii / 2` = GCTA's exact diagonal
-  formula for 0/2 genotypes) the default in `gt_pca(method = "partial")`
-  (recommended: yes; diploid-only PCAs are untouched); (2) simplify
-  `pseudohaploid_diag` to `c("half", "none")` vs keep all four options.
+- Sex-aware `qc_report_loci()` (making `loci_qc_cpp()` class-aware, adding
+  het-haploid count + Graffelman & Weir exact HWE on X) and `loci_pi()`
+  (reusing `alt_valid_counts_by_class()` from `sex_chromosomes_phase2`).
 
-### 4. **P2** [decide] Sex chromosomes and mtDNA, phase 2 (`sex_chromosomes_phase2`)
+### 4. **P3** [claude] Remaining lower-priority speed-up leads
 
-- Implemented sex-aware `loci_alt_freq()`, `loci_maf()`, and
-  `loci_missingness()` on X, Y, Z, W, PAR, and MT (6,056 tests pass, 0 diff
-  vs PLINK 1.9 frequencies on chr 1/X/Y/MT; `dev_notes/sex_chromosomes_phase2.md`).
-- Decisions for Andrea: (1) unknown sex (`NA`) on Y/W: keep PLINK 1.9 uniform
-  exclusion vs PLINK 2 split; (2) unknown-sex messaging on partial `NA` /
-  `vctrs_bigSNP` calls; (3) `NaN` vs `NA_real_` for 0-eligible Y missingness;
-  (4) confirm next Phase 2 step (`qc_report_loci()` + Graffelman & Weir X HWE,
-  then `loci_pi()` and `gt_set_hh_missing()`).
-
-### 5. **P3** [decide] `bootstrap_pairwise_pop_sfs()` / `bootstrap_nwise_pop_sfs()` autosome filter
-
-- Spotted during the `speed_autosome_filter` audit of `R/bootstrap_sfs.R`:
-  `bootstrap_pop_sfs.gen_tbl()` calls `.gt_autosomes_only()`, whereas
-  `bootstrap_pairwise_pop_sfs.gen_tbl()` and `bootstrap_nwise_pop_sfs.gen_tbl()`
-  do not. Fix in a small separate PR? Recommended: yes.
-
-### 6. **P3** [claude] Remaining lower-priority speed-up leads
-
-- Leads 1–4 from the 30 Nov list are now implemented on the four `speed_*`
+- Leads 1–4 from the 30 Nov list are implemented on the four `speed_*`
   branches above. Remaining leads (5–8):
   - Reading and merging VCFs (`vcf_merge.md`): matching while reading,
     matching per chromosome in parallel, libdeflate (set aside 8 Nov).
@@ -93,23 +73,17 @@ benchmark results live on `manica01` under
   - Small: time AADR shared-loci count with #257+#259; KING's E-core kernel
     (-5%, `speed_avx2_hybrid.md`); `indiv_*()` counter layout (backlog).
 
-### 7. **P3** [cleanup] Branches and scratch files (manica01 `/` has 54 GB free)
+### 5. **P3** [cleanup] Branches and scratch files
 
-- **On laptopX1gen14:** `~/project_temp/claude/tidypopgen/wt_*` (7 worktrees
-  for the overnight branches — delete after merging).
-- **On manica01 (54 GB free on `/`):**
-  - Keep until merged: `~/project_temp/claude/tidypopgen/overnight_dec6/`
-    (2.2 GB: `-O2` libraries + results for Windows 4–5).
-  - Kept by Andrea earlier: `~/project_temp/claude/tidypopgen/grm_single/`
-    (25 GB) and `pca_speed/` (4.0 GB).
-  - Ask Andrea to delete under `~/project_temp/claude/tidypopgen/`:
-    `articles_2026-11-30/` (264 MB), `check/` (192 MB), `parser_ab/` (94 MB).
-  - Ask Andrea to delete under `~/claude_work/tidypopgen/`:
-    `merge_vcf/` (3.7 GB), `pr_timing/` (2.6 GB), `king/` (2.2 GB),
-    `plink_king/` (1.5 GB), `articles_2026-11-22/` (252 MB),
-    `vignette_grouping/` (58 MB), `lib_e3b2b69c/` (41 MB).
-  - Keep `vignettes/articles/data/NearEastPublic/` (git-ignored, needed for
-    `aDNA_pseudohaploids`).
+- **Done (7 Dec on manica01):** deleted `articles_2026-11-30`, `check`,
+  `parser_ab`, `merge_vcf`, `pr_timing`, `king`, `plink_king`,
+  `articles_2026-11-22`, `vignette_grouping`, `lib_e3b2b69c` (~10 GB freed;
+  41 GB free on `/`).
+- **On laptopX1gen14:** `~/project_temp/claude/tidypopgen/wt_*` (9 worktrees
+  for the ready branches — delete after merging).
+- **On manica01:** keep `~/project_temp/claude/tidypopgen/overnight_dec6/`
+  (2.2 GB, needed for the 2 queued P-core windows), `grm_single/` (25 GB),
+  `pca_speed/` (4.0 GB), and `vignettes/articles/data/NearEastPublic/`.
 - **On laptopX1:** old local merged branches (`codereview_cpp`, `cr_cpp_*`,
   `thread_management`), worktrees `wt_cr` and `tidypopgen_notes`, and old
   annex scratch (`revdep/`, `threads/`, `parser_ab/`, `bench_*`).
