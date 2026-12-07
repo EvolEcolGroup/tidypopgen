@@ -98,8 +98,12 @@ individual statistics \code{\link[=indiv_het_obs]{indiv_het_obs()}}, \code{\link
 \verb{windows_*()} and \verb{jackknife_*()} versions), whose results by locus or by
 window then cover the autosomal loci only. \code{\link[=gt_pseudohaploid]{gt_pseudohaploid()}} also
 tests autosomal loci. \code{\link[=loci_alt_freq]{loci_alt_freq()}}, \code{\link[=loci_maf]{loci_maf()}} and
-\code{\link[=loci_missingness]{loci_missingness()}} use sex-specific ploidy on X, Y, Z and W and haploid
-ploidy on MT (see their help pages). The other functions that return one
+\code{\link[=loci_missingness]{loci_missingness()}} use sex-specific ploidy on X, Y, Z and W (ignoring
+individuals with unknown sex, with a message; see \code{\link[=indiv_sex_check]{indiv_sex_check()}}) and
+haploid ploidy on MT (see their help pages). When sex chromosomes (X, Y, Z
+or W) are present and \code{sex} is missing or incomplete,
+\code{gt_set_chromosome_types()} and \code{\link[=gen_tibble]{gen_tibble()}} (unless \code{quiet = TRUE}) emit
+an informative message. The other functions that return one
 value per locus (\verb{loci_*()}, \code{\link[=qc_report_loci]{qc_report_loci()}}), LD clumping and
 pruning, and imputation use all loci without treating the sex chromosomes
 of males as haploid. To include a sex chromosome or the mitochondrial

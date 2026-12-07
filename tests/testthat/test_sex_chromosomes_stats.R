@@ -139,13 +139,13 @@ test_that("interleaved chromosome order preserves exact locus positions", {
   }
 })
 
-test_that("ZW system treats females as hemizygous and excludes males on W", {
+test_that("ZW system treats females as hemizygous and excludes unknown sex", {
   # 3 birds: female (ZW), male (ZZ), unknown sex
   # columns: auto, Z, W, Z2, MT
   geno <- rbind(
     c(1, 2, 0, 1, 2), # female: Z hemi, W hemi, Z2 het->NA, MT hemi
     c(2, 1, 2, 2, 0), # male:   Z dip,  W excl, Z2 dip,     MT hemi
-    c(0, 1, 0, 1, 2)  # NA sex: Z dip,  W excl, Z2 dip,     MT hemi
+    c(0, 1, 0, 1, 2)  # NA sex: Z excl, W excl, Z2 excl,    MT hemi
   )
   loci <- data.frame(
     name = c("a1", "z1", "w1", "z2", "mt1"),
@@ -163,23 +163,27 @@ test_that("ZW system treats females as hemizygous and excludes males on W", {
   )
 
   # a1:  (1+2+0)/6 = 3/6; miss 0/3
-  # z1:  f1(1,1) + m1(1,2) + u1(1,2) = 3/5; miss 0/3
+  # z1:  f1(1,1) + m1(1,2), u1 excluded = 2/3; miss 0/2
   # w1:  f1(0,1), m1/u1 excluded = 0/1; miss 0/1
-  # z2:  f1(het->NA) + m1(2,2) + u1(1,2) = 3/4; miss 1/3
+  # z2:  f1(het->NA) + m1(2,2), u1 excluded = 2/2; miss 1/2
   # mt1: f1(1,1) + m1(0,1) + u1(1,1) = 2/3; miss 0/3
+  msg_re <- paste0(
+    "1 of 3 individuals has unknown sex and was ignored on Z/W ",
+    "\\(see indiv_sex_check\\(\\) and gt_assign_sex\\(\\)\\)"
+  )
   expect_message(
     counts <- loci_alt_freq(gt, as_counts = TRUE),
-    "1 individual has unknown sex: treated as diploid on Z and excluded on W"
+    msg_re
   )
   expect_identical(
     counts,
-    cbind(n_alt = c(3, 3, 0, 3, 2), n_valid = c(6, 5, 1, 4, 3))
+    cbind(n_alt = c(3, 2, 0, 2, 2), n_valid = c(6, 3, 1, 2, 3))
   )
   expect_message(
     miss <- loci_missingness(gt),
-    "1 individual has unknown sex: treated as diploid on Z and excluded on W"
+    msg_re
   )
-  expect_equal(miss, c(0, 0, 0, 1 / 3, 0))
+  expect_equal(miss, c(0, 0, 0, 0.5, 0))
 })
 
 test_that("grouped stats handle mixed-sex, single-sex, and empty groups", {
@@ -346,27 +350,69 @@ test_that("missing sex column, vctrs_bigSNP, MT-only, and mixed XY/ZW work", {
     backingfile = tempfile(), quiet = TRUE
   )
 
-  # no sex column: message once per call, diploid on X, excluded on Y, hap MT
+  # no sex column: message once per call, excluded on BOTH X and Y, hap MT
   expect_message(
     f_nosex <- loci_alt_freq(gt),
-    "No 'sex' column found: all individuals are treated as diploid on X and excluded on Y" # nolint: line_length_linter.
+    "No 'sex' column found: all 2 individuals were ignored on X/Y"
   )
-  expect_equal(f_nosex, c(3 / 4, 1 / 4, NA_real_, 1))
+  expect_equal(f_nosex, c(3 / 4, NA_real_, NA_real_, 1))
+  expect_message(
+    c_nosex <- loci_alt_freq(gt, as_counts = TRUE),
+    "No 'sex' column found: all 2 individuals were ignored on X/Y"
+  )
+  expect_identical(
+    c_nosex,
+    cbind(n_alt = c(3, 0, 0, 1), n_valid = c(4, 0, 0, 1))
+  )
   expect_message(
     maf_nosex <- loci_maf(gt),
     "No 'sex' column found"
   )
-  expect_equal(maf_nosex, c(0.25, 0.25, NA_real_, 0))
+  expect_equal(maf_nosex, c(0.25, NA_real_, NA_real_, 0))
   expect_message(
     miss_nosex <- loci_missingness(gt),
     "No 'sex' column found"
   )
-  expect_equal(miss_nosex, c(0, 0, NaN, 0.5))
+  expect_equal(miss_nosex, c(0, NaN, NaN, 0.5))
+  expect_message(
+    miss_cnt_nosex <- loci_missingness(gt, as_counts = TRUE),
+    "No 'sex' column found"
+  )
+  expect_identical(miss_cnt_nosex, c(0L, 0L, 0L, 1L))
+
+  # all-unknown sex column on X-only: NA freq/MAF, 0 counts, NaN missingness
+  x_only_gt <- gt |> select_loci(2)
+  x_only_gt$sex <- c(NA_character_, NA_character_)
+  expect_message(
+    fx_na <- loci_alt_freq(x_only_gt),
+    "All 2 individuals have unknown sex and were ignored on X"
+  )
+  expect_identical(fx_na, NA_real_)
+  expect_message(
+    cx_na <- loci_alt_freq(x_only_gt, as_counts = TRUE),
+    "All 2 individuals have unknown sex and were ignored on X"
+  )
+  expect_identical(cx_na, cbind(n_alt = 0, n_valid = 0))
+  expect_message(
+    mafx_na <- loci_maf(x_only_gt),
+    "All 2 individuals have unknown sex and were ignored on X"
+  )
+  expect_identical(mafx_na, NA_real_)
+  expect_message(
+    missx_na <- loci_missingness(x_only_gt),
+    "All 2 individuals have unknown sex and were ignored on X"
+  )
+  expect_true(is.nan(missx_na))
+  expect_message(
+    missx_cnt <- loci_missingness(x_only_gt, as_counts = TRUE),
+    "All 2 individuals have unknown sex and were ignored on X"
+  )
+  expect_identical(missx_cnt, 0L)
 
   # vctrs_bigSNP passed directly (e.g. gt$genotypes): mentions genotypes column
   expect_message(
     f_col <- loci_alt_freq(gt$genotypes),
-    "Sex is not available on the genotypes column alone"
+    "Sex is not available on the genotypes column alone: all 2 individuals were ignored on X/Y" # nolint: line_length_linter.
   )
   expect_identical(f_col, f_nosex)
   expect_message(
@@ -569,7 +615,7 @@ test_that("phased genotypes and continuous dosages work on sex chromosomes", {
   expect_equal(loci_missingness(dos_gt), c(0, 0, 0, 0))
 })
 
-test_that("sexcheck.bed matches PLINK 1.9 frequency and missingness rules", {
+test_that("sexcheck.bed excludes unknown sex on both X and Y", {
   sex_gt <- gen_tibble(
     test_path("testdata", "plink_sexcheck", "sexcheck.bed"),
     backingfile = tempfile(), quiet = TRUE
@@ -578,17 +624,18 @@ test_that("sexcheck.bed matches PLINK 1.9 frequency and missingness rules", {
   types <- as.character(loci_chromosome_types(sex_gt))
   sex <- .gt_sex(sex_gt) # 1 = male, 2 = female, NA = unknown (ind18)
 
-  # Direct R reference matching PLINK 1.9 --freq and --missing semantics:
-  # - auto: diploid for all
-  # - X: males hemizygous (0/2 -> 0/1, het 1 -> NA), females & NA diploid
+  # Direct R reference:
+  # - auto: diploid for all (including unknown sex)
+  # - X: males hemizygous (0/2 -> 0/1, het 1 -> NA), females diploid, NA excl
   # - Y: males hemizygous (het 1 -> NA), females & NA excluded
-  # - MT: all hemizygous (0/2 -> 0/1, het 1 -> NA)
+  # - MT: all hemizygous (0/2 -> 0/1, het 1 -> NA, including unknown sex)
   n_loci <- ncol(geno)
   ref_alt <- numeric(n_loci)
   ref_valid <- numeric(n_loci)
   ref_miss_n <- integer(n_loci)
   ref_miss <- numeric(n_loci)
   is_male <- sex %in% 1L
+  is_female <- sex %in% 2L
   for (j in seq_len(n_loci)) {
     g <- geno[, j]
     tp <- types[j]
@@ -600,11 +647,11 @@ test_that("sexcheck.bed matches PLINK 1.9 frequency and missingness rules", {
     } else if (tp == "X") {
       gm <- g[is_male]
       gm[gm == 1] <- NA
-      gd <- g[!is_male]
-      ref_alt[j] <- sum(gm, na.rm = TRUE) / 2 + sum(gd, na.rm = TRUE)
-      ref_valid[j] <- sum(!is.na(gm)) + 2 * sum(!is.na(gd))
-      ref_miss_n[j] <- sum(is.na(gm)) + sum(is.na(gd))
-      ref_miss[j] <- ref_miss_n[j] / length(g)
+      gf <- g[is_female]
+      ref_alt[j] <- sum(gm, na.rm = TRUE) / 2 + sum(gf, na.rm = TRUE)
+      ref_valid[j] <- sum(!is.na(gm)) + 2 * sum(!is.na(gf))
+      ref_miss_n[j] <- sum(is.na(gm)) + sum(is.na(gf))
+      ref_miss[j] <- ref_miss_n[j] / (length(gm) + length(gf))
     } else if (tp == "Y") {
       gm <- g[is_male]
       gm[gm == 1] <- NA
@@ -624,28 +671,32 @@ test_that("sexcheck.bed matches PLINK 1.9 frequency and missingness rules", {
   ref_freq <- ifelse(ref_valid > 0, ref_alt / ref_valid, NA_real_)
   ref_maf <- pmin(ref_freq, 1 - ref_freq)
 
+  msg_re <- paste0(
+    "1 of 18 individuals has unknown sex and was ignored on X/Y ",
+    "\\(see indiv_sex_check\\(\\) and gt_assign_sex\\(\\)\\)"
+  )
   expect_message(
     counts <- loci_alt_freq(sex_gt, as_counts = TRUE),
-    "1 individual has unknown sex: treated as diploid on X and excluded on Y"
+    msg_re
   )
   expect_equal(counts, cbind(n_alt = ref_alt, n_valid = ref_valid))
-  expect_message(freq <- loci_alt_freq(sex_gt), "1 individual has unknown sex")
+  expect_message(freq <- loci_alt_freq(sex_gt), msg_re)
   expect_equal(freq, ref_freq)
-  expect_message(maf <- loci_maf(sex_gt), "1 individual has unknown sex")
+  expect_message(maf <- loci_maf(sex_gt), msg_re)
   expect_equal(maf, ref_maf)
   expect_message(
     miss_n <- loci_missingness(sex_gt, as_counts = TRUE),
-    "1 individual has unknown sex"
+    msg_re
   )
   expect_identical(miss_n, ref_miss_n)
-  expect_message(
-    miss <- loci_missingness(sex_gt),
-    "1 individual has unknown sex"
-  )
+  expect_message(miss <- loci_missingness(sex_gt), msg_re)
   expect_equal(miss, ref_miss)
 
-  # Confirm female ind5's spurious Y calls did NOT inflate Y n_valid above
-  # the number of males
+  # Confirm unknown-sex ind18 did NOT contribute alleles on X or Y, and female
+  # ind5's spurious Y calls did NOT inflate Y n_valid above the number of males
+  expect_true(
+    all(counts[types == "X", "n_valid"] <= sum(is_male) + 2 * sum(is_female))
+  )
   expect_true(all(counts[types == "Y", "n_valid"] <= sum(is_male)))
   # Confirm purely autosomal subset runs silently on the fast path
   auto_only <- sex_gt |>
@@ -654,4 +705,168 @@ test_that("sexcheck.bed matches PLINK 1.9 frequency and missingness rules", {
   expect_equal(auto_f, ref_freq[types == "autosome"])
   expect_no_message(auto_m <- loci_missingness(auto_only))
   expect_equal(auto_m, ref_miss[types == "autosome"])
+})
+
+test_that("gen_tibble() and gt_set_chromosome_types() alert on missing sex", {
+  geno <- rbind(c(1, 0, 2, 2), c(2, 1, 0, 2))
+  loci_xy <- data.frame(
+    name = c("a1", "x1", "y1", "mt1"),
+    chromosome = c("1", "X", "Y", "MT"),
+    position = seq_len(4) * 100L,
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  meta_nosex <- data.frame(id = c("i1", "i2"))
+  meta_partial <- data.frame(id = c("i1", "i2"), sex = c("male", NA))
+  meta_full <- data.frame(id = c("i1", "i2"), sex = c("male", "female"))
+
+  # gen_tibble.matrix(): emits message when quiet = FALSE and sex incomplete
+  expect_message(
+    gen_tibble(
+      geno,
+      loci = loci_xy, indiv_meta = meta_nosex,
+      backingfile = tempfile(), quiet = FALSE
+    ),
+    paste0(
+      "Sex chromosomes \\(X, Y\\) detected, but sex is missing for 2 of 2 ",
+      "individuals\\. Those individuals will be ignored on sex chromosomes; ",
+      "see indiv_sex_check\\(\\) and gt_assign_sex\\(\\)\\."
+    )
+  )
+  expect_message(
+    gen_tibble(
+      geno,
+      loci = loci_xy, indiv_meta = meta_partial,
+      backingfile = tempfile(), quiet = FALSE
+    ),
+    paste0(
+      "Sex chromosomes \\(X, Y\\) detected, but sex is missing for 1 of 2 ",
+      "individuals\\. That individual will be ignored on sex chromosomes"
+    )
+  )
+  # quiet = TRUE suppresses the message
+  expect_no_message(
+    gen_tibble(
+      geno,
+      loci = loci_xy, indiv_meta = meta_nosex,
+      backingfile = tempfile(), quiet = TRUE
+    )
+  )
+  # complete sex: no incomplete-sex message (only gt_save() messages)
+  msgs_full <- testthat::capture_messages(
+    gen_tibble(
+      geno,
+      loci = loci_xy, indiv_meta = meta_full,
+      backingfile = tempfile(), quiet = FALSE
+    )
+  )
+  expect_false(any(grepl("sex is missing", msgs_full)))
+
+  # MT + autosome + PAR (no X/Y/Z/W): no incomplete-sex message
+  loci_mt <- loci_xy
+  loci_mt$chromosome <- c("1", "PAR1", "1", "MT")
+  msgs_mt <- testthat::capture_messages(
+    gen_tibble(
+      geno,
+      loci = loci_mt, indiv_meta = meta_nosex,
+      backingfile = tempfile(), quiet = FALSE
+    )
+  )
+  expect_false(any(grepl("sex is missing", msgs_mt)))
+
+  # gen_tibble.character() (.bed with 1 of 18 unknown sex): alerts unless quiet
+  expect_message(
+    gen_tibble(
+      test_path("testdata", "plink_sexcheck", "sexcheck.bed"),
+      backingfile = tempfile(), quiet = FALSE
+    ),
+    "Sex chromosomes \\(X, Y\\) detected, but sex is missing for 1 of 18"
+  )
+  expect_no_message(
+    gen_tibble(
+      test_path("testdata", "plink_sexcheck", "sexcheck.bed"),
+      backingfile = tempfile(), quiet = TRUE
+    )
+  )
+
+  # gen_tibble(phased = TRUE) from haplotype matrix: alerts unless quiet
+  hap <- rbind(
+    c(0, 0, 1, 1), c(1, 0, 1, 1),
+    c(1, 0, 0, 1), c(1, 1, 0, 1)
+  )
+  expect_message(
+    gen_tibble(
+      hap,
+      loci = loci_xy, indiv_meta = meta_nosex,
+      phased = TRUE, backingfile = tempfile(), quiet = FALSE
+    ),
+    "Sex chromosomes \\(X, Y\\) detected, but sex is missing for 2 of 2"
+  )
+  expect_no_message(
+    gen_tibble(
+      hap,
+      loci = loci_xy, indiv_meta = meta_nosex,
+      phased = TRUE, backingfile = tempfile(), quiet = TRUE
+    )
+  )
+
+  # gt_set_chromosome_types(): alerts when sex chroms declared & sex incomplete
+  loci_num <- loci_xy
+  loci_num$chromosome <- c("1", "23", "24", "26")
+  num_gt <- gen_tibble(
+    geno,
+    loci = loci_num, indiv_meta = meta_nosex,
+    backingfile = tempfile(), quiet = TRUE
+  )
+  expect_message(
+    num_xy <- gt_set_chromosome_types(num_gt, chr_set = "human"),
+    "Sex chromosomes \\(X, Y\\) detected, but sex is missing for 2 of 2"
+  )
+  # declaring them back as autosomes stays silent
+  expect_no_message(
+    gt_set_chromosome_types(
+      num_xy,
+      types = c("23" = "autosome", "24" = "autosome")
+    )
+  )
+  # declaring only MT stays silent
+  expect_no_message(
+    gt_set_chromosome_types(num_gt, types = c("26" = "MT"))
+  )
+  # complete sex stays silent on gt_set_chromosome_types()
+  num_gt$sex <- c("male", "female")
+  expect_no_message(
+    gt_set_chromosome_types(num_gt, chr_set = "human")
+  )
+  # all X loci covered by PAR (no non-PAR X or Y left): stays silent
+  loci_x_par <- loci_xy[1:2, ]
+  x_par_gt <- gen_tibble(
+    geno[, 1:2],
+    loci = loci_x_par, indiv_meta = meta_nosex,
+    backingfile = tempfile(), quiet = TRUE
+  )
+  expect_no_message(
+    gt_set_chromosome_types(x_par_gt, par = "b37")
+  )
+
+  # gt_as_vcf(): alerts on X/Y with incomplete sex, stays silent when sex is
+  # complete or only autosomes/PAR/MT are present
+  xy_nosex <- gen_tibble(
+    geno,
+    loci = loci_xy, indiv_meta = meta_nosex,
+    backingfile = tempfile(), quiet = TRUE
+  )
+  expect_message(
+    gt_as_vcf(xy_nosex, file = tempfile(fileext = ".vcf")),
+    "Sex chromosomes \\(X, Y\\) detected, but sex is missing for 2 of 2"
+  )
+  mt_nosex <- gen_tibble(
+    geno,
+    loci = loci_mt, indiv_meta = meta_nosex,
+    backingfile = tempfile(), quiet = TRUE
+  )
+  expect_no_message(
+    gt_as_vcf(mt_nosex, file = tempfile(fileext = ".vcf"))
+  )
 })

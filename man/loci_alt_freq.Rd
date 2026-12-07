@@ -143,21 +143,25 @@ hemizygous calls):
 \item \strong{Autosomes and PAR:} unchanged (each individual contributes its full
 ploidy).
 \item \strong{X (or Z in ZW systems):} the homogametic sex (females on X, males on
-Z) and individuals of unknown sex contribute two alleles; the
+Z) contributes its full ploidy (two alleles for diploids); the
 heterogametic sex (males on X, females on Z) is hemizygous and
 contributes one allele (0/2 coded as 0/1 alt, heterozygous calls treated
-as missing).
+as missing); individuals of unknown sex (or without a \code{sex} column) are
+excluded (0 valid alleles; groups or datasets with no eligible
+individuals return \code{NA}), with an informative message.
 \item \strong{Y (or W in ZW systems):} only the heterogametic sex (males on Y,
 females on W) contributes one allele (heterozygous calls treated as
 missing); the homogametic sex and individuals of unknown sex are excluded
-(0 valid alleles; groups with no eligible individuals return \code{NA}).
+(0 valid alleles; groups or datasets with no eligible individuals return
+\code{NA}).
 \item \strong{MT:} all individuals are haploid (one allele each, heterozygous calls
 treated as missing), regardless of sex.
 }
 
 Pass the \code{gen_tibble} (rather than its \code{genotypes} column alone) so that
-the \code{sex} column can be used on X, Y, Z and W. To treat a sex chromosome
-or mtDNA as an autosome instead, declare it with
+the \code{sex} column can be used on X, Y, Z and W; see \code{\link[=indiv_sex_check]{indiv_sex_check()}} to
+check or infer sex from sex-chromosome genotypes. To treat a sex
+chromosome or mtDNA as an autosome instead, declare it with
 \code{gt_set_chromosome_types()}.
 }
 \examples{

@@ -28,7 +28,7 @@ chromosome type codes (`autosome`, `X`, `Y`, `Z`, `W`, `PAR`, `MT`) to 4
 constructs an `n_indiv x 4` integer matrix `indiv_mode`:
 
 - `0`: excluded from allele counts and missingness numerator/denominator
-  (homogametic or unknown sex on Y/W).
+  (unknown sex on X/Z/Y/W, and homogametic sex on Y/W).
 - `mode > 0`: normal genotype of ploidy `mode` (weight 1, `copies = mode`;
   covers diploids `+2`, polyploids `+p`, and true 0/1 haploids `+1`).
 - `-1`: pseudohaploid coded 0/2 (weight 0.5, `copies = 1`, preserving existing
@@ -60,7 +60,7 @@ directly.
 | Locus class | Homogametic sex (F on XY, M on ZW) | Heterogametic sex (M on XY, F on ZW) | Unknown sex (`NA` / no `sex` col) |
 |---|---|---|---|
 | **Autosome / PAR** | Full ploidy (`+p`, or `-1` pseudo) | Full ploidy (`+p`, or `-1` pseudo) | Full ploidy (`+p`, or `-1` pseudo) |
-| **X (XY) / Z (ZW)** | Full ploidy (`+p`, or `-1` pseudo) | Hemizygous (`-p` or `-2`; 1 allele; het -> missing) | Treated as homogametic (diploid `+2` for diploids) |
+| **X (XY) / Z (ZW)** | Full ploidy (`+p`, or `-1` pseudo) | Hemizygous (`-p` or `-2`; 1 allele; het -> missing) | Excluded (`0`: 0 alleles, not in missingness) |
 | **Y (XY) / W (ZW)** | Excluded (`0`: 0 alleles, not in missingness) | Hemizygous (`-p` or `-2`; 1 allele; het -> missing) | Excluded (`0`: 0 alleles, not in missingness) |
 | **MT** | Hemizygous (`-p` or `-2`; 1 allele; het -> missing) | Hemizygous (`-p` or `-2`; 1 allele; het -> missing) | Hemizygous (`-p` or `-2`; 1 allele; het -> missing) |
 
@@ -69,11 +69,12 @@ Notes:
   `+1` on X/Z, MT, and heterogametic Y/W so dosage `1` is counted as ALT rather
   than heterozygous missing; homogametic and unknown sex on Y/W are still
   excluded (`0`).
-- **Zero eligible individuals** (e.g. an all-female group on Y, or an empty
-  group): `loci_alt_freq()` returns `NA_real_` (`n_alt = 0, n_valid = 0`),
-  `loci_maf()` returns `NA_real_`, `loci_missingness(as_counts = TRUE)` returns
-  `0`, and `loci_missingness()` returns `NaN` (`0 / 0`, matching existing empty
-  group behaviour in `loci_missingness()` and `test_empty_groups.R`).
+- **Zero eligible individuals** (e.g. an all-female group on Y, all-unknown sex
+  on X/Z/Y/W, or an empty group): `loci_alt_freq()` returns `NA_real_` (`n_alt
+  = 0, n_valid = 0`), `loci_maf()` returns `NA_real_`,
+  `loci_missingness(as_counts = TRUE)` returns `0`, and `loci_missingness()`
+  returns `NaN` (`0 / 0`, matching existing empty group behaviour in
+  `loci_missingness()` and `test_empty_groups.R`).
 - **Escape hatch:** declaring a chromosome as `"autosome"` via
   `gt_set_chromosome_types()` restores plain autosomal behaviour silently.
 
@@ -84,57 +85,54 @@ Notes:
 | Male on non-PAR X | 1 allele; het haploid -> missing | 1 allele; het haploid -> missing | Matches both |
 | Female on Y | Excluded from freq & missingness | Excluded from freq & missingness | Matches both |
 | MT | 1 allele for all; het -> missing | 1 allele for all; het -> missing | Matches both |
-| Unknown sex on X | Treated as female (diploid) | Treated as female (diploid); errors if no sex info at all | Treated as diploid + informative message |
-| Unknown sex on Y | Excluded from both `--freq` and `--missing` | Excluded from `--missing` by default; included as haploid in `--freq` | Excluded from both (PLINK 1.9 rule) + informative message |
-| Variant missingness denominator on X | Eligible samples (`N`) | Eligible samples (`OBS_CT`) | Eligible samples (`N`) |
+| Unknown sex on X | Treated as female (diploid) | Treated as female (diploid); errors if no sex info at all | Excluded (`0`) + informative message (Andrea, 7 Dec 2026) |
+| Unknown sex on Y | Excluded from both `--freq` and `--missing` | Excluded from `--missing` by default; included as haploid in `--freq` | Excluded (`0`) from both + informative message |
+| Variant missingness denominator on X | Eligible samples (`N`) | Eligible samples (`OBS_CT`) | Eligible known-sex samples |
 | Variant missingness denominator on Y | Eligible males (`N_male`) | Eligible males (`N_male`, unless `--y-nosex-missing-stats`) | Eligible heterogametic samples |
 
-(PLINK was not installed on `laptopX1gen14`, so tests verify exact numerical
-agreement against an independent R reference implementing PLINK 1.9's rules on
-both hand-constructed fixtures and `testdata/plink_sexcheck/sexcheck.bed`.)
+## Design decisions (Andrea, 7 Dec 2026)
 
-## Design decisions taken (6 Dec 2026, provisional pending Andrea's review)
+1. **No assumptions on unknown sex (`NA`, missing `sex` column, or bare
+   `vctrs_bigSNP`) on ANY sex chromosome (`X`, `Y`, `Z`, `W`):**
+   - Unknown-sex individuals are excluded (`0`) on `X`/`Z` as well as `Y`/`W`
+     (neither assumed diploid/homogametic nor assumed haploid). Alternatives
+     considered: PLINK 1.9's rule (assume unknown sex is female/diploid on X)
+     or PLINK 2's split on Y. Rejected because guessing ploidy for unknown sex
+     silently biases sex-chromosome allele counts and frequencies.
+   - Autosomes, PAR, and MT remain unchanged (unknown-sex individuals stay
+     included; O(levels) fast path untouched when no X/Y/Z/W/MT exist; MT-only
+     stays silent).
+2. **Always emit an informative one-line `message()` once per call** whenever
+   X/Y/Z/W loci are present and any individuals have unknown sex (saying how
+   many individuals were ignored on X/Y or Z/W and pointing to
+   `indiv_sex_check()` and `gt_assign_sex()`).
+3. **Incomplete-sex alert at `gen_tibble()` creation,
+   `gt_set_chromosome_types()`, and `gt_as_vcf()`:**
+   - O(levels) helper `.gt_message_incomplete_sex()` checks for X/Y/Z/W loci
+     (not autosome/PAR/MT) and missing/incomplete `sex`.
+   - Called in `gen_tibble()` constructors (respecting `quiet = TRUE`,
+     including phased haplotypes and `gt_merge_vcfs()`/`gt_concat_vcfs()`) and
+     in `gt_set_chromosome_types()`.
+   - `gt_as_vcf()` keeps serialising stored genotypes as-is for unknown-sex
+     individuals (diploid on X/Z, haploid on Y/W) and emits a concise message
+     noting this when X/Y/Z/W loci are present and `sex` is incomplete.
+4. **`NaN` for `loci_missingness()` when 0 individuals are eligible** (e.g.
+   female-only group on Y, or all-unknown sex on X/Y), matching existing
+   empty-group `loci_missingness()` behaviour so `group_map()` and grouped
+   methods agree identically.
 
-1. **Unknown sex on Y/W excluded in both frequencies and missingness** (PLINK
-   1.9 rule) rather than splitting frequencies (haploid) and missingness
-   (excluded) as PLINK 2 does. This keeps a single coherent per-`(individual,
-   locus class)` ploidy table and avoids `n_valid > 0` at a locus with 0
-   eligible individuals in `loci_missingness()`.
-2. **Informative message (once per call) when X/Y/Z/W loci are present and any
-   individual has unknown sex** (including missing `sex` column or calling on
-   the `genotypes` `vctrs_bigSNP` column directly, e.g. inside
-   `select_loci_if(loci_maf(genotypes) > 0.05)`). MT-only datasets emit no
-   message because MT is haploid regardless of sex.
-3. **`NaN` for `loci_missingness()` when 0 individuals are eligible** (e.g.
-   female-only group on Y), matching existing empty-group `loci_missingness()`
-   behaviour so `group_map()` and grouped methods agree identically.
+## Open questions (`[decide]` / `[desktop]`)
 
-## Open questions for Andrea (`[decide]`)
-
-1. **[decide] Unknown sex (`NA`) on X/Z and Y/W:** Keep PLINK 1.9's uniform
-   rule (diploid on X/Z, excluded on Y/W in both `loci_alt_freq()` and
-   `loci_missingness()`), or match PLINK 2's split on Y/W (include unknown-sex
-   non-missing calls as haploid in `loci_alt_freq()`, exclude in
-   `loci_missingness()`), or error when a `gen_tibble` has X/Y/Z/W and no
-   `sex` column?
-2. **[decide] Messaging on unknown sex / missing `sex` column:** Keep the
-   one-line `message()` whenever X/Y/Z/W loci are present and some/all sexes
-   are unknown (including `vctrs_bigSNP` calls like `select_loci_if(loci_maf(genotypes) > 0.05)`),
-   or stay silent when a `sex` column exists with partial `NA`s (as
-   `gt_as_vcf()` does) and only message when `sex` is absent?
-3. **[decide] `loci_missingness()` with 0 eligible individuals on Y/W:** Keep
-   `NaN` (matching empty groups in `loci_missingness()` and
-   `test_empty_groups.R`), or switch empty/0-eligible missingness to
-   `NA_real_`?
-4. **[decide] Next Phase 2 steps:** Recommend doing `qc_report_loci()` (making
+1. **[decide] Next Phase 2 steps:** Recommend doing `qc_report_loci()` (making
    `loci_qc_cpp()` class-aware + het-haploid count + Graffelman & Weir HWE on
    X) next, followed by `loci_pi()` (directly reusing
    `alt_valid_counts_by_class()`) and a `gt_set_hh_missing()` utility — confirm
    priority order.
-5. **[desktop] Autosomal regression benchmark:** `-O2` library is already built
+2. **[desktop] Autosomal regression benchmark:** `-O2` library is already built
    on `manica01` (`~/project_temp/claude/tidypopgen/overnight_dec6/lib_sex_chromosomes_phase2`,
    `-O0 count = 0`), queued for HGDP650 / SGDP / RAD once `tidygensel`'s
-   `05_run_selscan.sh` finishes.
+   `05_run_selscan.sh` finishes (rebuild after the 7 Dec update before final
+   timing if needed, though C++ kernels are unchanged).
 
 ## Empirical PLINK 1.9 cross-check (manica01, 6 Dec 2026)
 
@@ -142,7 +140,12 @@ Cross-checked `lib_sex_chromosomes_phase2` (`-O2`) directly against
 `/usr/bin/plink1.9 --nonfounders --freq counts --missing` on
 `tests/testthat/testdata/plink_sexcheck/sexcheck.bed` (235 loci: 20 chr 1,
 200 chr 23/X, 10 chr 24/Y, 5 chr 26/MT; includes a sex-mismatched male with
-heterozygous X calls and 1 unknown-sex individual):
+heterozygous X calls and 1 unknown-sex individual). Note: the 6 Dec run was
+performed under the provisional PLINK 1.9 unknown-sex-as-female rule on X;
+after the 7 Dec decision, tidypopgen intentionally differs from PLINK 1.9 on X
+only for unknown-sex individuals (excluding them rather than treating them as
+diploid females), while matching PLINK 1.9 exactly for all known-sex
+individuals:
 
 - **`loci_alt_freq()` (frequencies):** **exact `0` max difference** across all
   235 loci (autosome, X, Y, and MT).

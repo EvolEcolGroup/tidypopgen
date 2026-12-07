@@ -87,13 +87,17 @@ tidied tibble, a list, or a matrix.
 \details{
 When a \code{gen_tibble} has loci on sex chromosomes or mtDNA (recognised
 from their names or declared with \code{\link[=gt_set_chromosome_types]{gt_set_chromosome_types()}}),
-missingness follows sex-specific ploidy (matching PLINK):
+missingness follows sex-specific ploidy (matching PLINK's 0/2 coding of
+hemizygous calls):
 \itemize{
 \item \strong{Autosomes and PAR:} all individuals are eligible; missing genotypes
 are \code{NA}.
-\item \strong{X (or Z in ZW systems):} all individuals are eligible; for the
-heterogametic sex (males on X, females on Z), heterozygous haploid calls
-are also counted as missing.
+\item \strong{X (or Z in ZW systems):} individuals of known sex are eligible (for
+the heterogametic sex, males on X and females on Z, heterozygous haploid
+calls are also counted as missing); individuals of unknown sex (or
+without a \code{sex} column) are excluded from both the missing count and the
+denominator (returning \code{0} counts and \code{NaN} rates when no individuals are
+eligible), with an informative message.
 \item \strong{Y (or W in ZW systems):} only the heterogametic sex (males on Y,
 females on W) is eligible (heterozygous haploid calls are counted as
 missing); the homogametic sex and individuals of unknown sex are excluded
@@ -105,8 +109,9 @@ counted as missing), regardless of sex.
 }
 
 Pass the \code{gen_tibble} (rather than its \code{genotypes} column alone) so that
-the \code{sex} column can be used on X, Y, Z and W. To treat a sex chromosome
-or mtDNA as an autosome instead, declare it with
+the \code{sex} column can be used on X, Y, Z and W; see \code{\link[=indiv_sex_check]{indiv_sex_check()}} to
+check or infer sex from sex-chromosome genotypes. To treat a sex
+chromosome or mtDNA as an autosome instead, declare it with
 \code{gt_set_chromosome_types()}.
 }
 \examples{

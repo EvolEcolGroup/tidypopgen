@@ -179,7 +179,9 @@
 #'   available when `x` is a *VCF* file read with parser "cpp", or a matrix of
 #'   haplotypes. Default is FALSE (the phase of phased *VCF* files is
 #'   ignored).
-#' @param quiet provide information on the files used to store the data
+#' @param quiet if `TRUE`, suppress messages about the files used to store the
+#'   data and about missing `sex` information when sex chromosomes (X, Y, Z, W)
+#'   are detected.
 #' @returns an object of the class `gen_tbl`.
 #' @rdname gen_tibble
 #' @export
@@ -411,6 +413,9 @@ gen_tibble.character <-
 
     # the readers save the FBM (.rds), so only the gen_tibble is saved
     gt_save_light(x_gt, quiet = quiet) # nolint
+    if (!quiet) {
+      .gt_message_incomplete_sex(x_gt)
+    }
     return(x_gt)
   }
 
@@ -569,35 +574,20 @@ gen_tibble.matrix <- function(
   )
 
   # check alleles
-  loci <- show_loci(new_gen_tbl)
-  doubles <- which(is.na(loci$allele_ref) & is.na(loci$allele_alt))
-
-  if (length(doubles) > 0) {
-    check_missing <- new_gen_tbl %>%
-      select_loci(all_of(doubles)) %>%
-      loci_missingness()
-    if (any(check_missing < 1, na.rm = TRUE)) {
-      # clean up files if we are stopping (dropping every object holding the
-      # FBM first, so that its backing file can be unmapped, see
-      # remove_fbm_files())
-      files <- gt_get_file_names(new_gen_tbl)
-      rm(new_gen_tbl, indiv_meta, fbm_obj)
-      remove_fbm_files(files)
-      stop(paste(
-        "Some loci are missing both reference and alternate alleles.",
-        "Genotypes are not missing at these loci.",
-        "Please check the loci and genotype data."
-      ))
-    } else {
-      warning(
-        "Your data contain loci with no genotypes or allele ",
-        "information. Use loci_missingness() to identify them ",
-        "and select_loci() to remove them."
-      )
-    }
+  if (has_genotypes_without_alleles(new_gen_tbl)) {
+    # clean up files if we are stopping (dropping every object holding the
+    # FBM first, so that its backing file can be unmapped, see
+    # remove_fbm_files())
+    files <- gt_get_file_names(new_gen_tbl)
+    rm(new_gen_tbl, indiv_meta, fbm_obj)
+    remove_fbm_files(files)
+    stop_genotypes_without_alleles()
   }
 
   gt_save(new_gen_tbl, quiet = quiet) # nolint
+  if (!quiet) {
+    .gt_message_incomplete_sex(new_gen_tbl)
+  }
   return(new_gen_tbl)
 }
 
@@ -960,10 +950,18 @@ has_genotypes_without_alleles <- function(x_gt) {
   if (length(doubles) == 0) {
     return(FALSE)
   }
-  check_missing <- x_gt %>%
-    select_loci(all_of(doubles)) %>%
-    loci_missingness()
-  if (any(check_missing < 1, na.rm = TRUE)) {
+  n_indiv <- nrow(x_gt)
+  n_na <- if (n_indiv == 0L) {
+    integer(length(doubles))
+  } else {
+    .loci_n_missing(
+      .gt_get_fbm(x_gt),
+      rows = .gt_fbm_rows(x_gt),
+      cols = loci$big_index[doubles],
+      n_cores = 1L
+    )
+  }
+  if (any(n_na < n_indiv)) {
     return(TRUE)
   }
   warning(
