@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9022</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9023</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -52,7 +52,9 @@
 <h2 class="pkg-version" data-toc-text="development version" id="tidypopgen-development-version">tidypopgen (development version)<a class="anchor" aria-label="anchor" href="#tidypopgen-development-version"></a></h2>
 <div class="section level3">
 <h3 id="new-features-and-changes-development-version">New features and changes<a class="anchor" aria-label="anchor" href="#new-features-and-changes-development-version"></a></h3>
-<ul><li>filtering to autosomal loci in functions that assume diploid autosomes (e.g. <code><a href="../reference/indiv_het_obs.html">indiv_het_obs()</a></code>, <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>, <code><a href="../reference/pop_het_obs.html">pop_het_obs()</a></code>, <code><a href="../reference/qc_report_indiv.html">qc_report_indiv()</a></code>) is much faster on datasets with millions of loci and sex chromosomes or declared non-autosomal contigs</li>
+<ul><li>
+<code><a href="../reference/windows_pop_tajimas_d.html">windows_pop_tajimas_d()</a></code>, <code><a href="../reference/jackknife_pop_tajimas_d.html">jackknife_pop_tajimas_d()</a></code>, <code><a href="../reference/windows_pairwise_pop_fst.html">windows_pairwise_pop_fst()</a></code>, <code><a href="../reference/windows_nwise_pop_pbs.html">windows_nwise_pop_pbs()</a></code> and <code><a href="../reference/windows_stats_generic.html">windows_stats_generic()</a></code> are much faster on data with many chromosomes or contigs (e.g. RAD loci)</li>
+<li>filtering to autosomal loci in functions that assume diploid autosomes (e.g. <code><a href="../reference/indiv_het_obs.html">indiv_het_obs()</a></code>, <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>, <code><a href="../reference/pop_het_obs.html">pop_het_obs()</a></code>, <code><a href="../reference/qc_report_indiv.html">qc_report_indiv()</a></code>) is much faster on datasets with millions of loci and sex chromosomes or declared non-autosomal contigs</li>
 <li>
 <code><a href="../reference/pop_global_stats.html">pop_global_stats()</a></code>, <code><a href="../reference/pop_het_obs.html">pop_het_obs()</a></code>, <code><a href="../reference/pop_het_exp.html">pop_het_exp()</a></code> and <code><a href="../reference/pop_fis.html">pop_fis()</a></code> are faster and use less memory, especially with <code>by_locus = TRUE</code> and <code>include_global = TRUE</code> on datasets with millions of loci</li>
 <li>
