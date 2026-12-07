@@ -112,10 +112,13 @@ gt_fix_sex_genotypes <- function(
       )
     }
     fbm <- .gt_get_fbm(.x)
-    stem <- sub("\\.(bk|rds)$", "", backingfile)
     norm <- function(p) normalizePath(p, mustWork = FALSE)
     src_paths <- c(norm(fbm$backingfile), norm(fbm$rds))
-    dst_paths <- c(norm(paste0(stem, ".bk")), norm(paste0(stem, ".rds")))
+    dst_paths <- c(
+      norm(backingfile),
+      norm(paste0(backingfile, ".bk")),
+      norm(paste0(backingfile, ".rds"))
+    )
     if (any(dst_paths %in% src_paths)) {
       stop(
         "'backingfile' must differ from the source backing file so the ",
