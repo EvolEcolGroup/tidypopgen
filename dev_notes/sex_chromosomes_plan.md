@@ -291,6 +291,35 @@ The difference is +0.5% and +1.2%, within noise, and the backing files
 are identical (md5). To reproduce: the scripts `time_parser.R` and
 `run_ab.sh` in `~/project_temp/claude/tidypopgen/parser_ab/` on manica01.
 
+## Sex coherence, assignment and genotype fixing (7 Dec 2026)
+
+Implemented on branch `sex_check_assign_fix` (from `dev`):
+
+- **Extended `indiv_sex_check()` (`R/indiv_sex_check.R`):** preserves exact
+  PLINK 1.9 `--check-sex` and `--check-sex ycount` parity (`id`, `sex`,
+  `snp_sex`, `status`, `f`, and `y_count` when `ycount = TRUE`) while adding
+  block-wise coherence diagnostics (`n_x_called`, `n_x_het`, and when present
+  `n_y_called`, `n_y_het`, `y_call_rate`, `n_mt_het`, plus `coherence` with
+  values `"ok"`, `"fixable"`, `"unassigned"`, `"mismatch"`, `"ambiguous"`,
+  `"no_data"`). Supports `ycount = "auto"`, Y/W-only datasets (`f = NaN`),
+  both XY and ZW systems, and a locus-level sanity check attaching
+  `"suspicious_x_loci"` when X/Z loci exceed 5% heterozygosity (>= 2 calls) in
+  heterogametic individuals.
+- **New `gt_assign_sex()` (`R/gt_assign_sex.R`):** infers sex via
+  `indiv_sex_check(..., ycount = "auto")`, enforces a coherence gate
+  (`on_mismatch = c("error", "keep", "overwrite", "na")`) covering both sex
+  mismatches and X/Z-vs-Y/W discordances, updates or creates `.x$sex` as a
+  factor (`c("female", "male")`) metadata-only while preserving classes and
+  grouping, and optionally calls `gt_fix_sex_genotypes()` when
+  `fix_incoherent = TRUE`.
+- **New `gt_fix_sex_genotypes()` (`R/gt_fix_sex_genotypes.R`):** scans
+  non-autosomal blocks first and enforces `max_incoherent_rate` (default 0.05)
+  on X/Z and Y/W before creating any backing file; then writes a new backing
+  file (via `gt_update_backingfile()`, never mutating the original `.bk`) in
+  which heterogametic X/Z and Y/W hets, homogametic Y/W calls, and all MT hets
+  are erased to the `code256` missing byte while preserving autosomes, PAR,
+  `sex = NA` X/Y/Z/W calls, and phasing on untouched cells.
+
 ## Open questions
 
 - Phase 2: which statistics to make sex-aware first (frequencies and

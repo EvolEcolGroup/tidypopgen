@@ -1,0 +1,614 @@
+# Helper to build a small, realistic XY gen_tibble with autosomes, PAR, X, Y,
+# and MT loci (40 X, 20 Y, 4 autosomes, 2 PAR, 4 MT) so sporadic errors (1-2
+# loci) stay <= 5% while large errors trigger max_incoherent_rate.
+make_sex_test_gt <- function(sex = NULL, add_sporadic = FALSE,
+                             add_xxy = FALSE, add_xo = FALSE,
+                             add_nodata = FALSE, add_ambig_f = FALSE,
+                             add_suspicious_x = FALSE,
+                             backingfile = tempfile("sex_test_")) {
+  set.seed(42)
+  # base: 4 females, 4 males
+  n_base <- 8L
+  n_extra <- sum(c(add_xxy, add_xo, add_nodata, add_ambig_f))
+  n_ind <- n_base + n_extra
+
+  n_auto <- 4L
+  n_par <- 2L
+  n_x <- 40L
+  n_y <- 20L
+  n_mt <- 4L
+
+  # autosomes and PAR: diploid in everyone
+  auto <- matrix(
+    sample(c(0L, 1L, 2L), n_ind * n_auto, replace = TRUE),
+    nrow = n_ind, ncol = n_auto
+  )
+  par_g <- matrix(
+    sample(c(0L, 1L, 2L), n_ind * n_par, replace = TRUE),
+    nrow = n_ind, ncol = n_par
+  )
+  # ensure males have hets on autosomes and PAR (must never be erased)
+  auto[5:8, 1] <- 1L
+  par_g[5:8, 1] <- 1L
+
+  # X loci: females heterozygous at ~half of loci, males strictly 0/2
+  p_x <- rep(0.5, n_x)
+  x_g <- matrix(0L, nrow = n_ind, ncol = n_x)
+  for (i in seq_len(4L)) {
+    x_g[i, ] <- rep(c(0L, 1L, 2L, 1L), length.out = n_x)
+    # vary phase slightly across females so all X loci are polymorphic
+    x_g[i, ] <- c(
+      x_g[i, seq.int(i, n_x)],
+      if (i > 1L) x_g[i, seq_len(i - 1L)] else integer(0)
+    )
+  }
+  for (i in 5:8) {
+    x_g[i, ] <- 2L * stats::rbinom(n_x, 1L, p_x)
+  }
+
+  # Y loci: NA in females, homozygous 0/2 in males
+  y_g <- matrix(NA_integer_, nrow = n_ind, ncol = n_y)
+  for (i in 5:8) {
+    y_g[i, ] <- 2L * stats::rbinom(n_y, 1L, 0.5)
+  }
+
+  # MT loci: homozygous 0/2 in everyone
+  mt_g <- matrix(
+    2L * stats::rbinom(n_ind * n_mt, 1L, 0.5),
+    nrow = n_ind, ncol = n_mt
+  )
+
+  # add sporadic incoherent calls (<= 5% on X and Y, plus MT hets)
+  if (add_sporadic) {
+    x_g[5, 1] <- 1L # 1/40 = 2.5% male X het
+    y_g[6, 1] <- 1L # 1/20 = 5.0% male Y het
+    y_g[1, 1] <- 0L # 1/20 = 5.0% female Y call
+    mt_g[2, 1] <- 1L # female MT het
+    mt_g[7, 2] <- 1L # male MT het
+  }
+
+  # make 2 X loci heterozygous in 3 of 4 males (>5% and >= 2 calls)
+  if (add_suspicious_x) {
+    x_g[5:7, 39:40] <- 1L
+  }
+
+  # extra edge-case individuals
+  idx <- n_base
+  ids <- paste0("ind", seq_len(n_base))
+  if (add_xxy) {
+    idx <- idx + 1L
+    ids <- c(ids, "xxy")
+    x_g[idx, ] <- x_g[1, ] # female-like X (F ~ 0)
+    y_g[idx, ] <- y_g[5, ] # male-like Y (call rate = 1)
+  }
+  if (add_xo) {
+    idx <- idx + 1L
+    ids <- c(ids, "xo")
+    x_g[idx, ] <- x_g[5, ] # male-like X (F = 1)
+    y_g[idx, ] <- NA_integer_ # female-like Y (call rate = 0)
+  }
+  if (add_nodata) {
+    idx <- idx + 1L
+    ids <- c(ids, "nodata")
+    x_g[idx, ] <- NA_integer_
+    y_g[idx, ] <- NA_integer_
+  }
+  if (add_ambig_f) {
+    idx <- idx + 1L
+    ids <- c(ids, "ambig_f")
+    # ~25% hets on X -> intermediate F around 0.5; intermediate Y call rate 0.25
+    x_g[idx, ] <- c(rep(1L, 10L), rep(c(0L, 2L), 15L))
+    y_g[idx, 1:5] <- 0L
+  }
+
+  geno <- cbind(auto, par_g, x_g, y_g, mt_g)
+  loci <- data.frame(
+    name = c(
+      paste0("a", seq_len(n_auto)),
+      paste0("par", seq_len(n_par)),
+      paste0("x", seq_len(n_x)),
+      paste0("y", seq_len(n_y)),
+      paste0("mt", seq_len(n_mt))
+    ),
+    chromosome = c(
+      rep("1", n_auto),
+      rep("PAR1", n_par),
+      rep("X", n_x),
+      rep("Y", n_y),
+      rep("MT", n_mt)
+    ),
+    position = c(
+      seq_len(n_auto), seq_len(n_par), seq_len(n_x), seq_len(n_y),
+      seq_len(n_mt)
+    ) * 1000L,
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  meta <- data.frame(
+    id = ids,
+    population = rep(c("pop1", "pop2"), length.out = n_ind)
+  )
+  if (!is.null(sex)) {
+    meta$sex <- sex
+  }
+  gen_tibble(
+    geno,
+    loci = loci,
+    indiv_meta = meta,
+    backingfile = backingfile,
+    quiet = TRUE
+  )
+}
+
+test_that("indiv_sex_check reports all coherence classes and diagnostics", {
+  # 4 females + 4 males + xxy + xo + nodata + ambig_f
+  # ind3 recorded male (mismatch), ind8 recorded NA (unassigned)
+  sex_vec <- c(
+    "female", "female", "male", "female",
+    "male", "male", "male", NA,
+    "male", "female", NA, NA
+  )
+  gt <- make_sex_test_gt(
+    sex = sex_vec,
+    add_sporadic = TRUE,
+    add_xxy = TRUE,
+    add_xo = TRUE,
+    add_nodata = TRUE,
+    add_ambig_f = TRUE
+  )
+  res <- indiv_sex_check(gt, ycount = "auto")
+  expect_true(all(c(
+    "id", "sex", "snp_sex", "status", "f",
+    "n_x_called", "n_x_het", "n_y_called", "n_y_het", "y_call_rate",
+    "n_mt_het", "coherence"
+  ) %in% names(res)))
+  expect_false("y_count" %in% names(res))
+
+  # ind1: female with 1/20 Y call (5%) -> fixable
+  # ind2: female with 1 MT het -> fixable
+  # ind3: genetic female recorded male -> mismatch
+  # ind4: clean female -> ok
+  # ind5: male with 1/40 X het (2.5%) -> fixable
+  # ind6: male with 1/20 Y het (5%) -> fixable
+  # ind7: male with 1 MT het -> fixable
+  # ind8: clean male with NA sex -> unassigned
+  # xxy, xo, ambig_f -> ambiguous; nodata -> no_data
+  expect_identical(
+    res$coherence,
+    c(
+      "fixable", "fixable", "mismatch", "ok",
+      "fixable", "fixable", "fixable", "unassigned",
+      "ambiguous", "ambiguous", "no_data", "ambiguous"
+    )
+  )
+  expect_identical(res$n_x_het[5], 1L)
+  expect_identical(res$n_y_het[6], 1L)
+  expect_identical(res$n_y_called[1], 1L)
+  expect_equal(res$y_call_rate[1], 1 / 20)
+  expect_identical(res$n_mt_het[c(2, 7)], c(1L, 1L))
+  expect_true(is.na(res$snp_sex[9]))
+  expect_true(is.na(res$snp_sex[10]))
+  expect_true(is.na(res$snp_sex[11]))
+  expect_true(is.na(res$snp_sex[12]))
+  expect_identical(as.character(res$snp_sex[8]), "male")
+
+  # stricter max_incoherent_rate turns ind1 (5% Y) and ind5 (2.5% X) to mismatch
+  res_strict <- indiv_sex_check(gt, ycount = "auto", max_incoherent_rate = 0.01)
+  expect_identical(res_strict$coherence[1], "mismatch")
+  expect_identical(res_strict$coherence[5], "mismatch")
+  expect_identical(res_strict$coherence[6], "mismatch")
+  # MT hets alone remain fixable (not flagged as sex mismatch)
+  expect_identical(res_strict$coherence[2], "fixable")
+  expect_identical(res_strict$coherence[7], "fixable")
+})
+
+test_that("indiv_sex_check supports Y-only datasets and omits absent columns", {
+  gt <- make_sex_test_gt(sex = c(rep("female", 4), rep("male", 3), NA))
+
+  # X-only (no Y, no MT): Y and MT columns are absent
+  x_only <- gt |>
+    select_loci_if(loci_chromosome_types(genotypes) %in% c("autosome", "X"))
+  res_x <- indiv_sex_check(x_only)
+  expect_false("n_y_called" %in% names(res_x))
+  expect_false("y_call_rate" %in% names(res_x))
+  expect_false("n_mt_het" %in% names(res_x))
+  expect_identical(res_x$coherence, c(rep("ok", 7), "unassigned"))
+
+  # Y-only (no X): works with ycount = "auto" and ycount = TRUE
+  y_only <- gt |>
+    select_loci_if(loci_chromosome_types(genotypes) %in% c("autosome", "Y"))
+  res_y_auto <- indiv_sex_check(y_only, ycount = "auto")
+  expect_true(all(is.nan(res_y_auto$f)))
+  expect_identical(
+    as.character(res_y_auto$snp_sex),
+    c(rep("female", 4), rep("male", 4))
+  )
+  expect_identical(res_y_auto$coherence, c(rep("ok", 7), "unassigned"))
+
+  res_y_true <- indiv_sex_check(y_only, ycount = TRUE)
+  expect_true("y_count" %in% names(res_y_true))
+  expect_identical(res_y_true$snp_sex, res_y_auto$snp_sex)
+
+  # Autosome-only: errors in all modes
+  auto_only <- gt |>
+    select_loci_if(loci_chromosome_types(genotypes) == "autosome")
+  expect_error(indiv_sex_check(auto_only, ycount = "auto"), "no loci on the X")
+
+  # Invalid arguments
+  expect_error(indiv_sex_check(gt, ycount = "yes"), "'ycount'")
+  expect_error(
+    indiv_sex_check(gt, max_female_xf = 0.9, min_male_xf = 0.2),
+    "max_female_xf"
+  )
+  expect_error(
+    indiv_sex_check(gt, max_female_y_rate = 0.8, min_male_y_rate = 0.2),
+    "max_female_y_rate"
+  )
+})
+
+test_that("indiv_sex_check detects suspicious X loci with >5% male het", {
+  gt_susp <- make_sex_test_gt(
+    sex = c(rep("female", 4), rep("male", 4)),
+    add_suspicious_x = TRUE
+  )
+  expect_message(
+    res <- indiv_sex_check(gt_susp),
+    "2 loci on X have >5% heterozygous genotypes in male individuals"
+  )
+  susp <- attr(res, "suspicious_x_loci")
+  expect_s3_class(susp, "tbl_df")
+  expect_identical(susp$name, c("x39", "x40"))
+  expect_identical(susp$n_het, c(3L, 3L))
+  expect_equal(susp$het_rate, c(0.75, 0.75))
+
+  # quiet = TRUE suppresses message but still attaches attribute
+  expect_no_message(res_q <- indiv_sex_check(gt_susp, quiet = TRUE))
+  expect_identical(attr(res_q, "suspicious_x_loci"), susp)
+
+  # single sporadic het does NOT trigger suspicious_x_loci
+  gt_one <- make_sex_test_gt(
+    sex = c(rep("female", 4), rep("male", 4)),
+    add_sporadic = TRUE
+  )
+  expect_no_message(res_one <- indiv_sex_check(gt_one))
+  expect_null(attr(res_one, "suspicious_x_loci"))
+})
+
+test_that("indiv_sex_check coherence and ZW system mirror XY symmetrically", {
+  gt_xy <- make_sex_test_gt(
+    sex = c("female", "female", "male", "female", "male", "male", "male", NA),
+    add_sporadic = TRUE
+  )
+  swap <- function(x) {
+    c(female = "male", male = "female")[x]
+  }
+  gt_zw <- gt_set_chromosome_types(gt_xy, types = c(X = "Z", Y = "W"))
+  gt_zw$sex <- unname(swap(as.character(gt_xy$sex)))
+
+  res_xy <- indiv_sex_check(gt_xy, ycount = "auto")
+  res_zw <- indiv_sex_check(gt_zw, ycount = "auto")
+  expect_identical(res_zw$coherence, res_xy$coherence)
+  expect_identical(res_zw$f, res_xy$f)
+  expect_identical(res_zw$y_call_rate, res_xy$y_call_rate)
+  expect_identical(
+    as.character(res_zw$snp_sex),
+    unname(swap(as.character(res_xy$snp_sex)))
+  )
+})
+
+test_that("gt_assign_sex assigns missing and partial sex metadata-only", {
+  # no sex column at all
+  gt <- make_sex_test_gt(sex = NULL)
+  orig_bk <- gt_get_file_names(gt)[2]
+  expect_message(
+    assigned <- gt_assign_sex(gt),
+    "Assigned sex to 8 individuals \\(4 female, 4 male\\)"
+  )
+  expect_s3_class(assigned, "gen_tbl")
+  expect_identical(levels(assigned$sex), c("female", "male"))
+  expect_identical(
+    as.character(assigned$sex),
+    c(rep("female", 4), rep("male", 4))
+  )
+  # metadata-only: backing file unchanged
+  expect_identical(gt_get_file_names(assigned)[2], orig_bk)
+
+  # partial NA sex column + Y-only dataset
+  gt_partial <- make_sex_test_gt(
+    sex = c("female", NA, "female", NA, "male", NA, "male", NA)
+  ) |>
+    select_loci_if(loci_chromosome_types(genotypes) %in% c("autosome", "Y"))
+  res_partial <- gt_assign_sex(gt_partial, quiet = TRUE)
+  expect_identical(
+    as.character(res_partial$sex),
+    c(rep("female", 4), rep("male", 4))
+  )
+
+  # ZW system
+  gt_zw <- make_sex_test_gt(sex = NULL) |>
+    gt_set_chromosome_types(types = c(X = "Z", Y = "W"))
+  res_zw <- gt_assign_sex(gt_zw, quiet = TRUE)
+  expect_identical(
+    as.character(res_zw$sex),
+    c(rep("male", 4), rep("female", 4))
+  )
+})
+
+test_that("gt_assign_sex enforces on_mismatch modes and XXY discordance", {
+  # ind3 is mismatch (female recorded male), ind8 is unassigned (NA),
+  # ind9 is xxy (recorded male, X says female, Y says male),
+  # ind10 is nodata (NA)
+  gt <- make_sex_test_gt(
+    sex = c(
+      "female", "female", "male", "female",
+      "male", "male", "male", NA,
+      "male", NA
+    ),
+    add_xxy = TRUE,
+    add_nodata = TRUE
+  )
+
+  # default "error" stops naming both mismatch and X/Y discordance
+  expect_error(
+    gt_assign_sex(gt),
+    "1 sex mismatch \\(ind3\\) and 1 X/Y discordance \\(xxy\\)"
+  )
+
+  # "keep": keeps ind3="male" and xxy="male", assigns ind8="male", nodata=NA
+  res_keep <- gt_assign_sex(gt, on_mismatch = "keep", quiet = TRUE)
+  expect_identical(as.character(res_keep$sex)[c(3, 8, 9, 10)],
+    c("male", "male", "male", NA)
+  )
+
+  # "overwrite": ind3->"female", ind8->"male", xxy->NA, nodata->NA
+  res_over <- gt_assign_sex(gt, on_mismatch = "overwrite", quiet = TRUE)
+  expect_identical(as.character(res_over$sex)[c(3, 8, 9, 10)],
+    c("female", "male", NA, NA)
+  )
+
+  # "na": ind3->NA, ind8->"male", xxy->NA, nodata->NA
+  res_na <- gt_assign_sex(gt, on_mismatch = "na", quiet = TRUE)
+  expect_identical(as.character(res_na$sex)[c(3, 8, 9, 10)],
+    c(NA, "male", NA, NA)
+  )
+})
+
+test_that("gt_assign_sex preserves grouping and supports fix_incoherent", {
+  gt <- make_sex_test_gt(
+    sex = c("female", "female", NA, "female", "male", "male", NA, "male"),
+    add_sporadic = TRUE
+  ) |>
+    dplyr::group_by(population)
+  orig_bk <- gt_get_file_names(gt)[2]
+  orig_md5 <- unname(tools::md5sum(orig_bk))
+  orig_geno <- show_genotypes(gt)
+
+  fixed <- gt_assign_sex(
+    gt,
+    fix_incoherent = TRUE,
+    backingfile = tempfile("assign_fix_"),
+    quiet = TRUE
+  )
+  expect_s3_class(fixed, "grouped_gen_tbl")
+  expect_identical(dplyr::group_vars(fixed), "population")
+  expect_false(identical(gt_get_file_names(fixed)[2], orig_bk))
+  # original backing file and genotypes untouched
+  expect_identical(unname(tools::md5sum(orig_bk)), orig_md5)
+  expect_identical(show_genotypes(gt), orig_geno)
+  # incoherent cells are now NA
+  chk <- indiv_sex_check(fixed, ycount = "auto")
+  expect_true(all(chk$coherence == "ok"))
+
+  # grouped by sex itself stays valid
+  gt_by_sex <- make_sex_test_gt(
+    sex = c("female", "female", "female", NA, "male", "male", "male", NA)
+  ) |>
+    dplyr::group_by(sex)
+  assigned_by_sex <- gt_assign_sex(gt_by_sex, quiet = TRUE)
+  expect_s3_class(assigned_by_sex, "grouped_gen_tbl")
+  expect_identical(dplyr::group_vars(assigned_by_sex), "sex")
+  expect_identical(nrow(dplyr::group_data(assigned_by_sex)), 2L)
+})
+
+test_that("gt_fix_sex_genotypes erases exact incoherent cells immutably", {
+  # ind4 and ind8 have sex = NA: their X/Y must be untouched, MT still fixed
+  gt <- make_sex_test_gt(
+    sex = c("female", "female", "female", NA, "male", "male", "male", NA),
+    add_sporadic = TRUE
+  )
+  # add an X het on NA-sex ind8, a Y call on NA-sex ind4, and an MT het on ind8
+  raw_f <- .gt_get_fbm(gt)
+  loci_tbl <- show_loci(gt)
+  x1_col <- loci_tbl$big_index[loci_tbl$name == "x1"]
+  y1_col <- loci_tbl$big_index[loci_tbl$name == "y1"]
+  mt1_col <- loci_tbl$big_index[loci_tbl$name == "mt1"]
+  raw_f[8L, x1_col] <- as.raw(1L)
+  raw_f[4L, y1_col] <- as.raw(0L)
+  raw_f[8L, mt1_col] <- as.raw(1L)
+
+  orig_bk <- gt_get_file_names(gt)[2]
+  orig_md5 <- unname(tools::md5sum(orig_bk))
+  orig_geno <- show_genotypes(gt)
+
+  expect_message(
+    fixed <- gt_fix_sex_genotypes(gt, backingfile = tempfile("fixed_")),
+    "Set 6 incoherent genotypes to NA"
+  )
+  new_bk <- gt_get_file_names(fixed)[2]
+  expect_false(identical(new_bk, orig_bk))
+  # original .bk and genotypes 100% unchanged
+  expect_identical(unname(tools::md5sum(orig_bk)), orig_md5)
+  expect_identical(show_genotypes(gt), orig_geno)
+
+  # build exact expected matrix
+  expected <- orig_geno
+  expected[5, which(loci_tbl$name == "x1")] <- NA # male X het
+  expected[6, which(loci_tbl$name == "y1")] <- NA # male Y het
+  expected[1, which(loci_tbl$name == "y1")] <- NA # female Y call
+  expected[2, which(loci_tbl$name == "mt1")] <- NA # female MT het
+  expected[7, which(loci_tbl$name == "mt2")] <- NA # male MT het
+  expected[8, which(loci_tbl$name == "mt1")] <- NA # NA-sex MT het
+  # NA-sex ind8 X het and NA-sex ind4 Y call remain untouched!
+  expect_identical(show_genotypes(fixed), expected)
+  expect_identical(show_genotypes(fixed)[8, which(loci_tbl$name == "x1")], 1)
+  expect_identical(show_genotypes(fixed)[4, which(loci_tbl$name == "y1")], 0)
+  # autosomes and PAR hets in males remain untouched
+  expect_identical(
+    show_genotypes(fixed)[5:8, which(loci_tbl$name == "a1")],
+    rep(1, 4)
+  )
+  expect_identical(
+    show_genotypes(fixed)[5:8, which(loci_tbl$name == "par1")],
+    rep(1, 4)
+  )
+
+  # reloading from .gt file matches exactly
+  gt_file <- bigstatsr::sub_bk(new_bk, ".gt")
+  reloaded <- gt_load(gt_file)
+  expect_identical(show_genotypes(reloaded), expected)
+})
+
+test_that("gt_fix_sex_genotypes enforces guard, clean path, PAR, ZW, groups", {
+  # 1. Safety guard aborts BEFORE writing any backing file
+  gt_bad <- make_sex_test_gt(
+    sex = c(
+      "female", "female", "male", "female",
+      "male", "male", "male", "male"
+    )
+  )
+  guard_bk <- tempfile("should_not_exist_")
+  expect_error(
+    gt_fix_sex_genotypes(gt_bad, backingfile = guard_bk),
+    "1 individual exceeds max_incoherent_rate.*ind3.*indiv_sex_check"
+  )
+  expect_false(file.exists(paste0(guard_bk, ".bk")))
+
+  # 2. Clean dataset with 0 incoherent genotypes
+  gt_clean <- make_sex_test_gt(sex = c(rep("female", 4), rep("male", 4)))
+  expect_message(
+    same_gt <- gt_fix_sex_genotypes(gt_clean),
+    "No incoherent sex-chromosome genotypes found"
+  )
+  expect_identical(gt_get_file_names(same_gt), gt_get_file_names(gt_clean))
+
+  # Clean dataset with explicit backingfile writes new file
+  new_clean_bk <- tempfile("clean_copy_")
+  copied_gt <- gt_fix_sex_genotypes(
+    gt_clean,
+    backingfile = new_clean_bk,
+    quiet = TRUE
+  )
+  expect_true(file.exists(paste0(new_clean_bk, ".bk")))
+  expect_identical(show_genotypes(copied_gt), show_genotypes(gt_clean))
+
+  # 3. Declared PAR on X is left untouched even when males are heterozygous
+  gt_par <- make_sex_test_gt(
+    sex = c(rep("female", 4), rep("male", 4)),
+    add_suspicious_x = TRUE
+  )
+  # without PAR declaration, x39 & x40 trigger suspicious X message
+  expect_message(
+    suppressMessages(gt_fix_sex_genotypes(
+      gt_par,
+      backingfile = tempfile("unsplit_par_"),
+      max_incoherent_rate = 0.1
+    )),
+    NA
+  )
+  msgs <- testthat::capture_messages(
+    gt_fix_sex_genotypes(
+      gt_par,
+      backingfile = tempfile("unsplit_par2_"),
+      max_incoherent_rate = 0.1
+    )
+  )
+  expect_true(any(grepl("2 loci on X have >5% heterozygous genotypes", msgs)))
+  # declaring positions 39000..40000 on X as PAR leaves them untouched
+  gt_par_decl <- gt_set_chromosome_types(
+    gt_par,
+    par = data.frame(chromosome = "X", start = 39000, end = 40000)
+  )
+  expect_message(
+    gt_par_fixed <- gt_fix_sex_genotypes(gt_par_decl),
+    "No incoherent sex-chromosome genotypes found"
+  )
+  expect_identical(
+    show_genotypes(gt_par_fixed)[5:7, show_loci(gt_par_decl)$name == "x39"],
+    c(1, 1, 1)
+  )
+
+  # 4. ZW system: females are heterogametic (Z/W hets erased), males homogametic
+  # (W calls erased)
+  gt_zw <- make_sex_test_gt(
+    sex = c(rep("male", 4), rep("female", 4)),
+    add_sporadic = TRUE
+  ) |>
+    gt_set_chromosome_types(types = c(X = "Z", Y = "W")) |>
+    dplyr::group_by(population)
+  fixed_zw <- gt_fix_sex_genotypes(
+    gt_zw,
+    backingfile = tempfile("fixed_zw_"),
+    quiet = TRUE
+  )
+  expect_s3_class(fixed_zw, "grouped_gen_tbl")
+  expect_identical(dplyr::group_vars(fixed_zw), "population")
+  chk_zw <- indiv_sex_check(fixed_zw, ycount = "auto")
+  expect_true(all(chk_zw$coherence == "ok"))
+
+  # 5. Subsetted (filtered) gen_tibble works cleanly without mutating original
+  gt_sub <- make_sex_test_gt(
+    sex = c(rep("female", 4), rep("male", 4)),
+    add_sporadic = TRUE
+  ) |>
+    dplyr::filter(id %in% c("ind1", "ind5", "ind6"))
+  sub_orig <- show_genotypes(gt_sub)
+  sub_fixed <- gt_fix_sex_genotypes(
+    gt_sub,
+    backingfile = tempfile("sub_fixed_"),
+    quiet = TRUE
+  )
+  expect_identical(show_genotypes(gt_sub), sub_orig)
+  expect_identical(sum(is.na(show_genotypes(sub_fixed))) - sum(is.na(sub_orig)),
+    3L
+  )
+
+  # 6. Phased gen_tibble preserves phase on untouched cells and erases both
+  # 0|1 and 1|0 hets on male X
+  haps <- rbind(
+    # female ind1: 0|1 on a1, 1|0 on x1, 0|1 on x2
+    c(0L, 1L, 0L),
+    c(1L, 0L, 1L),
+    # male ind2: 1|0 on a1 (untouched), 0|0 on x1, 1|0 on x2 (erased!)
+    c(1L, 0L, 1L),
+    c(0L, 0L, 0L)
+  )
+  ph_loci <- data.frame(
+    name = c("a1", "x1", "x2"),
+    chromosome = c("1", "X", "X"),
+    position = c(100L, 200L, 300L),
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  ph_gt <- gen_tibble(
+    haps,
+    loci = ph_loci,
+    indiv_meta = data.frame(id = c("f1", "m1"), sex = c("female", "male")),
+    phased = TRUE,
+    backingfile = tempfile("phased_sex_"),
+    quiet = TRUE
+  )
+  ph_fixed <- gt_fix_sex_genotypes(
+    ph_gt,
+    backingfile = tempfile("phased_fixed_"),
+    max_incoherent_rate = 0.6,
+    quiet = TRUE
+  )
+  expect_true(is_phased(ph_fixed))
+  exp_haps <- haps
+  exp_haps[3:4, 3] <- NA_integer_
+  expect_identical(unname(show_haplotypes(ph_fixed)), exp_haps)
+  # original phased gen_tibble untouched
+  expect_identical(unname(show_haplotypes(ph_gt)), haps)
+})
