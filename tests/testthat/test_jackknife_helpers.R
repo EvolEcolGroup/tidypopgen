@@ -147,3 +147,46 @@ test_that("jackknife blocks in bp match windows of the same size", {
   )
   expect_equal(win$n_loci, tabulate(block_id))
 })
+
+test_that(".jackknife_block_ids handles integer, non-ASCII and unsorted data", {
+  # unsorted positions within contiguous chromosomes
+  loci_unsort <- data.frame(
+    chromosome = factor(c("c1", "c1", "c1", "c1", "c2", "c2")),
+    position = c(250L, 50L, 260L, 60L, 120L, 20L),
+    genetic_dist = c(2.5, 0.5, 2.6, 0.6, 1.2, 0.2)
+  )
+  expect_identical(
+    .jackknife_block_ids(loci_unsort, block_size = 100, size_unit = "bp"),
+    c(1L, 2L, 1L, 2L, 3L, 4L)
+  )
+  expect_identical(
+    .jackknife_block_ids(loci_unsort, block_size = 1, size_unit = "cM"),
+    c(1L, 2L, 1L, 2L, 3L, 4L)
+  )
+  # integer chromosomes (contiguous and non-contiguous) and non-ASCII fallback
+  for (ch in list(
+    c(1L, 1L, 2L, 2L, 3L, 3L),
+    c(2L, 1L, 2L, 1L, 3L, 1L),
+    c("ch\u00e91", "ch\u00e91", "chr2", "ch\u00e91", "chr2", "chr3")
+  )) {
+    lt <- data.frame(
+      chromosome = ch,
+      position = c(10L, 150L, 20L, 160L, 5L, 9L)
+    )
+    chrom_idx <- match(ch, unique(ch))
+    snp_idx <- integer(length(chrom_idx))
+    snp_idx[order(chrom_idx)] <- sequence(tabulate(chrom_idx))
+    for (unit in c("snp", "bp")) {
+      bs <- if (unit == "snp") 2 else 100
+      loc <- if (unit == "snp") {
+        ceiling(snp_idx / bs)
+      } else {
+        ceiling(lt$position / bs)
+      }
+      loc <- loc - min(loc)
+      key <- chrom_idx * (max(loc) + 1) + loc
+      expected <- match(key, unique(key))
+      expect_identical(.jackknife_block_ids(lt, bs, unit), expected)
+    }
+  }
+})

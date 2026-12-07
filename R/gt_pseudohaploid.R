@@ -124,7 +124,7 @@ identify_pseudohaploids <- function(x, n_test = NULL,
                                     n_cores = tidypopgen_cores()) {
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  x <- .gt_autosomes_only(x)
+  x <- .gt_autosomes_only(x, loci_cols = "big_index")
   # select the first n_test loci only when fewer than all of them are tested
   # (selecting all the loci would copy the loci table for nothing, about half
   # a second with a million loci)

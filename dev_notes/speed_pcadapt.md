@@ -248,3 +248,42 @@ of the distance, `snp_gc()`, and `.gt_autosomes_only()` (the
 - Exact equality with bigsnpr on data with missing genotypes is possible at
   some cost (see "Tried and dropped"); the rounding differences change no
   outlier or ranking on the four datasets.
+
+## Speeding up the OGK tail, genomic control and pair scales (6 Dec 2026, branch `speed_pcadapt_tail`)
+
+Addressed the remaining R-level bottlenecks from "Next steps" above (`e2d86472`):
+
+- **`.dist_ogk()` R tail:** replaced `stats::median(d)` (`ogk_median_range_cpp`),
+  reweighting/covariance (`ogk_reweight_cov_cpp`, fixed 65,536-row blocks
+  accumulated in `long double`, deterministic across thread counts), and
+  `stats::mahalanobis()` (`ogk_mahalanobis_cpp`, L1-tiled OpenMP), keeping the
+  small `k × k` `solve()` and BLAS matrix products in R.
+- **Genomic control (`.snp_gc()`):** replaced `bigsnpr::snp_gc()` (`na.omit()`
+  on a 20M-row `data.frame` + `stats::median()`) with `ogk_median_range_cpp(...,
+  na_rm = TRUE)` + `stats::uniroot()` and zero-copy `mhtest` construction
+  (100% bit-identical `lamGC` and `predict()`).
+- **OGK pair scales (`ogk_step_cpp()`):** fused `col_j + col_k` and
+  `col_j - col_k` passes (`order_stats_pair()`), tiled branchless bracket
+  extraction, and row-tiled SIMD `ogk_dist_cpp()` (100% bit-identical to
+  `bigutilsr` while keeping `OgkWork` strictly within `max(16 * m bytes, 1 GB)`).
+
+### Timings on manica01 (7 Dec 2026)
+
+manica01 (i9-13900), 7 Dec 2026 03:04–03:28, quiet machine; `dev` (`6e930c64`)
+vs `speed_pcadapt_tail` (`64c99222`), `-O2` installs;
+`dev_notes/speed_pcadapt_tail/bench_extra.R`, A B B A A B, 1 thread on
+P-core 2, 8 threads on P-cores 0–7. Medians in seconds (`dev → new`, ratio
+`new / dev`); **all digests agree (`TRUE`)** (scores within `1e-6` relative,
+identical outlier sets at `p < 1e-5`, bit-identical `snp_gc` and OGK steps).
+
+| dataset | function | 1 thread: dev → new (ratio) | 8 threads: dev → new (ratio) |
+|---|---|---|---|
+| HGDP650 (1,043 × 644k) | `gt_pcadapt(k = 5)` | 1.919 → 1.088 (0.57) | 1.009 → 0.294 (**0.29**) |
+| | `.dist_ogk()` | 0.554 → 0.371 (0.67) | 0.187 → 0.112 (0.60) |
+| | genomic control | 0.016 → 0.002 (0.13) | 0.017 → 0.002 (0.12) |
+| SGDP (50 × 20.8M) | `gt_pcadapt(k = 5)` | 23.252 → 15.296 (0.66) | 9.951 → 5.457 (**0.55**) |
+| | `.dist_ogk()` | 19.436 → 13.029 (0.67) | 7.254 → 4.359 (0.60) |
+| | genomic control | 1.074 → 0.053 (**0.049**) | 1.086 → 0.054 (**0.050**) |
+| RAD (56 × 17.3M) | `gt_pcadapt(k = 5)` | 16.592 → 10.108 (0.61) | 9.888 → 5.005 (**0.51**) |
+| | `.dist_ogk()` | 9.418 → 5.817 (0.62) | 3.703 → 1.938 (0.52) |
+| | genomic control | 0.501 → 0.026 (**0.052**) | 0.506 → 0.026 (**0.051**) |

@@ -289,3 +289,415 @@ test_that("analyses of diploid autosomes leave out the other loci", {
     select_loci_if(loci_chromosome_types(genotypes) == "X")
   expect_error(pairwise_king(x_gt), "there are no autosomal loci")
 })
+
+test_that("autosome filtering matches pre-filtered data across all families", {
+  sex_gt <- gen_tibble(
+    test_path("testdata", "plink_sexcheck", "sexcheck.bed"),
+    backingfile = tempfile(), quiet = TRUE
+  )
+  # three populations so PBS and nwise SFS work too
+  sex_gt$population <- rep(c("pop1", "pop2", "pop3"), length.out = nrow(sex_gt))
+  auto_gt <- sex_gt |>
+    select_loci_if(loci_chromosome_types(genotypes) == "autosome")
+  grouped_gt <- dplyr::group_by(sex_gt, population)
+  grouped_auto <- dplyr::group_by(auto_gt, population)
+  msg <- "Using autosomal loci only: 215 loci on X, Y, MT are left out"
+
+  # individual & QC (tbl_df, grouped, vctrs_bigSNP, single message)
+  expect_message(
+    v_het <- indiv_het_obs(sex_gt$genotypes, as_counts = TRUE),
+    msg
+  )
+  expect_identical(v_het, indiv_het_obs(auto_gt$genotypes, as_counts = TRUE))
+  expect_identical(
+    suppressMessages(indiv_inbreeding(sex_gt)),
+    indiv_inbreeding(auto_gt)
+  )
+  expect_identical(
+    suppressMessages(indiv_inbreeding(sex_gt$genotypes)),
+    indiv_inbreeding(auto_gt$genotypes)
+  )
+  expect_identical(
+    suppressMessages(indiv_inbreeding(grouped_gt)),
+    indiv_inbreeding(grouped_auto)
+  )
+  # qc_report_indiv emits exactly one message even with kings_threshold
+  msgs <- testthat::capture_messages(
+    qc_sex <- qc_report_indiv(grouped_gt, kings_threshold = "first")
+  )
+  expect_length(msgs, 1L)
+  expect_match(msgs, msg)
+  expect_identical(
+    qc_sex,
+    qc_report_indiv(grouped_auto, kings_threshold = "first")
+  )
+
+  # pairwise statistics (tbl_df, grouped, vctrs_bigSNP)
+  expect_identical(
+    suppressMessages(pairwise_king(sex_gt$genotypes, as_matrix = TRUE)),
+    pairwise_king(auto_gt$genotypes, as_matrix = TRUE)
+  )
+  expect_identical(
+    suppressMessages(pairwise_king(grouped_gt, as_matrix = TRUE)),
+    pairwise_king(grouped_auto, as_matrix = TRUE)
+  )
+  expect_identical(
+    suppressMessages(pairwise_ibs(sex_gt, type = "adjusted_counts")),
+    pairwise_ibs(auto_gt, type = "adjusted_counts")
+  )
+  expect_identical(
+    suppressMessages(pairwise_ibs(sex_gt$genotypes, as_matrix = TRUE)),
+    pairwise_ibs(auto_gt$genotypes, as_matrix = TRUE)
+  )
+  expect_identical(
+    suppressMessages(pairwise_dist(sex_gt, score = "nucleotide")),
+    pairwise_dist(auto_gt, score = "nucleotide")
+  )
+  expect_identical(
+    suppressMessages(pairwise_dist(sex_gt$genotypes, as_matrix = TRUE)),
+    pairwise_dist(auto_gt$genotypes, as_matrix = TRUE)
+  )
+  expect_identical(
+    suppressMessages(
+      pairwise_allele_sharing(sex_gt$genotypes, as_matrix = TRUE)
+    ),
+    pairwise_allele_sharing(auto_gt$genotypes, as_matrix = TRUE)
+  )
+  expect_identical(
+    suppressMessages(pairwise_grm(sex_gt, method = "WG17")),
+    pairwise_grm(auto_gt, method = "WG17")
+  )
+  expect_identical(
+    suppressMessages(pairwise_grm(sex_gt, method = "plink")),
+    pairwise_grm(auto_gt, method = "plink")
+  )
+
+  # population statistics (default and by_locus = TRUE)
+  expect_identical(
+    suppressMessages(pop_het_obs(grouped_gt, include_global = TRUE)),
+    pop_het_obs(grouped_auto, include_global = TRUE)
+  )
+  expect_identical(
+    suppressMessages(pop_het_obs(grouped_gt, by_locus = TRUE)),
+    pop_het_obs(grouped_auto, by_locus = TRUE)
+  )
+  expect_identical(
+    suppressMessages(pop_het_exp(grouped_gt, by_locus = TRUE)),
+    pop_het_exp(grouped_auto, by_locus = TRUE)
+  )
+  expect_identical(
+    suppressMessages(pop_gene_div(grouped_gt)),
+    pop_gene_div(grouped_auto)
+  )
+  expect_identical(
+    suppressMessages(pop_fis(grouped_gt, method = "Nei87", by_locus = TRUE)),
+    pop_fis(grouped_auto, method = "Nei87", by_locus = TRUE)
+  )
+  expect_identical(
+    suppressMessages(pop_fis(grouped_gt, method = "WG17")),
+    pop_fis(grouped_auto, method = "WG17")
+  )
+  expect_identical(
+    suppressMessages(pop_fst(grouped_gt)),
+    pop_fst(grouped_auto)
+  )
+  expect_identical(
+    suppressMessages(pop_global_stats(grouped_gt)),
+    pop_global_stats(grouped_auto)
+  )
+  expect_identical(
+    suppressMessages(pop_global_stats(grouped_gt, by_locus = TRUE)),
+    pop_global_stats(grouped_auto, by_locus = TRUE)
+  )
+  expect_identical(
+    suppressMessages(pop_tajimas_d(sex_gt)),
+    pop_tajimas_d(auto_gt)
+  )
+  expect_identical(
+    suppressMessages(pop_tajimas_d(sex_gt$genotypes)),
+    pop_tajimas_d(auto_gt$genotypes)
+  )
+  expect_identical(
+    suppressMessages(pop_tajimas_d(grouped_gt)),
+    pop_tajimas_d(grouped_auto)
+  )
+  expect_identical(
+    suppressMessages(
+      pairwise_pop_fst(grouped_gt, by_locus = TRUE, by_locus_type = "matrix")
+    ),
+    pairwise_pop_fst(grouped_auto, by_locus = TRUE, by_locus_type = "matrix")
+  )
+  expect_identical(
+    suppressMessages(
+      pairwise_pop_fst(grouped_gt, by_locus = TRUE, return_num_dem = TRUE)
+    ),
+    pairwise_pop_fst(grouped_auto, by_locus = TRUE, return_num_dem = TRUE)
+  )
+  expect_identical(
+    suppressMessages(nwise_pop_pbs(grouped_gt, type = "matrix")),
+    nwise_pop_pbs(grouped_auto, type = "matrix")
+  )
+
+  # SFS (folded, unfolded with ancestral column and vector, preview, bootstrap)
+  expect_identical(
+    suppressMessages(pop_sfs(grouped_gt, n_proj = 2)),
+    pop_sfs(grouped_auto, n_proj = 2)
+  )
+  expect_identical(
+    suppressMessages(pop_sfs(sex_gt$genotypes, n_proj = 4)),
+    pop_sfs(auto_gt$genotypes, n_proj = 4)
+  )
+  expect_identical(
+    suppressMessages(pop_sfs_preview(grouped_gt)),
+    pop_sfs_preview(grouped_auto)
+  )
+  expect_identical(
+    suppressMessages(pairwise_pop_sfs(grouped_gt, n_proj = 2)),
+    pairwise_pop_sfs(grouped_auto, n_proj = 2)
+  )
+  expect_identical(
+    suppressMessages(nwise_pop_sfs(grouped_gt, n_proj = 2)),
+    nwise_pop_sfs(grouped_auto, n_proj = 2)
+  )
+  # ancestral column on loci table
+  sex_anc <- sex_gt
+  show_loci(sex_anc)$aa <- show_loci(sex_anc)$allele_alt
+  auto_anc <- sex_anc |>
+    select_loci_if(loci_chromosome_types(genotypes) == "autosome")
+  expect_identical(
+    suppressMessages(
+      pop_sfs(sex_anc, n_proj = 4, folded = FALSE, ancestral = "aa")
+    ),
+    pop_sfs(auto_anc, n_proj = 4, folded = FALSE, ancestral = "aa")
+  )
+  expect_identical(
+    suppressMessages(pop_sfs_preview(sex_anc, ancestral = "aa")),
+    pop_sfs_preview(auto_anc, ancestral = "aa")
+  )
+  set.seed(1)
+  b_sex <- suppressMessages(
+    bootstrap_pop_sfs(grouped_gt, n_bootstrap = 4, block_size = 5, n_proj = 2)
+  )
+  set.seed(1)
+  b_auto <- bootstrap_pop_sfs(
+    grouped_auto,
+    n_bootstrap = 4, block_size = 5, n_proj = 2
+  )
+  expect_identical(b_sex, b_auto)
+
+  # windows, jackknife and ROH
+  expect_identical(
+    suppressMessages(
+      windows_pairwise_pop_fst(
+        grouped_gt,
+        window_size = 10, step_size = 5, size_unit = "snp"
+      )
+    ),
+    windows_pairwise_pop_fst(
+      grouped_auto,
+      window_size = 10, step_size = 5, size_unit = "snp"
+    )
+  )
+  expect_identical(
+    suppressMessages(
+      windows_pop_tajimas_d(
+        grouped_gt,
+        window_size = 1e5, step_size = 5e4, size_unit = "bp"
+      )
+    ),
+    windows_pop_tajimas_d(
+      grouped_auto,
+      window_size = 1e5, step_size = 5e4, size_unit = "bp"
+    )
+  )
+  expect_identical(
+    suppressMessages(
+      windows_nwise_pop_pbs(
+        grouped_gt,
+        window_size = 10, step_size = 5, size_unit = "snp"
+      )
+    ),
+    windows_nwise_pop_pbs(
+      grouped_auto,
+      window_size = 10, step_size = 5, size_unit = "snp"
+    )
+  )
+  expect_identical(
+    suppressMessages(
+      jackknife_pairwise_pop_fst(grouped_gt, block_size = 10, size_unit = "snp")
+    ),
+    jackknife_pairwise_pop_fst(grouped_auto, block_size = 10, size_unit = "snp")
+  )
+  expect_identical(
+    suppressMessages(
+      jackknife_pop_tajimas_d(grouped_gt, block_size = 10, size_unit = "snp")
+    ),
+    jackknife_pop_tajimas_d(grouped_auto, block_size = 10, size_unit = "snp")
+  )
+  expect_identical(
+    suppressMessages(
+      jackknife_nwise_pop_pbs(grouped_gt, block_size = 10, size_unit = "snp")
+    ),
+    jackknife_nwise_pop_pbs(grouped_auto, block_size = 10, size_unit = "snp")
+  )
+  expect_identical(
+    suppressMessages(windows_indiv_roh(sex_gt, window_snp = 10, min_snp = 10)),
+    windows_indiv_roh(auto_gt, window_snp = 10, min_snp = 10)
+  )
+
+  # PCA and pcadapt return identical loci tables and statistics
+  sex_poly <- sex_gt |>
+    select_loci_if(loci_maf(genotypes) > 0)
+  auto_poly <- sex_poly |>
+    select_loci_if(loci_chromosome_types(genotypes) == "autosome")
+  pca_sex <- suppressMessages(gt_pca(sex_poly, k = 2))
+  pca_auto <- gt_pca(auto_poly, k = 2)
+  expect_identical(pca_sex$loci, pca_auto$loci)
+  expect_identical(pca_sex$d, pca_auto$d)
+  expect_identical(row_names(pca_sex$v), row_names(pca_auto$v))
+  pcad_sex <- suppressMessages(gt_pcadapt(sex_poly, pca_sex, k = 2))
+  pcad_auto <- gt_pcadapt(auto_poly, pca_auto, k = 2)
+  expect_identical(attr(pcad_sex, "loci"), attr(pcad_auto, "loci"))
+  expect_identical(pcad_sex$score, pcad_auto$score)
+
+  # gt_pseudohaploid keeps original loci intact on returned gen_tibble
+  ph_sex <- suppressMessages(gt_pseudohaploid(sex_gt, test_n_loci = 20))
+  expect_identical(count_loci(ph_sex), count_loci(sex_gt))
+  expect_identical(
+    indiv_ploidy(ph_sex),
+    indiv_ploidy(gt_pseudohaploid(auto_gt, test_n_loci = 20))
+  )
+})
+
+test_that("autosome filter handles non-contiguous loci, PARs, ints & extras", {
+  # interleaved autosome, X, PAR, Y, MT (exercises non-contiguous C++ path)
+  loci <- test_loci
+  loci$position[4] <- NA_integer_
+  gt <- gen_tibble(
+    x = test_genotypes, loci = loci, indiv_meta = test_indiv_meta,
+    quiet = TRUE, backingfile = tempfile()
+  )
+  # custom PAR on chrX: rs4 has NA position (must stay X), rs5 at 3e6 is PAR
+  par_gt <- gt_set_chromosome_types(
+    gt,
+    par = data.frame(chromosome = "chrX", start = 1000, end = 3e6)
+  )
+  auto_par <- par_gt |>
+    select_loci_if(loci_chromosome_types(genotypes) %in% c("autosome", "PAR"))
+  expect_message(
+    het_par <- indiv_het_obs(par_gt),
+    "3 loci on X, Y, MT are left out"
+  )
+  expect_identical(het_par, indiv_het_obs(auto_par))
+
+  # when all X loci are inside PAR and no other non-autosomal loci exist,
+  # nothing is left out and no message is emitted
+  x_only_gt <- gt |>
+    select_loci_if(show_loci(gt)$chromosome %in% c("1", "chrX"))
+  show_loci(x_only_gt)$position <- c(3L, 5L, 1000L, 2000L)
+  x_par_all <- gt_set_chromosome_types(
+    x_only_gt,
+    par = data.frame(chromosome = "chrX", start = 1, end = 5000)
+  )
+  expect_no_message(het_all_par <- indiv_het_obs(x_par_all))
+  expect_identical(
+    het_all_par,
+    indiv_het_obs(
+      gt_set_chromosome_types(x_only_gt, types = c(chrX = "autosome"))
+    )
+  )
+
+  # custom S3 column in loci table exercises vctrs::vec_slice() fallback
+  extra_gt <- gt
+  show_loci(extra_gt)$added_date <- as.Date("2026-01-01") + seq_len(8)
+  filtered <- suppressMessages(.gt_autosomes_only(extra_gt))
+  expect_identical(
+    show_loci(filtered)$added_date,
+    show_loci(extra_gt)$added_date[c(1, 2, 3, 8)]
+  )
+
+  # integer chromosomes with sidecar and with declared types
+  vcf_path <- write_merge_vcf(
+    c("a", "b"),
+    data.frame(
+      chrom = c("chr1", "chrX", "chrM", "chr2"),
+      pos = c(10, 20, 30, 40),
+      id = c("rs1", "rs2", "rs3", "rs4"),
+      ref = c("A", "C", "G", "T"),
+      alt = c("T", "G", "A", "C")
+    ),
+    rbind(
+      c("0/1", "1/1"), c("0/1", "1/1"),
+      c("0/0", "1/1"), c("0/1", "0/0")
+    )
+  )
+  int_gt <- gen_tibble(
+    vcf_path,
+    backingfile = tempfile(), quiet = TRUE,
+    chromosomes_as_int = TRUE
+  )
+  int_auto <- int_gt |>
+    select_loci_if(loci_chromosome_types(genotypes) == "autosome")
+  expect_message(
+    het_int <- indiv_het_obs(int_gt),
+    "2 loci on X, MT are left out"
+  )
+  expect_identical(het_int, indiv_het_obs(int_auto))
+  # declared type on integer chromosomes
+  int_decl <- gt_set_chromosome_types(int_gt, types = c(chr1 = "MT"))
+  expect_message(
+    het_decl <- indiv_het_obs(int_decl),
+    "3 loci on X, MT are left out"
+  )
+  expect_identical(
+    het_decl,
+    indiv_het_obs(int_gt |> select_loci(4))
+  )
+
+  # clearing autosomes_only flag when chromosome types or loci change
+  marked <- suppressMessages(.gt_autosomes_only(gt))
+  expect_true(isTRUE(attr(marked$genotypes, "autosomes_only")))
+  redeclared <- gt_set_chromosome_types(marked, types = c("1" = "MT"))
+  expect_null(attr(redeclared$genotypes, "autosomes_only"))
+  expect_message(indiv_het_obs(redeclared), "2 loci on MT are left out")
+
+  # grouped gen_tibble with an empty group preserves empty groups after
+  # filtering out non-autosomal loci
+  grouped_empty <- gt |>
+    dplyr::group_by(population) |>
+    dplyr::filter(population != "pop2", .preserve = TRUE)
+  res_ho <- suppressMessages(pop_het_obs(grouped_empty))
+  expect_identical(names(res_ho), c("pop1", "pop2"))
+  expect_true(is.nan(res_ho[["pop2"]]))
+})
+
+test_that("chromosome_name_candidates_cpp filters short ASCII contig names", {
+  names_in <- c(
+    "contig_1", "contig_999999", "chr1", "chr_1", "chromosome_1",
+    "chrchromosome_X", "chromosome_", "PAR3", "0MT", "cX",
+    "x", "CHR_Y", "chrZ", "ChromosomeW", "chromosome_par1", "chromosomePAR2",
+    "chr_0m", "MT", "m", "XY", "chr_par", "caf\u00e9", NA_character_
+  )
+  cands <- chromosome_name_candidates_cpp(names_in, 15L, c("contig_999999"))
+  expect_identical(
+    names_in[cands],
+    c(
+      "contig_999999",
+      "x", "CHR_Y", "chrZ", "ChromosomeW", "chromosome_par1", "chromosomePAR2",
+      "chr_0m", "MT", "m", "XY", "chr_par", "caf\u00e9"
+    )
+  )
+  # recognised types agree with the full R path
+  sp <- chromosome_name_special_types(
+    names_in,
+    list(types = c(contig_999999 = "X"))
+  )
+  expect_identical(
+    names_in[sp$index],
+    c(
+      "contig_999999",
+      "x", "CHR_Y", "chrZ", "ChromosomeW", "chromosome_par1", "chromosomePAR2",
+      "chr_0m", "MT", "m", "XY", "chr_par"
+    )
+  )
+})

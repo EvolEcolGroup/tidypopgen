@@ -795,5 +795,8 @@ write_vcfs_gen_tibble <- function(files, loci, sample_id, ploidy, row_offset,
     stop_genotypes_without_alleles()
   }
   gt_save_light(x_gt, quiet = quiet) # nolint
+  if (!quiet) {
+    .gt_message_incomplete_sex(x_gt)
+  }
   x_gt
 }

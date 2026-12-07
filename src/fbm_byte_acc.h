@@ -412,16 +412,17 @@ public:
   // kernels with many small groups) for three loci out of four, and gives
   // four independent sums: with 51 groups on HGDP, this is about 30% faster
   // than four calls to locus().
-  inline void loci4(size_t j, uint64_t* tot) const {
+  inline void loci4(size_t j0, size_t j1, size_t j2, size_t j3,
+                    uint64_t* tot) const {
     const int width = 64 / NFIELDS;
     const uint64_t mask = (width == 64) ? ~uint64_t(0)
                                         : ((uint64_t(1) << width) - 1);
     const size_t* rows = _grouped.rows.data();
     const std::vector<RowRun>& runs = _grouped.runs;
-    const unsigned char* col0 = _acc.col(j);
-    const unsigned char* col1 = _acc.col(j + 1);
-    const unsigned char* col2 = _acc.col(j + 2);
-    const unsigned char* col3 = _acc.col(j + 3);
+    const unsigned char* col0 = _acc.col(j0);
+    const unsigned char* col1 = _acc.col(j1);
+    const unsigned char* col2 = _acc.col(j2);
+    const unsigned char* col3 = _acc.col(j3);
     const size_t stride = _ngroups * NFIELDS;
     std::fill(tot, tot + 4 * stride, 0);
     for (size_t r = 0; r < runs.size(); r++) {
@@ -455,6 +456,10 @@ public:
         t[3 * stride + k] += (p3 >> (k * width)) & mask;
       }
     }
+  }
+
+  inline void loci4(size_t j, uint64_t* tot) const {
+    loci4(j, j + 1, j + 2, j + 3, tot);
   }
 
 private:
@@ -522,6 +527,58 @@ void lut_sums(const FBMByteAcc& acc,
   }
 }
 
+// The same as lut_sums(), over a subset of loci given by their 0-based
+// indices in `locus_indices` (e.g. the loci of one chromosome class).
+// finish(j, tot) receives the original locus index j = locus_indices[idx], so
+// callers write directly to their output buffer in the original locus order.
+template <int NFIELDS, class Finish, class BlockDone = NoBlockDone>
+void lut_sums_indexed(const FBMByteAcc& acc,
+                      const std::vector<size_t>& locus_indices,
+                      const GroupedRows& grouped,
+                      const std::vector<uint64_t>& luts,
+                      size_t ngroups,
+                      int ncores,
+                      size_t block_size,
+                      Finish finish,
+                      BlockDone block_done = BlockDone()) {
+  const LutSums<NFIELDS> sums(acc, grouped, luts, ngroups);
+  const size_t k_m = locus_indices.size();
+  const size_t* idx_ptr = locus_indices.data();
+  if (block_size < 1) block_size = 1;
+
+  for (size_t i0 = 0; i0 < k_m; i0 += block_size) {
+    size_t i1 = std::min(k_m, i0 + block_size);
+    size_t n_quads = (i1 - i0) / 4;
+    size_t i_rest = i0 + 4 * n_quads;
+#pragma omp parallel num_threads(ncores)
+{
+    const size_t stride = ngroups * NFIELDS;
+    std::vector<uint64_t> tot(4 * stride);
+#pragma omp for
+    for (size_t q = 0; q < n_quads; q++) {
+      size_t idx = i0 + 4 * q;
+      size_t j0 = idx_ptr[idx];
+      size_t j1 = idx_ptr[idx + 1];
+      size_t j2 = idx_ptr[idx + 2];
+      size_t j3 = idx_ptr[idx + 3];
+      sums.loci4(j0, j1, j2, j3, tot.data());
+      finish(j0, tot.data());
+      finish(j1, tot.data() + stride);
+      finish(j2, tot.data() + 2 * stride);
+      finish(j3, tot.data() + 3 * stride);
+    }
+#pragma omp for
+    for (size_t idx = i_rest; idx < i1; idx++) {
+      size_t j = idx_ptr[idx];
+      sums.locus(j, tot.data());
+      finish(j, tot.data());
+    }
+}
+    block_done(i0, i1);
+    Rcpp::checkUserInterrupt();
+  }
+}
+
 /******************************************************************************/
 
 // Weighted sums of decoded dosages (as doubles), for each locus and group.
@@ -582,6 +639,97 @@ void dosage_sums(const FBMByteAcc& acc,
     }
 }
     block_done(j0, j1);
+    Rcpp::checkUserInterrupt();
+  }
+}
+
+// The same as dosage_sums(), over a subset of loci given by their 0-based
+// indices in `locus_indices`. finish(j, tot) receives the original locus
+// index j = locus_indices[idx].
+// Does raw FBM byte `b` represent a hard-called heterozygous genotype for a
+// hemizygous individual stored as 0 / stored_max (e.g. male on X, stored as
+// 0/2)?
+// - With integer-only code tables (CODE_012, CODE_IMPUTE_PRED, polyploid 0..p,
+//   phased codes), every decoded value strictly between 0 and stored_max is a
+//   heterozygous haploid call.
+// - With fractional dosage code tables (e.g. bigsnpr::CODE_DOSAGE, where bytes
+//   0..2 are hard calls 0/1/2, byte 3 is NA, bytes 4..6 are hard-imputed 0/1/2
+//   and bytes 7..207 are fractional dosages 0.00..2.00), only hard-called
+//   heterozygote bytes (0 < b < stored_max with code(b) == b, plus byte 5 in
+//   CODE_DOSAGE's hard-imputed 0/1/2 slot) are marked as heterozygous haploid
+//   calls; fractional dosage bytes (e.g. byte 107 decoding to 1.00) remain
+//   valid weighted dosages.
+inline bool is_hemizygous_het_byte(const FBMByteAcc& acc,
+                                   int b,
+                                   int stored_max,
+                                   bool int_codes) {
+  double x = acc.code(b);
+  if (!(x > -1)) return false;
+  if (int_codes) {
+    return x > 0.0 && x < static_cast<double>(stored_max);
+  }
+  if (b > 0 && b < stored_max && x == static_cast<double>(b)) {
+    return true;
+  }
+  if (stored_max == 2 && b == 5 &&
+      acc.code(0) == 0.0 && acc.code(1) == 1.0 && acc.code(2) == 2.0 &&
+      !(acc.code(3) > -1) &&
+      acc.code(4) == 0.0 && acc.code(5) == 1.0 && acc.code(6) == 2.0) {
+    return true;
+  }
+  return false;
+}
+
+template <class Finish, class BlockDone = NoBlockDone>
+void dosage_sums_indexed(const FBMByteAcc& acc,
+                         const std::vector<size_t>& locus_indices,
+                         const GroupedRows& grouped,
+                         const std::vector<double>& code_tables,
+                         const std::vector<double>& weight,
+                         const std::vector<double>& copies,
+                         size_t ngroups,
+                         int ncores,
+                         size_t block_size,
+                         Finish finish,
+                         BlockDone block_done = BlockDone()) {
+  const size_t k_m = locus_indices.size();
+  const size_t* idx_ptr = locus_indices.data();
+  const size_t n = grouped.rows.size();
+  const size_t* rows = grouped.rows.data();
+  const std::vector<RowRun>& runs = grouped.runs;
+  std::vector<double> weight_sorted(n), copies_sorted(n);
+  for (size_t k = 0; k < n; k++) {
+    weight_sorted[k] = weight[grouped.order[k]];
+    copies_sorted[k] = copies[grouped.order[k]];
+  }
+  if (block_size < 1) block_size = 1;
+
+  for (size_t i0 = 0; i0 < k_m; i0 += block_size) {
+    size_t i1 = std::min(k_m, i0 + block_size);
+#pragma omp parallel num_threads(ncores)
+{
+    std::vector<double> tot(ngroups * 2);
+#pragma omp for
+    for (size_t idx = i0; idx < i1; idx++) {
+      size_t j = idx_ptr[idx];
+      const unsigned char* col = acc.col(j);
+      std::fill(tot.begin(), tot.end(), 0.0);
+      for (size_t r = 0; r < runs.size(); r++) {
+        const RowRun& run = runs[r];
+        double* t = tot.data() + run.group * 2;
+        const double* code256 = code_tables.data() + run.lut * 256;
+        for (size_t i = run.start; i < run.end; i++) {
+          double x = code256[col[rows[i]]];
+          if (x > -1) {
+            t[0] += x * weight_sorted[i];
+            t[1] += copies_sorted[i];
+          }
+        }
+      }
+      finish(j, tot.data());
+    }
+}
+    block_done(i0, i1);
     Rcpp::checkUserInterrupt();
   }
 }
@@ -723,6 +871,213 @@ void alt_valid_counts(const FBMByteAcc& acc,
                     finish(j, g, tot[2 * g], tot[2 * g + 1]);
                   }
                 }, block_done);
+  }
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Partition 0-based locus indices by class (e.g. chromosome class).
+ *
+ * @details Validates `locusClass` (length m, values in 0 .. nclasses - 1, no
+ *   NA) and groups the locus indices 0 .. m - 1 into one vector per class,
+ *   keeping their original order within each class.
+ * @param locusClass 0-based class of each locus (length m)
+ * @param m number of loci
+ * @param nclasses number of classes
+ * @return nclasses vectors of 0-based locus indices
+ */
+inline std::vector<std::vector<size_t>> partition_loci_by_class(
+    const IntegerVector& locusClass, size_t m, size_t nclasses) {
+  if (static_cast<size_t>(locusClass.size()) != m) {
+    stop("locusClass must have one entry per locus (colInd)");
+  }
+  std::vector<size_t> counts(nclasses, 0);
+  for (size_t j = 0; j < m; j++) {
+    int c = locusClass[j];
+    if (c == NA_INTEGER || c < 0 || static_cast<size_t>(c) >= nclasses) {
+      stop("locusClass values must be between 0 and nclasses - 1");
+    }
+    counts[static_cast<size_t>(c)]++;
+  }
+  std::vector<std::vector<size_t>> class_loci(nclasses);
+  for (size_t c = 0; c < nclasses; c++) {
+    class_loci[c].reserve(counts[c]);
+  }
+  for (size_t j = 0; j < m; j++) {
+    class_loci[static_cast<size_t>(locusClass[j])].push_back(j);
+  }
+  return class_loci;
+}
+
+/**
+ * @brief Weighted alternate and valid allele counts by group, with per-
+ *   (individual, locus class) ploidy rules (sex chromosomes and mtDNA).
+ *
+ * @details Each locus belongs to a class `c` in `0 .. nclasses - 1` (e.g.
+ *   0 = autosome/PAR, 1 = X/Z, 2 = Y/W, 3 = MT), and `indivMode(i, c)`
+ *   encodes how individual `i` is counted at loci of class `c`:
+ *   - `0`: excluded (ploidy 0, e.g. females or unknown sex on Y);
+ *   - `mode > 0`: normal genotype of ploidy `mode` (weight 1, copies = mode;
+ *     includes diploids `+2`, polyploids `+p`, and true haploids `+1`);
+ *   - `-1`: pseudohaploid coded as 0/2 (weight 0.5, copies = 1);
+ *   - `mode <= -2`: hemizygous coded as 0 / (`-mode`) (e.g. `-2` for diploid
+ *     or pseudohaploid males on X/Y and everyone on MT; `-p` for polyploids).
+ *     With integer codes (`has_int_codes(255)`), `0` contributes 0 alt and 1
+ *     valid allele, `-mode` contributes 1 alt and 1 valid allele, and any
+ *     intermediate heterozygous call (e.g. `1` for `-2`) is treated as
+ *     missing (0 alt, 0 valid), matching PLINK. With continuous dosages,
+ *     weight is `1.0 / (-mode)` and copies is `1`.
+ *
+ *   Loci are partitioned once by class and each class is processed with its
+ *   own lookup tables and non-excluded `GroupedRows`, calling
+ *   `finish(j, g, alt, valid)` with the original locus index `j`.
+ */
+template <class Finish>
+void alt_valid_counts_by_class(const FBMByteAcc& acc,
+                               const IntegerVector& locusClass,
+                               const IntegerMatrix& indivMode,
+                               const std::vector<size_t>& group_ids,
+                               size_t ngroups,
+                               int ncores,
+                               size_t block_size,
+                               Finish finish) {
+  const size_t n = acc.nrow();
+  const size_t m = acc.ncol();
+  const size_t nclasses = static_cast<size_t>(indivMode.ncol());
+  if (static_cast<size_t>(indivMode.nrow()) != n) {
+    stop("indivMode must have one row per individual (rowInd)");
+  }
+  std::vector<std::vector<size_t>> class_loci =
+    partition_loci_by_class(locusClass, m, nclasses);
+  const std::vector<size_t>& all_rows = acc.rows();
+  const bool int_codes = acc.has_int_codes(255);
+
+  for (size_t c = 0; c < nclasses; c++) {
+    const std::vector<size_t>& loci = class_loci[c];
+    if (loci.empty()) continue;
+
+    // keep only individuals that are not excluded (mode != 0) for this class
+    std::vector<size_t> sub_rows;
+    std::vector<size_t> sub_groups;
+    std::vector<int> sub_mode;
+    sub_rows.reserve(n);
+    sub_groups.reserve(n);
+    sub_mode.reserve(n);
+    bool use_luts = int_codes;
+    for (size_t i = 0; i < n; i++) {
+      int mode = indivMode(i, c);
+      if (mode == NA_INTEGER) stop("indivMode must not contain NA");
+      if (mode == 0) continue;
+      sub_rows.push_back(all_rows[i]);
+      sub_groups.push_back(group_ids[i]);
+      sub_mode.push_back(mode);
+      if (mode > 255 || mode < -255) use_luts = false;
+    }
+
+    const size_t sub_n = sub_rows.size();
+    if (sub_n == 0) {
+      // no eligible individuals for this class (e.g. all-female data on Y)
+      for (size_t idx = 0; idx < loci.size(); idx++) {
+        size_t j = loci[idx];
+        for (size_t g = 0; g < ngroups; g++) {
+          finish(j, g, 0.0, 0.0);
+        }
+      }
+      continue;
+    }
+
+    if (use_luts) {
+      std::vector<size_t> first;
+      std::vector<size_t> lut_ids = class_ids(sub_n, [&](size_t i, size_t k) {
+        return sub_mode[i] == sub_mode[k];
+      }, first);
+      std::vector<uint64_t> luts = build_luts(acc, first.size(),
+                                              [&](size_t cls, double x) {
+        int mode = sub_mode[first[cls]];
+        if (mode > 0) {
+          uint64_t alt2 = static_cast<uint64_t>(2 * x);
+          uint64_t n_copies = static_cast<uint64_t>(mode);
+          return alt2 | (n_copies << 32);
+        } else if (mode == -1) {
+          uint64_t alt2 = static_cast<uint64_t>(x);
+          return alt2 | (uint64_t(1) << 32);
+        } else {
+          double stored_max = static_cast<double>(-mode);
+          if (x == 0) {
+            return uint64_t(1) << 32;
+          } else if (x == stored_max) {
+            return uint64_t(2) | (uint64_t(1) << 32);
+          }
+          // heterozygous haploid call (0 < x < stored_max): treated as missing
+          return uint64_t(0);
+        }
+      });
+      GroupedRows grouped(sub_rows, sub_groups, lut_ids,
+                          max_run_length<2>(luts));
+      if (ngroups == 1) {
+        lut_sums_indexed<2>(acc, loci, grouped, luts, 1, ncores, block_size,
+                            [&](size_t j, const uint64_t* tot) {
+                              finish(j, 0, tot[0] / 2.0,
+                                     static_cast<double>(tot[1]));
+                            });
+      } else {
+        lut_sums_indexed<2>(acc, loci, grouped, luts, ngroups, ncores,
+                            block_size,
+                            [&](size_t j, const uint64_t* tot) {
+                              for (size_t g = 0; g < ngroups; g++) {
+                                finish(j, g, tot[2 * g] / 2.0,
+                                       static_cast<double>(tot[2 * g + 1]));
+                              }
+                            });
+      }
+    } else {
+      std::vector<double> sub_weight(sub_n), sub_copies(sub_n);
+      std::vector<int> sub_key(sub_n);
+      for (size_t i = 0; i < sub_n; i++) {
+        int mode = sub_mode[i];
+        if (mode > 0) {
+          sub_weight[i] = 1.0;
+          sub_copies[i] = static_cast<double>(mode);
+          sub_key[i] = 0;
+        } else if (mode == -1) {
+          sub_weight[i] = 0.5;
+          sub_copies[i] = 1.0;
+          sub_key[i] = 0;
+        } else {
+          sub_weight[i] = 1.0 / static_cast<double>(-mode);
+          sub_copies[i] = 1.0;
+          sub_key[i] = mode;
+        }
+      }
+      // Build one 256-entry decoding table per distinct hemizygous key so that
+      // hard-called haploid heterozygotes are masked to NA while genuine
+      // fractional imputed dosages remain weighted.
+      std::vector<size_t> first;
+      std::vector<size_t> lut_ids = class_ids(sub_n, [&](size_t i, size_t k) {
+        return sub_key[i] == sub_key[k];
+      }, first);
+      std::vector<double> code_tables(256 * first.size());
+      for (size_t cls = 0; cls < first.size(); cls++) {
+        int key = sub_key[first[cls]];
+        for (int b = 0; b < 256; b++) {
+          if (key <= -2 && is_hemizygous_het_byte(acc, b, -key, int_codes)) {
+            code_tables[256 * cls + b] = NA_REAL;
+          } else {
+            code_tables[256 * cls + b] = acc.code(b);
+          }
+        }
+      }
+      GroupedRows grouped(sub_rows, sub_groups, lut_ids,
+                          std::numeric_limits<size_t>::max());
+      dosage_sums_indexed(acc, loci, grouped, code_tables, sub_weight,
+                          sub_copies, ngroups, ncores, block_size,
+                          [&](size_t j, const double* tot) {
+                            for (size_t g = 0; g < ngroups; g++) {
+                              finish(j, g, tot[2 * g], tot[2 * g + 1]);
+                            }
+                          });
+    }
   }
 }
 

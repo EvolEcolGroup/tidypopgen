@@ -77,7 +77,10 @@ pairwise_pop_sfs.gen_tbl <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(
+    .x,
+    loci_cols = .sfs_autosome_cols(ancestral, folded)
+  )
   rlang::check_dots_empty()
   if (!inherits(.x, "gen_tbl") || !inherits(.x, "grouped_df")) {
     stop(".x should be a grouped gen_tibble")

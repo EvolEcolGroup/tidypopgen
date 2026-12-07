@@ -41,11 +41,19 @@
 #'   [pairwise_pop_sfs()], [nwise_pop_sfs()], [bootstrap_pop_sfs()], and their
 #'   `windows_*()` and `jackknife_*()` versions), whose results by locus or by
 #'   window then cover the autosomal loci only. [gt_pseudohaploid()] also
-#'   tests autosomal loci. The functions that return one value per locus
-#'   (`loci_*()`, [qc_report_loci()]), LD clumping and pruning, and
-#'   imputation use all loci, without treating the sex chromosomes of males
-#'   as haploid. To include a sex chromosome or the mitochondrial genome in
-#'   the analyses that use autosomes only, declare it as an autosome.
+#'   tests autosomal loci. [loci_alt_freq()], [loci_maf()] and
+#'   [loci_missingness()] use sex-specific ploidy on X, Y, Z and W (ignoring
+#'   individuals with unknown sex, with a message; see [indiv_sex_check()]) and
+#'   haploid ploidy on MT (see their help pages). When sex chromosomes (X, Y, Z
+#'   or W) are present and `sex` is missing or incomplete,
+#'   `gt_set_chromosome_types()` and [gen_tibble()] (unless `quiet = TRUE`) emit
+#'   an informative message. The other functions that return one
+#'   value per locus (`loci_*()`, [qc_report_loci()]), LD clumping and
+#'   pruning, and imputation use all loci without treating the sex chromosomes
+#'   of males as haploid. To include a sex chromosome or the mitochondrial
+#'   genome in the analyses that use autosomes only, or to treat them as
+#'   autosomes in frequency and missingness calculations, declare them as
+#'   autosomes.
 #'
 #'   PLINK codes chromosomes with numbers: with n autosomes, X is n+1, Y is
 #'   n+2, the pseudo-autosomal region of X ("XY") is n+3, and MT is n+4 (23
@@ -136,6 +144,9 @@ gt_set_chromosome_types <- function(.x, types = NULL, chr_set = NULL,
       types = declared, par = par, chr_set = chr_set
     )
   }
+  # clear any cached autosomes-only marker now that chromosome types changed
+  attr(.x$genotypes, "autosomes_only") <- NULL
+  .gt_message_incomplete_sex(.x)
   .x
 }
 
@@ -260,6 +271,10 @@ autosomal_types <- c("autosome", "PAR")
 # the types of chromosomes on which males (or females) are hemizygous, and
 # whose haploid genotypes say nothing of the ploidy of an individual
 hemizygous_types <- c("X", "Y", "Z", "W", "MT")
+
+# the sex chromosomes whose ploidy depends on individual sex (unlike autosomes,
+# PAR, and MT)
+sex_chromosome_types <- c("X", "Y", "Z", "W")
 
 # the boundaries of the pseudo-autosomal regions of the human X chromosome in
 # each build (the last position of PAR1 and the first position of PAR2), as
@@ -551,13 +566,15 @@ int_chromosome_types <- function(.x) {
   res
 }
 
-# for the loci of .x (a genotypes column), whether each is autosomal (or in
-# a pseudo-autosomal region), with the types of the other loci as attribute
-# "left_out", or NULL if they all are autosomal. Most gen_tibbles have
-# no chromosome of another type, which is checked first on the levels of the
-# chromosomes (or on the cached codes of integer chromosomes), so that the
-# type of each locus is only found when it is needed
-autosomal_loci <- function(.x) {
+# the type codes of the loci of .x (a genotypes column, as loci_type_index()),
+# or NULL if all loci are autosomal (or in a pseudo-autosomal region). Checked
+# first on the levels of the chromosomes (or on the cached codes of integer
+# chromosomes), so that purely autosomal data cost O(levels) with no
+# per-locus allocation
+non_autosomal_locus_types <- function(.x) {
+  if (isTRUE(attr(.x, "autosomes_only"))) {
+    return(NULL)
+  }
   chr_types <- attr(.x, "chr_types")
   chromosome <- attr(.x, "loci")$chromosome
   keep_codes <- match(autosomal_types, chromosome_type_levels)
@@ -581,14 +598,53 @@ autosomal_loci <- function(.x) {
   }
   types <- loci_type_index(.x)
   # (a lookup by type code: faster than %in% on millions of loci)
-  keep <- (seq_along(chromosome_type_levels) %in% keep_codes)[types]
-  if (all(keep)) {
+  if (all((seq_along(chromosome_type_levels) %in% keep_codes)[types])) {
     return(NULL)
   }
-  # the types of the loci that are left out (for the message of
-  # .gt_autosomes_only(), without finding the types of all loci again)
-  attr(keep, "left_out") <- types[!keep]
-  keep
+  types
+}
+
+# mark a gen_tibble or genotypes column as already restricted to autosomal
+# loci, optionally replacing its loci table (used by .gt_autosomes_only() so
+# nested calls skip re-checking chromosome types)
+.set_autosomes_only <- function(.x, loci = NULL) {
+  if (inherits(.x, "vctrs_bigSNP")) {
+    if (!is.null(loci)) {
+      attr(.x, "loci") <- loci
+    }
+    attr(.x, "autosomes_only") <- TRUE
+    return(.x)
+  }
+  geno <- .x[["genotypes"]]
+  if (!is.null(loci)) {
+    attr(geno, "loci") <- loci
+  }
+  attr(geno, "autosomes_only") <- TRUE
+  # replace the column on the underlying list so dplyr's `$<-.grouped_df` does
+  # not recompute groups and drop empty groups (e.g. filter(.preserve = TRUE))
+  attrs <- attributes(.x)
+  .x <- unclass(.x)
+  .x[["genotypes"]] <- geno
+  attributes(.x) <- attrs
+  .x
+}
+
+# loci columns needed by windows_*(), jackknife_*() and bootstrap_*()
+# functions for a given size_unit (handles default vector arguments and
+# partial matching safely by falling back to all four numeric/factor columns)
+.block_autosome_cols <- function(size_unit) {
+  if (is.character(size_unit) && length(size_unit) >= 1L) {
+    if (identical(size_unit[1L], "snp")) {
+      return(c("big_index", "chromosome"))
+    }
+    if (identical(size_unit[1L], "bp")) {
+      return(c("big_index", "chromosome", "position"))
+    }
+    if (identical(size_unit[1L], "cM")) {
+      return(c("big_index", "chromosome", "genetic_dist"))
+    }
+  }
+  c("big_index", "chromosome", "position", "genetic_dist")
 }
 
 # the gen_tibble (or genotypes column) .x restricted to its autosomal loci
@@ -596,8 +652,15 @@ autosomal_loci <- function(.x) {
 # of loci that are left out, for the functions that assume that loci are on
 # diploid autosomes (as PLINK does for, e.g., KING); .x is returned as it is
 # if all its loci are autosomal (or if it is not a gen_tibble, e.g. the
-# name of a file, which is left to the caller)
-.gt_autosomes_only <- function(.x) {
+# name of a file, which is left to the caller).
+#
+# When `loci_cols` is given (e.g. "big_index" for C++ kernels that only read
+# .gt_fbm_cols(.x), or c("big_index", "chromosome", "position") for windowed
+# analyses), only those columns of the loci table are sliced when loci are
+# dropped, avoiding copying tens of millions of strings and triggering GC
+# sweeps; for `loci_cols = "big_index"`, the kept big_index values are
+# extracted directly in C++ without allocating a row-index vector.
+.gt_autosomes_only <- function(.x, loci_cols = NULL) {
   if (inherits(.x, "vctrs_bigSNP")) {
     geno <- .x
   } else if (is.data.frame(.x) && ("genotypes" %in% names(.x)) &&
@@ -606,30 +669,165 @@ autosomal_loci <- function(.x) {
   } else {
     return(.x)
   }
-  keep <- autosomal_loci(geno)
-  if (is.null(keep)) {
+  # already restricted to autosomal loci by an outer caller
+  if (isTRUE(attr(geno, "autosomes_only"))) {
     return(.x)
   }
-  if (!any(keep)) {
+  loci <- attr(geno, "loci")
+  chromosome <- loci$chromosome
+  if (length(chromosome) == 0L) {
+    return(.set_autosomes_only(.x))
+  }
+  chr_types <- attr(geno, "chr_types")
+  keep_codes <- match(autosomal_types, chromosome_type_levels)
+  # find the (typically few) chromosome codes that are not autosomal or PAR,
+  # without allocating vectors as long as the loci table or chromosome levels
+  if (is.factor(chromosome)) {
+    lvls <- levels(chromosome)
+    special <- chromosome_name_special_types(lvls, chr_types)
+    other_idx <- which(!special$type %in% keep_codes)
+    if (length(other_idx) == 0L) {
+      return(.set_autosomes_only(.x))
+    }
+    chr_codes <- unclass(chromosome)
+    other_codes <- special$index[other_idx]
+    other_types <- special$type[other_idx]
+    other_names <- lvls[other_codes]
+  } else if (is_int_column(chromosome) && (length(chr_types$types) == 0L)) {
+    special <- int_chromosome_types(geno)
+    other_idx <- which(!special$type %in% keep_codes)
+    if (length(other_idx) == 0L) {
+      return(.set_autosomes_only(.x))
+    }
+    chr_codes <- chromosome
+    other_codes <- special$code[other_idx]
+    other_types <- special$type[other_idx]
+    other_names <- special$name[other_idx]
+  } else {
+    chr <- chromosome_index(geno, chromosome)
+    special <- chromosome_name_special_types(chr$names, chr_types)
+    other_idx <- which(!special$type %in% keep_codes)
+    if (length(other_idx) == 0L) {
+      return(.set_autosomes_only(.x))
+    }
+    chr_codes <- chr$index
+    other_codes <- special$index[other_idx]
+    other_types <- special$type[other_idx]
+    other_names <- chr$names[other_codes]
+  }
+
+  # pseudo-autosomal regions (only relevant when a chromosome of type X is
+  # among the non-autosomal chromosomes)
+  x_code <- match("X", chromosome_type_levels)
+  par <- chr_types$par
+  par_start <- numeric(0)
+  par_end <- numeric(0)
+  par_chr_code <- integer(0)
+  position <- NULL
+  if (!is.null(par) && any(other_types == x_code)) {
+    x_mask <- other_types == x_code
+    x_codes <- other_codes[x_mask]
+    x_names <- other_names[x_mask]
+    for (i in seq_len(nrow(par))) {
+      if (is.na(par$chromosome[i])) {
+        par_start <- c(par_start, par$start[i])
+        par_end <- c(par_end, par$end[i])
+        par_chr_code <- c(par_chr_code, NA_integer_)
+      } else {
+        matched <- x_codes[x_names == par$chromosome[i]]
+        if (length(matched) > 0L) {
+          par_start <- c(par_start, rep(par$start[i], length(matched)))
+          par_end <- c(par_end, rep(par$end[i], length(matched)))
+          par_chr_code <- c(par_chr_code, matched)
+        }
+      }
+    }
+    if (length(par_start) > 0L) {
+      position <- loci$position
+      if (!is.numeric(position)) {
+        position <- as.numeric(position)
+      }
+    }
+  }
+
+  # when the caller only needs big_index, extract it directly in C++ without
+  # allocating a row-index vector or slicing any other loci column
+  big_index_only <- identical(loci_cols, "big_index") &&
+    is.integer(loci$big_index) && is.null(attributes(loci$big_index))
+  res <- autosomal_filter_cpp(
+    chr = chr_codes,
+    other_codes = other_codes,
+    other_types = other_types,
+    x_code = x_code,
+    position_sexp = position,
+    par_start = par_start,
+    par_end = par_end,
+    par_chr_code = par_chr_code,
+    big_index_sexp = if (big_index_only) loci$big_index else NULL
+  )
+  if (is.null(res)) {
+    return(.set_autosomes_only(.x))
+  }
+  if (res$n_keep == 0) {
     stop(
       "there are no autosomal loci (this function only uses autosomes): ",
       "declare the chromosomes to use as autosomes with ",
       "gt_set_chromosome_types()"
     )
   }
-  left_out <- attr(keep, "left_out")
   message(
-    "Using autosomal loci only: ", length(left_out), " loci on ",
-    paste(chromosome_type_levels[sort(unique(left_out))], collapse = ", "),
+    "Using autosomal loci only: ", res$n_left_out, " loci on ",
+    paste(chromosome_type_levels[res$left_out_types], collapse = ", "),
     " are left out (see ?gt_chromosome_types)"
   )
-  loci <- vctrs::vec_slice(attr(geno, "loci"), which(keep))
-  if (inherits(.x, "vctrs_bigSNP")) {
-    attr(.x, "loci") <- loci
+  if (big_index_only) {
+    new_loci <- tibble::new_tibble(
+      list(big_index = res$big_index),
+      nrow = length(res$big_index)
+    )
   } else {
-    attr(.x$genotypes, "loci") <- loci
+    if (is.null(loci_cols)) {
+      cols <- unclass(loci)
+    } else {
+      cols <- unclass(loci)[intersect(loci_cols, names(loci))]
+    }
+    col_kind <- vapply(cols, function(col) {
+      if (!is.object(col) && is.null(attributes(col))) {
+        1L
+      } else if (
+        is.factor(col) &&
+          identical(class(col), "factor") &&
+          length(attributes(col)) == 2L
+      ) {
+        2L
+      } else {
+        0L
+      }
+    }, integer(1))
+    if (is.null(res$keep_idx)) {
+      sliced <- slice_loci_cols_cpp(
+        cols, col_kind, NULL,
+        keep_start = res$keep_start, keep_len = res$n_keep
+      )
+    } else {
+      sliced <- slice_loci_cols_cpp(cols, col_kind, res$keep_idx)
+    }
+    # columns with custom classes or extra attributes fall back to vctrs
+    fallback <- vapply(sliced, is.null, logical(1))
+    if (any(fallback)) {
+      idx_fallback <- if (is.null(res$keep_idx)) {
+        seq.int(res$keep_start, length.out = res$n_keep)
+      } else {
+        res$keep_idx
+      }
+      for (j in which(fallback)) {
+        sliced[[j]] <- vctrs::vec_slice(cols[[j]], idx_fallback)
+      }
+    }
+    names(sliced) <- names(cols)
+    new_loci <- tibble::new_tibble(sliced, nrow = res$n_keep)
   }
-  .x
+  .set_autosomes_only(.x, loci = new_loci)
 }
 
 # the declared types of chromosomes of two gen_tibbles that are bound
@@ -673,4 +871,239 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
     par = if (is.null(par_1)) par_2 else par_1,
     chr_set = if (is.null(chr_set_1)) chr_set_2 else chr_set_1
   )
+}
+
+# the sex chromosome types (among X, Y, Z, W) present in `geno` (a
+# vctrs_bigSNP), as a character vector in canonical order, or character(0) if
+# none. Checked first on the factor levels (or cached integer sidecar) in
+# O(levels) so purely autosomal / PAR / MT data do no per-locus allocation.
+.sex_chr_types_present <- function(geno) {
+  chr_types <- attr(geno, "chr_types")
+  chromosome <- attr(geno, "loci")$chromosome
+  sex_codes <- match(sex_chromosome_types, chromosome_type_levels)
+  if (is.factor(chromosome)) {
+    level_types <- chromosome_name_special_types(levels(chromosome), chr_types)
+    sex_hit <- level_types$type %in% sex_codes
+    if (!any(sex_hit)) {
+      return(character(0))
+    }
+    if (is.null(chr_types$par)) {
+      # no PAR boundaries to split X: check which sex-chromosome levels are used
+      counts <- tabulate(chromosome, nbins = nlevels(chromosome))
+      used <- counts[level_types$index[sex_hit]] > 0L
+      present_codes <- sort(unique(level_types$type[sex_hit][used]))
+      return(chromosome_type_levels[present_codes])
+    }
+  } else if (is_int_column(chromosome) && (length(chr_types$types) == 0)) {
+    special <- int_chromosome_types(geno)
+    sex_hit <- special$type %in% sex_codes
+    if (!any(sex_hit)) {
+      return(character(0))
+    }
+    if (is.null(chr_types$par)) {
+      codes <- special$code[sex_hit]
+      used <- vapply(
+        codes,
+        function(code) any(chromosome == code, na.rm = TRUE),
+        logical(1)
+      )
+      present_codes <- sort(unique(special$type[sex_hit][used]))
+      return(chromosome_type_levels[present_codes])
+    }
+  }
+  types <- loci_type_index(geno)
+  present <- tabulate(types, nbins = length(chromosome_type_levels)) > 0L
+  chromosome_type_levels[sex_codes[present[sex_codes]]]
+}
+
+# Emit a concise message when `gen_tibble` `.x` has sex chromosomes (X, Y, Z,
+# W) and `sex` is missing or incomplete. O(levels) when no sex chromosomes are
+# present. Used by gen_tibble(), gt_set_chromosome_types(), and gt_as_vcf().
+.gt_message_incomplete_sex <- function(.x, vcf = FALSE) {
+  n_indiv <- nrow(.x)
+  if (n_indiv == 0L) {
+    return(invisible(FALSE))
+  }
+  sex_chrs <- .sex_chr_types_present(.x$genotypes)
+  if (length(sex_chrs) == 0L) {
+    return(invisible(FALSE))
+  }
+  if (!"sex" %in% names(.x)) {
+    n_unknown <- n_indiv
+  } else {
+    sex_vals <- tryCatch(.gt_sex(.x), error = function(e) NULL)
+    if (is.null(sex_vals)) {
+      return(invisible(FALSE))
+    }
+    n_unknown <- sum(is.na(sex_vals))
+  }
+  if (n_unknown == 0L) {
+    return(invisible(FALSE))
+  }
+  chr_word <- if (length(sex_chrs) == 1L) {
+    "Sex chromosome ("
+  } else {
+    "Sex chromosomes ("
+  }
+  chr_lbl <- paste(sex_chrs, collapse = ", ")
+  indiv_lbl <- if (n_indiv == 1L) {
+    "1 individual"
+  } else {
+    paste(n_unknown, "of", n_indiv, "individuals")
+  }
+  if (vcf) {
+    message(
+      chr_word, chr_lbl, ") detected, but sex is missing for ", indiv_lbl,
+      "; their genotypes are written as stored on X/Z and as haploid on ",
+      "Y/W (see ?gt_as_vcf)."
+    )
+  } else {
+    subj <- if (n_unknown == 1L) "That individual" else "Those individuals"
+    message(
+      chr_word, chr_lbl, ") detected, but sex is missing for ", indiv_lbl, ". ",
+      subj, " will be ignored on sex chromosomes; see indiv_sex_check() ",
+      "and gt_assign_sex()."
+    )
+  }
+  invisible(TRUE)
+}
+
+# Build the per-(individual, locus class) ploidy mode plan for per-locus
+# kernels (loci_alt_freq(), loci_maf(), loci_missingness()) when `geno` (a
+# vctrs_bigSNP) contains non-autosomal loci (`locus_types` from
+# non_autosomal_locus_types()). Returns a list with:
+# - `locus_class`: 0-based integer vector (0 = autosome/PAR, 1 = X/Z,
+#   2 = Y/W, 3 = MT), one entry per locus;
+# - `indiv_mode`: an (n_indiv x 4) integer matrix encoding each individual's
+#   mode per class (0 = excluded; > 0 = normal of ploidy mode; -1 =
+#   pseudohaploid 0/2; <= -2 = hemizygous coded 0 / (-mode) with heterozygous
+#   calls treated as missing).
+# When X/Y/Z/W loci are present and any individual has unknown sex (or no
+# `sex` column is available), unknown-sex individuals are excluded (0) on all
+# sex chromosomes (X, Y, Z, W) and one informative message is emitted.
+.sex_class_plan <- function(geno, locus_types, tbl = NULL) {
+  # which of the 7 chromosome types are present (fast O(m) count)
+  present <- tabulate(locus_types, nbins = length(chromosome_type_levels)) > 0L
+  # error if both XY and ZW systems appear in the same gen_tibble
+  sex_system <- gt_sex_system(which(present))
+  # map chromosome_type_levels (autosome, X, Y, Z, W, PAR, MT) to 4 classes:
+  # 0 = autosome/PAR, 1 = X/Z, 2 = Y/W, 3 = MT
+  type_to_class <- c(0L, 1L, 2L, 1L, 2L, 0L, 3L)
+  locus_class <- type_to_class[locus_types]
+
+  has_x <- present[2L] || present[4L]
+  has_y <- present[3L] || present[5L]
+
+  n_indiv <- length(geno)
+  ploidy <- indiv_ploidy(geno)
+  pseudo <- is_pseudohaploid(geno)
+
+  # autosomal/PAR mode and hemizygous mode for each individual
+  base_mode <- as.integer(ploidy)
+  if (pseudo) {
+    base_mode[ploidy == 1] <- -1L
+  }
+  hemi_mode <- base_mode
+  if (n_indiv > 0L) {
+    # diploid/polyploid hemizygous genotypes are stored as 0/p (het -> missing)
+    multi <- ploidy > 1
+    hemi_mode[multi] <- -as.integer(ploidy[multi])
+    # pseudohaploid hemizygous genotypes are stored as 0/2 (het -> missing);
+    # true haploids (!pseudo & ploidy == 1) stay +1L (0/1 coded)
+    if (pseudo) {
+      hemi_mode[ploidy == 1] <- -2L
+    }
+  }
+
+  x_mode <- integer(n_indiv)
+  y_mode <- integer(n_indiv)
+  if (has_x || has_y) {
+    if (is.null(tbl)) {
+      sex <- rep(NA_integer_, n_indiv)
+      is_column_only <- TRUE
+      has_sex_col <- FALSE
+    } else {
+      is_column_only <- FALSE
+      has_sex_col <- "sex" %in% names(tbl)
+      sex <- .gt_sex(tbl)
+    }
+    heterogametic <- if (sex_system == "ZW") 2L else 1L
+    n_unknown <- sum(is.na(sex))
+    if (n_indiv > 0L && n_unknown > 0L) {
+      .sex_unknown_message(
+        n_unknown = n_unknown,
+        n_indiv = n_indiv,
+        has_sex_col = has_sex_col,
+        is_column_only = is_column_only,
+        has_x = has_x,
+        has_y = has_y,
+        sex_system = sex_system
+      )
+    }
+    if (n_indiv > 0L) {
+      is_hetero <- sex %in% heterogametic
+      is_homo <- !is.na(sex) & !is_hetero
+      if (has_x) {
+        # homogametic gets full ploidy, heterogametic is hemizygous,
+        # unknown sex stays 0L (excluded on X/Z)
+        x_mode[is_homo] <- base_mode[is_homo]
+        x_mode[is_hetero] <- hemi_mode[is_hetero]
+      }
+      if (has_y) {
+        # homogametic and unknown sex stay 0L (excluded on Y/W)
+        y_mode[is_hetero] <- hemi_mode[is_hetero]
+      }
+    }
+  }
+
+  indiv_mode <- cbind(base_mode, x_mode, y_mode, hemi_mode)
+  storage.mode(indiv_mode) <- "integer"
+  list(locus_class = locus_class, indiv_mode = indiv_mode)
+}
+
+# Inform the user once per call how many unknown-sex individuals are ignored on
+# sex chromosomes (X/Z and Y/W).
+.sex_unknown_message <- function(n_unknown, n_indiv, has_sex_col,
+                                 is_column_only, has_x, has_y, sex_system) {
+  x_chr <- if (sex_system == "ZW") "Z" else "X"
+  y_chr <- if (sex_system == "ZW") "W" else "Y"
+  chr_lbl <- paste(c(if (has_x) x_chr, if (has_y) y_chr), collapse = "/")
+  all_lbl <- if (n_indiv == 1L) {
+    "1 individual was"
+  } else {
+    paste("all", n_indiv, "individuals were")
+  }
+  if (is_column_only) {
+    message(
+      "Sex is not available on the genotypes column alone: ", all_lbl,
+      " ignored on ", chr_lbl,
+      " (pass the gen_tibble to use its 'sex' column; see indiv_sex_check() ",
+      "and gt_assign_sex())."
+    )
+  } else if (!has_sex_col) {
+    message(
+      "No 'sex' column found: ", all_lbl, " ignored on ", chr_lbl,
+      " (add a 'sex' column, or see indiv_sex_check() and gt_assign_sex())."
+    )
+  } else if (n_unknown == n_indiv) {
+    subj <- if (n_indiv == 1L) {
+      "1 individual has unknown sex and was"
+    } else {
+      paste("All", n_indiv, "individuals have unknown sex and were")
+    }
+    message(
+      subj, " ignored on ", chr_lbl,
+      " (see indiv_sex_check() and gt_assign_sex())."
+    )
+  } else {
+    subj <- if (n_unknown == 1L) {
+      paste("1 of", n_indiv, "individuals has unknown sex and was")
+    } else {
+      paste(n_unknown, "of", n_indiv, "individuals have unknown sex and were")
+    }
+    message(
+      subj, " ignored on ", chr_lbl,
+      " (see indiv_sex_check() and gt_assign_sex())."
+    )
+  }
 }

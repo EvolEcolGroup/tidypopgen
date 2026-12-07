@@ -14,6 +14,36 @@
 #' many alleles as its ploidy (see [indiv_ploidy()]), and pseudohaploids a
 #' single allele.
 #'
+#' @details When a `gen_tibble` has loci on sex chromosomes or mtDNA (recognised
+#'   from their names or declared with [gt_set_chromosome_types()]), allele
+#'   counts follow sex-specific ploidy (matching PLINK's 0/2 coding of
+#'   hemizygous calls):
+#'   - **Autosomes and PAR:** unchanged (each individual contributes its full
+#'     ploidy).
+#'   - **X (or Z in ZW systems):** the homogametic sex (females on X, males on
+#'     Z) contributes its full ploidy (two alleles for diploids); the
+#'     heterogametic sex (males on X, females on Z) is hemizygous and
+#'     contributes one allele (0/2 coded as 0/1 alt, heterozygous calls treated
+#'     as missing); individuals of unknown sex (or without a `sex` column) are
+#'     excluded (0 valid alleles; groups or datasets with no eligible
+#'     individuals return `NA`), with an informative message.
+#'   - **Y (or W in ZW systems):** only the heterogametic sex (males on Y,
+#'     females on W) contributes one allele (heterozygous calls treated as
+#'     missing); the homogametic sex and individuals of unknown sex are excluded
+#'     (0 valid alleles; groups or datasets with no eligible individuals return
+#'     `NA`).
+#'   - **MT:** all individuals are haploid (one allele each, heterozygous calls
+#'     treated as missing), regardless of sex.
+#'
+#'   Pass the `gen_tibble` (rather than its `genotypes` column alone) so that
+#'   the `sex` column can be used on X, Y, Z and W (for example, compute a
+#'   mask with `loci_maf(dplyr::ungroup(gt)) > 0.2` before passing it to
+#'   `select_loci_if()`, since `select_loci_if(loci_maf(genotypes) > 0.2)` only
+#'   sees the bare `genotypes` column); see [indiv_sex_check()] to check or
+#'   infer sex from sex-chromosome genotypes. To treat a sex chromosome or
+#'   mtDNA as an autosome instead, declare it with
+#'   `gt_set_chromosome_types()`.
+#'
 #' @param .x a vector of class `vctrs_bigSNP` (usually the `genotypes` column of
 #'   a [`gen_tibble`] object), or a [`gen_tibble`].
 #' @param .col the column to be used when a tibble (or grouped tibble is passed
@@ -129,6 +159,16 @@ loci_alt_freq.tbl_df <- function(
   if (.col != "genotypes") {
     stop("loci_alt_freq only works with the genotypes column")
   }
+  if (inherits(.x$genotypes, "vctrs_bigSNP")) {
+    rlang::check_dots_empty()
+    return(.loci_alt_freq_bigsnp(
+      .x$genotypes,
+      as_counts = as_counts,
+      n_cores = n_cores,
+      block_size = block_size,
+      tbl = .x
+    ))
+  }
   loci_alt_freq(.x$genotypes,
     as_counts = as_counts,
     n_cores = n_cores, block_size = block_size
@@ -149,6 +189,20 @@ loci_alt_freq.vctrs_bigSNP <- function(
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
+  .loci_alt_freq_bigsnp(
+    .x,
+    as_counts = as_counts,
+    n_cores = n_cores,
+    block_size = block_size,
+    tbl = NULL
+  )
+}
+
+# Shared implementation for ungrouped loci_alt_freq() on a vctrs_bigSNP
+# (`tbl` is the parent gen_tibble when available, so its `sex` column can be
+# used on X/Y/Z/W; purely autosomal/PAR data take the fast path directly).
+.loci_alt_freq_bigsnp <- function(.x, as_counts, n_cores, block_size,
+                                  tbl = NULL) {
   # rows (individuals) that we want to use
   rows_to_keep <- vctrs::vec_data(.x)
   # no individuals (e.g. an empty group in group_map()): no valid alleles
@@ -157,25 +211,38 @@ loci_alt_freq.vctrs_bigSNP <- function(
   if (length(rows_to_keep) == 0) {
     return(.alt_freq_no_indiv(.x, as_counts))
   }
-  # the cpp code reads the FBM directly (in blocks of block_size loci, using
-  # openMP for parallelisation), with all individuals in a single group, and
-  # returns a single column of frequencies (NA for loci without valid
-  # alleles), or the counts of alternate and valid alleles; each individual
-  # contributes as many alleles as its ploidy (and pseudohaploids half their
-  # 0/2 dosage). This also works for a single individual.
-  freq <- grouped_alt_freq_cpp(
-    BM = .gt_get_fbm(.x),
-    rowInd = rows_to_keep,
-    colInd = attr(.x, "loci")$big_index,
-    groupIds = integer(length(rows_to_keep)),
-    ngroups = 1L,
-    ploidy = indiv_ploidy(.x),
-    is_pseudohaploid = is_pseudohaploid(.x),
-    ncores = n_cores,
-    as_counts = as_counts,
-    block_size = block_size,
-    freq_only = TRUE
-  )
+  locus_types <- non_autosomal_locus_types(.x)
+  if (is.null(locus_types)) {
+    # purely autosomal/PAR fast path: zero extra allocations or sex lookups
+    freq <- grouped_alt_freq_cpp(
+      BM = .gt_get_fbm(.x),
+      rowInd = rows_to_keep,
+      colInd = attr(.x, "loci")$big_index,
+      groupIds = integer(length(rows_to_keep)),
+      ngroups = 1L,
+      ploidy = indiv_ploidy(.x),
+      is_pseudohaploid = is_pseudohaploid(.x),
+      ncores = n_cores,
+      as_counts = as_counts,
+      block_size = block_size,
+      freq_only = TRUE
+    )
+  } else {
+    plan <- .sex_class_plan(.x, locus_types, tbl = tbl)
+    freq <- grouped_alt_freq_classes_cpp(
+      BM = .gt_get_fbm(.x),
+      rowInd = rows_to_keep,
+      colInd = attr(.x, "loci")$big_index,
+      groupIds = integer(length(rows_to_keep)),
+      ngroups = 1L,
+      locusClass = plan$locus_class,
+      indivMode = plan$indiv_mode,
+      ncores = n_cores,
+      as_counts = as_counts,
+      block_size = block_size,
+      freq_only = TRUE
+    )
+  }
   if (as_counts) {
     colnames(freq) <- c("n_alt", "n_valid")
   } else {
@@ -289,6 +356,19 @@ loci_maf.tbl_df <- function(
   if (.col != "genotypes") {
     stop("loci_maf only works with the genotypes column")
   }
+  if (inherits(.x$genotypes, "vctrs_bigSNP")) {
+    rlang::check_dots_empty()
+    freq <- .loci_alt_freq_bigsnp(
+      .x$genotypes,
+      as_counts = FALSE,
+      n_cores = n_cores,
+      block_size = block_size,
+      tbl = .x
+    )
+    to_fold <- which(freq > 0.5)
+    freq[to_fold] <- 1 - freq[to_fold]
+    return(freq)
+  }
   loci_maf(.x$genotypes, n_cores = n_cores, block_size = block_size, ...)
 }
 
@@ -390,18 +470,33 @@ grouped_alt_freq <- function(.x,
                              n_cores,
                              block_size,
                              by_locus = FALSE) {
-  # the cpp code reads the FBM directly, in blocks of block_size loci, and
-  # fills a single matrix (rather than binding the matrices from each
-  # block); openMP uses multiple cores in the cpp code. If we want
-  # frequencies, it only returns them (freq_only = TRUE)
-  grouped_alt_freq_cpp(
+  locus_types <- non_autosomal_locus_types(.x$genotypes)
+  if (is.null(locus_types)) {
+    # purely autosomal/PAR fast path: zero extra allocations or sex lookups
+    return(grouped_alt_freq_cpp(
+      BM = .gt_get_fbm(.x),
+      rowInd = .gt_fbm_rows(.x),
+      colInd = .gt_fbm_cols(.x),
+      groupIds = dplyr::group_indices(.x) - 1L,
+      ngroups = dplyr::n_groups(.x),
+      ploidy = indiv_ploidy(.x),
+      is_pseudohaploid = is_pseudohaploid(.x),
+      ncores = n_cores,
+      as_counts = as_counts,
+      block_size = block_size,
+      freq_only = TRUE,
+      by_locus = by_locus
+    ))
+  }
+  plan <- .sex_class_plan(.x$genotypes, locus_types, tbl = .x)
+  grouped_alt_freq_classes_cpp(
     BM = .gt_get_fbm(.x),
     rowInd = .gt_fbm_rows(.x),
     colInd = .gt_fbm_cols(.x),
     groupIds = dplyr::group_indices(.x) - 1L,
     ngroups = dplyr::n_groups(.x),
-    ploidy = indiv_ploidy(.x),
-    is_pseudohaploid = is_pseudohaploid(.x),
+    locusClass = plan$locus_class,
+    indivMode = plan$indiv_mode,
     ncores = n_cores,
     as_counts = as_counts,
     block_size = block_size,

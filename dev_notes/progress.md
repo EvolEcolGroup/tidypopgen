@@ -11,8 +11,8 @@ files, SFS, CRAN checks) is described in the topic documents listed in
   `n_cores`, and says how many individuals stay diploid for lack of
   genotypes on the tested loci (Andrea: "we are fast enough that we should be
   thorough").
-- **Where:** branch `pseudohaploid_all_loci` (from `dev` at `eb35e82b`),
-  version 1.1.0.9018.
+- **Where:** branch `pseudohaploid_all_loci` (from `dev` at `eb35e82b`,
+  `origin/dev` merged in after #277), version 1.1.0.9025, PR into `dev`.
 - **Result:** on the AADR v62 (17,468 x 1.23M), the first 10,000 loci left 14
   pseudohaploids without any genotype, so they stayed diploid; all the loci
   call them, and no pseudohaploid has a stray heterozygote. 2.0 s on 8
@@ -21,6 +21,52 @@ files, SFS, CRAN checks) is described in the topic documents listed in
   message, `n_cores` (Claude, for review).
 - **Notes changed:** `pseudohaploid_detection.md` (new), `handover.md`,
   `summary.md`.
+
+## 2026-12-07 (laptopX1gen14): PRs #270–#274 merged; `-O2` benchmarks + `perf stat` for `speed_windows_tajima` and `sex_chromosomes_phase2`
+
+- **PRs #270–#274 merged into `dev` (`1.1.0.9021`):** `bench_thread_mgmt` (#270),
+  `fix_bootstrap_sfs_autosomes` (#271), `pca_pseudohaploid_diag` (#272),
+  `speed_pcadapt_tail` (#273), and `speed_by_locus` (#274); 5 merged local
+  worktrees removed. PR #275 (`speed_autosome_filter`) open.
+
+- **`speed_windows_tajima`** (`ca32aef2`, pushed): balanced `-O2` A B B A A B
+  runs on `laptopX1gen14` (1 & 4 threads, all `same = TRUE`): `hgdp_like`
+  (400 × 500k, 22 chroms, 20 pops) `windows_pop_tajimas_d` SNP `3.0–5.4x`, bp
+  `1.7–2.1x`, `jackknife_pop_tajimas_d` `1.6–1.9x`; `rad_like` (56 × 1M, 750k
+  contigs, 4 pops) `windows_pop_tajimas_d` SNP `19.7–20.7x`, bp `27.4–29.4x`,
+  `windows_pairwise_pop_fst` `17.7–17.9x`, `jackknife_pop_tajimas_d` `2.4–2.7x`.
+- **`sex_chromosomes_phase2`** (`736a04ca`, pushed): balanced `-O2` A B B A A B
+  runs + pinned P-core `perf stat -e cpu_core/instructions/u`. On `hgdp_like`
+  (22 autosomes), instruction ratio is `1.0006–1.0010` and wall times are
+  identical (`0.041 / 0.041 s`). On `rad_like` (750k short contig names
+  `contig_1`..`contig_750000`), the benchmark caught a `+380 ms`/call regression
+  because `chromosome_name_candidates_cpp()` forwarded every string `<= 15`
+  bytes to R's regex; adding zero-allocation `ascii_is_recognised_chr()` cut
+  that overhead ~75x (`380 ms -> ~5 ms`, `+89 M` instructions across 750k
+  levels, 216 targeted tests pass, 0 lints). Temporary `bench_laptop/` deleted.
+
+## 2026-12-07 (laptopX1gen14 and manica01): Andrea's decisions applied; sex coherence/assign/fix
+
+- **`pca_pseudohaploid_diag`** (`79b44fbe`, pushed): per Andrea's decision,
+  simplified to `pseudohaploid_diag = c("half", "none")` with `"half"` as the
+  default in `gt_pca(method = "partial")`; 498 passes, 0 lints.
+- **`fix_bootstrap_sfs_autosomes`** (`38a91782`, pushed): added missing
+  `.gt_autosomes_only()` filter to `bootstrap_pairwise_pop_sfs()` and
+  `bootstrap_nwise_pop_sfs()`; 101 passes, 0 lints.
+- **`sex_chromosomes_phase2`** (`c71305d8`, pushed): per Andrea's decision
+  (no assumptions on unknown sex), excluded unknown-sex individuals (`0`) on
+  X/Z as well as Y/W with messaging; added incomplete-sex alerts in
+  `gen_tibble()`, `gt_set_chromosome_types()`, `gt_merge_vcfs()`/`gt_concat_vcfs()`,
+  and `gt_as_vcf()` (VCF serialisation kept as-is); 6,087 passes, 0 lints.
+- **`sex_check_assign_fix`** (`758f89bb`, pushed): extended `indiv_sex_check()`
+  with block-wise coherence diagnostics (`n_x_called`, `n_x_het`, `n_y_called`,
+  `n_y_het`, `y_call_rate`, `n_mt_het`, `coherence`, `ycount = "auto"`,
+  suspicious X-locus detection); added `gt_assign_sex()` (coherence-gated
+  assignment) and `gt_fix_sex_genotypes()` (writes new backing file, erases
+  sporadic incoherent calls guarded by `max_incoherent_rate`); 6,033 passes,
+  0 lints.
+- **Cleanup (manica01):** deleted approved old scratch (~10 GB freed; 41 GB
+  free on `/`); `tidygensel` finished, Zoom active so P-core windows still held.
 
 ## 2026-12-07 (laptopX1gen14 and manica01): seven overnight branches for #5 issues
 

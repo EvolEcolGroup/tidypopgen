@@ -339,10 +339,14 @@ test_that("gt_as_vcf writes haploid genotypes on sex chromosomes and MT", {
   sex <- .gt_sex(sex_gt)
   types <- as.character(loci_chromosome_types(sex_gt))
   geno <- show_genotypes(sex_gt)
-  # the heterozygous genotypes of recorded males on X are written as missing
+  # the heterozygous genotypes of recorded males on X are written as missing,
+  # and incomplete sex emits an informative message while keeping genotypes
   n_het <- sum(geno[sex %in% 1, types == "X"] == 1, na.rm = TRUE)
   expect_message(
-    vcf_path <- gt_as_vcf(sex_gt, file = tempfile(fileext = ".vcf")),
+    expect_message(
+      vcf_path <- gt_as_vcf(sex_gt, file = tempfile(fileext = ".vcf")),
+      "Sex chromosomes \\(X, Y\\) detected, but sex is missing for 1 of 18"
+    ),
     paste(n_het, "heterozygous genotypes of hemizygous individuals")
   )
   vcf_body <- readLines(vcf_path)

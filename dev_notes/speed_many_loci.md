@@ -185,6 +185,51 @@ dominated by its kernel (`speed_popstats`).
   chromosomes); this case is rare (types are rarely declared on de novo
   contigs) and was left as it is.
 
+### Avoiding the full loci-table copy (6 Dec 2026, branch `speed_autosome_filter`)
+
+On SGDP (20.8M loci, 790k on X/Y/MT) and RAD with a declared non-autosomal
+contig, `.gt_autosomes_only()` still spent 0.6–3.4 s copying all 7 columns of
+the loci table (triggering GC sweeps over RAD's ~30M strings) and re-checking
+on nested method calls.
+
+Changes (`34f3a6bd`):
+- `autosomal_filter_cpp()` (`src/strings_in_cpp.cpp`): single C++ scan over
+  chromosome codes (with PAR position checks only at X loci) returning
+  `big_index` directly when `loci_cols = "big_index"`, or contiguous
+  `(keep_start, n_keep)` / `keep_idx` otherwise.
+- `slice_loci_cols_cpp()`: fast C++ column slicer using `memcpy` on contiguous
+  blocks and sharing factor levels SEXP (falling back to `vctrs::vec_slice()`
+  for custom S3 columns).
+- `.gt_autosomes_only(.x, loci_cols = NULL)`: callers that only need
+  `big_index` (or minimal columns like `chromosome`/`position`/`name`) request
+  only those columns; sets internal `attr(geno, "autosomes_only") <- TRUE`
+  (cleared in `gt_set_chromosome_types()` and `show_loci<-`) so nested calls
+  are O(1) no-ops.
+
+#### Timings on manica01 (7 Dec 2026)
+
+manica01 (i9-13900), 7 Dec 2026 02:36–03:04, quiet machine; `dev` (`6e930c64`)
+vs `speed_autosome_filter` (`0efb83ad`), `-O2` installs;
+`dev_notes/speed_autosome_filter/bench_extra.R`, A B B A A B, 1 thread on
+P-core 2, 8 threads on P-cores 0–7. Medians in seconds (`dev → new`, ratio
+`new / dev`); **every output digest identical (`TRUE`)**.
+
+| function | HGDP650 (all auto) 1t / 8t | SGDP (790k non-auto) 1t / 8t | RAD (`rad_default` / declared MT) 8t |
+|---|---|---|---|
+| `.gt_autosomes_only()` (all cols) | <1 ms / <1 ms | 0.720 → 0.465 (0.65) / 0.731 → 0.470 (0.64) | decl: 3.375 → 0.416 (**0.12**) |
+| `.gt_autosomes_only(loci_cols = "big_index")` | 0.003 → 0.002 / 0.002 → 0.002 | 0.587 → 0.033 (**0.056**) / 0.598 → 0.034 (**0.057**) | decl: 0.706 → 0.097 (**0.14**) |
+| `indiv_het_obs()` | 0.185 → 0.207 / 0.030 → 0.032 | 0.915 → 0.383 (0.42) / 0.675 → 0.120 (**0.18**) | decl: 0.788 → 0.178 (**0.23**) |
+| `pairwise_king()` | 3.489 → 3.488 / 0.449 → 0.449 | 1.203 → 0.620 (0.52) / 0.707 → 0.116 (**0.16**) | plain: 0.217 → 0.154 (0.71); decl: 1.388 → 0.181 (**0.13**) |
+| `pop_het_obs()` / `pop_global_stats()` | 0.574 → 0.573 / 0.084 → 0.084 | 2.423 → 1.865 (0.77) / 0.884 → 0.321 (**0.36**) | decl: 0.967 → 0.354 (**0.37**) |
+| `pop_tajimas_d()` | 0.282 → 0.282 / 0.054 → 0.054 | 1.359 → 0.811 (0.60) / 0.800 → 0.240 (**0.30**) | plain: 0.252 → 0.253 (1.00) |
+| `qc_report_indiv()` | 4.869 → 4.590 (0.94) / 1.682 → 1.449 (0.86) | 1.593 → 0.970 (0.61) / 0.847 → 0.208 (**0.25**) | plain: 0.435 → 0.242 (**0.56**); decl: 1.149 → 0.267 (**0.23**) |
+| `gt_pca()` | 9.452 → 9.485 / 2.043 → 2.027 | 6.265 → 5.954 (0.95) / 4.078 → 3.813 (0.94) | plain: 5.104 → 5.135 (1.01) |
+
+Note: while auditing `R/bootstrap_sfs.R`, found that `bootstrap_pop_sfs()`
+calls `.gt_autosomes_only()`, whereas `bootstrap_pairwise_pop_sfs()` and
+`bootstrap_nwise_pop_sfs()` do not (left unchanged here; ask Andrea whether to
+fix separately).
+
 ## Population statistics (`speed_popstats`)
 
 On RAD, `pop_het_obs()`, `pop_het_exp()`, `pop_fis()` and

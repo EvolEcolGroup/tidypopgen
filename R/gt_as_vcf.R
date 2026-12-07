@@ -15,7 +15,10 @@
 #' MT (and on Y or W if their sex is unknown). Heterozygous genotypes of
 #' hemizygous individuals are written as missing (`.`), as PLINK treats them
 #' as missing, with a message giving their number, and the genotypes of the
-#' homogametic sex on Y (or W) are written as missing.
+#' homogametic sex on Y (or W) are written as missing. When sex chromosomes
+#' (X, Y, Z or W) are present and `sex` is missing or incomplete, a message is
+#' emitted noting that unknown-sex individuals' genotypes on X and Z are written
+#' as stored and those on Y and W are written as haploid (see above).
 #'
 #' @param x a [`gen_tibble`], with population coded as 'population'
 #' @param file the .vcf file name with a path, or NULL (the default) to use the
@@ -115,6 +118,7 @@ gt_as_vcf <- function(x, file = NULL, chunk_size = NULL, overwrite = FALSE) {
   # on sex chromosomes and mtDNA, the genotypes of hemizygous individuals
   # (e.g. males on X) are written as haploid genotypes (see vcf_haploid_luts())
   hemizygous <- vcf_haploid_luts(x, genotypes_lut)
+  .gt_message_incomplete_sex(x, vcf = TRUE)
   n_het_haploid <- 0
   # iterate over loci in chunks and append to the vcf body
   for (chunk_i in seq_along(chunks_vec)) {

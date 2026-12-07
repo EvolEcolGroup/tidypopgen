@@ -6,6 +6,29 @@
   the first 10,000 (`test_n_loci` still tests fewer), on `n_cores` cores
 * `gt_pseudohaploid()` says how many individuals it keeps as diploid because
   they have no genotype on the tested loci
+* `loci_alt_freq()`, `loci_maf()` and `loci_missingness()` (ungrouped and
+  grouped) now use sex-specific ploidy on X, Y, Z and W (ignoring individuals
+  with unknown sex, with a message) and haploid ploidy on MT
+* `gen_tibble()` (unless `quiet = TRUE`), `gt_set_chromosome_types()` and
+  `gt_as_vcf()` now emit a message when sex chromosomes (X, Y, Z, W) are
+  present and `sex` is missing or incomplete
+* `windows_pop_tajimas_d()`, `jackknife_pop_tajimas_d()`,
+  `windows_pairwise_pop_fst()`, `windows_nwise_pop_pbs()` and
+  `windows_stats_generic()` are much faster on data with many chromosomes or
+  contigs (e.g. RAD loci)
+* filtering to autosomal loci in functions that assume diploid autosomes (e.g.
+  `indiv_het_obs()`, `pairwise_king()`, `pop_het_obs()`, `qc_report_indiv()`)
+  is much faster on datasets with millions of loci and sex chromosomes or
+  declared non-autosomal contigs
+* `pop_global_stats()`, `pop_het_obs()`, `pop_het_exp()` and `pop_fis()` are
+  faster and use less memory, especially with `by_locus = TRUE` and
+  `include_global = TRUE` on datasets with millions of loci
+* `gt_pcadapt()` speeds up the robust Mahalanobis distance reweighting,
+  genomic control, and OGK scale passes on large datasets with millions of
+  loci
+* `gt_pca(method = "partial")` gains `pseudohaploid_diag = c("half", "none")`
+  (default `"half"`, matching GCTA's unbiased diagonal summand for 0/2
+  genotypes; diploid-only PCAs are unchanged)
 * `loci_ld_prune()` and `loci_ld_clump()` accept pseudohaploid individuals
   (marked with `gt_pseudohaploid()`), with an r^2 that estimates that of
   diploid genotypes: PLINK's r^2 of pseudohaploid genotypes is about a
@@ -161,6 +184,9 @@
 
 ## Bug fixes
 
+* `bootstrap_pairwise_pop_sfs()` and `bootstrap_nwise_pop_sfs()`: fix missing
+  autosome-only filter so sex chromosomes and mtDNA are left out as in
+  `bootstrap_pop_sfs()`
 * `gt_dapc()`: fix the column names of `var.contr` with a single locus (they
   were dropped)
 * `gt_pcadapt()` computes its t-scores with its own kernel, in one pass over

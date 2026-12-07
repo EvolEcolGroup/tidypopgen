@@ -103,7 +103,7 @@ windows_pop_tajimas_d.gen_tbl <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = .block_autosome_cols(size_unit))
   rlang::check_dots_empty()
   # Check if the input is a gen_tibble
   stopifnot_gen_tibble(.x)
@@ -132,64 +132,87 @@ windows_pop_tajimas_d.gen_tbl <- function(
 
   # sum the quantities needed to compute tajimas d in each window, for each
   # group, in a single pass over the genotypes
+  n_win <- nrow(win$windows)
   term_sums <- .tajimas_d_sums_by_group(.x,
     locus_first = win$locus_first,
     locus_last = win$locus_last,
-    n_windows = nrow(win$windows),
+    n_windows = n_win,
     n_cores = n_cores
   )
 
-  res <- list()
-  # now we can loop around each population to compute the windows
-  for (i_grp in seq_len(ncol(term_sums$k_hat))) {
-    grp_sums <- .tajimas_d_group_sums(term_sums, i_grp)
-    # the number of loci with at least one valid allele copy in each window;
-    # windows without such loci have no sums (as in windows_stats_generic())
-    n_loci <- grp_sums[, "n_loci"]
-    grp_sums[n_loci == 0, ] <- NA
-    # compute tajimas d for each window from the sums
-    stat <- tajimas_d_from_term_sums(grp_sums)
-    stat[empty] <- NA
-    n_loci[empty] <- NA
-    # if we only want complete windows, set incomplete ones to NA
-    if (complete) {
-      stat[!win$complete] <- NA
-      n_loci[!win$complete] <- NA
-    }
-    window_taj <- win$windows
-    window_taj$stat <- stat
-    window_taj$n_loci <- n_loci
-    # set values to NA if there are fewer than min_loci loci
-    window_taj$stat[window_taj$n_loci < min_loci] <- NA
-    res[[i_grp]] <- window_taj
-  }
-  if (length(res) == 1) { # if we only have one pop, return a data.frame
-    res <- res[[1]]
+  # compute Tajima's D for all windows and groups in C++ (with a precomputed
+  # lookup table of the Tajima 1989 variance coefficients), skipping per-group
+  # n_loci vectors when building the matrix output
+  n_groups <- ncol(term_sums$k_hat)
+  need_group_n_loci <- (n_groups == 1L) || (type != "matrix")
+  win_stats <- tajimas_d_windows_stat_cpp(
+    k_hat = term_sums$k_hat,
+    seg = term_sums$seg,
+    theta_w = term_sums$theta_w,
+    n_sum = term_sums$n,
+    n_loci = term_sums$n_loci,
+    lo = win$lo,
+    hi = win$hi,
+    win_complete = win$complete,
+    complete_only = complete,
+    min_loci = as.numeric(min_loci),
+    return_group_n_loci = need_group_n_loci,
+    ncores = n_cores
+  )
+  rm(term_sums)
+
+  # if we only have one pop, return a single tibble
+  if (n_groups == 1L) {
+    res <- tibble::new_tibble(
+      c(
+        as.list(win$windows),
+        list(stat = win_stats$stat[[1]], n_loci = win_stats$n_loci[[1]])
+      ),
+      nrow = n_win
+    )
     return(res)
   }
 
   groups <- .group_info(.x)
-  names(res) <- groups$labels
 
   if (type == "matrix") {
     # one row per window: as the number of loci with data can differ between
     # groups (e.g. with an empty group), which would split a window over
     # several rows, n_loci is the number of loci in the window (the number
-    # with data in each group is in the "tidy" and "list" outputs)
+    # with data in each group is in the "tidy" and "list" outputs). Construct
+    # the wide tibble directly without binding and pivoting all groups.
     n_loci <- as.numeric(win$hi - win$lo)
     n_loci[empty] <- NA
     if (complete) {
       n_loci[!win$complete] <- NA
     }
-    res <- lapply(res, function(grp_res) {
-      grp_res$n_loci <- n_loci
-      grp_res
-    })
-    res <- bind_rows(res, .id = "group")
-    res <-
-      res %>% tidyr::pivot_wider(names_from = "group", values_from = "stat")
+    cols <- c(
+      as.list(win$windows),
+      list(n_loci = n_loci),
+      stats::setNames(win_stats$stat, groups$labels)
+    )
+    names(cols) <- vctrs::vec_as_names(names(cols), repair = "check_unique")
+    res <- tibble::new_tibble(cols, nrow = n_win)
     return(res)
-  } else if (type == "tidy") {
+  }
+
+  # build one tibble per group for "tidy" and "list" outputs
+  win_cols <- as.list(win$windows)
+  res <- lapply(seq_len(n_groups), function(i_grp) {
+    tibble::new_tibble(
+      c(
+        win_cols,
+        list(
+          stat = win_stats$stat[[i_grp]],
+          n_loci = win_stats$n_loci[[i_grp]]
+        )
+      ),
+      nrow = n_win
+    )
+  })
+  names(res) <- groups$labels
+
+  if (type == "tidy") {
     res <- .bind_group_rows(res, groups)
     return(res)
   } else if (type == "list") {

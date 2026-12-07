@@ -215,15 +215,57 @@ scripts' headers): `Rscript prepare_data.R <lib> <data>`,
 `run_threads.sh <lib> <data> <out.csv> [cases]`,
 `run_speed.sh <lib> <data> <out.csv> 1 3 <cases>`.
 
-## Open questions
+### Speed on desktop P-cores: 1 vs 8 cores (manica01, dev `6e930c64`)
 
-- ADMIXTURE was slower with `-j3` on 800 x 20,000 loci (K = 3): is it faster
-  on larger data (e.g. HGDP650, 100k+ loci), and should `gt_admixture()`
-  then default to `tidypopgen_cores()`? A desktop run would settle it.
-- `gen_tibble()` of a `.bed` gained nothing from 3 cores here (2.1 s, of
-  which the parallel decoding is a small part); on the baboon data (166M
-  loci) the parallel reader helped (43.7 -> 28.3 s on 8 cores).
-- `gt_extract_f2()`: admixtools forks `n_cores` workers and leaves its
-  doParallel backend registered for the session; it was not faster here.
-- Re-measure the speed table on manica01 (P-cores) for numbers worth
-  quoting.
+manica01 (i9-13900, 8 P-cores 0–7), 6 Dec 2026, -O2 install of `dev`
+(`6e930c64`, includes PR #254, PR #255 parallel LD, PR #258 pcadapt, PR #267
+clumping scan), quiet machine (start load 0.41); 1 core pinned to P-core 2,
+8 cores pinned to P-cores 0–7 (`OMP_PROC_BIND=close OMP_PLACES=cores`),
+medians (min–max) of 3 runs each in balanced order A B B A A B, separate
+process and cgroup per run. Raw CSVs: `speed_pcores_1_8.csv`,
+`admix_hgdp_1_8.csv`, `large_vcf_1_8.csv`.
+
+#### PR #254 functions (800 diploids × 150,000 loci; ADMIXTURE 20,000 loci, K = 3)
+
+| function (case) | 1 core: s (min–max) | cores used | 8 cores: s (min–max) | cores used | speed-up |
+|---|---|---|---|---|---|
+| `loci_ld_clump` | 1.743 (1.741–1.743) | 1.00 | 0.241 (0.240–0.244) | 7.34 | 7.24x |
+| `gt_impute_simple` | 0.629 (0.627–0.630) | 1.00 | 0.087 (0.087–0.090) | 6.17 | 7.19x |
+| `gt_pca_randomSVD` | 54.014 (53.985–54.019) | 1.00 | 8.379 (8.351–8.392) | 6.41 | 6.45x |
+| `loci_ld_prune` | 0.374 (0.373–0.376) | 1.00 | 0.084 (0.084–0.100) | 4.52 | 4.44x |
+| `gt_concat_vcfs` | 1.488 (1.485–1.490) | 1.00 | 0.372 (0.358–0.379) | 4.06 | 4.00x |
+| `gt_pcadapt` | 0.359 (0.359–0.360) | 1.00 | 0.096 (0.096–0.096) | 7.70 | 3.75x |
+| `gen_tibble_vcf_gz` | 1.085 (1.085–1.086) | 1.00 | 0.299 (0.297–0.299) | 3.58 | 3.64x |
+| `gt_merge_vcfs` | 1.229 (1.227–1.234) | 1.00 | 0.458 (0.428–0.476) | 2.93 | 2.68x |
+| `gen_tibble_vcf` | 0.729 (0.729–0.732) | 1.00 | 0.283 (0.282–0.284) | 2.55 | 2.58x |
+| `gt_pca_autoSVD` | 131.795 (131.669–132.014) | 1.00 | 73.381 (73.229–73.678) | 1.94 | 1.80x |
+| `predict_least_squares` | 0.450 (0.449–0.450) | 1.00 | 0.324 (0.323–0.325) | 7.81 | 1.39x |
+| `gt_impute_xgboost` | 3.884 (3.874–3.891) | 1.00 | 2.906 (2.905–3.077) | 2.07 | 1.34x |
+| `predict_simple` | 0.251 (0.250–0.252) | 1.00 | 0.208 (0.207–0.208) | 7.87 | 1.21x |
+| `predict_oadp` | 0.291 (0.291–0.292) | 1.00 | 0.241 (0.241–0.242) | 7.47 | 1.21x |
+| `gt_extract_f2` | 0.905 (0.902–0.920) | 1.00 | 0.895 (0.895–0.900) | 1.04 | 1.01x |
+| `gt_admixture` (20k loci) | 27.218 (27.208–27.298) | 0.99 | 27.558 (27.542–27.577) | 0.99* | 0.99x |
+| `gen_tibble_bed` | 0.277 (0.276–0.305) | 0.91 | 0.313 (0.247–0.318) | 1.10 | 0.88x |
+
+#### ADMIXTURE `-j` on HGDP650 (1,043 individuals × 100,000 loci, K = 3)
+
+| case | 1 core: s (min–max) | 8 cores: s (min–max) | speed-up |
+|---|---|---|---|
+| `gt_admixture` (HGDP650, 100k loci, K = 3) | 132.11 (131.94–132.18) | 139.22 (139.09–140.52) | 0.95x |
+
+*Note: ADMIXTURE 1.3.0 (`ctidygenclust` binary) runs 8 busy-waiting threads with `-j8` (verified directly with `/usr/bin/time`: 795% CPU on 10k HGDP loci, 10.94 s vs 9.79 s at `-j1`; system load rose to 8.8–9.0 during the 100k runs, though cgroup `cpu.stat` under `reticulate::conda_run2()` did not attribute the child threads). Even on 1,043 × 100k HGDP650 loci, `-j8` is 5% slower than `-j1`, confirming `gt_admixture()` should stay on `n_cores = 1` by default.*
+
+#### `gen_tibble()` on large VCFs (PR #240 parallel parser, 1 vs 8 P-cores)
+
+| file | size | 1 core: s (min–max) | 8 cores: s (min–max) | cores used (8c) | speed-up | identical `.bk` MD5 |
+|---|---|---|---|---|---|---|
+| SGDP `all_subset.vcf.gz` (50 × 20.8M, `names_as_int = TRUE`) | 3.1 GB gz | 41.20 (41.09–48.92) | 13.37 (13.26–13.42) | 3.21 | 3.08x | yes (`ad75738c...`) |
+| RAD `discosnp.vcf` (56 × 18.6M, `names_as_int`, `chromosomes_as_int`) | 26 GB plain | 17.86 (17.80–25.46) | 12.86 (12.82–12.89) | 1.45 | 1.39x | yes (`bd05535f...`) |
+
+(The first 1-core run of each VCF paid cold page-cache reads: 48.9 s and 25.5 s; warm runs were 41.1–41.2 s and 17.8–17.9 s, while all 8-core runs were 13.3–13.4 s and 12.8–12.9 s.)
+
+## Open questions (resolved on 6 Dec 2026)
+
+- **ADMIXTURE `-j` on larger data:** Settled — even on HGDP650 (1,043 × 100,000 loci, K = 3), `-j8` is 0.95x (5% slower than `-j1` while saturating 8 cores). Keep `gt_admixture(n_cores = 1)` as default.
+- **`gen_tibble()` on large VCFs (PR #240):** 3.08x faster at 8 P-cores on SGDP 3.1 GB `.vcf.gz` (41.2 → 13.4 s) and 1.39x on RAD 26 GB plain `.vcf` (17.9 → 12.9 s), identical `.bk` MD5s.
+- **All functions moved to `tidypopgen_cores()` in PR #254:** Confirmed 1.21x–7.24x faster on 8 P-cores (except `.bed` on tiny 150k loci, where decoding is negligible; baboon 166M `.bed` was 1.54x in `bed_reader.md`). `gt_extract_f2()` stays 1.01x and rightly stays at `n_cores = 1`.

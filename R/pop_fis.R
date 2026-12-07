@@ -74,7 +74,7 @@ pop_fis <- function(
   n_cores <- check_n_cores(n_cores)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x)
+  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   method <- match.arg(method)
   if (method == "Nei87") {
     if (!is.null(allele_sharing_mat)) {
@@ -104,22 +104,23 @@ pop_fis_nei87 <- function(
   n_cores = tidypopgen_cores()
 ) {
   stopifnot_diploid(.x)
-  # compute Fis = 1 - Ho/Hs for each population (and the global statistics,
-  # which include the global Fis) in a single pass over the genotypes
+  # compute Fis = 1 - Ho/Hs for each population (and the global Fis or
+  # global Ho/Hs means if requested) in a single pass over the genotypes
   pop_stats <- .pop_stats_dip_pseudo(
     .x,
     by_locus_fis = by_locus,
-    by_locus_global = by_locus && include_global,
+    include_global = include_global,
+    compute_means = !by_locus,
+    stat_mode = 3L,
     n_cores = n_cores
   )
 
   if (by_locus) {
     Fis <- pop_stats$fis # nolint
-    colnames(Fis) <- pop_stats$group_names # nolint
-    if (include_global) {
-      # Fis is the ninth global statistic
-      global <- pop_stats$global[, 9]
-      Fis <- cbind(Fis, global) # nolint
+    colnames(Fis) <- if (include_global) { # nolint
+      c(pop_stats$group_names, "global")
+    } else {
+      pop_stats$group_names
     }
   } else {
     # means across loci

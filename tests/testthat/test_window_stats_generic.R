@@ -349,3 +349,40 @@ test_that(".window_definitions lists the loci by chromosome", {
   expect_identical(win$chrom_first, c(1L, 3L))
   expect_identical(win$chrom_last, c(2L, 3L))
 })
+
+test_that(".window_definitions handles integer, character and numeric chroms", {
+  chrom_cases <- list(
+    fac_unused = factor(
+      c("c2", "c2", "c1", "c3"),
+      levels = c("c1", "c2", "c3", "unused")
+    ),
+    int_sorted = c(1L, 1L, 2L, 5L),
+    int_unsorted = c(3L, 3L, 1L, 2L),
+    int_noncontig = c(2L, 1L, NA_integer_, 2L),
+    chr_noncontig = c("b", "a", NA_character_, "b"),
+    chr_nonascii = c("ch\u00e91", "ch\u00e91", "chr2", "ch\u00e91"),
+    num_dbl = c(2, 2, 1, 1)
+  )
+  for (ch in chrom_cases) {
+    lt <- data.frame(chromosome = ch, position = c(10L, 20L, 15L, 50L))
+    expect_identical(.chromosomes_in_order(ch), unique(ch))
+    expect_identical(.chromosome_index(ch), match(ch, unique(ch)))
+    win_snp <- .window_definitions(
+      lt, window_size = 2, step_size = 1, size_unit = "snp"
+    )
+    expect_equal(nrow(win_snp$windows), length(win_snp$lo))
+    expect_equal(length(win_snp$locus_first), nrow(lt))
+    # gapped bp windows: loci in gaps have locus_last < locus_first
+    win_gap <- .window_definitions(
+      lt, window_size = 10, step_size = 25, size_unit = "bp"
+    )
+    expect_equal(nrow(win_gap$windows), length(win_gap$hi))
+  }
+  # unsorted positions within a chromosome must error
+  lt_bad <- data.frame(chromosome = c(1L, 1L, 2L), position = c(20L, 10L, 5L))
+  expect_error(
+    .window_definitions(lt_bad, window_size = 10, step_size = 10,
+                        size_unit = "bp"),
+    "loci must be sorted by position within each chromosome"
+  )
+})

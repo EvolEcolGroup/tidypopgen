@@ -332,3 +332,92 @@ test_that("windows_pop_tajimas_d matrix has one row per window", {
     expect_equal(miss_mat[[pop]], miss_list[[pop]]$stat)
   }
 })
+
+test_that("windows_pop_tajimas_d matches reference on many-contig data", {
+  set.seed(11)
+  n_contigs <- 400L
+  lpc <- sample(1:3, n_contigs, replace = TRUE, prob = c(0.6, 0.3, 0.1))
+  n_loci <- sum(lpc)
+  mat <- matrix(
+    sample(c(0L, 1L, 2L, NA_integer_), 12L * n_loci,
+      replace = TRUE, prob = c(0.5, 0.3, 0.1, 0.1)
+    ),
+    nrow = 12L
+  )
+  pos <- as.integer(unlist(lapply(lpc, function(k) sort(sample.int(400L, k)))))
+  loci_df <- data.frame(
+    name = paste0("r", seq_len(n_loci)),
+    chromosome = structure(
+      rep(seq_len(n_contigs), lpc),
+      levels = paste0("ctg_", seq_len(n_contigs)),
+      class = "factor"
+    ),
+    position = pos,
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "T"
+  )
+  indiv_df <- data.frame(
+    id = paste0("i", 1:12),
+    population = rep(c("p1", "p2", "p3"), each = 4L)
+  )
+  gt_rad <- gen_tibble(
+    x = mat, loci = loci_df, indiv_meta = indiv_df, quiet = TRUE
+  ) |>
+    dplyr::group_by(population)
+
+  res_1c <- windows_pop_tajimas_d(
+    gt_rad, window_size = 100, step_size = 50, size_unit = "snp", n_cores = 1L
+  )
+  res_2c <- windows_pop_tajimas_d(
+    gt_rad, window_size = 100, step_size = 50, size_unit = "snp", n_cores = 2L
+  )
+  expect_identical(res_1c, res_2c)
+  expect_equal(nrow(res_1c), n_contigs)
+  # compare against reference summing tajimas_d_locus_terms() per contig
+  res_list <- windows_pop_tajimas_d(
+    gt_rad, type = "list", window_size = 100, step_size = 50, size_unit = "snp"
+  )
+  res_tidy <- windows_pop_tajimas_d(
+    gt_rad, type = "tidy", window_size = 100, step_size = 50, size_unit = "snp"
+  )
+  for (pop in c("p1", "p2", "p3")) {
+    expect_identical(res_1c[[pop]], res_list[[pop]]$stat)
+    expect_identical(res_tidy$stat[res_tidy$group == pop], res_list[[pop]]$stat)
+  }
+  # reference check on pop1 via windows_stats_generic()
+  p1_gt <- gt_rad |>
+    dplyr::filter(population == "p1") |>
+    dplyr::ungroup()
+  p1_terms <- tajimas_d_locus_terms(
+    loci_pi(p1_gt),
+    colSums(!is.na(mat[1:4, ])) * 2
+  )
+  w_sums <- lapply(colnames(p1_terms), function(col) {
+    windows_stats_generic(
+      p1_terms[, col], show_loci(p1_gt),
+      operator = "sum", window_size = 100, step_size = 50, size_unit = "snp"
+    )
+  })
+  names(w_sums) <- colnames(p1_terms)
+  ref_p1 <- tajimas_d_from_sums(
+    k_hat = w_sums$k_hat$stat, seg = w_sums$seg$stat,
+    theta_w = w_sums$theta_w$stat, n_sum = w_sums$n$stat,
+    n_loci = w_sums$n_loci$stat
+  )
+  expect_equal(res_1c$p1, ref_p1)
+
+  # integer chromosomes (chromosomes_as_int style) give identical stats
+  gt_int <- gt_rad
+  attr(gt_int$genotypes, "loci")$chromosome <- as.integer(
+    show_loci(gt_rad)$chromosome
+  )
+  res_int <- windows_pop_tajimas_d(
+    gt_int, window_size = 200, step_size = 100, size_unit = "bp"
+  )
+  res_fac_bp <- windows_pop_tajimas_d(
+    gt_rad, window_size = 200, step_size = 100, size_unit = "bp"
+  )
+  expect_type(res_int$chromosome, "integer")
+  expect_identical(res_int[, -1], res_fac_bp[, -1])
+})

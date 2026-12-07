@@ -436,3 +436,46 @@ test_that("replicates with many blocks do not depend on the number of cores", {
     )
   }
 })
+
+test_that("bootstrap pairwise and nwise SFS leave out non-autosomal loci", {
+  gt_sex <- sim$gt
+  loci <- show_loci(gt_sex)
+  loci$chromosome <- as.character(loci$chromosome)
+  loci$chromosome[seq_len(20)] <- "X"
+  show_loci(gt_sex) <- loci
+  gt_auto <- gt_sex |> select_loci_if(loci_chromosomes(genotypes) != "X")
+
+  expect_message(
+    boot_2d_sex <- withr::with_seed(11, {
+      bootstrap_pairwise_pop_sfs(gt_sex,
+        n_bootstrap = 3, block_size = 10,
+        n_proj = n_proj, n_cores = 1
+      )
+    }),
+    "20 loci on X are left out"
+  )
+  boot_2d_auto <- withr::with_seed(11, {
+    bootstrap_pairwise_pop_sfs(gt_auto,
+      n_bootstrap = 3, block_size = 10,
+      n_proj = n_proj, n_cores = 1
+    )
+  })
+  expect_identical(boot_2d_sex, boot_2d_auto)
+
+  expect_message(
+    boot_3d_sex <- withr::with_seed(12, {
+      bootstrap_nwise_pop_sfs(gt_sex,
+        n_bootstrap = 3, block_size = 10,
+        n_proj = n_proj, n_cores = 1
+      )
+    }),
+    "20 loci on X are left out"
+  )
+  boot_3d_auto <- withr::with_seed(12, {
+    bootstrap_nwise_pop_sfs(gt_auto,
+      n_bootstrap = 3, block_size = 10,
+      n_proj = n_proj, n_cores = 1
+    )
+  })
+  expect_identical(boot_3d_sex, boot_3d_auto)
+})

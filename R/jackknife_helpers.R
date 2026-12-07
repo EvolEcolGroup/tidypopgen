@@ -21,8 +21,26 @@
   if (!is.numeric(block_size) || length(block_size) != 1 || block_size <= 0) {
     stop("block_size must be a single positive number.")
   }
-  # integer index for each chromosome (we avoid creating character vectors
-  # with one element per locus, as they are very large for big datasets)
+  # fast C++ single-pass block assignment for factor, integer and ASCII
+  # character chromosomes (avoiding sorting and hashing millions of contigs)
+  unit_code <- match(size_unit, c("snp", "bp", "cM")) - 1L
+  coord <- if (size_unit == "bp") {
+    loci_table$position
+  } else if (size_unit == "cM") {
+    loci_table$genetic_dist
+  } else {
+    NULL
+  }
+  block_id <- jackknife_block_ids_cpp(
+    chrom = loci_table$chromosome,
+    coord = coord,
+    block_size = as.numeric(block_size),
+    unit_code = unit_code
+  )
+  if (!is.null(block_id)) {
+    return(block_id)
+  }
+  # fallback R path (e.g. non-ASCII character or numeric chromosomes, or NAs)
   chrom_idx <- .chromosome_index(loci_table$chromosome)
   # block id within each chromosome
   if (size_unit == "snp") {
@@ -109,37 +127,12 @@
   if (length(theta_full) != ncol(theta_loo)) {
     stop("theta_full must have one value per column of theta_loo")
   }
-  jack_estimate <- se <- rep(NA_real_, length(theta_full))
-  n_blocks <- integer(length(theta_full))
-  for (i_stat in seq_along(theta_full)) {
-    # only use blocks that contain data for this statistic
-    in_use <- m[, i_stat] > 0
-    m_j <- m[in_use, i_stat]
-    theta_j <- theta_loo[in_use, i_stat]
-    g <- length(m_j)
-    n_blocks[i_stat] <- g
-    # we need at least 2 blocks, and well defined estimates
-    if (g < 2 || !is.finite(theta_full[i_stat]) || !all(is.finite(theta_j))) {
-      next
-    }
-    n <- sum(m_j)
-    h_j <- n / m_j
-    # jackknife estimate (equation 8 in Busing et al. 1999)
-    jack_estimate[i_stat] <- g * theta_full[i_stat] -
-      sum((1 - m_j / n) * theta_j)
-    # pseudovalues and variance (equations 9 and 10)
-    tau_j <- h_j * theta_full[i_stat] - (h_j - 1) * theta_j
-    se[i_stat] <- sqrt(
-      sum((tau_j - jack_estimate[i_stat])^2 / (h_j - 1)) / g
-    )
-  }
-  tibble::tibble(
-    estimate = as.numeric(theta_full),
-    jack_estimate = jack_estimate,
-    se = se,
-    z = jack_estimate / se,
-    n_blocks = n_blocks
+  res <- jackknife_weighted_cpp(
+    theta_full = as.numeric(theta_full),
+    theta_loo = theta_loo,
+    m = m
   )
+  tibble::new_tibble(res, nrow = length(res$estimate))
 }
 
 #' Compute full and leave-one-out pairwise Fst for jackknife blocks
