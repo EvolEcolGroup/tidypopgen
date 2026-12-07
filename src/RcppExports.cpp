@@ -614,6 +614,59 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// ogk_median_range_cpp
+NumericVector ogk_median_range_cpp(const NumericVector& x, bool na_rm);
+RcppExport SEXP _tidypopgen_ogk_median_range_cpp(SEXP xSEXP, SEXP na_rmSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< bool >::type na_rm(na_rmSEXP);
+    rcpp_result_gen = Rcpp::wrap(ogk_median_range_cpp(x, na_rm));
+    return rcpp_result_gen;
+END_RCPP
+}
+// ogk_reweight_cov_cpp
+List ogk_reweight_cov_cpp(const NumericMatrix& X, const NumericVector& d, double thr, int ncores);
+RcppExport SEXP _tidypopgen_ogk_reweight_cov_cpp(SEXP XSEXP, SEXP dSEXP, SEXP thrSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type d(dSEXP);
+    Rcpp::traits::input_parameter< double >::type thr(thrSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(ogk_reweight_cov_cpp(X, d, thr, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
+// ogk_mahalanobis_cpp
+NumericVector ogk_mahalanobis_cpp(const NumericMatrix& X, const NumericVector& center, const NumericMatrix& inv_cov, int ncores);
+RcppExport SEXP _tidypopgen_ogk_mahalanobis_cpp(SEXP XSEXP, SEXP centerSEXP, SEXP inv_covSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type center(centerSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type inv_cov(inv_covSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(ogk_mahalanobis_cpp(X, center, inv_cov, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
+// pcadapt_subset_rows_cpp
+NumericMatrix pcadapt_subset_rows_cpp(const NumericMatrix& X, const LogicalVector& keep, int ncores);
+RcppExport SEXP _tidypopgen_pcadapt_subset_rows_cpp(SEXP XSEXP, SEXP keepSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const LogicalVector& >::type keep(keepSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(pcadapt_subset_rows_cpp(X, keep, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
 // count_ped_individuals
 double count_ped_individuals(std::string filename, int n_threads);
 RcppExport SEXP _tidypopgen_count_ped_individuals(SEXP filenameSEXP, SEXP n_threadsSEXP) {
@@ -1150,6 +1203,10 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_pcadapt_tscores_cpp", (DL_FUNC) &_tidypopgen_pcadapt_tscores_cpp, 6},
     {"_tidypopgen_ogk_step_cpp", (DL_FUNC) &_tidypopgen_ogk_step_cpp, 2},
     {"_tidypopgen_ogk_dist_cpp", (DL_FUNC) &_tidypopgen_ogk_dist_cpp, 2},
+    {"_tidypopgen_ogk_median_range_cpp", (DL_FUNC) &_tidypopgen_ogk_median_range_cpp, 2},
+    {"_tidypopgen_ogk_reweight_cov_cpp", (DL_FUNC) &_tidypopgen_ogk_reweight_cov_cpp, 4},
+    {"_tidypopgen_ogk_mahalanobis_cpp", (DL_FUNC) &_tidypopgen_ogk_mahalanobis_cpp, 4},
+    {"_tidypopgen_pcadapt_subset_rows_cpp", (DL_FUNC) &_tidypopgen_pcadapt_subset_rows_cpp, 3},
     {"_tidypopgen_count_ped_individuals", (DL_FUNC) &_tidypopgen_count_ped_individuals, 2},
     {"_tidypopgen_ped_to_fbm", (DL_FUNC) &_tidypopgen_ped_to_fbm, 5},
     {"_tidypopgen_pop_stats_dip_pseudo_cpp", (DL_FUNC) &_tidypopgen_pop_stats_dip_pseudo_cpp, 12},
