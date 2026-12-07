@@ -131,7 +131,28 @@ both hand-constructed fixtures and `testdata/plink_sexcheck/sexcheck.bed`.)
    X) next, followed by `loci_pi()` (directly reusing
    `alt_valid_counts_by_class()`) and a `gt_set_hh_missing()` utility — confirm
    priority order.
-5. **[desktop] Autosomal regression benchmark:** Run the HGDP650 / SGDP / RAD
-   benchmark on `manica01` comparing `dev` vs `sex_chromosomes_phase2` for
-   `loci_alt_freq()`, `loci_maf()`, and `loci_missingness()` (ungrouped &
-   grouped) to confirm zero overhead on purely autosomal data.
+5. **[desktop] Autosomal regression benchmark:** `-O2` library is already built
+   on `manica01` (`~/project_temp/claude/tidypopgen/overnight_dec6/lib_sex_chromosomes_phase2`,
+   `-O0 count = 0`), queued for HGDP650 / SGDP / RAD once `tidygensel`'s
+   `05_run_selscan.sh` finishes.
+
+## Empirical PLINK 1.9 cross-check (manica01, 6 Dec 2026)
+
+Cross-checked `lib_sex_chromosomes_phase2` (`-O2`) directly against
+`/usr/bin/plink1.9 --nonfounders --freq counts --missing` on
+`tests/testthat/testdata/plink_sexcheck/sexcheck.bed` (235 loci: 20 chr 1,
+200 chr 23/X, 10 chr 24/Y, 5 chr 26/MT; includes a sex-mismatched male with
+heterozygous X calls and 1 unknown-sex individual):
+
+- **`loci_alt_freq()` (frequencies):** **exact `0` max difference** across all
+  235 loci (autosome, X, Y, and MT).
+- **`loci_alt_freq(as_counts = TRUE)` (allele counts):** **exact integer match**
+  across chr 1 (autosome), chr 23 (X), and chr 24 (Y). On chr 26 (MT), PLINK 1.9
+  famously double-counts MT alleles (reporting `2n = 36` instead of haploid
+  `18`, fixed in PLINK 2); tidypopgen reports haploid counts (`18`), giving the
+  identical allele frequencies.
+- **`loci_missingness()`:** **exact match** with PLINK 1.9 `.lmiss` on chr 1,
+  chr 24 (Y, females & unknown sex excluded), and chr 26 (MT). On chr 23 (X),
+  tidypopgen counts male heterozygous haploid calls as missing (matching
+  `plink1.9 --set-hh-missing --missing` and consistent with `loci_alt_freq()`),
+  whereas PLINK 1.9 `.lmiss` without `--set-hh-missing` does not.
