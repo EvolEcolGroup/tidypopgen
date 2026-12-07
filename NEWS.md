@@ -2,6 +2,10 @@
 
 ## New features and changes
 
+* `windows_pop_tajimas_d()`, `jackknife_pop_tajimas_d()`,
+  `windows_pairwise_pop_fst()`, `windows_nwise_pop_pbs()` and
+  `windows_stats_generic()` are much faster on data with many chromosomes or
+  contigs (e.g. RAD loci)
 * filtering to autosomal loci in functions that assume diploid autosomes (e.g.
   `indiv_het_obs()`, `pairwise_king()`, `pop_het_obs()`, `qc_report_indiv()`)
   is much faster on datasets with millions of loci and sex chromosomes or

@@ -243,3 +243,78 @@ test_that("jackknife_pop_tajimas_d matches pop_tajimas_d with missing pi", {
   )
   expect_equal(jack_tidy$estimate, unlist(pop_tajimas_d(test_gt_miss)))
 })
+
+test_that("jackknife_pop_tajimas_d matches reference on many-contig data", {
+  set.seed(12)
+  n_contigs <- 200L
+  lpc <- sample(1:3, n_contigs, replace = TRUE, prob = c(0.6, 0.3, 0.1))
+  n_loci <- sum(lpc)
+  mat <- matrix(
+    sample(c(0L, 1L, 2L, NA_integer_), 12L * n_loci,
+      replace = TRUE, prob = c(0.5, 0.3, 0.1, 0.1)
+    ),
+    nrow = 12L
+  )
+  pos <- as.integer(unlist(lapply(lpc, function(k) sort(sample.int(400L, k)))))
+  loci_df <- data.frame(
+    name = paste0("r", seq_len(n_loci)),
+    chromosome = structure(
+      rep(seq_len(n_contigs), lpc),
+      levels = paste0("ctg_", seq_len(n_contigs)),
+      class = "factor"
+    ),
+    position = pos,
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "T"
+  )
+  indiv_df <- data.frame(
+    id = paste0("i", 1:12),
+    population = rep(c("p1", "p2", "p3"), each = 4L)
+  )
+  gt_rad <- gen_tibble(
+    x = mat, loci = loci_df, indiv_meta = indiv_df, quiet = TRUE
+  ) |>
+    dplyr::group_by(population)
+
+  jk_1c <- jackknife_pop_tajimas_d(
+    gt_rad, block_size = 10000, size_unit = "snp", n_cores = 1L
+  )
+  jk_2c <- jackknife_pop_tajimas_d(
+    gt_rad, block_size = 10000, size_unit = "snp", n_cores = 2L
+  )
+  expect_identical(jk_1c, jk_2c)
+
+  # compare against reference R leave-one-out calculation on pop1
+  jk_list <- jackknife_pop_tajimas_d(
+    gt_rad, type = "list", block_size = 10000, size_unit = "snp"
+  )
+  block_id <- .jackknife_block_ids(show_loci(gt_rad), 10000, "snp")
+  expect_identical(max(block_id), n_contigs)
+  ts <- .tajimas_d_sums_by_group(
+    gt_rad,
+    locus_first = block_id - 1L, locus_last = block_id - 1L,
+    n_windows = max(block_id), n_cores = 1L
+  )
+  tb <- .tajimas_d_group_sums(ts, 1L)
+  tot <- colSums(tb)
+  loo <- rep_rows(tot, nrow(tb)) - tb
+  colnames(loo) <- colnames(tb)
+  n_var <- tajimas_d_n_var(tot[["n"]], tot[["n_loci"]])
+  ref_p1 <- .jackknife_weighted(
+    theta_full = tajimas_d_from_term_sums(tot, n_var = n_var),
+    theta_loo = tajimas_d_from_term_sums(loo, n_var = n_var),
+    m = tb[, "n_loci", drop = FALSE]
+  )
+  expect_identical(jk_list$p1, ref_p1)
+
+  # integer chromosomes give identical results
+  gt_int <- gt_rad
+  attr(gt_int$genotypes, "loci")$chromosome <- as.integer(
+    show_loci(gt_rad)$chromosome
+  )
+  expect_identical(
+    jackknife_pop_tajimas_d(gt_int, block_size = 10000, size_unit = "snp"),
+    jk_1c
+  )
+})
