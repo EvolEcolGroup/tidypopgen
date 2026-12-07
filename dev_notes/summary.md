@@ -1,6 +1,7 @@
 # tidypopgen: summary
 
-Updated 2026-12-07 (laptopX1gen14 and manica01: seven overnight branches
+Updated 2026-12-07 (manica01: `pseudohaploid_all_loci`; laptopX1gen14 and
+manica01: seven overnight branches
 pushed to `origin` covering all open `#5` tasks; `dev` is 1.1.0.9017). One
 section: the package's issue in dramanica/claude_jobs, with the single list
 of its tasks. Its first paragraph, status and next steps are copied into the
@@ -135,11 +136,12 @@ leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
 - [ ] **P2** [review] Review and merge the four benchmarked overnight branches into `dev`: `bench_thread_mgmt` (PR #254 P-core timings + ADMIXTURE HGDP650 0.95x confirming 1-core default + large VCFs 3.1x), `speed_by_locus` (2.9–5.6x on `pop_global_stats(by_locus = TRUE)`), `speed_autosome_filter` (up to 6.1x on SGDP, 7.7x on declared RAD) and `speed_pcadapt_tail` (1.8–3.4x, `snp_gc` 20x).
+- [ ] **P2** [review] Review and merge `pseudohaploid_all_loci` (1.1.0.9018): `gt_pseudohaploid()` tests all the autosomal loci by default (2.0 s on the whole AADR on 8 P-cores; the first 10,000 left 14 AADR pseudohaploids diploid), with `n_cores` and a message for individuals without genotypes; confirm no heterozygosity threshold.
 - [ ] **P2** [desktop] Run the two remaining quiet P-core A/B timing windows on manica01 once `tidygensel`'s `05_run_selscan.sh` finishes (-O2 libraries ready in `overnight_dec6/`): `speed_windows_tajima` (HGDP/SGDP/RAD) and `sex_chromosomes_phase2` (autosomal zero-regression), then review/merge.
 - [ ] **P2** [decide] Pseudohaploid GRM diagonal (`pca_pseudohaploid_diag`, `dev_notes/gt_pca.md`): real-data results on HGDP650, AADR-DG, NearEastPublic and full AADR show `"half"` (`G_ii / 2` = GCTA's formula for 0/2) clearly beats `"none"`, `"minus_one"` and `"one"` (3.7–5.5x lower PC11–20 error). Make `"half"` the default in `gt_pca(method = "partial")` and simplify API to `c("half", "none")`? Recommended: yes.
 - [ ] **P2** [decide] Sex chromosomes and mtDNA, phase 2 (`sex_chromosomes_phase2`, `dev_notes/sex_chromosomes_phase2.md`): sex-aware `loci_alt_freq()`, `loci_maf()` and `loci_missingness()` implemented (6,056 tests, 0 diff vs PLINK 1.9 frequencies). Confirm: unknown sex excluded on Y/W (PLINK 1.9) vs haploid in freq (PLINK 2); unknown-sex message; `NaN` vs `NA` for 0-eligible Y missingness; next step `qc_report_loci()` + X HWE.
 - [ ] **P3** [decide] Bug spotted in `R/bootstrap_sfs.R`: `bootstrap_pop_sfs()` filters to autosomes while `bootstrap_pairwise_pop_sfs()` and `bootstrap_nwise_pop_sfs()` do not — fix in a separate PR? Recommended: yes.
-- [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 6): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
+- [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 7): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
 - [ ] **P3** [cleanup] manica01 `/` has 54 GB free: approve deleting old scratch under `~/project_temp/claude/tidypopgen/` (`articles_2026-11-30` 264M, `check` 192M, `parser_ab` 94M; keeping `grm_single` 25G, `pca_speed` 4G, `overnight_dec6` 2.2G until merged) and `~/claude_work/tidypopgen/` (`pr_timing` 2.6G, `articles_2026-11-22` 252M, `king` 2.2G, `merge_vcf` 3.7G, `plink_king` 1.5G), plus old laptopX1 scratch/branches and laptopX1gen14 `wt_*` worktrees after merge.
 
 **Done**

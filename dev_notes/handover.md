@@ -1,6 +1,7 @@
 # tidypopgen: handover
 
-Updated 2026-12-07 (laptopX1gen14 and manica01: seven overnight branches
+Updated 2026-12-07 (manica01: branch `pseudohaploid_all_loci`, task 2;
+laptopX1gen14 and manica01: seven overnight branches
 pushed to `origin` from `dev` `6e930c64` — `bench_thread_mgmt`,
 `speed_by_locus`, `speed_autosome_filter`, `speed_pcadapt_tail`,
 `speed_windows_tajima`, `pca_pseudohaploid_diag`, `sex_chromosomes_phase2`;
@@ -16,6 +17,7 @@ For the next session: read this and `summary.md` first. History is in
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
+| `pseudohaploid_all_loci` | `gt_pseudohaploid()` tests all the autosomal loci by default, takes `n_cores`, and says how many individuals stay diploid for lack of genotypes (`dev_notes/pseudohaploid_detection.md`); 1.1.0.9018 | `dev` at `eb35e82b` | no | no |
 | `bench_thread_mgmt` | Desktop 1 vs 8 P-core timings for PR #254, ADMIXTURE HGDP650 100k (0.95x), and large VCFs (`dev_notes/thread_management.md`); notes-only | `dev` at `6e930c64` | yes | no |
 | `speed_by_locus` | Faster `pop_*()` by-locus and selective statistics (2.9–5.6x on `pop_global_stats(by_locus = TRUE)`, identical digests; `dev_notes/speed_by_locus.md`) | `dev` at `6e930c64` | yes | no |
 | `speed_autosome_filter` | Avoid loci-table copy in `.gt_autosomes_only()` (up to 6.1x on SGDP, 7.7x on declared RAD, identical digests; `dev_notes/speed_many_loci.md`) | `dev` at `6e930c64` | yes | no |
@@ -44,7 +46,20 @@ benchmark results live on `manica01` under
   - `speed_autosome_filter`: `dev_notes/speed_many_loci.md` (SGDP `pairwise_king` 0.71 → 0.12 s, `indiv_het_obs` 0.68 → 0.12 s, RAD declared MT 4.3–8.2x).
   - `speed_pcadapt_tail`: `dev_notes/speed_pcadapt.md` (`gt_pcadapt(k = 5)` HGDP 8t 1.01 → 0.29 s, SGDP 9.95 → 5.46 s, RAD 9.89 → 5.01 s; `snp_gc` ~20x).
 
-### 2. **P2** [desktop] Run the two remaining P-core timing windows on manica01
+### 2. **P2** [review] Review and merge `pseudohaploid_all_loci`
+
+- Three commits and a version bump (1.1.0.9018) on `R/gt_pseudohaploid.R`,
+  its test file, `NEWS.md` and the aDNA article (text and call only; its
+  286 pseudohaploids are the same with all the loci, so it is not
+  re-knitted). Numbers and decisions in `dev_notes/pseudohaploid_detection.md`.
+- To confirm: no heterozygosity threshold (no AADR pseudohaploid has a stray
+  heterozygote), the message for individuals without genotypes on the tested
+  loci, and `n_cores`.
+- `speed_autosome_filter` changes the line `x <- .gt_autosomes_only(x)` of
+  `identify_pseudohaploids()`; whichever merges second resolves the
+  neighbouring lines by hand. Bump the version of the later branches.
+
+### 3. **P2** [desktop] Run the two remaining P-core timing windows on manica01
 
 - Blocked only by `tidygensel`'s `05_run_selscan.sh` (currently running on
   P-core 2 of manica01). Once `uptime` load < 1 and `selscan` finishes, run
@@ -53,7 +68,7 @@ benchmark results live on `manica01` under
   - **`speed_windows_tajima`** (~12 min, 1 & 8 P-cores): `BENCH_EXTRA=$B/src_speed_windows_tajima/dev_notes/speed_windows_tajima/bench_extra.R`, `bench_driver.sh` on `hgdp` and `sgdp`, plus 3 repeats of `new` on `rad` and a capped `dev` check; record medians in `dev_notes/speed_windows_tajima.md`.
   - **`sex_chromosomes_phase2`** (~8 min, 1 & 8 P-cores): `BENCH_ONLY="loci_alt_freq,loci_alt_freq_counts,loci_maf,loci_missingness,g_loci_alt_freq,g_loci_missingness"`, `bench_driver.sh` on `hgdp`, `sgdp`, `rad` against `lib_dev` to verify zero regression on autosomal data; record medians in `dev_notes/sex_chromosomes_phase2.md`.
 
-### 3. **P2** [decide] Pseudohaploid GRM diagonal (`pca_pseudohaploid_diag`)
+### 4. **P2** [decide] Pseudohaploid GRM diagonal (`pca_pseudohaploid_diag`)
 
 - Full mathematical derivation and `manica01` real-data tables in
   `dev_notes/gt_pca.md` (on branch `pca_pseudohaploid_diag`, raw TSVs in
@@ -63,7 +78,7 @@ benchmark results live on `manica01` under
   (recommended: yes; diploid-only PCAs are untouched); (2) simplify
   `pseudohaploid_diag` to `c("half", "none")` vs keep all four options.
 
-### 4. **P2** [decide] Sex chromosomes and mtDNA, phase 2 (`sex_chromosomes_phase2`)
+### 5. **P2** [decide] Sex chromosomes and mtDNA, phase 2 (`sex_chromosomes_phase2`)
 
 - Implemented sex-aware `loci_alt_freq()`, `loci_maf()`, and
   `loci_missingness()` on X, Y, Z, W, PAR, and MT (6,056 tests pass, 0 diff
@@ -74,14 +89,14 @@ benchmark results live on `manica01` under
   (4) confirm next Phase 2 step (`qc_report_loci()` + Graffelman & Weir X HWE,
   then `loci_pi()` and `gt_set_hh_missing()`).
 
-### 5. **P3** [decide] `bootstrap_pairwise_pop_sfs()` / `bootstrap_nwise_pop_sfs()` autosome filter
+### 6. **P3** [decide] `bootstrap_pairwise_pop_sfs()` / `bootstrap_nwise_pop_sfs()` autosome filter
 
 - Spotted during the `speed_autosome_filter` audit of `R/bootstrap_sfs.R`:
   `bootstrap_pop_sfs.gen_tbl()` calls `.gt_autosomes_only()`, whereas
   `bootstrap_pairwise_pop_sfs.gen_tbl()` and `bootstrap_nwise_pop_sfs.gen_tbl()`
   do not. Fix in a small separate PR? Recommended: yes.
 
-### 6. **P3** [claude] Remaining lower-priority speed-up leads
+### 7. **P3** [claude] Remaining lower-priority speed-up leads
 
 - Leads 1–4 from the 30 Nov list are now implemented on the four `speed_*`
   branches above. Remaining leads (5–8):
@@ -93,7 +108,7 @@ benchmark results live on `manica01` under
   - Small: time AADR shared-loci count with #257+#259; KING's E-core kernel
     (-5%, `speed_avx2_hybrid.md`); `indiv_*()` counter layout (backlog).
 
-### 7. **P3** [cleanup] Branches and scratch files (manica01 `/` has 54 GB free)
+### 8. **P3** [cleanup] Branches and scratch files (manica01 `/` has 54 GB free)
 
 - **On laptopX1gen14:** `~/project_temp/claude/tidypopgen/wt_*` (7 worktrees
   for the overnight branches — delete after merging).
