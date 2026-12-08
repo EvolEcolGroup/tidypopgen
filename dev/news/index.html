@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9024</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9025</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,6 +53,10 @@
 <div class="section level3">
 <h3 id="new-features-and-changes-development-version">New features and changes<a class="anchor" aria-label="anchor" href="#new-features-and-changes-development-version"></a></h3>
 <ul><li>
+<code><a href="../reference/gt_pseudohaploid.html">gt_pseudohaploid()</a></code> tests all the autosomal loci by default, rather than the first 10,000 (<code>test_n_loci</code> still tests fewer), on <code>n_cores</code> cores</li>
+<li>
+<code><a href="../reference/gt_pseudohaploid.html">gt_pseudohaploid()</a></code> says how many individuals it keeps as diploid because they have no genotype on the tested loci</li>
+<li>
 <code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code>, <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code> and <code><a href="../reference/loci_missingness.html">loci_missingness()</a></code> (ungrouped and grouped) now use sex-specific ploidy on X, Y, Z and W (ignoring individuals with unknown sex, with a message) and haploid ploidy on MT</li>
 <li>
 <code><a href="../reference/gen_tibble.html">gen_tibble()</a></code> (unless <code>quiet = TRUE</code>), <code><a href="../reference/gt_chromosome_types.html">gt_set_chromosome_types()</a></code> and <code><a href="../reference/gt_as_vcf.html">gt_as_vcf()</a></code> now emit a message when sex chromosomes (X, Y, Z, W) are present and <code>sex</code> is missing or incomplete</li>

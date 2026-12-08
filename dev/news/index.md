@@ -4,6 +4,12 @@
 
 ### New features and changes
 
+- [`gt_pseudohaploid()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pseudohaploid.md)
+  tests all the autosomal loci by default, rather than the first 10,000
+  (`test_n_loci` still tests fewer), on `n_cores` cores
+- [`gt_pseudohaploid()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pseudohaploid.md)
+  says how many individuals it keeps as diploid because they have no
+  genotype on the tested loci
 - [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),
   [`loci_maf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
   and

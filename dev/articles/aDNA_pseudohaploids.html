@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9024</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9025</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -138,10 +138,12 @@ individual is then stored as 1 (denoting pseudohaploid) or 2 (a diploid
 individual).</p>
 <p>Before we proceed with any analysis, we can therefore use the
 function <code>gt_pseudohaploid</code> to assign the ploidy of each
-individual in our <code>gen_tibble</code> object (based on whether the
-first <code>test_n_loci</code> are all homozygote):</p>
+individual in our <code>gen_tibble</code> object: individuals without
+any heterozygous genotype are pseudohaploids. All the autosomal loci are
+tested (<code>test_n_loci</code> tests only the first loci, which is
+faster but less reliable for individuals with few genotypes):</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">ancient</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gt_pseudohaploid.html">gt_pseudohaploid</a></span><span class="op">(</span><span class="va">ancient</span>, test_n_loci <span class="op">=</span> <span class="fl">100000</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">ancient</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gt_pseudohaploid.html">gt_pseudohaploid</a></span><span class="op">(</span><span class="va">ancient</span><span class="op">)</span></span></code></pre></div>
 <p>Once the ploidy has been assigned, pseudohaploid data is handled
 automatically by functions that are designed to work with pseudohaploid
 data. Some functions are meaningless to use on pseudohaplodified data,
