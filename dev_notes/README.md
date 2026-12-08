@@ -18,6 +18,7 @@ They were in `data-raw/dev_notes/` until 19 Nov 2026. Start with
 |---|---|
 | `gt_pca.md` | `gt_pca()` and `predict()`: PCA and projection with missing genotypes as PLINK 1.9 and by least squares, the engines (BLAS in double precision, OpenBLAS and Eigen in single precision) and where the time goes on the AADR, the timings against PLINK and `gt_pca_partialSVD()` (scripts and results in `gt_pca/`); the analyses that need complete genotypes and the missing-genotype checks; DAPC and pcadapt on the PCA of missing genotypes (locus loadings by regression), with the HGDP650 benchmarks. |
 | `ld_pseudohaploid.md` | r^2 for pseudohaploid individuals in `loci_ld_prune()` and `loci_ld_clump()`: the estimator (squared covariance over the expected variances), why PLINK's r^2 is divided by 4, the validation on present-day genomes made pseudohaploid (`ld_pseudohaploid/`). |
+| `pseudohaploid_detection.md` | `gt_pseudohaploid()`: how pseudohaploid individuals are found (no heterozygote on the autosomal loci tested, all of them by default since 1.1.0.9025), the calls on the AADR v62 with the first 1k, 10k, 100k and all loci against its labels, and the timings (`pseudohaploid_detection/`). |
 | `ld_missing.md` | `loci_ld_clump()` and `loci_ld_prune()` with missing genotypes (r^2 over the individuals genotyped at both loci, as PLINK): decisions, the bit-packed kernel, the chromosomes in parallel (one C++ call, ring buffer for pruning), validation against PLINK and bigsnpr, HGDP650, SGDP and RAD numbers. |
 
 ## Reviews

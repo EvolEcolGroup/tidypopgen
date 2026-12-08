@@ -4,6 +4,24 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-07 (manica01): `gt_pseudohaploid()` tests all the loci
+
+- **Done:** `gt_pseudohaploid()` tests all the autosomal loci by default
+  (`test_n_loci = NULL`; a number still tests the first loci), takes
+  `n_cores`, and says how many individuals stay diploid for lack of
+  genotypes on the tested loci (Andrea: "we are fast enough that we should be
+  thorough").
+- **Where:** branch `pseudohaploid_all_loci` (from `dev` at `eb35e82b`,
+  `origin/dev` merged in after #277), version 1.1.0.9025, PR #279 (open).
+- **Result:** on the AADR v62 (17,468 x 1.23M), the first 10,000 loci left 14
+  pseudohaploids without any genotype, so they stayed diploid; all the loci
+  call them, and no pseudohaploid has a stray heterozygote. 2.0 s on 8
+  P-cores (0.02 s with 10,000), 7.8 s on one core.
+- **Decisions:** the default (Andrea); no heterozygosity threshold, the
+  message, `n_cores` (Claude, for review).
+- **Notes changed:** `pseudohaploid_detection.md` (new), `handover.md`,
+  `summary.md`.
+
 ## 2026-12-07 (laptopX1gen14): PRs #270–#274 merged; `-O2` benchmarks + `perf stat` for `speed_windows_tajima` and `sex_chromosomes_phase2`
 
 - **PRs #270–#274 merged into `dev` (`1.1.0.9021`):** `bench_thread_mgmt` (#270),

@@ -424,7 +424,7 @@ test_that("gt_pseudohaploid tests individuals again as diploids", {
   # reprocessing resets the label and the ploidy of the individuals to
   # diploid while they are tested again (so that the label describes them)
   seen <- NULL
-  local_mocked_bindings(identify_pseudohaploids = function(x, n_test) {
+  local_mocked_bindings(identify_pseudohaploids = function(x, ...) {
     seen <<- list(
       label = show_ploidy(x),
       ploidy = attr(x$genotypes, "fbm_ploidy")[vctrs::vec_data(x$genotypes)]
@@ -447,6 +447,65 @@ test_that("gt_pseudohaploid keeps ploidy of individuals not in the tibble", {
   expect_equal(
     attr(sub_gt$genotypes, "fbm_ploidy"),
     c(2, 1, 2, 1, 2, 1, 2)
+  )
+})
+
+test_that("gt_pseudohaploid tests all the loci by default", {
+  # over 10,001 loci, "a" is heterozygous at the last locus only, "b" is
+  # homozygous everywhere, and "c" is genotyped at the last locus only
+  n_loci <- 10001
+  long_gt <- gen_tibble(
+    x = rbind(
+      c(rep(0, n_loci - 1), 1),
+      rep(2, n_loci),
+      c(rep(NA, n_loci - 1), 2)
+    ),
+    loci = data.frame(
+      name = paste0("rs", seq_len(n_loci)),
+      chromosome = "chr1",
+      position = seq_len(n_loci),
+      genetic_dist = 0,
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    indiv_meta = data.frame(id = c("a", "b", "c"), population = "pop1"),
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  # all the loci: "a" is diploid, "b" and "c" pseudohaploid
+  expect_equal(indiv_ploidy(gt_pseudohaploid(long_gt)), c(2, 1, 1))
+  expect_equal(
+    indiv_ploidy(gt_pseudohaploid(long_gt, n_cores = 1)),
+    c(2, 1, 1)
+  )
+  # the first 10,000 loci (the default until December 2026) miss the
+  # heterozygote of "a", and "c", with no genotype among them, stays diploid
+  expect_message(
+    ph_10k <- gt_pseudohaploid(long_gt, test_n_loci = 10000),
+    "1 individual has no genotype on the 10000 loci tested"
+  )
+  expect_equal(indiv_ploidy(ph_10k), c(1, 1, 2))
+  # an individual with no genotype at all stays diploid too
+  no_geno_gt <- gen_tibble(
+    x = rbind(c(0, 2, 2, 0, 0, 2), rep(NA, 6), c(1, 0, 2, 0, 0, 2)),
+    loci = test_loci,
+    indiv_meta = test_indiv_meta[1:3, ],
+    quiet = TRUE,
+    backingfile = tempfile()
+  )
+  expect_message(
+    ph_all <- gt_pseudohaploid(no_geno_gt),
+    "1 individual has no genotype on the autosomes, and is kept as diploid"
+  )
+  expect_equal(indiv_ploidy(ph_all), c(1, 2, 2))
+  # the number of loci is NULL or a positive number
+  expect_error(
+    gt_pseudohaploid(long_gt, test_n_loci = 0),
+    "test_n_loci should be NULL"
+  )
+  expect_error(
+    gt_pseudohaploid(long_gt, test_n_loci = "all"),
+    "test_n_loci should be NULL"
   )
 })
 

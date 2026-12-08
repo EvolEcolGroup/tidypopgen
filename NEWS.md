@@ -2,6 +2,10 @@
 
 ## New features and changes
 
+* `gt_pseudohaploid()` tests all the autosomal loci by default, rather than
+  the first 10,000 (`test_n_loci` still tests fewer), on `n_cores` cores
+* `gt_pseudohaploid()` says how many individuals it keeps as diploid because
+  they have no genotype on the tested loci
 * `loci_alt_freq()`, `loci_maf()` and `loci_missingness()` (ungrouped and
   grouped) now use sex-specific ploidy on X, Y, Z and W (ignoring individuals
   with unknown sex, with a message) and haploid ploidy on MT

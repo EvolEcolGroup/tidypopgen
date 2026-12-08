@@ -4,15 +4,20 @@
 \alias{gt_pseudohaploid}
 \title{Set the ploidy of a \code{gen_tibble} to include pseudohaploids}
 \usage{
-gt_pseudohaploid(x, test_n_loci = 10000)
+gt_pseudohaploid(x, test_n_loci = NULL, n_cores = tidypopgen_cores())
 }
 \arguments{
 \item{x}{a \code{gen_tibble} object}
 
 \item{test_n_loci}{the number of loci to test to determine if an individual
-is pseudohaploid. If there are no heterozygotes in the first \code{test_n_loci}
-loci, the individual is considered a pseudohaploid. If \code{NULL}, all loci are
-tested.}
+is pseudohaploid: if \code{NULL} (the default), all the autosomal loci are
+tested; otherwise, the first \code{test_n_loci} autosomal loci only. If there
+are no heterozygotes among the tested loci, the individual is considered
+a pseudohaploid.}
+
+\item{n_cores}{number of cores to be used, it defaults to
+\code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
+\code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
 }
 \value{
 a \code{gen_tibble} object with the ploidy set to -2 and the individual
@@ -29,10 +34,24 @@ individuals have been removed then ploidy is reset to 2. Subsetting the
 individuals (e.g. with \code{filter()} or \code{slice()}) also resets the ploidy to 2
 once no pseudohaploid individual remains.
 }
+\details{
+An individual is considered pseudohaploid if it has no heterozygous
+genotype on the autosomal loci tested (loci on sex chromosomes and mtDNA are
+not used, see \code{\link[=gt_chromosome_types]{gt_chromosome_types()}}). By default, all the autosomal loci
+are tested, which reads every genotype once. Testing only the first
+\code{test_n_loci} loci is faster, but a diploid individual with few genotypes
+among them (e.g. a low-coverage ancient sample) may then have no
+heterozygote among them by chance, and is called pseudohaploid; an
+individual with no genotype among them is kept as diploid, with a message.
+ADMIXTOOLS 2
+tests the first 1,000 loci (\code{extract_f2(adjust_pseudohaploid = TRUE)}).
+}
 \examples{
 example_gt <- load_example_gt("gen_tbl")
 
-# Detect pseudohaploids and set ploidy for the whole gen_tibble
+# Detect pseudohaploids and set ploidy for the whole gen_tibble (testing
+# only the first 3 loci: on all 6, every individual of these diploid data
+# has a heterozygote)
 example_gt <- example_gt \%>\% gt_pseudohaploid(test_n_loci = 3)
 
 # Ploidy is now set to -2
@@ -40,4 +59,9 @@ show_ploidy(example_gt)
 
 # Individual ploidy now varies between 1 (pseudohaploid) and 2 (diploid)
 indiv_ploidy(example_gt)
+}
+\references{
+Maier R, Flegontov P, Flegontova O, Isildak U, Changmai P,
+Reich D (2023) On the limits of fitting complex models of population
+history to f-statistics. eLife 12:e85492.
 }
