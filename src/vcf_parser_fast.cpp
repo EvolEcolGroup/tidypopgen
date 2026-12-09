@@ -2,6 +2,7 @@
 #include <vector>
 #include <string>
 #include <memory>
+#include <utility>
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -1149,6 +1150,33 @@ struct ParsedLines {
 };
 
 /**
+ * @brief An allocator that leaves the new elements of a vector uninitialised
+ * @details resize() then does not set the new elements to zero (a memset of
+ *   every genotype, run serially between the parallel loops of vcf_to_bk(),
+ *   which then overwrite them all). Used for the buffer of genotypes of
+ *   vcf_to_bk(), whose elements are all written before they are read.
+ */
+template <class T>
+struct uninitialised_allocator : std::allocator<T> {
+  template <class U>
+  struct rebind {
+    typedef uninitialised_allocator<U> other;
+  };
+  uninitialised_allocator() = default;
+  template <class U>
+  uninitialised_allocator(const uninitialised_allocator<U> &) {}
+  // (default initialisation, which leaves a char uninitialised)
+  template <class U>
+  void construct(U* p) {
+    ::new (static_cast<void*>(p)) U;
+  }
+  template <class U, class... Args>
+  void construct(U* p, Args &&... args) {
+    ::new (static_cast<void*>(p)) U(std::forward<Args>(args)...);
+  }
+};
+
+/**
  * @brief A writer that appends bytes to a new backing file
  * @details The file is removed if the writer is destroyed before finish()
  *   (e.g. when an error stops the parsing; see TempFileWriter in
@@ -1158,9 +1186,9 @@ class BkWriter : public TempFileWriter {
 public:
   explicit BkWriter(const std::string &filename)
     : TempFileWriter(filename, "the backing file ") {}
-  // append the bytes of x
-  void write(const std::vector<unsigned char> &x) {
-    write_bytes(x.data(), x.size());
+  // append the n bytes of x
+  void write(const unsigned char* x, size_t n) {
+    write_bytes(x, n);
   }
   // close the file, which keeps it
   void finish() { close_file(); }
@@ -1326,7 +1354,10 @@ List vcf_to_bk(std::string filename, std::string bk_file,
   size_t min_alleles = SIZE_MAX;
 
   // genotypes not yet written to the backing file
-  std::vector<unsigned char> genotypes;
+  // (resize() leaves the genotypes of a new chunk uninitialised: they are
+  // all written by the parsers, or the parsing stops with an error)
+  std::vector<unsigned char, uninitialised_allocator<unsigned char> >
+    genotypes;
   const size_t genotypes_flush_size = 1 << 24;
   size_t n_individuals = 0;
 
@@ -1707,7 +1738,7 @@ List vcf_to_bk(std::string filename, std::string bk_file,
     // write the genotypes to the backing file (once the value for missing
     // genotypes is known)
     if (ploidy_known && (genotypes.size() >= genotypes_flush_size)) {
-      writer->write(genotypes);
+      writer->write(genotypes.data(), genotypes.size());
       genotypes.clear();
     }
     Rcpp::checkUserInterrupt();
@@ -1717,8 +1748,9 @@ List vcf_to_bk(std::string filename, std::string bk_file,
     check_alleles();
   }
   if (read_genotypes) {
-    writer->write(genotypes);
-    std::vector<unsigned char>().swap(genotypes);
+    writer->write(genotypes.data(), genotypes.size());
+    genotypes.clear();
+    genotypes.shrink_to_fit();
     writer->finish();
   }
   if (loci_writer) {
