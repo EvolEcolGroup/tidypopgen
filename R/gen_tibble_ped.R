@@ -152,6 +152,11 @@ gen_tibble_ped <- function(
 # names of the loci are the first column of the map file without duplicates)
 read_ped_map <- function(map_file) {
   map <- utils::read.table(map_file, comment.char = "")
+  # the genetic distances, as strtod() reads them (see read_exact_doubles()
+  # in gen_tibble_bed.R)
+  if (ncol(map) >= 3) {
+    map$V3 <- read_exact_doubles(map_file, 3, map$V3)
+  }
   which <- 1
   while (anyDuplicated(map[, which])) {
     if (which == ncol(map)) {

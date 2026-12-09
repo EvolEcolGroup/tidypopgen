@@ -777,6 +777,18 @@ BEGIN_RCPP
     return R_NilValue;
 END_RCPP
 }
+// read_column_doubles_cpp
+NumericVector read_column_doubles_cpp(std::string filename, int column);
+RcppExport SEXP _tidypopgen_read_column_doubles_cpp(SEXP filenameSEXP, SEXP columnSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< std::string >::type filename(filenameSEXP);
+    Rcpp::traits::input_parameter< int >::type column(columnSEXP);
+    rcpp_result_gen = Rcpp::wrap(read_column_doubles_cpp(filename, column));
+    return rcpp_result_gen;
+END_RCPP
+}
 // read_packedancestry_to_fbm
 void read_packedancestry_to_fbm(std::string filename, Environment BM, const RawMatrix& tab, bool transposed, int n_threads, double max_buffer_bytes);
 RcppExport SEXP _tidypopgen_read_packedancestry_to_fbm(SEXP filenameSEXP, SEXP BMSEXP, SEXP tabSEXP, SEXP transposedSEXP, SEXP n_threadsSEXP, SEXP max_buffer_bytesSEXP) {
@@ -1392,6 +1404,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_ped_to_fbm", (DL_FUNC) &_tidypopgen_ped_to_fbm, 5},
     {"_tidypopgen_pop_stats_dip_pseudo_cpp", (DL_FUNC) &_tidypopgen_pop_stats_dip_pseudo_cpp, 16},
     {"_tidypopgen_read_bed_to_fbm", (DL_FUNC) &_tidypopgen_read_bed_to_fbm, 4},
+    {"_tidypopgen_read_column_doubles_cpp", (DL_FUNC) &_tidypopgen_read_column_doubles_cpp, 2},
     {"_tidypopgen_read_packedancestry_to_fbm", (DL_FUNC) &_tidypopgen_read_packedancestry_to_fbm, 6},
     {"_tidypopgen_roh_sliding_cpp", (DL_FUNC) &_tidypopgen_roh_sliding_cpp, 17},
     {"_tidypopgen_sfs_config_counts_cpp", (DL_FUNC) &_tidypopgen_sfs_config_counts_cpp, 14},

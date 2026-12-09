@@ -185,6 +185,10 @@ read_bed_to_fbm <- function(filename, BM, tab, n_threads) {
     invisible(.Call(`_tidypopgen_read_bed_to_fbm`, filename, BM, tab, n_threads))
 }
 
+read_column_doubles_cpp <- function(filename, column) {
+    .Call(`_tidypopgen_read_column_doubles_cpp`, filename, column)
+}
+
 read_packedancestry_to_fbm <- function(filename, BM, tab, transposed, n_threads, max_buffer_bytes) {
     invisible(.Call(`_tidypopgen_read_packedancestry_to_fbm`, filename, BM, tab, transposed, n_threads, max_buffer_bytes))
 }
