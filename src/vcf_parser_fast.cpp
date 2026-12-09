@@ -3,6 +3,7 @@
 #include <string>
 #include <memory>
 #include <utility>
+#include <thread>
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -1177,21 +1178,67 @@ struct uninitialised_allocator : std::allocator<T> {
 };
 
 /**
- * @brief A writer that appends bytes to a new backing file
- * @details The file is removed if the writer is destroyed before finish()
- *   (e.g. when an error stops the parsing; see TempFileWriter in
- *   loci_sidecar.h).
+ * @brief A writer that appends bytes to a new backing file, in the background
+ * @details The bytes are written by a thread of their own (write_async()),
+ *   while the next chunks of the VCF are parsed: writing the genotypes
+ *   (gigabytes for a whole chromosome of a large panel, copied by the kernel
+ *   into its page cache) otherwise stopped the parsing, on all its threads.
+ *   The thread only calls fwrite() (not the R API); its errors are reported
+ *   (with stop()) by the main thread, at the next write or at finish(). The
+ *   file is removed if the writer is destroyed before finish() (e.g. when an
+ *   error stops the parsing; see TempFileWriter in loci_sidecar.h), once the
+ *   thread has finished writing.
  */
 class BkWriter : public TempFileWriter {
 public:
+  // a buffer of bytes (see uninitialised_allocator)
+  typedef std::vector<unsigned char, uninitialised_allocator<unsigned char> >
+    Buffer;
   explicit BkWriter(const std::string &filename)
-    : TempFileWriter(filename, "the backing file ") {}
-  // append the n bytes of x
-  void write(const unsigned char* x, size_t n) {
-    write_bytes(x, n);
+    : TempFileWriter(filename, "the backing file "), write_ok(true) {}
+  ~BkWriter() {
+    join();
   }
-  // close the file, which keeps it
-  void finish() { close_file(); }
+  // append the bytes of x to the file, in the background (after the
+  // previous bytes): x is swapped with the buffer of the previous write,
+  // which is emptied (keeping its memory), so that it can be filled again
+  void write_async(Buffer &x) {
+    wait();
+    pending.swap(x);
+    x.clear();
+    if (!pending.empty()) {
+      writer_thread = std::thread(&BkWriter::write_pending, this);
+    }
+  }
+  // close the file (once its bytes are written), which keeps it
+  void finish() {
+    wait();
+    Buffer().swap(pending);
+    close_file();
+  }
+
+private:
+  Buffer pending; // the bytes being written by the thread
+  std::thread writer_thread;
+  bool write_ok; // whether the last write succeeded
+  // (run by the thread)
+  void write_pending() {
+    write_ok = (std::fwrite(pending.data(), 1, pending.size(), fp) ==
+      pending.size());
+  }
+  // wait for the thread to finish writing
+  void join() {
+    if (writer_thread.joinable()) {
+      writer_thread.join();
+    }
+  }
+  // (and stop if it could not write)
+  void wait() {
+    join();
+    if (!write_ok) {
+      Rcpp::stop("error writing " + what + filename);
+    }
+  }
 };
 
 /******************************************************************************/
@@ -1356,8 +1403,7 @@ List vcf_to_bk(std::string filename, std::string bk_file,
   // genotypes not yet written to the backing file
   // (resize() leaves the genotypes of a new chunk uninitialised: they are
   // all written by the parsers, or the parsing stops with an error)
-  std::vector<unsigned char, uninitialised_allocator<unsigned char> >
-    genotypes;
+  BkWriter::Buffer genotypes;
   const size_t genotypes_flush_size = 1 << 24;
   size_t n_individuals = 0;
 
@@ -1736,10 +1782,10 @@ List vcf_to_bk(std::string filename, std::string bk_file,
     min_alleles = std::min(min_alleles, chunk_min_alleles);
     check_alleles();
     // write the genotypes to the backing file (once the value for missing
-    // genotypes is known)
+    // genotypes is known), in the background, while the next chunks are
+    // read (genotypes is then the empty buffer of the previous write)
     if (ploidy_known && (genotypes.size() >= genotypes_flush_size)) {
-      writer->write(genotypes.data(), genotypes.size());
-      genotypes.clear();
+      writer->write_async(genotypes);
     }
     Rcpp::checkUserInterrupt();
   }
@@ -1748,8 +1794,7 @@ List vcf_to_bk(std::string filename, std::string bk_file,
     check_alleles();
   }
   if (read_genotypes) {
-    writer->write(genotypes.data(), genotypes.size());
-    genotypes.clear();
+    writer->write_async(genotypes);
     genotypes.shrink_to_fit();
     writer->finish();
   }

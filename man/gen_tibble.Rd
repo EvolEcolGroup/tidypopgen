@@ -107,7 +107,9 @@ in case your
 \item{n_cores}{the number of cores used to read a \emph{VCF} file with
 \code{parser = "cpp"}: the genotypes are parsed in parallel, and a \emph{.vcf.gz}
 file compressed with \code{bgzip} (as most are) is also decompressed in
-parallel (other gzipped files are decompressed on a single core). For
+parallel (other gzipped files are decompressed on a single core); the
+genotypes are written to the backing file by one more thread, in the
+background. For
 a PLINK \emph{.ped} file, the lines are split and the genotypes coded in
 parallel, for a PLINK \emph{.bed} file and a \emph{packedancestry} GENO file the
 genotypes are decoded in parallel, and for a \emph{packedancestry} TGENO file
