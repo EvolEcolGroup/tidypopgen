@@ -276,6 +276,35 @@ test_that("genotypes are read alike whatever the width of their fields", {
   )
 })
 
+test_that("genotypes of many samples are decoded 16 at a time", {
+  # lines of 3-character genotypes are decoded 16 genotypes at a time (with
+  # SSE2), and the last genotypes one at a time: 40 samples
+  set.seed(1)
+  phased_gt <- c("0|0", "0|1", "1|0", "1|1")
+  genotypes <- lapply(1:3, function(i) sample(phased_gt, 40, replace = TRUE))
+  vcf <- write_test_vcf(genotypes)
+  # the haplotypes of each locus (a column), for each individual
+  allele <- function(g, k) as.integer(substr(g, k, k))
+  expected <- sapply(genotypes, function(g) {
+    as.vector(rbind(allele(g, 1), allele(g, 3)))
+  })
+  expect_identical(unname(show_haplotypes(read_phased(vcf))), expected)
+  # the same genotypes, unphased (with a phased genotype, and a missing one
+  # in the second block of 16 genotypes, decoded one at a time)
+  unphased <- lapply(genotypes, function(g) sub("|", "/", g, fixed = TRUE))
+  unphased[[2]][5] <- "1|1"
+  unphased[[3]][20] <- "./."
+  x <- gen_tibble(write_test_vcf(unphased),
+    backingfile = tempfile(), quiet = TRUE
+  )
+  dosage <- function(g) {
+    d <- (substr(g, 1, 1) == "1") + (substr(g, 3, 3) == "1")
+    d[g == "./."] <- NA
+    d
+  }
+  expect_equal(unname(show_genotypes(x)), sapply(unphased, dosage))
+})
+
 test_that("phased = TRUE is only available for vcf files with parser cpp", {
   bed_file <- system.file("extdata", "pop_a.bed", package = "tidypopgen")
   expect_error(

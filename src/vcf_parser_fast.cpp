@@ -10,6 +10,9 @@
 #include <climits>
 #include <cstdint>
 #include <zlib.h>
+#ifdef __SSE2__
+#include <emmintrin.h>
+#endif
 #include <bigstatsr/BMCodeAcc.h>
 #include "loci_sidecar.h"
 #include "line_reader.h"
@@ -361,29 +364,17 @@ inline bool is_fixed_width(const char* p, const char* line_end, size_t n) {
     ((size_t) (line_end - p) == 4 * n - 1);
 }
 
-/**
- * @brief Store the phased bytes of a line of 3-character genotypes, in a
- *   single pass
- * @details For a line that passed is_fixed_width(): genotype i is
- *   p[4 i] p[4 i + 1] p[4 i + 2], followed by a tab (except the last, which
- *   ends the line). The genotypes are stored as phased_genotype_bytes()
- *   would if they are all a|b with a and b in '0' or '1' (and the tabs are
- *   where they should be); otherwise (a missing or unphased genotype, an
- *   invalid allele, another FORMAT field) it returns false, having written
- *   some of the bytes, and the line must be decoded genotype by genotype.
- *   There is a single branch per genotype (the loop), so that the decoding
- *   does not depend on how well the branches are predicted.
- * @param p the start of the genotypes (the 10th field)
- * @param bytes the array to store the bytes of the n individuals
- * @param n the number of individuals (positive)
- * @param phased_lut the bytes of the genotypes 0|0, 0|1, 1|0 and 1|1
- * @return whether all the genotypes were stored
- */
-inline bool phased_fixed_width(const char* p, unsigned char* bytes, size_t n,
-                               const unsigned char* phased_lut) {
-  const unsigned char* g = reinterpret_cast<const unsigned char*>(p);
+// The genotypes i0 to i1 - 1 of a line of 3-character genotypes (see
+// phased_fixed_width()), one at a time; returns a non-zero value if any of
+// them is not a|b with a and b in '0' or '1', followed by a tab (except the
+// last genotype of the line, genotype n - 1, which ends the line)
+inline unsigned int phased_fixed_width_scalar(const unsigned char* g,
+                                              unsigned char* bytes,
+                                              size_t i0, size_t i1, size_t n,
+                                              const unsigned char* phased_lut) {
   unsigned int bad = 0;
-  for (size_t i = 0; i < n; i++, g += 4) {
+  g += 4 * i0;
+  for (size_t i = i0; i < i1; i++, g += 4) {
     // (characters below '0' wrap around to large values)
     const unsigned int a = (unsigned int) g[0] - '0';
     const unsigned int b = (unsigned int) g[2] - '0';
@@ -394,37 +385,108 @@ inline bool phased_fixed_width(const char* p, unsigned char* bytes, size_t n,
     // (masked, so that an invalid allele does not read outside the table)
     bytes[i] = phased_lut[((a << 1) | b) & 3];
   }
-  return bad == 0;
+  return bad;
 }
 
+#ifdef __SSE2__
+// (SSE2) the 32-bit lanes of x where mask is set, and those of y elsewhere
+inline __m128i sse2_select(__m128i mask, __m128i x, __m128i y) {
+  return _mm_xor_si128(y, _mm_and_si128(mask, _mm_xor_si128(x, y)));
+}
+// (SSE2) the 16 bytes of 16 32-bit lanes (4 vectors) of values 0 to 255
+inline __m128i sse2_pack_bytes(__m128i v0, __m128i v1, __m128i v2,
+                               __m128i v3) {
+  return _mm_packus_epi16(_mm_packs_epi32(v0, v1), _mm_packs_epi32(v2, v3));
+}
+#endif
+
 /**
- * @brief Count the alternate alleles of a line of 3-character genotypes, in
- *   a single pass
- * @details As phased_fixed_width(), for count_alt_alleles(): the genotypes
- *   are stored as count_alt_alleles() would if they are all a/b or a|b with
- *   a and b in '0', '1' or '.' (missing); otherwise it returns false, having
- *   written some of the counts, and the line must be decoded genotype by
- *   genotype. All these genotypes are diploid, so the ploidies (only used
- *   for haploid genotypes) are not needed.
+ * @brief Store the phased bytes of a line of 3-character genotypes, in a
+ *   single pass
+ * @details For a line that passed is_fixed_width(): genotype i is
+ *   p[4 i] p[4 i + 1] p[4 i + 2], followed by a tab (except the last, which
+ *   ends the line). The genotypes are stored as phased_genotype_bytes()
+ *   would if they are all a|b with a and b in '0' or '1' (and the tabs are
+ *   where they should be); otherwise (a missing or unphased genotype, an
+ *   invalid allele, another FORMAT field) it returns false, having written
+ *   some of the bytes, and the line must be decoded genotype by genotype.
+ *   With SSE2 (all x86-64 processors), 16 genotypes are decoded at a time:
+ *   each genotype and the tab after it are a 32-bit lane (a, '|', b, tab,
+ *   from the lowest byte, as x86 is little-endian), which is valid if its
+ *   bits other than the lowest bit of each allele are those of "0|0\t", and
+ *   whose byte is chosen among those of phased_lut by these two bits.
+ *   Otherwise (and for the last genotypes), they are decoded one at a time,
+ *   with a single branch per genotype (the loop).
  * @param p the start of the genotypes (the 10th field)
- * @param alt_counts the array to store the counts of the n individuals
+ * @param bytes the array to store the bytes of the n individuals
  * @param n the number of individuals (positive)
- * @param missing_value the value stored for missing genotypes
- * @param alt_allele the allele that is counted ('1', or '0' when the alleles
- *   are swapped)
- * @param any_called set to whether any genotype is not missing
+ * @param phased_lut the bytes of the genotypes 0|0, 0|1, 1|0 and 1|1
  * @return whether all the genotypes were stored
  */
-inline bool unphased_fixed_width(const char* p, unsigned char* alt_counts,
-                                 size_t n, unsigned char missing_value,
-                                 char alt_allele, bool &any_called) {
-  const char* g = p;
+inline bool phased_fixed_width(const char* p, unsigned char* bytes, size_t n,
+                               const unsigned char* phased_lut) {
+  const unsigned char* g = reinterpret_cast<const unsigned char*>(p);
+  size_t i = 0;
+#ifdef __SSE2__
+  // (the lanes of "0|0\t" and "1|1\t" differ only in the lowest bit of their
+  // first and third bytes)
+  const __m128i mask = _mm_set1_epi32((int) 0xFFFEFFFEu);
+  const __m128i expected = _mm_set1_epi32(
+    (int) ((uint32_t) '0' | ((uint32_t) '|' << 8) | ((uint32_t) '0' << 16) |
+      ((uint32_t) '\t' << 24)));
+  const __m128i one = _mm_set1_epi32(1);
+  const __m128i zero = _mm_setzero_si128();
+  const __m128i lut00 = _mm_set1_epi32(phased_lut[0]);
+  const __m128i lut01 = _mm_set1_epi32(phased_lut[1]);
+  const __m128i lut10 = _mm_set1_epi32(phased_lut[2]);
+  const __m128i lut11 = _mm_set1_epi32(phased_lut[3]);
+  // (blocks that end before the last genotype, which has no tab)
+  for (; i + 16 < n; i += 16) {
+    const unsigned char* gi = g + 4 * i;
+    __m128i v[4];
+    __m128i ok = _mm_set1_epi32(-1);
+    for (int k = 0; k < 4; k++) {
+      v[k] = _mm_loadu_si128(reinterpret_cast<const __m128i*>(gi + 16 * k));
+      ok = _mm_and_si128(ok, _mm_cmpeq_epi32(_mm_and_si128(v[k], mask),
+                                             expected));
+    }
+    if (_mm_movemask_epi8(ok) != 0xFFFF) {
+      // (a genotype that is not a|b of alleles 0 and 1)
+      return false;
+    }
+    __m128i out[4];
+    for (int k = 0; k < 4; k++) {
+      // all ones where the first (a) or the second (b) allele is 1
+      const __m128i a = _mm_sub_epi32(zero, _mm_and_si128(v[k], one));
+      const __m128i b = _mm_sub_epi32(
+        zero, _mm_and_si128(_mm_srli_epi32(v[k], 16), one));
+      out[k] = sse2_select(a, sse2_select(b, lut11, lut10),
+                           sse2_select(b, lut01, lut00));
+    }
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(bytes + i),
+                     sse2_pack_bytes(out[0], out[1], out[2], out[3]));
+  }
+#endif
+  return phased_fixed_width_scalar(g, bytes, i, n, n, phased_lut) == 0;
+}
+
+// The genotypes i0 to i1 - 1 of a line of 3-character genotypes (see
+// unphased_fixed_width()), one at a time; returns a non-zero value if any of
+// them is not a/b or a|b with a and b in '0', '1' or '.', followed by a tab
+// (except the last genotype of the line, genotype n - 1, which ends the
+// line), and sets called if any of them is not missing
+inline unsigned int unphased_fixed_width_scalar(const unsigned char* g,
+                                                unsigned char* alt_counts,
+                                                size_t i0, size_t i1, size_t n,
+                                                unsigned char missing_value,
+                                                char alt_allele,
+                                                unsigned int &called) {
   unsigned int bad = 0;
-  unsigned int called = 0;
-  for (size_t i = 0; i < n; i++, g += 4) {
-    const char a = g[0];
-    const char b = g[2];
-    const char sep = g[1];
+  g += 4 * i0;
+  for (size_t i = i0; i < i1; i++, g += 4) {
+    const char a = (char) g[0];
+    const char b = (char) g[2];
+    const char sep = (char) g[1];
     const unsigned int a_missing = (a == '.');
     const unsigned int b_missing = (b == '.');
     bad |= (unsigned int) ((a != '0') & (a != '1') & !a_missing) |
@@ -438,6 +500,87 @@ inline bool unphased_fixed_width(const char* p, unsigned char* alt_counts,
       (b == alt_allele));
     alt_counts[i] = missing ? missing_value : n_alt;
   }
+  return bad;
+}
+
+/**
+ * @brief Count the alternate alleles of a line of 3-character genotypes, in
+ *   a single pass
+ * @details As phased_fixed_width(), for count_alt_alleles(): the genotypes
+ *   are stored as count_alt_alleles() would if they are all a/b or a|b with
+ *   a and b in '0', '1' or '.' (missing); otherwise it returns false, having
+ *   written some of the counts, and the line must be decoded genotype by
+ *   genotype. All these genotypes are diploid, so the ploidies (only used
+ *   for haploid genotypes) are not needed. With SSE2, blocks of 16 genotypes
+ *   without missing alleles are decoded at a time (as in
+ *   phased_fixed_width(), with either separator), and the other blocks one
+ *   genotype at a time.
+ * @param p the start of the genotypes (the 10th field)
+ * @param alt_counts the array to store the counts of the n individuals
+ * @param n the number of individuals (positive)
+ * @param missing_value the value stored for missing genotypes
+ * @param alt_allele the allele that is counted ('1', or '0' when the alleles
+ *   are swapped)
+ * @param any_called set to whether any genotype is not missing
+ * @return whether all the genotypes were stored
+ */
+inline bool unphased_fixed_width(const char* p, unsigned char* alt_counts,
+                                 size_t n, unsigned char missing_value,
+                                 char alt_allele, bool &any_called) {
+  const unsigned char* g = reinterpret_cast<const unsigned char*>(p);
+  unsigned int bad = 0;
+  unsigned int called = 0;
+  size_t i = 0;
+#ifdef __SSE2__
+  if ((alt_allele == '0') || (alt_allele == '1')) {
+    const __m128i mask = _mm_set1_epi32((int) 0xFFFEFFFEu);
+    const __m128i expected_unphased = _mm_set1_epi32(
+      (int) ((uint32_t) '0' | ((uint32_t) '/' << 8) |
+        ((uint32_t) '0' << 16) | ((uint32_t) '\t' << 24)));
+    const __m128i expected_phased = _mm_set1_epi32(
+      (int) ((uint32_t) '0' | ((uint32_t) '|' << 8) |
+        ((uint32_t) '0' << 16) | ((uint32_t) '\t' << 24)));
+    const __m128i one = _mm_set1_epi32(1);
+    // (with alt_allele '0', the count of the REF allele: 2 - the count of
+    // the ALT allele)
+    const bool count_ref = (alt_allele == '0');
+    const __m128i two = _mm_set1_epi32(2);
+    // (blocks that end before the last genotype, which has no tab)
+    for (; i + 16 < n; i += 16) {
+      const unsigned char* gi = g + 4 * i;
+      __m128i v[4];
+      __m128i ok = _mm_set1_epi32(-1);
+      for (int k = 0; k < 4; k++) {
+        v[k] = _mm_loadu_si128(reinterpret_cast<const __m128i*>(gi + 16 * k));
+        const __m128i masked = _mm_and_si128(v[k], mask);
+        ok = _mm_and_si128(ok, _mm_or_si128(
+          _mm_cmpeq_epi32(masked, expected_unphased),
+          _mm_cmpeq_epi32(masked, expected_phased)));
+      }
+      if (_mm_movemask_epi8(ok) != 0xFFFF) {
+        // (a missing genotype, or one that is not valid)
+        bad |= unphased_fixed_width_scalar(g, alt_counts, i, i + 16, n,
+                                           missing_value, alt_allele,
+                                           called);
+        continue;
+      }
+      __m128i out[4];
+      for (int k = 0; k < 4; k++) {
+        // the number of ALT alleles (the lowest bit of each allele)
+        out[k] = _mm_add_epi32(_mm_and_si128(v[k], one), _mm_and_si128(
+          _mm_srli_epi32(v[k], 16), one));
+        if (count_ref) {
+          out[k] = _mm_sub_epi32(two, out[k]);
+        }
+      }
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(alt_counts + i),
+                       sse2_pack_bytes(out[0], out[1], out[2], out[3]));
+      called = 1;
+    }
+  }
+#endif
+  bad |= unphased_fixed_width_scalar(g, alt_counts, i, n, n, missing_value,
+                                     alt_allele, called);
   any_called = (called != 0);
   return bad == 0;
 }
