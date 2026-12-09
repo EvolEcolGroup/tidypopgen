@@ -47,6 +47,14 @@
   [`pop_fis()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_fis.md)
   are faster and use less memory, especially with `by_locus = TRUE` and
   `include_global = TRUE` on datasets with millions of loci
+- the cpp VCF reader
+  ([`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md),
+  [`gt_merge_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_merge_vcfs.md),
+  [`gt_concat_vcfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_concat_vcfs.md))
+  is faster:
+  [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
+  reads a bgzipped panel with GT only more than twice as fast, on one
+  core or many
 - [`gt_pcadapt()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pcadapt.md)
   speeds up the robust Mahalanobis distance reweighting, genomic
   control, and OGK scale passes on large datasets with millions of loci

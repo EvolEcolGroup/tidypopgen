@@ -134,12 +134,13 @@ gen_tibble(
   the number of cores used to read a *VCF* file with `parser = "cpp"`:
   the genotypes are parsed in parallel, and a *.vcf.gz* file compressed
   with `bgzip` (as most are) is also decompressed in parallel (other
-  gzipped files are decompressed on a single core). For a PLINK *.ped*
-  file, the lines are split and the genotypes coded in parallel, for a
-  PLINK *.bed* file and a *packedancestry* GENO file the genotypes are
-  decoded in parallel, and for a *packedancestry* TGENO file they are
-  transposed in parallel. It is ignored for other formats and for
-  `parser = "vcfR"`. `0` uses all the available cores (see
+  gzipped files are decompressed on a single core); the genotypes are
+  written to the backing file by one more thread, in the background. For
+  a PLINK *.ped* file, the lines are split and the genotypes coded in
+  parallel, for a PLINK *.bed* file and a *packedancestry* GENO file the
+  genotypes are decoded in parallel, and for a *packedancestry* TGENO
+  file they are transposed in parallel. It is ignored for other formats
+  and for `parser = "vcfR"`. `0` uses all the available cores (see
   [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
 - chunk_size:
