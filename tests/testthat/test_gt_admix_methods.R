@@ -914,3 +914,31 @@ test_that("autoplot cv works for gt_admix without algorithm", {
   plt <- autoplot(admix_obj, type = "cv")
   expect_true(plt$labels$y == "Cross-Entropy")
 })
+
+test_that("autoplot cv connects the mean per k across multiple runs", {
+  admix_multi <- structure(
+    list(
+      k = rep(2:4, each = 3L),
+      cv = c(0.42, 0.40, 0.44, 0.36, 0.38, 0.34, 0.39, 0.37, 0.41),
+      algorithm = "ADMIXTURE"
+    ),
+    class = c("gt_admix", "list")
+  )
+  plt <- autoplot(admix_multi, type = "cv")
+  pts <- ggplot2::layer_data(plt, 1)
+  line <- ggplot2::layer_data(plt, 2)
+  # every run is plotted as a point
+  expect_identical(nrow(pts), 9L)
+  # the line connects the mean cv of each k (not individual runs)
+  expect_equal(line$x, c(2, 3, 4))
+  expect_equal(line$y, c(0.42, 0.36, 0.39))
+
+  # a single k value with multiple runs: points only, and no warning
+  admix_one_k <- structure(
+    list(k = c(3L, 3L), cv = c(0.36, 0.38), algorithm = "ADMIXTURE"),
+    class = c("gt_admix", "list")
+  )
+  plt_one <- autoplot(admix_one_k, type = "cv")
+  expect_length(plt_one$layers, 1L)
+  expect_no_warning(ggplot2::ggplot_build(plt_one))
+})
