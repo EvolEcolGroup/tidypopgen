@@ -195,10 +195,6 @@ public:
     if (n_carry > 0) {
       std::memmove(&buffer[0], &buffer[carry_start], n_carry);
     }
-    // (BGZF grows buffer to the exact decompressed batch size in read_bgzf())
-    if (!is_bgzf && (buffer.size() < chunk_bytes)) {
-      buffer.resize(chunk_bytes);
-    }
     size_t n_data = n_carry;
     n_carry = 0;
     // (the incomplete line carried over has no newline)
@@ -219,6 +215,18 @@ public:
           at_eof = true;
         }
         n_data += n_read;
+      }
+      // for non-BGZF files, grow buffer on demand toward chunk_bytes only once
+      // the current buffer is full (so a small plain VCF with many samples
+      // does not allocate up to 256 MB before reading)
+      if (!is_bgzf && !at_eof && (n_data == buffer.size()) &&
+          (buffer.size() < chunk_bytes)) {
+        size_t next_size = buffer.size() * 2;
+        if (next_size > chunk_bytes) {
+          next_size = chunk_bytes;
+        }
+        buffer.resize(next_size);
+        continue;
       }
       // the last newline in the buffer (with BGZF, the newlines were found
       // while decompressing the blocks)
