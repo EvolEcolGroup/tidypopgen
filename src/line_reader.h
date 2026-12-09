@@ -285,7 +285,7 @@ public:
         if (gz == NULL) {
           stop("Error opening gzipped file");
         }
-        gzbuffer(gz, 1 << 17);
+        gzbuffer(gz, 1 << 20);
       }
     } else {
       fp = std::fopen(filename.c_str(), "rb");
@@ -303,6 +303,14 @@ public:
     }
   }
 
+  // read chunks of at least n bytes from now on (e.g. enough for several
+  // records per thread when a VCF has many samples)
+  void set_min_chunk_bytes(size_t n) {
+    if (n > chunk_bytes) {
+      chunk_bytes = n;
+    }
+  }
+
   // read the next chunk of lines, storing the start and length of each line;
   // returns false at the end of the file
   bool next_chunk(std::vector<char*> &line_start,
@@ -313,6 +321,10 @@ public:
     // start of the buffer
     if (n_carry > 0) {
       std::memmove(&buffer[0], &buffer[carry_start], n_carry);
+    }
+    // (BGZF grows buffer to the exact decompressed batch size in read_bgzf())
+    if (!is_bgzf && (buffer.size() < chunk_bytes)) {
+      buffer.resize(chunk_bytes);
     }
     size_t n_data = n_carry;
     n_carry = 0;
@@ -420,9 +432,9 @@ private:
   std::vector<size_t> block_offset;
   // (BGZF only) the offsets of the newlines in each block of the current
   // batch (found by the thread that decompressed it, while the block is in
-  // its cache), and the positions in the buffer of the newlines of the
-  // chunk being read (in order)
-  std::vector<std::vector<uint32_t> > block_newlines;
+  // its cache; offsets are < 65536), and the positions in the buffer of the
+  // newlines of the chunk being read (in order)
+  std::vector<std::vector<uint16_t> > block_newlines;
   std::vector<size_t> newlines;
 
   // add the line from p to its newline to the lines of a chunk, ending it
@@ -518,6 +530,9 @@ private:
       block_offset.push_back(total);
       n_blocks++;
     }
+    if (n_blocks == 0) {
+      return 0;
+    }
     if (buffer.size() < n_data + total) {
       buffer.resize(n_data + total);
     }
@@ -529,49 +544,68 @@ private:
     if (block_newlines.size() < n_blocks) {
       block_newlines.resize(n_blocks);
     }
-    char* out = &buffer[n_data];
+    char* out = (total > 0) ? (&buffer[0] + n_data) : NULL;
+    auto inflate_one = [&](z_stream &zs, bool zs_ok, size_t i) {
+      const std::vector<unsigned char> &block = blocks[i];
+      size_t out_size = block_offset[i + 1] - block_offset[i];
+      Bytef* this_out = (out_size > 0) ?
+        reinterpret_cast<Bytef*>(out + block_offset[i]) : NULL;
+      if (out_size > 0) {
+        if (!zs_ok || (inflateReset(&zs) != Z_OK)) {
+          block_ok[i] = 0;
+          return;
+        }
+        zs.next_in = const_cast<Bytef*>(&block[18]);
+        zs.avail_in = block.size() - 26;
+        zs.next_out = this_out;
+        zs.avail_out = out_size;
+        if ((inflate(&zs, Z_FINISH) != Z_STREAM_END) ||
+            (zs.avail_out != 0)) {
+          block_ok[i] = 0;
+          return;
+        }
+      }
+      uint32_t crc = (out_size > 0) ? crc32_fast(this_out, out_size) : 0;
+      if (crc != read_le(&block[block.size() - 8], 4)) {
+        block_ok[i] = 0;
+        return;
+      }
+      // the offsets of the newlines of the block (< 65536)
+      std::vector<uint16_t> &nl = block_newlines[i];
+      nl.clear();
+      if (out_size == 0) {
+        return;
+      }
+      const char* block_start = out + block_offset[i];
+      const char* block_end = block_start + out_size;
+      const char* q = block_start;
+      while ((q < block_end) &&
+             ((q = static_cast<const char*>(
+               std::memchr(q, '\n', block_end - q))) != NULL)) {
+        nl.push_back((uint16_t) (q - block_start));
+        q++;
+      }
+    };
+    if ((n_threads > 1) && (n_blocks > 1)) {
 #pragma omp parallel num_threads(n_threads)
-    {
+      {
+        z_stream zs;
+        std::memset(&zs, 0, sizeof(zs));
+        bool zs_ok = (inflateInit2(&zs, -15) == Z_OK);
+#pragma omp for schedule(dynamic, 4)
+        for (long i = 0; i < (long) n_blocks; i++) {
+          inflate_one(zs, zs_ok, (size_t) i);
+        }
+        if (zs_ok) {
+          inflateEnd(&zs);
+        }
+      }
+    } else {
       z_stream zs;
       std::memset(&zs, 0, sizeof(zs));
       bool zs_ok = (inflateInit2(&zs, -15) == Z_OK);
-#pragma omp for schedule(dynamic, 4)
-      for (long i = 0; i < (long) n_blocks; i++) {
-        std::vector<unsigned char> &block = blocks[i];
-        size_t out_size = block_offset[i + 1] - block_offset[i];
-        Bytef* this_out = reinterpret_cast<Bytef*>(out + block_offset[i]);
-        if (out_size > 0) {
-          if (!zs_ok || (inflateReset(&zs) != Z_OK)) {
-            block_ok[i] = 0;
-            continue;
-          }
-          zs.next_in = &block[18];
-          zs.avail_in = block.size() - 26;
-          zs.next_out = this_out;
-          zs.avail_out = out_size;
-          if ((inflate(&zs, Z_FINISH) != Z_STREAM_END) ||
-              (zs.avail_out != 0)) {
-            block_ok[i] = 0;
-            continue;
-          }
-        }
-        uint32_t crc = crc32_fast(this_out, out_size);
-        if (crc != read_le(&block[block.size() - 8], 4)) {
-          block_ok[i] = 0;
-          continue;
-        }
-        // the offsets of the newlines of the block (at most 64 KB)
-        std::vector<uint32_t> &nl = block_newlines[i];
-        nl.clear();
-        const char* block_start = out + block_offset[i];
-        const char* block_end = block_start + out_size;
-        const char* q = block_start;
-        while ((q < block_end) &&
-               ((q = static_cast<const char*>(
-                 std::memchr(q, '\n', block_end - q))) != NULL)) {
-          nl.push_back((uint32_t) (q - block_start));
-          q++;
-        }
+      for (size_t i = 0; i < n_blocks; i++) {
+        inflate_one(zs, zs_ok, i);
       }
       if (zs_ok) {
         inflateEnd(&zs);
@@ -584,7 +618,7 @@ private:
     }
     // the positions of the newlines in the buffer, in order
     for (size_t i = 0; i < n_blocks; i++) {
-      const std::vector<uint32_t> &nl = block_newlines[i];
+      const std::vector<uint16_t> &nl = block_newlines[i];
       const size_t block_start = n_data + block_offset[i];
       for (size_t k = 0; k < nl.size(); k++) {
         newlines.push_back(block_start + nl[k]);

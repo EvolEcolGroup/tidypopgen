@@ -430,43 +430,70 @@ inline bool phased_fixed_width(const char* p, unsigned char* bytes, size_t n,
   const unsigned char* g = reinterpret_cast<const unsigned char*>(p);
   size_t i = 0;
 #ifdef __SSE2__
-  // (the lanes of "0|0\t" and "1|1\t" differ only in the lowest bit of their
-  // first and third bytes)
-  const __m128i mask = _mm_set1_epi32((int) 0xFFFEFFFEu);
-  const __m128i expected = _mm_set1_epi32(
-    (int) ((uint32_t) '0' | ((uint32_t) '|' << 8) | ((uint32_t) '0' << 16) |
-      ((uint32_t) '\t' << 24)));
-  const __m128i one = _mm_set1_epi32(1);
-  const __m128i zero = _mm_setzero_si128();
-  const __m128i lut00 = _mm_set1_epi32(phased_lut[0]);
-  const __m128i lut01 = _mm_set1_epi32(phased_lut[1]);
-  const __m128i lut10 = _mm_set1_epi32(phased_lut[2]);
-  const __m128i lut11 = _mm_set1_epi32(phased_lut[3]);
-  // (blocks that end before the last genotype, which has no tab)
-  for (; i + 16 < n; i += 16) {
-    const unsigned char* gi = g + 4 * i;
-    __m128i v[4];
+  if (n > 16) {
+    // (the lanes of "0|0\t" and "1|1\t" differ only in the lowest bit of their
+    // first and third bytes)
+    const __m128i mask = _mm_set1_epi32((int) 0xFFFEFFFEu);
+    const __m128i expected = _mm_set1_epi32(
+      (int) ((uint32_t) '0' | ((uint32_t) '|' << 8) | ((uint32_t) '0' << 16) |
+        ((uint32_t) '\t' << 24)));
+    const __m128i one = _mm_set1_epi32(1);
+    // validity is accumulated across the line and checked once after the loop
+    // (on failure, the caller overwrites bytes in the per-sample fallback)
     __m128i ok = _mm_set1_epi32(-1);
-    for (int k = 0; k < 4; k++) {
-      v[k] = _mm_loadu_si128(reinterpret_cast<const __m128i*>(gi + 16 * k));
-      ok = _mm_and_si128(ok, _mm_cmpeq_epi32(_mm_and_si128(v[k], mask),
-                                             expected));
+    // fast arithmetic path for tidypopgen's standard phased bytes {0, 1, 4, 2}:
+    // b + 4 a - 3 a b avoids mask construction and extra LUT registers
+    if ((phased_lut[0] == 0) && (phased_lut[1] == 1) &&
+        (phased_lut[2] == 4) && (phased_lut[3] == 2)) {
+      // (blocks that end before the last genotype, which has no tab)
+      for (; i + 16 < n; i += 16) {
+        const unsigned char* gi = g + 4 * i;
+        __m128i out[4];
+        for (int k = 0; k < 4; k++) {
+          const __m128i v = _mm_loadu_si128(
+            reinterpret_cast<const __m128i*>(gi + 16 * k));
+          ok = _mm_and_si128(ok, _mm_cmpeq_epi32(_mm_and_si128(v, mask),
+                                                 expected));
+          const __m128i a = _mm_and_si128(v, one);
+          const __m128i b = _mm_and_si128(_mm_srli_epi32(v, 16), one);
+          const __m128i ab = _mm_and_si128(a, b);
+          out[k] = _mm_sub_epi32(
+            _mm_add_epi32(b, _mm_slli_epi32(a, 2)),
+            _mm_add_epi32(ab, _mm_slli_epi32(ab, 1)));
+        }
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(bytes + i),
+                         sse2_pack_bytes(out[0], out[1], out[2], out[3]));
+      }
+    } else {
+      const __m128i zero = _mm_setzero_si128();
+      const __m128i lut00 = _mm_set1_epi32(phased_lut[0]);
+      const __m128i lut01 = _mm_set1_epi32(phased_lut[1]);
+      const __m128i lut10 = _mm_set1_epi32(phased_lut[2]);
+      const __m128i lut11 = _mm_set1_epi32(phased_lut[3]);
+      // (blocks that end before the last genotype, which has no tab)
+      for (; i + 16 < n; i += 16) {
+        const unsigned char* gi = g + 4 * i;
+        __m128i out[4];
+        for (int k = 0; k < 4; k++) {
+          const __m128i v = _mm_loadu_si128(
+            reinterpret_cast<const __m128i*>(gi + 16 * k));
+          ok = _mm_and_si128(ok, _mm_cmpeq_epi32(_mm_and_si128(v, mask),
+                                                 expected));
+          // all ones where the first (a) or the second (b) allele is 1
+          const __m128i a = _mm_sub_epi32(zero, _mm_and_si128(v, one));
+          const __m128i b = _mm_sub_epi32(
+            zero, _mm_and_si128(_mm_srli_epi32(v, 16), one));
+          out[k] = sse2_select(a, sse2_select(b, lut11, lut10),
+                               sse2_select(b, lut01, lut00));
+        }
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(bytes + i),
+                         sse2_pack_bytes(out[0], out[1], out[2], out[3]));
+      }
     }
     if (_mm_movemask_epi8(ok) != 0xFFFF) {
       // (a genotype that is not a|b of alleles 0 and 1)
       return false;
     }
-    __m128i out[4];
-    for (int k = 0; k < 4; k++) {
-      // all ones where the first (a) or the second (b) allele is 1
-      const __m128i a = _mm_sub_epi32(zero, _mm_and_si128(v[k], one));
-      const __m128i b = _mm_sub_epi32(
-        zero, _mm_and_si128(_mm_srli_epi32(v[k], 16), one));
-      out[k] = sse2_select(a, sse2_select(b, lut11, lut10),
-                           sse2_select(b, lut01, lut00));
-    }
-    _mm_storeu_si128(reinterpret_cast<__m128i*>(bytes + i),
-                     sse2_pack_bytes(out[0], out[1], out[2], out[3]));
   }
 #endif
   return phased_fixed_width_scalar(g, bytes, i, n, n, phased_lut) == 0;
@@ -534,7 +561,7 @@ inline bool unphased_fixed_width(const char* p, unsigned char* alt_counts,
   unsigned int called = 0;
   size_t i = 0;
 #ifdef __SSE2__
-  if ((alt_allele == '0') || (alt_allele == '1')) {
+  if ((n > 16) && ((alt_allele == '0') || (alt_allele == '1'))) {
     const __m128i mask = _mm_set1_epi32((int) 0xFFFEFFFEu);
     const __m128i expected_unphased = _mm_set1_epi32(
       (int) ((uint32_t) '0' | ((uint32_t) '/' << 8) |
@@ -1243,6 +1270,24 @@ private:
 
 /******************************************************************************/
 
+// Minimum chunk size in bytes for a VCF with n_individuals samples: at least
+// 4 records per thread (about 4 characters per genotype), capped at 256 MB,
+// so that VCFs with very many samples (e.g. 250,000 samples, ~1 MB per line)
+// still hold enough lines per chunk to decode in parallel without inflating
+// peak memory or delaying background writes
+inline size_t vcf_min_chunk_bytes(size_t n_individuals, int n_threads) {
+  if ((n_threads <= 1) || (n_individuals == 0)) {
+    return 0;
+  }
+  const size_t max_chunk = (size_t) 1 << 28;
+  const size_t record_bytes = 4 * n_individuals + 256;
+  const size_t target_records = 4 * (size_t) n_threads;
+  if (record_bytes > max_chunk / target_records) {
+    return max_chunk;
+  }
+  return record_bytes * target_records;
+}
+
 /**
  * @brief Read a VCF into a loci table and a backing file of genotypes
  * @details This function reads the VCF once: it creates a loci table with the
@@ -1560,6 +1605,8 @@ List vcf_to_bk(std::string filename, std::string bk_file,
                " samples");
         }
         first_variant = false;
+        reader.set_min_chunk_bytes(
+          vcf_min_chunk_bytes(n_individuals, n_threads));
         if (unknown_ploidy.empty()) {
           set_ploidy();
         }
@@ -2051,6 +2098,7 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
   const unsigned char missing = (unsigned char) missing_value;
 
   LineReader reader(filename, n_threads);
+  reader.set_min_chunk_bytes(vcf_min_chunk_bytes(n_individuals, n_threads));
   std::vector<char*> line_start;
   std::vector<size_t> line_len;
   // the lines of a chunk that are biallelic snps kept in the merge, and the
@@ -2058,8 +2106,9 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
   std::vector<size_t> snp_lines;
   std::vector<long> snp_number;
   // with reordered rows, the genotypes of the snps of a chunk (one slice of
-  // n_individuals per snp, so that the threads write to different slices)
-  std::vector<unsigned char> scratch;
+  // n_individuals per snp, so that the threads write to different slices;
+  // uninitialised because every slice is overwritten before being copied)
+  BkWriter::Buffer scratch;
   long k = 0; // number of biallelic snps read so far
   while (reader.next_chunk(line_start, line_len)) {
     snp_lines.clear();
