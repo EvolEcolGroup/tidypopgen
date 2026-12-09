@@ -283,13 +283,16 @@ loci_from_bim <- function(bim,
 #'   is guessed, as done by read.table() (e.g. chromosomes are integers if
 #'   all values are integers, so that their factor levels are sorted
 #'   numerically)
+#' The genetic distances (the third column of both formats) are converted
+#' again with [read_exact_doubles()], since fread() reads some decimal
+#' numbers one unit in the last place away from the nearest double.
 #' @param drop the indices of the columns not to read (`NULL` to read all)
 #' @returns a data.frame with columns V1, V2, ... (named after their position
 #'   in the file)
 #' @keywords internal
 #' @noRd
 read_loci_file <- function(file, character_cols, drop = NULL) {
-  data.table::fread(
+  loci <- data.table::fread(
     file,
     header = FALSE,
     drop = drop,
@@ -299,6 +302,59 @@ read_loci_file <- function(file, character_cols, drop = NULL) {
     data.table = FALSE,
     showProgress = FALSE
   )
+  # the genetic distances, as strtod() reads them (fread() keeps the
+  # position of each column in the file in its name, also when columns are
+  # dropped)
+  if ("V3" %in% names(loci)) {
+    loci$V3 <- read_exact_doubles(file, 3, loci$V3)
+  }
+  loci
+}
+
+#' Convert a column of numbers of a text file with strtod()
+#'
+#' R's conversion of text to numbers (used by [utils::read.table()] and
+#' [as.numeric()]) and that of [data.table::fread()] are not always correctly
+#' rounded: they go through an 80-bit long double, and for decimal numbers
+#' that fall almost exactly halfway between two doubles, rounding twice can
+#' give the farther one. About 0.03% of the positions of a genetic map
+#' interpolated to 10 decimal places are read one unit in the last place
+#' away, so that genetic distances differ, in their last bit, from those that
+#' programs written in C or C++ (PLINK, selscan) read from the same file. This
+#' function reads the column again with `read_column_doubles_cpp()`, which
+#' converts each number with strtod(), the nearest double.
+#' @param file the path to the file (plain or gzipped)
+#' @param column the index of the column in the file (fields separated by
+#'   spaces or tabs)
+#' @param values the column as read by fread() or read.table(), one value
+#'   per non-blank line of the file
+#' @returns `values`, with each number as strtod() converts it. `values` is
+#'   returned unchanged if it holds no decimals (whole numbers, e.g. genetic
+#'   distances of 0, are read exactly, and the file is not read again), and,
+#'   with a warning, if the column read again does not match it (it should
+#'   never happen).
+#' @keywords internal
+#' @noRd
+read_exact_doubles <- function(file, column, values) {
+  # only decimals can be read inexactly
+  if (!is.double(values) || all(is.na(values) | values == trunc(values))) {
+    return(values)
+  }
+  exact <- read_column_doubles_cpp(path.expand(file), column)
+  # the two readings should differ by at most a unit in the last place
+  same <- length(exact) == length(values) &&
+    identical(is.na(exact), is.na(values)) &&
+    all(abs(exact - values) <= 4 * .Machine$double.eps * abs(values),
+      na.rm = TRUE
+    )
+  if (!same) {
+    warning(
+      "could not read the column ", column, " of ", file, " again ",
+      "exactly: its values are those read by R"
+    )
+    return(values)
+  }
+  exact
 }
 
 
