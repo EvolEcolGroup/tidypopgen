@@ -266,6 +266,11 @@ test_that("genetic distances are read as strtod() converts them", {
   # missing values stay missing
   writeLines(c("1 rs1 NA 100", "1 rs2 26.4488183523 200"), map_file)
   expect_identical(read_ped_map(map_file)$V3, c(NA, exact[2]))
+  # a line with fewer fields than the column gives NA, and the column must
+  # be a positive integer
+  writeLines(c("1 rs1 0.5 100", "1 rs2"), map_file)
+  expect_identical(read_column_doubles_cpp(map_file, 3L), c(0.5, NA))
+  expect_error(read_column_doubles_cpp(map_file, 0L), "positive integer")
   unlink(c(bim_file, map_file, snp_file))
 })
 
