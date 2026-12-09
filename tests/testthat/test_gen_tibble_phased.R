@@ -249,6 +249,33 @@ test_that("gen_tibble(phased = TRUE) refuses genotypes that are not diploid", {
   )
 })
 
+test_that("genotypes are read alike whatever the width of their fields", {
+  # lines whose genotypes all have 3 characters are decoded in a single
+  # pass, others genotype by genotype; the second and third lines have
+  # 4 * 3 - 1 characters, as 3 genotypes of 3 characters would, but hold a
+  # haploid genotype or another value, so they are read genotype by genotype
+  vcf <- write_test_vcf(list(
+    c("0|1", "1|1", "0|0"),
+    c("0|1", "1", "0|0:5"),
+    c("1|0:5", "0|1", "1|1")
+  ))
+  expect_identical(
+    show_genotypes(read_phased(vcf)),
+    rbind(c(1, 1, 1), c(2, 2, 1), c(0, 0, 2))
+  )
+  # the same with unphased and missing genotypes
+  vcf <- write_test_vcf(list(
+    c("0/1", "1|1", "./."),
+    c("0/1", "1", "0|.:5"),
+    c("1|0:5", ".", "1/1")
+  ))
+  x <- gen_tibble(vcf, backingfile = tempfile(), quiet = TRUE)
+  expect_identical(
+    show_genotypes(x),
+    rbind(c(1, 1, 1), c(2, 2, NA), c(NA, NA, 2))
+  )
+})
+
 test_that("phased = TRUE is only available for vcf files with parser cpp", {
   bed_file <- system.file("extdata", "pop_a.bed", package = "tidypopgen")
   expect_error(

@@ -341,6 +341,107 @@ inline int first_genotype(const char* line, const char* line_end,
   return GENOTYPES_OK;
 }
 
+/**
+ * @brief Tell whether the genotypes of a line may all have 3 characters
+ * @details In most VCFs that only hold GT (e.g. phased panels), every
+ *   genotype has 3 characters ("0|1", "1/1", "./."): genotype i then starts
+ *   at p + 4 i, and the n genotypes fill exactly 4 n - 1 characters, to the
+ *   end of the line. Such lines are first decoded in a single pass
+ *   (phased_fixed_width(), unphased_fixed_width()), which does not look for
+ *   the end of each field; any other line (or a line of this length whose
+ *   fields turn out not to be 3-character genotypes) is decoded genotype by
+ *   genotype, which also reports the errors.
+ * @param p the start of the genotypes (the 10th field), or NULL
+ * @param line_end the end of the line
+ * @param n the number of individuals (positive)
+ * @return whether the genotypes fill 4 n - 1 characters
+ */
+inline bool is_fixed_width(const char* p, const char* line_end, size_t n) {
+  return (p != NULL) && (p <= line_end) &&
+    ((size_t) (line_end - p) == 4 * n - 1);
+}
+
+/**
+ * @brief Store the phased bytes of a line of 3-character genotypes, in a
+ *   single pass
+ * @details For a line that passed is_fixed_width(): genotype i is
+ *   p[4 i] p[4 i + 1] p[4 i + 2], followed by a tab (except the last, which
+ *   ends the line). The genotypes are stored as phased_genotype_bytes()
+ *   would if they are all a|b with a and b in '0' or '1' (and the tabs are
+ *   where they should be); otherwise (a missing or unphased genotype, an
+ *   invalid allele, another FORMAT field) it returns false, having written
+ *   some of the bytes, and the line must be decoded genotype by genotype.
+ *   There is a single branch per genotype (the loop), so that the decoding
+ *   does not depend on how well the branches are predicted.
+ * @param p the start of the genotypes (the 10th field)
+ * @param bytes the array to store the bytes of the n individuals
+ * @param n the number of individuals (positive)
+ * @param phased_lut the bytes of the genotypes 0|0, 0|1, 1|0 and 1|1
+ * @return whether all the genotypes were stored
+ */
+inline bool phased_fixed_width(const char* p, unsigned char* bytes, size_t n,
+                               const unsigned char* phased_lut) {
+  const unsigned char* g = reinterpret_cast<const unsigned char*>(p);
+  unsigned int bad = 0;
+  for (size_t i = 0; i < n; i++, g += 4) {
+    // (characters below '0' wrap around to large values)
+    const unsigned int a = (unsigned int) g[0] - '0';
+    const unsigned int b = (unsigned int) g[2] - '0';
+    bad |= (unsigned int) (a > 1) | (unsigned int) (b > 1) |
+      (unsigned int) (g[1] != '|');
+    // (the last genotype ends the line, which ends with '\0')
+    bad |= (unsigned int) ((i + 1 < n) && (g[3] != '\t'));
+    // (masked, so that an invalid allele does not read outside the table)
+    bytes[i] = phased_lut[((a << 1) | b) & 3];
+  }
+  return bad == 0;
+}
+
+/**
+ * @brief Count the alternate alleles of a line of 3-character genotypes, in
+ *   a single pass
+ * @details As phased_fixed_width(), for count_alt_alleles(): the genotypes
+ *   are stored as count_alt_alleles() would if they are all a/b or a|b with
+ *   a and b in '0', '1' or '.' (missing); otherwise it returns false, having
+ *   written some of the counts, and the line must be decoded genotype by
+ *   genotype. All these genotypes are diploid, so the ploidies (only used
+ *   for haploid genotypes) are not needed.
+ * @param p the start of the genotypes (the 10th field)
+ * @param alt_counts the array to store the counts of the n individuals
+ * @param n the number of individuals (positive)
+ * @param missing_value the value stored for missing genotypes
+ * @param alt_allele the allele that is counted ('1', or '0' when the alleles
+ *   are swapped)
+ * @param any_called set to whether any genotype is not missing
+ * @return whether all the genotypes were stored
+ */
+inline bool unphased_fixed_width(const char* p, unsigned char* alt_counts,
+                                 size_t n, unsigned char missing_value,
+                                 char alt_allele, bool &any_called) {
+  const char* g = p;
+  unsigned int bad = 0;
+  unsigned int called = 0;
+  for (size_t i = 0; i < n; i++, g += 4) {
+    const char a = g[0];
+    const char b = g[2];
+    const char sep = g[1];
+    const unsigned int a_missing = (a == '.');
+    const unsigned int b_missing = (b == '.');
+    bad |= (unsigned int) ((a != '0') & (a != '1') & !a_missing) |
+      (unsigned int) ((b != '0') & (b != '1') & !b_missing) |
+      (unsigned int) ((sep != '/') & (sep != '|'));
+    // (the last genotype ends the line, which ends with '\0')
+    bad |= (unsigned int) ((i + 1 < n) && (g[3] != '\t'));
+    const unsigned int missing = a_missing | b_missing;
+    called |= !missing;
+    const unsigned char n_alt = (unsigned char) ((a == alt_allele) +
+      (b == alt_allele));
+    alt_counts[i] = missing ? missing_value : n_alt;
+  }
+  any_called = (called != 0);
+  return bad == 0;
+}
+
 /******************************************************************************/
 
 /**
@@ -352,6 +453,10 @@ inline int first_genotype(const char* line, const char* line_end,
  *   are delimited by '/' or '|' (unphased or phased), so we jump from one
  *   allele to the next, until we reach the end of the genotype section (':' or
  *   the end of the field). A genotype with any missing allele is missing.
+ *   For speed, a line whose genotypes all have 3 characters is first decoded
+ *   in a single pass (unphased_fixed_width()), and, on other lines, a
+ *   3-character genotype ("0/1", "./.") is read without looking for the end
+ *   of its field first; both give the same results as the general case.
  * @param line the line (a C string)
  * @param len the length of the line
  * @param alt_counts the array to store the counts of the n individuals
@@ -388,10 +493,64 @@ inline int count_alt_alleles(const char* line, size_t len,
   if (format_status != GENOTYPES_OK) {
     return format_status;
   }
+  // a line of 3-character genotypes (e.g. "0/1", "./."), decoded in a
+  // single pass if they are all valid diploid genotypes
+  if (is_fixed_width(p, line_end, n)) {
+    bool any_called = false;
+    if (unphased_fixed_width(p, alt_counts, n, missing_value, alt_allele,
+                             any_called)) {
+      // (all the genotypes have 2 alleles)
+      if (max_alleles < 2) {
+        max_alleles = 2;
+      }
+      if (any_called && (min_alleles > 2)) {
+        min_alleles = 2;
+      }
+      return GENOTYPES_OK;
+    }
+  }
   bool invalid = false;
   for (size_t i = 0; i < n; i++) {
     if ((p == NULL) || (p > line_end)) {
       return TOO_FEW_GENOTYPES;
+    }
+    // the usual genotype, a/b or a|b with a and b in '0', '1' or '.',
+    // followed by the end of its field (a tab, or the end of the line) or by
+    // ':' (other values of the sample), is read without looking for the end
+    // of its field first (the end of the line ends with '\0', so p[3] can be
+    // read when p + 3 is the end of the line)
+    if (line_end - p >= 3) {
+      const char a = p[0];
+      const char sep = p[1];
+      const char b = p[2];
+      const char next = p[3];
+      if (((a == '0') || (a == '1') || (a == '.')) &&
+          ((b == '0') || (b == '1') || (b == '.')) &&
+          ((sep == '/') || (sep == '|')) &&
+          ((next == '\t') || (next == ':') ||
+           ((next == '\0') && (p + 3 == line_end)))) {
+        if (max_alleles < 2) {
+          max_alleles = 2;
+        }
+        if ((a == '.') || (b == '.')) {
+          alt_counts[i] = missing_value;
+        } else {
+          if (min_alleles > 2) {
+            min_alleles = 2;
+          }
+          alt_counts[i] = (unsigned char) ((a == alt_allele) +
+            (b == alt_allele));
+        }
+        // move to the next field (with other values, after the next tab)
+        if (next == ':') {
+          const char* field_end = static_cast<const char*>(
+            std::memchr(p + 3, '\t', line_end - (p + 3)));
+          p = (field_end == NULL) ? line_end + 1 : field_end + 1;
+        } else {
+          p += 4;
+        }
+        continue;
+      }
     }
     const char* field_end = static_cast<const char*>(
       std::memchr(p, '\t', line_end - p));
@@ -455,7 +614,11 @@ inline int count_alt_alleles(const char* line, size_t len,
  *   and 1 for the alternate allele), or missing_value if any of its alleles is
  *   missing (e.g. ".|.", "0|."), or if it is a single missing allele ("."). A
  *   haploid genotype ('0' or '1', e.g. the X of a male) is stored as a
- *   homozygote (0|0 or 1|1), as PLINK stores hemizygous genotypes.
+ *   homozygote (0|0 or 1|1), as PLINK stores hemizygous genotypes. For
+ *   speed, a line whose genotypes all have 3 characters is first decoded in a
+ *   single pass (phased_fixed_width()), and, on other lines, a genotype a|b
+ *   of alleles 0 and 1 is read without looking for the end of its field
+ *   first; both give the same results as the general case.
  * @param line the line (a C string)
  * @param len the length of the line
  * @param bytes the array to store the bytes of the n individuals
@@ -485,10 +648,42 @@ inline int phased_genotype_bytes(const char* line, size_t len,
   if (format_status != GENOTYPES_OK) {
     return format_status;
   }
+  // a line of 3-character genotypes (e.g. "0|1"), decoded in a single pass
+  // if they are all phased genotypes of alleles 0 and 1 (bad_indiv is then
+  // the last individual, as below)
+  if (is_fixed_width(p, line_end, n) &&
+      phased_fixed_width(p, bytes, n, phased_lut)) {
+    bad_indiv = n - 1;
+    return GENOTYPES_OK;
+  }
   for (size_t i = 0; i < n; i++) {
     bad_indiv = i;
     if ((p == NULL) || (p > line_end)) {
       return TOO_FEW_GENOTYPES;
+    }
+    // the usual genotype, a|b with a and b in '0' or '1', followed by the
+    // end of its field (a tab, or the end of the line) or by ':' (other
+    // values of the sample), is stored without looking for the end of its
+    // field first (the end of the line ends with '\0', so p[3] can be read
+    // when p + 3 is the end of the line)
+    if ((line_end - p >= 3) && (p[1] == '|')) {
+      const unsigned int a = (unsigned int) (unsigned char) p[0] - '0';
+      const unsigned int b = (unsigned int) (unsigned char) p[2] - '0';
+      const char next = p[3];
+      if ((a <= 1) && (b <= 1) &&
+          ((next == '\t') || (next == ':') ||
+           ((next == '\0') && (p + 3 == line_end)))) {
+        bytes[i] = phased_lut[2 * a + b];
+        // move to the next field (with other values, after the next tab)
+        if (next == ':') {
+          const char* field_end = static_cast<const char*>(
+            std::memchr(p + 3, '\t', line_end - (p + 3)));
+          p = (field_end == NULL) ? line_end + 1 : field_end + 1;
+        } else {
+          p += 4;
+        }
+        continue;
+      }
     }
     const char* field_end = static_cast<const char*>(
       std::memchr(p, '\t', line_end - p));
