@@ -469,19 +469,23 @@ private:
   // read BGZF blocks with at least min_bytes of uncompressed data (or until
   // the end of the file), and decompress them in parallel, appending them to
   // the buffer at n_data; returns the number of bytes appended.
-  // A possible speed-up, not used for now to avoid a dependency: libdeflate
-  // (https://github.com/ebiggers/libdeflate; R packages can link to the
-  // static library built by the CRAN package libdeflate, located with
-  // system.file() in a configure script) inflates BGZF blocks about 2.2
-  // times as fast as zlib, and computes their CRC32 about 3.5 times as fast
-  // (measured on a 3.4 GB VCF, in November 2026): reading a bgzipped VCF of
-  // 2.3 million variants and 56 samples would take about 3 s less on one
-  // core (16.8 s), and about 1 s less on four (12.4 s). libdeflate only
-  // decompresses whole buffers of known size, which suits BGZF blocks (their
-  // size is in their header, and the uncompressed size in their footer), but
-  // not other gzipped files, which would still be read with zlib. (The
-  // CRC32 is now computed with PCLMULQDQ, see crc32_fast(), as libdeflate
-  // computes it, so only its faster inflate remains to be gained.)
+  // libdeflate (https://github.com/ebiggers/libdeflate; R packages can link
+  // to the static library built by the CRAN package libdeflate, located
+  // with system.file() in a configure script) is not used, to avoid a
+  // dependency. In November 2026 (on a 3.4 GB VCF of 2.3 million variants
+  // and 56 samples), it inflated BGZF blocks about 2.2 times as fast as
+  // zlib and computed their CRC32 about 3.5 times as fast, which would have
+  // saved about 3 s of 16.8 s on one core. Since the CRC32 is computed with
+  // PCLMULQDQ (see crc32_fast(), as libdeflate computes it), it gave no
+  // gain on a large panel: inflating the blocks of chr19 of the 1000 Genomes
+  // high-coverage panel (3202 phased samples, GT only) with libdeflate took
+  // 1.3% more cycles than with zlib 1.3.1 on one core (68.2e9 against
+  // 67.3e9 for the whole gen_tibble() call, laptop, December 2026), despite
+  // 36% fewer instructions. Most of such data comes from short overlapping
+  // matches ("0|0\t" repeated), which both libraries copy byte by byte.
+  // libdeflate only decompresses whole buffers of known size, which suits
+  // BGZF blocks (their size is in their header, and the uncompressed size
+  // in their footer), but not other gzipped files.
   size_t read_bgzf(size_t n_data, size_t min_bytes) {
     size_t n_blocks = 0;
     size_t total = 0;
