@@ -2,6 +2,8 @@
 #include <vector>
 #include <string>
 #include <memory>
+#include <utility>
+#include <thread>
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -10,6 +12,9 @@
 #include <climits>
 #include <cstdint>
 #include <zlib.h>
+#ifdef __SSE2__
+#include <emmintrin.h>
+#endif
 #include <bigstatsr/BMCodeAcc.h>
 #include "loci_sidecar.h"
 #include "line_reader.h"
@@ -341,6 +346,247 @@ inline int first_genotype(const char* line, const char* line_end,
   return GENOTYPES_OK;
 }
 
+/**
+ * @brief Tell whether the genotypes of a line may all have 3 characters
+ * @details In most VCFs that only hold GT (e.g. phased panels), every
+ *   genotype has 3 characters ("0|1", "1/1", "./."): genotype i then starts
+ *   at p + 4 i, and the n genotypes fill exactly 4 n - 1 characters, to the
+ *   end of the line. Such lines are first decoded in a single pass
+ *   (phased_fixed_width(), unphased_fixed_width()), which does not look for
+ *   the end of each field; any other line (or a line of this length whose
+ *   fields turn out not to be 3-character genotypes) is decoded genotype by
+ *   genotype, which also reports the errors.
+ * @param p the start of the genotypes (the 10th field), or NULL
+ * @param line_end the end of the line
+ * @param n the number of individuals (positive)
+ * @return whether the genotypes fill 4 n - 1 characters
+ */
+inline bool is_fixed_width(const char* p, const char* line_end, size_t n) {
+  return (p != NULL) && (p <= line_end) &&
+    ((size_t) (line_end - p) == 4 * n - 1);
+}
+
+// The genotypes i0 to i1 - 1 of a line of 3-character genotypes (see
+// phased_fixed_width()), one at a time; returns a non-zero value if any of
+// them is not a|b with a and b in '0' or '1', followed by a tab (except the
+// last genotype of the line, genotype n - 1, which ends the line)
+inline unsigned int phased_fixed_width_scalar(const unsigned char* g,
+                                              unsigned char* bytes,
+                                              size_t i0, size_t i1, size_t n,
+                                              const unsigned char* phased_lut) {
+  unsigned int bad = 0;
+  g += 4 * i0;
+  for (size_t i = i0; i < i1; i++, g += 4) {
+    // (characters below '0' wrap around to large values)
+    const unsigned int a = (unsigned int) g[0] - '0';
+    const unsigned int b = (unsigned int) g[2] - '0';
+    bad |= (unsigned int) (a > 1) | (unsigned int) (b > 1) |
+      (unsigned int) (g[1] != '|');
+    // (the last genotype ends the line, which ends with '\0')
+    bad |= (unsigned int) ((i + 1 < n) && (g[3] != '\t'));
+    // (masked, so that an invalid allele does not read outside the table)
+    bytes[i] = phased_lut[((a << 1) | b) & 3];
+  }
+  return bad;
+}
+
+#ifdef __SSE2__
+// (SSE2) the 32-bit lanes of x where mask is set, and those of y elsewhere
+inline __m128i sse2_select(__m128i mask, __m128i x, __m128i y) {
+  return _mm_xor_si128(y, _mm_and_si128(mask, _mm_xor_si128(x, y)));
+}
+// (SSE2) the 16 bytes of 16 32-bit lanes (4 vectors) of values 0 to 255
+inline __m128i sse2_pack_bytes(__m128i v0, __m128i v1, __m128i v2,
+                               __m128i v3) {
+  return _mm_packus_epi16(_mm_packs_epi32(v0, v1), _mm_packs_epi32(v2, v3));
+}
+#endif
+
+/**
+ * @brief Store the phased bytes of a line of 3-character genotypes, in a
+ *   single pass
+ * @details For a line that passed is_fixed_width(): genotype i is
+ *   p[4 i] p[4 i + 1] p[4 i + 2], followed by a tab (except the last, which
+ *   ends the line). The genotypes are stored as phased_genotype_bytes()
+ *   would if they are all a|b with a and b in '0' or '1' (and the tabs are
+ *   where they should be); otherwise (a missing or unphased genotype, an
+ *   invalid allele, another FORMAT field) it returns false, having written
+ *   some of the bytes, and the line must be decoded genotype by genotype.
+ *   With SSE2 (all x86-64 processors), 16 genotypes are decoded at a time:
+ *   each genotype and the tab after it are a 32-bit lane (a, '|', b, tab,
+ *   from the lowest byte, as x86 is little-endian), which is valid if its
+ *   bits other than the lowest bit of each allele are those of "0|0\t", and
+ *   whose byte is chosen among those of phased_lut by these two bits.
+ *   Otherwise (and for the last genotypes), they are decoded one at a time,
+ *   with a single branch per genotype (the loop).
+ * @param p the start of the genotypes (the 10th field)
+ * @param bytes the array to store the bytes of the n individuals
+ * @param n the number of individuals (positive)
+ * @param phased_lut the bytes of the genotypes 0|0, 0|1, 1|0 and 1|1
+ * @return whether all the genotypes were stored
+ */
+inline bool phased_fixed_width(const char* p, unsigned char* bytes, size_t n,
+                               const unsigned char* phased_lut) {
+  const unsigned char* g = reinterpret_cast<const unsigned char*>(p);
+  size_t i = 0;
+#ifdef __SSE2__
+  // (the lanes of "0|0\t" and "1|1\t" differ only in the lowest bit of their
+  // first and third bytes)
+  const __m128i mask = _mm_set1_epi32((int) 0xFFFEFFFEu);
+  const __m128i expected = _mm_set1_epi32(
+    (int) ((uint32_t) '0' | ((uint32_t) '|' << 8) | ((uint32_t) '0' << 16) |
+      ((uint32_t) '\t' << 24)));
+  const __m128i one = _mm_set1_epi32(1);
+  const __m128i zero = _mm_setzero_si128();
+  const __m128i lut00 = _mm_set1_epi32(phased_lut[0]);
+  const __m128i lut01 = _mm_set1_epi32(phased_lut[1]);
+  const __m128i lut10 = _mm_set1_epi32(phased_lut[2]);
+  const __m128i lut11 = _mm_set1_epi32(phased_lut[3]);
+  // (blocks that end before the last genotype, which has no tab)
+  for (; i + 16 < n; i += 16) {
+    const unsigned char* gi = g + 4 * i;
+    __m128i v[4];
+    __m128i ok = _mm_set1_epi32(-1);
+    for (int k = 0; k < 4; k++) {
+      v[k] = _mm_loadu_si128(reinterpret_cast<const __m128i*>(gi + 16 * k));
+      ok = _mm_and_si128(ok, _mm_cmpeq_epi32(_mm_and_si128(v[k], mask),
+                                             expected));
+    }
+    if (_mm_movemask_epi8(ok) != 0xFFFF) {
+      // (a genotype that is not a|b of alleles 0 and 1)
+      return false;
+    }
+    __m128i out[4];
+    for (int k = 0; k < 4; k++) {
+      // all ones where the first (a) or the second (b) allele is 1
+      const __m128i a = _mm_sub_epi32(zero, _mm_and_si128(v[k], one));
+      const __m128i b = _mm_sub_epi32(
+        zero, _mm_and_si128(_mm_srli_epi32(v[k], 16), one));
+      out[k] = sse2_select(a, sse2_select(b, lut11, lut10),
+                           sse2_select(b, lut01, lut00));
+    }
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(bytes + i),
+                     sse2_pack_bytes(out[0], out[1], out[2], out[3]));
+  }
+#endif
+  return phased_fixed_width_scalar(g, bytes, i, n, n, phased_lut) == 0;
+}
+
+// The genotypes i0 to i1 - 1 of a line of 3-character genotypes (see
+// unphased_fixed_width()), one at a time; returns a non-zero value if any of
+// them is not a/b or a|b with a and b in '0', '1' or '.', followed by a tab
+// (except the last genotype of the line, genotype n - 1, which ends the
+// line), and sets called if any of them is not missing
+inline unsigned int unphased_fixed_width_scalar(const unsigned char* g,
+                                                unsigned char* alt_counts,
+                                                size_t i0, size_t i1, size_t n,
+                                                unsigned char missing_value,
+                                                char alt_allele,
+                                                unsigned int &called) {
+  unsigned int bad = 0;
+  g += 4 * i0;
+  for (size_t i = i0; i < i1; i++, g += 4) {
+    const char a = (char) g[0];
+    const char b = (char) g[2];
+    const char sep = (char) g[1];
+    const unsigned int a_missing = (a == '.');
+    const unsigned int b_missing = (b == '.');
+    bad |= (unsigned int) ((a != '0') & (a != '1') & !a_missing) |
+      (unsigned int) ((b != '0') & (b != '1') & !b_missing) |
+      (unsigned int) ((sep != '/') & (sep != '|'));
+    // (the last genotype ends the line, which ends with '\0')
+    bad |= (unsigned int) ((i + 1 < n) && (g[3] != '\t'));
+    const unsigned int missing = a_missing | b_missing;
+    called |= !missing;
+    const unsigned char n_alt = (unsigned char) ((a == alt_allele) +
+      (b == alt_allele));
+    alt_counts[i] = missing ? missing_value : n_alt;
+  }
+  return bad;
+}
+
+/**
+ * @brief Count the alternate alleles of a line of 3-character genotypes, in
+ *   a single pass
+ * @details As phased_fixed_width(), for count_alt_alleles(): the genotypes
+ *   are stored as count_alt_alleles() would if they are all a/b or a|b with
+ *   a and b in '0', '1' or '.' (missing); otherwise it returns false, having
+ *   written some of the counts, and the line must be decoded genotype by
+ *   genotype. All these genotypes are diploid, so the ploidies (only used
+ *   for haploid genotypes) are not needed. With SSE2, blocks of 16 genotypes
+ *   without missing alleles are decoded at a time (as in
+ *   phased_fixed_width(), with either separator), and the other blocks one
+ *   genotype at a time.
+ * @param p the start of the genotypes (the 10th field)
+ * @param alt_counts the array to store the counts of the n individuals
+ * @param n the number of individuals (positive)
+ * @param missing_value the value stored for missing genotypes
+ * @param alt_allele the allele that is counted ('1', or '0' when the alleles
+ *   are swapped)
+ * @param any_called set to whether any genotype is not missing
+ * @return whether all the genotypes were stored
+ */
+inline bool unphased_fixed_width(const char* p, unsigned char* alt_counts,
+                                 size_t n, unsigned char missing_value,
+                                 char alt_allele, bool &any_called) {
+  const unsigned char* g = reinterpret_cast<const unsigned char*>(p);
+  unsigned int bad = 0;
+  unsigned int called = 0;
+  size_t i = 0;
+#ifdef __SSE2__
+  if ((alt_allele == '0') || (alt_allele == '1')) {
+    const __m128i mask = _mm_set1_epi32((int) 0xFFFEFFFEu);
+    const __m128i expected_unphased = _mm_set1_epi32(
+      (int) ((uint32_t) '0' | ((uint32_t) '/' << 8) |
+        ((uint32_t) '0' << 16) | ((uint32_t) '\t' << 24)));
+    const __m128i expected_phased = _mm_set1_epi32(
+      (int) ((uint32_t) '0' | ((uint32_t) '|' << 8) |
+        ((uint32_t) '0' << 16) | ((uint32_t) '\t' << 24)));
+    const __m128i one = _mm_set1_epi32(1);
+    // (with alt_allele '0', the count of the REF allele: 2 - the count of
+    // the ALT allele)
+    const bool count_ref = (alt_allele == '0');
+    const __m128i two = _mm_set1_epi32(2);
+    // (blocks that end before the last genotype, which has no tab)
+    for (; i + 16 < n; i += 16) {
+      const unsigned char* gi = g + 4 * i;
+      __m128i v[4];
+      __m128i ok = _mm_set1_epi32(-1);
+      for (int k = 0; k < 4; k++) {
+        v[k] = _mm_loadu_si128(reinterpret_cast<const __m128i*>(gi + 16 * k));
+        const __m128i masked = _mm_and_si128(v[k], mask);
+        ok = _mm_and_si128(ok, _mm_or_si128(
+          _mm_cmpeq_epi32(masked, expected_unphased),
+          _mm_cmpeq_epi32(masked, expected_phased)));
+      }
+      if (_mm_movemask_epi8(ok) != 0xFFFF) {
+        // (a missing genotype, or one that is not valid)
+        bad |= unphased_fixed_width_scalar(g, alt_counts, i, i + 16, n,
+                                           missing_value, alt_allele,
+                                           called);
+        continue;
+      }
+      __m128i out[4];
+      for (int k = 0; k < 4; k++) {
+        // the number of ALT alleles (the lowest bit of each allele)
+        out[k] = _mm_add_epi32(_mm_and_si128(v[k], one), _mm_and_si128(
+          _mm_srli_epi32(v[k], 16), one));
+        if (count_ref) {
+          out[k] = _mm_sub_epi32(two, out[k]);
+        }
+      }
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(alt_counts + i),
+                       sse2_pack_bytes(out[0], out[1], out[2], out[3]));
+      called = 1;
+    }
+  }
+#endif
+  bad |= unphased_fixed_width_scalar(g, alt_counts, i, n, n, missing_value,
+                                     alt_allele, called);
+  any_called = (called != 0);
+  return bad == 0;
+}
+
 /******************************************************************************/
 
 /**
@@ -352,6 +598,10 @@ inline int first_genotype(const char* line, const char* line_end,
  *   are delimited by '/' or '|' (unphased or phased), so we jump from one
  *   allele to the next, until we reach the end of the genotype section (':' or
  *   the end of the field). A genotype with any missing allele is missing.
+ *   For speed, a line whose genotypes all have 3 characters is first decoded
+ *   in a single pass (unphased_fixed_width()), and, on other lines, a
+ *   3-character genotype ("0/1", "./.") is read without looking for the end
+ *   of its field first; both give the same results as the general case.
  * @param line the line (a C string)
  * @param len the length of the line
  * @param alt_counts the array to store the counts of the n individuals
@@ -388,10 +638,64 @@ inline int count_alt_alleles(const char* line, size_t len,
   if (format_status != GENOTYPES_OK) {
     return format_status;
   }
+  // a line of 3-character genotypes (e.g. "0/1", "./."), decoded in a
+  // single pass if they are all valid diploid genotypes
+  if (is_fixed_width(p, line_end, n)) {
+    bool any_called = false;
+    if (unphased_fixed_width(p, alt_counts, n, missing_value, alt_allele,
+                             any_called)) {
+      // (all the genotypes have 2 alleles)
+      if (max_alleles < 2) {
+        max_alleles = 2;
+      }
+      if (any_called && (min_alleles > 2)) {
+        min_alleles = 2;
+      }
+      return GENOTYPES_OK;
+    }
+  }
   bool invalid = false;
   for (size_t i = 0; i < n; i++) {
     if ((p == NULL) || (p > line_end)) {
       return TOO_FEW_GENOTYPES;
+    }
+    // the usual genotype, a/b or a|b with a and b in '0', '1' or '.',
+    // followed by the end of its field (a tab, or the end of the line) or by
+    // ':' (other values of the sample), is read without looking for the end
+    // of its field first (the end of the line ends with '\0', so p[3] can be
+    // read when p + 3 is the end of the line)
+    if (line_end - p >= 3) {
+      const char a = p[0];
+      const char sep = p[1];
+      const char b = p[2];
+      const char next = p[3];
+      if (((a == '0') || (a == '1') || (a == '.')) &&
+          ((b == '0') || (b == '1') || (b == '.')) &&
+          ((sep == '/') || (sep == '|')) &&
+          ((next == '\t') || (next == ':') ||
+           ((next == '\0') && (p + 3 == line_end)))) {
+        if (max_alleles < 2) {
+          max_alleles = 2;
+        }
+        if ((a == '.') || (b == '.')) {
+          alt_counts[i] = missing_value;
+        } else {
+          if (min_alleles > 2) {
+            min_alleles = 2;
+          }
+          alt_counts[i] = (unsigned char) ((a == alt_allele) +
+            (b == alt_allele));
+        }
+        // move to the next field (with other values, after the next tab)
+        if (next == ':') {
+          const char* field_end = static_cast<const char*>(
+            std::memchr(p + 3, '\t', line_end - (p + 3)));
+          p = (field_end == NULL) ? line_end + 1 : field_end + 1;
+        } else {
+          p += 4;
+        }
+        continue;
+      }
     }
     const char* field_end = static_cast<const char*>(
       std::memchr(p, '\t', line_end - p));
@@ -455,7 +759,11 @@ inline int count_alt_alleles(const char* line, size_t len,
  *   and 1 for the alternate allele), or missing_value if any of its alleles is
  *   missing (e.g. ".|.", "0|."), or if it is a single missing allele ("."). A
  *   haploid genotype ('0' or '1', e.g. the X of a male) is stored as a
- *   homozygote (0|0 or 1|1), as PLINK stores hemizygous genotypes.
+ *   homozygote (0|0 or 1|1), as PLINK stores hemizygous genotypes. For
+ *   speed, a line whose genotypes all have 3 characters is first decoded in a
+ *   single pass (phased_fixed_width()), and, on other lines, a genotype a|b
+ *   of alleles 0 and 1 is read without looking for the end of its field
+ *   first; both give the same results as the general case.
  * @param line the line (a C string)
  * @param len the length of the line
  * @param bytes the array to store the bytes of the n individuals
@@ -485,10 +793,42 @@ inline int phased_genotype_bytes(const char* line, size_t len,
   if (format_status != GENOTYPES_OK) {
     return format_status;
   }
+  // a line of 3-character genotypes (e.g. "0|1"), decoded in a single pass
+  // if they are all phased genotypes of alleles 0 and 1 (bad_indiv is then
+  // the last individual, as below)
+  if (is_fixed_width(p, line_end, n) &&
+      phased_fixed_width(p, bytes, n, phased_lut)) {
+    bad_indiv = n - 1;
+    return GENOTYPES_OK;
+  }
   for (size_t i = 0; i < n; i++) {
     bad_indiv = i;
     if ((p == NULL) || (p > line_end)) {
       return TOO_FEW_GENOTYPES;
+    }
+    // the usual genotype, a|b with a and b in '0' or '1', followed by the
+    // end of its field (a tab, or the end of the line) or by ':' (other
+    // values of the sample), is stored without looking for the end of its
+    // field first (the end of the line ends with '\0', so p[3] can be read
+    // when p + 3 is the end of the line)
+    if ((line_end - p >= 3) && (p[1] == '|')) {
+      const unsigned int a = (unsigned int) (unsigned char) p[0] - '0';
+      const unsigned int b = (unsigned int) (unsigned char) p[2] - '0';
+      const char next = p[3];
+      if ((a <= 1) && (b <= 1) &&
+          ((next == '\t') || (next == ':') ||
+           ((next == '\0') && (p + 3 == line_end)))) {
+        bytes[i] = phased_lut[2 * a + b];
+        // move to the next field (with other values, after the next tab)
+        if (next == ':') {
+          const char* field_end = static_cast<const char*>(
+            std::memchr(p + 3, '\t', line_end - (p + 3)));
+          p = (field_end == NULL) ? line_end + 1 : field_end + 1;
+        } else {
+          p += 4;
+        }
+        continue;
+      }
     }
     const char* field_end = static_cast<const char*>(
       std::memchr(p, '\t', line_end - p));
@@ -811,21 +1151,94 @@ struct ParsedLines {
 };
 
 /**
- * @brief A writer that appends bytes to a new backing file
- * @details The file is removed if the writer is destroyed before finish()
- *   (e.g. when an error stops the parsing; see TempFileWriter in
- *   loci_sidecar.h).
+ * @brief An allocator that leaves the new elements of a vector uninitialised
+ * @details resize() then does not set the new elements to zero (a memset of
+ *   every genotype, run serially between the parallel loops of vcf_to_bk(),
+ *   which then overwrite them all). Used for the buffer of genotypes of
+ *   vcf_to_bk(), whose elements are all written before they are read.
+ */
+template <class T>
+struct uninitialised_allocator : std::allocator<T> {
+  template <class U>
+  struct rebind {
+    typedef uninitialised_allocator<U> other;
+  };
+  uninitialised_allocator() = default;
+  template <class U>
+  uninitialised_allocator(const uninitialised_allocator<U> &) {}
+  // (default initialisation, which leaves a char uninitialised)
+  template <class U>
+  void construct(U* p) {
+    ::new (static_cast<void*>(p)) U;
+  }
+  template <class U, class... Args>
+  void construct(U* p, Args &&... args) {
+    ::new (static_cast<void*>(p)) U(std::forward<Args>(args)...);
+  }
+};
+
+/**
+ * @brief A writer that appends bytes to a new backing file, in the background
+ * @details The bytes are written by a thread of their own (write_async()),
+ *   while the next chunks of the VCF are parsed: writing the genotypes
+ *   (gigabytes for a whole chromosome of a large panel, copied by the kernel
+ *   into its page cache) otherwise stopped the parsing, on all its threads.
+ *   The thread only calls fwrite() (not the R API); its errors are reported
+ *   (with stop()) by the main thread, at the next write or at finish(). The
+ *   file is removed if the writer is destroyed before finish() (e.g. when an
+ *   error stops the parsing; see TempFileWriter in loci_sidecar.h), once the
+ *   thread has finished writing.
  */
 class BkWriter : public TempFileWriter {
 public:
+  // a buffer of bytes (see uninitialised_allocator)
+  typedef std::vector<unsigned char, uninitialised_allocator<unsigned char> >
+    Buffer;
   explicit BkWriter(const std::string &filename)
-    : TempFileWriter(filename, "the backing file ") {}
-  // append the bytes of x
-  void write(const std::vector<unsigned char> &x) {
-    write_bytes(x.data(), x.size());
+    : TempFileWriter(filename, "the backing file "), write_ok(true) {}
+  ~BkWriter() {
+    join();
   }
-  // close the file, which keeps it
-  void finish() { close_file(); }
+  // append the bytes of x to the file, in the background (after the
+  // previous bytes): x is swapped with the buffer of the previous write,
+  // which is emptied (keeping its memory), so that it can be filled again
+  void write_async(Buffer &x) {
+    wait();
+    pending.swap(x);
+    x.clear();
+    if (!pending.empty()) {
+      writer_thread = std::thread(&BkWriter::write_pending, this);
+    }
+  }
+  // close the file (once its bytes are written), which keeps it
+  void finish() {
+    wait();
+    Buffer().swap(pending);
+    close_file();
+  }
+
+private:
+  Buffer pending; // the bytes being written by the thread
+  std::thread writer_thread;
+  bool write_ok; // whether the last write succeeded
+  // (run by the thread)
+  void write_pending() {
+    write_ok = (std::fwrite(pending.data(), 1, pending.size(), fp) ==
+      pending.size());
+  }
+  // wait for the thread to finish writing
+  void join() {
+    if (writer_thread.joinable()) {
+      writer_thread.join();
+    }
+  }
+  // (and stop if it could not write)
+  void wait() {
+    join();
+    if (!write_ok) {
+      Rcpp::stop("error writing " + what + filename);
+    }
+  }
 };
 
 /******************************************************************************/
@@ -988,7 +1401,9 @@ List vcf_to_bk(std::string filename, std::string bk_file,
   size_t min_alleles = SIZE_MAX;
 
   // genotypes not yet written to the backing file
-  std::vector<unsigned char> genotypes;
+  // (resize() leaves the genotypes of a new chunk uninitialised: they are
+  // all written by the parsers, or the parsing stops with an error)
+  BkWriter::Buffer genotypes;
   const size_t genotypes_flush_size = 1 << 24;
   size_t n_individuals = 0;
 
@@ -1367,10 +1782,10 @@ List vcf_to_bk(std::string filename, std::string bk_file,
     min_alleles = std::min(min_alleles, chunk_min_alleles);
     check_alleles();
     // write the genotypes to the backing file (once the value for missing
-    // genotypes is known)
+    // genotypes is known), in the background, while the next chunks are
+    // read (genotypes is then the empty buffer of the previous write)
     if (ploidy_known && (genotypes.size() >= genotypes_flush_size)) {
-      writer->write(genotypes);
-      genotypes.clear();
+      writer->write_async(genotypes);
     }
     Rcpp::checkUserInterrupt();
   }
@@ -1379,8 +1794,8 @@ List vcf_to_bk(std::string filename, std::string bk_file,
     check_alleles();
   }
   if (read_genotypes) {
-    writer->write(genotypes);
-    std::vector<unsigned char>().swap(genotypes);
+    writer->write_async(genotypes);
+    genotypes.shrink_to_fit();
     writer->finish();
   }
   if (loci_writer) {

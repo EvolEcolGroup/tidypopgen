@@ -249,6 +249,62 @@ test_that("gen_tibble(phased = TRUE) refuses genotypes that are not diploid", {
   )
 })
 
+test_that("genotypes are read alike whatever the width of their fields", {
+  # lines whose genotypes all have 3 characters are decoded in a single
+  # pass, others genotype by genotype; the second and third lines have
+  # 4 * 3 - 1 characters, as 3 genotypes of 3 characters would, but hold a
+  # haploid genotype or another value, so they are read genotype by genotype
+  vcf <- write_test_vcf(list(
+    c("0|1", "1|1", "0|0"),
+    c("0|1", "1", "0|0:5"),
+    c("1|0:5", "0|1", "1|1")
+  ))
+  expect_identical(
+    show_genotypes(read_phased(vcf)),
+    rbind(c(1, 1, 1), c(2, 2, 1), c(0, 0, 2))
+  )
+  # the same with unphased and missing genotypes
+  vcf <- write_test_vcf(list(
+    c("0/1", "1|1", "./."),
+    c("0/1", "1", "0|.:5"),
+    c("1|0:5", ".", "1/1")
+  ))
+  x <- gen_tibble(vcf, backingfile = tempfile(), quiet = TRUE)
+  expect_identical(
+    show_genotypes(x),
+    rbind(c(1, 1, 1), c(2, 2, NA), c(NA, NA, 2))
+  )
+})
+
+test_that("genotypes of many samples are decoded 16 at a time", {
+  # lines of 3-character genotypes are decoded 16 genotypes at a time (with
+  # SSE2), and the last genotypes one at a time: 40 samples
+  set.seed(1)
+  phased_gt <- c("0|0", "0|1", "1|0", "1|1")
+  genotypes <- lapply(1:3, function(i) sample(phased_gt, 40, replace = TRUE))
+  vcf <- write_test_vcf(genotypes)
+  # the haplotypes of each locus (a column), for each individual
+  allele <- function(g, k) as.integer(substr(g, k, k))
+  expected <- sapply(genotypes, function(g) {
+    as.vector(rbind(allele(g, 1), allele(g, 3)))
+  })
+  expect_identical(unname(show_haplotypes(read_phased(vcf))), expected)
+  # the same genotypes, unphased (with a phased genotype, and a missing one
+  # in the second block of 16 genotypes, decoded one at a time)
+  unphased <- lapply(genotypes, function(g) sub("|", "/", g, fixed = TRUE))
+  unphased[[2]][5] <- "1|1"
+  unphased[[3]][20] <- "./."
+  x <- gen_tibble(write_test_vcf(unphased),
+    backingfile = tempfile(), quiet = TRUE
+  )
+  dosage <- function(g) {
+    d <- (substr(g, 1, 1) == "1") + (substr(g, 3, 3) == "1")
+    d[g == "./."] <- NA
+    d
+  }
+  expect_equal(unname(show_genotypes(x)), sapply(unphased, dosage))
+})
+
 test_that("phased = TRUE is only available for vcf files with parser cpp", {
   bed_file <- system.file("extdata", "pop_a.bed", package = "tidypopgen")
   expect_error(

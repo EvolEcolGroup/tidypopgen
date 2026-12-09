@@ -13,6 +13,7 @@
 #include <cctype>
 #include <cstring>
 #include <cstdio>
+#include <cstdint>
 #include <zlib.h>
 
 using Rcpp::stop;
@@ -93,6 +94,144 @@ inline bool has_gz_magic(const std::string &filename) {
     (magic[1] == 139);
   std::fclose(f);
   return is_gz;
+}
+
+// The CRC32 of the blocks of a BGZF file is computed with PCLMULQDQ on x86
+// processors that have it (compiled with GCC or clang)
+#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__))
+#define TIDYPOPGEN_CRC32_PCLMUL 1
+#include <immintrin.h>
+#include <cpuid.h>
+#endif
+
+#ifdef TIDYPOPGEN_CRC32_PCLMUL
+/**
+ * @brief The CRC32 of gzip, with the carry-less multiplications of PCLMULQDQ
+ * @details The folding algorithm of Gopal et al. (2009), as implemented by
+ *   Intel for Chromium's zlib (crc32_simd.c, crc32_sse42_simd_()) and by the
+ *   Linux kernel (crc32-pclmul_asm.S), whose constants (for the bit-reflected
+ *   polynomial 0xEDB88320 of gzip) are used here. It computes the CRC32 of
+ *   bytes 5 to 6 times as fast as zlib 1.3.1 (which took 12% of the cycles
+ *   of reading a bgzipped VCF of phased genotypes). It is compiled for
+ *   processors with PCLMULQDQ and SSE4.1 (all x86-64 processors since about
+ *   2010), and only called on those (see crc32_has_pclmul()).
+ * @references Gopal V, Ozturk E, Guilford J, Wolrich G, Feghali W, Dixon M,
+ *   Karakoyunlu D (2009) Fast CRC computation for generic polynomials using
+ *   PCLMULQDQ instruction. Intel white paper 323102.
+ * @param buf the bytes
+ * @param len their number (a multiple of 16, at least 64)
+ * @param crc the complement of the CRC32 of the bytes before them (~0 for
+ *   none)
+ * @return the complement of the CRC32 of all the bytes
+ */
+__attribute__((target("pclmul,sse4.1")))
+inline uint32_t crc32_pclmul_fold(const unsigned char* buf, size_t len,
+                                  uint32_t crc) {
+  const __m128i k1k2 = _mm_set_epi64x(0x01c6e41596LL, 0x0154442bd4LL);
+  const __m128i k3k4 = _mm_set_epi64x(0x00ccaa009eLL, 0x01751997d0LL);
+  const __m128i k5k0 = _mm_set_epi64x(0, 0x0163cd6124LL);
+  const __m128i poly = _mm_set_epi64x(0x01f7011641LL, 0x01db710641LL);
+  __m128i x0, x1, x2, x3, x4, x5, x6, x7, x8, y5, y6, y7, y8;
+  x1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x00));
+  x2 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x10));
+  x3 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x20));
+  x4 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x30));
+  x1 = _mm_xor_si128(x1, _mm_cvtsi32_si128((int) crc));
+  x0 = k1k2;
+  buf += 64;
+  len -= 64;
+  // fold 4 x 128 bits, 64 bytes at a time
+  while (len >= 64) {
+    x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+    x6 = _mm_clmulepi64_si128(x2, x0, 0x00);
+    x7 = _mm_clmulepi64_si128(x3, x0, 0x00);
+    x8 = _mm_clmulepi64_si128(x4, x0, 0x00);
+    x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+    x2 = _mm_clmulepi64_si128(x2, x0, 0x11);
+    x3 = _mm_clmulepi64_si128(x3, x0, 0x11);
+    x4 = _mm_clmulepi64_si128(x4, x0, 0x11);
+    y5 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x00));
+    y6 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x10));
+    y7 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x20));
+    y8 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x30));
+    x1 = _mm_xor_si128(_mm_xor_si128(x1, x5), y5);
+    x2 = _mm_xor_si128(_mm_xor_si128(x2, x6), y6);
+    x3 = _mm_xor_si128(_mm_xor_si128(x3, x7), y7);
+    x4 = _mm_xor_si128(_mm_xor_si128(x4, x8), y8);
+    buf += 64;
+    len -= 64;
+  }
+  // fold them into 128 bits
+  x0 = k3k4;
+  x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+  x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+  x1 = _mm_xor_si128(_mm_xor_si128(x1, x2), x5);
+  x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+  x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+  x1 = _mm_xor_si128(_mm_xor_si128(x1, x3), x5);
+  x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+  x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+  x1 = _mm_xor_si128(_mm_xor_si128(x1, x4), x5);
+  // fold the remaining blocks of 16 bytes
+  while (len >= 16) {
+    x2 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf));
+    x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+    x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+    x1 = _mm_xor_si128(_mm_xor_si128(x1, x2), x5);
+    buf += 16;
+    len -= 16;
+  }
+  // fold 128 bits into 64
+  x2 = _mm_clmulepi64_si128(x1, x0, 0x10);
+  x3 = _mm_setr_epi32(~0, 0, ~0, 0);
+  x1 = _mm_srli_si128(x1, 8);
+  x1 = _mm_xor_si128(x1, x2);
+  x0 = k5k0;
+  x2 = _mm_srli_si128(x1, 4);
+  x1 = _mm_and_si128(x1, x3);
+  x1 = _mm_clmulepi64_si128(x1, x0, 0x00);
+  x1 = _mm_xor_si128(x1, x2);
+  // Barrett reduction to 32 bits
+  x0 = poly;
+  x2 = _mm_and_si128(x1, x3);
+  x2 = _mm_clmulepi64_si128(x2, x0, 0x10);
+  x2 = _mm_and_si128(x2, x3);
+  x2 = _mm_clmulepi64_si128(x2, x0, 0x00);
+  x1 = _mm_xor_si128(x1, x2);
+  return (uint32_t) _mm_extract_epi32(x1, 1);
+}
+
+// whether the processor has PCLMULQDQ and SSE4.1 (checked once, with the
+// CPUID instruction: bits 1 and 19 of ECX for its leaf 1)
+inline bool crc32_has_pclmul() {
+  static const bool has = []() {
+    unsigned int eax, ebx, ecx, edx;
+    if (__get_cpuid(1, &eax, &ebx, &ecx, &edx) == 0) {
+      return false;
+    }
+    return ((ecx & (1u << 1)) != 0) && ((ecx & (1u << 19)) != 0);
+  }();
+  return has;
+}
+#endif
+
+// The CRC32 (of gzip) of the len bytes of buf: with PCLMULQDQ (if the
+// processor has it) for the largest multiple of 16 bytes, and with zlib for
+// the rest (and on other processors)
+inline uint32_t crc32_fast(const unsigned char* buf, size_t len) {
+  uint32_t crc = 0;
+#ifdef TIDYPOPGEN_CRC32_PCLMUL
+  if ((len >= 64) && crc32_has_pclmul()) {
+    size_t n = len & ~(size_t) 15;
+    crc = ~crc32_pclmul_fold(buf, n, ~crc);
+    buf += n;
+    len -= n;
+  }
+#endif
+  if (len > 0) {
+    crc = (uint32_t) crc32(crc, buf, (uInt) len);
+  }
+  return crc;
 }
 
 /**
@@ -177,6 +316,8 @@ public:
     }
     size_t n_data = n_carry;
     n_carry = 0;
+    // (the incomplete line carried over has no newline)
+    newlines.clear();
     // read until the buffer holds at least one whole line (growing the
     // buffer if a line is longer than it) or the end of the file
     size_t last_newline = 0;
@@ -194,12 +335,20 @@ public:
         }
         n_data += n_read;
       }
-      // the last newline in the buffer
-      for (size_t i = n_data; i > 0; i--) {
-        if (buffer[i - 1] == '\n') {
-          last_newline = i - 1;
+      // the last newline in the buffer (with BGZF, the newlines were found
+      // while decompressing the blocks)
+      if (is_bgzf) {
+        if (!newlines.empty()) {
+          last_newline = newlines.back();
           found_newline = true;
-          break;
+        }
+      } else {
+        for (size_t i = n_data; i > 0; i--) {
+          if (buffer[i - 1] == '\n') {
+            last_newline = i - 1;
+            found_newline = true;
+            break;
+          }
         }
       }
       if (found_newline || at_eof) {
@@ -223,27 +372,34 @@ public:
       }
       buffer[n_data] = '\n';
       chunk_end = n_data + 1;
+      if (is_bgzf) {
+        newlines.push_back(n_data);
+      }
     } else {
       chunk_end = last_newline + 1;
       // keep the incomplete line for the next chunk
       carry_start = chunk_end;
       n_carry = n_data - chunk_end;
     }
-    // split the lines, ending each with '\0'
+    // split the lines, ending each with '\0' (with BGZF, at the newlines
+    // found while decompressing the blocks, all before chunk_end; otherwise
+    // looking for them here)
     char* p = &buffer[0];
-    char* end = &buffer[0] + chunk_end;
-    while (p < end) {
-      char* newline = static_cast<char*>(std::memchr(p, '\n', end - p));
-      *newline = '\0';
-      size_t len = newline - p;
-      // remove the carriage return of CRLF line endings
-      if ((len > 0) && (p[len - 1] == '\r')) {
-        len--;
-        p[len] = '\0';
+    if (is_bgzf) {
+      line_start.reserve(newlines.size());
+      line_len.reserve(newlines.size());
+      for (size_t k = 0; k < newlines.size(); k++) {
+        char* newline = &buffer[0] + newlines[k];
+        add_line(p, newline, line_start, line_len);
+        p = newline + 1;
       }
-      line_start.push_back(p);
-      line_len.push_back(len);
-      p = newline + 1;
+    } else {
+      char* end = &buffer[0] + chunk_end;
+      while (p < end) {
+        char* newline = static_cast<char*>(std::memchr(p, '\n', end - p));
+        add_line(p, newline, line_start, line_len);
+        p = newline + 1;
+      }
     }
     return true;
   }
@@ -262,6 +418,27 @@ private:
   // uncompressed data of each in the batch
   std::vector<std::vector<unsigned char> > blocks;
   std::vector<size_t> block_offset;
+  // (BGZF only) the offsets of the newlines in each block of the current
+  // batch (found by the thread that decompressed it, while the block is in
+  // its cache), and the positions in the buffer of the newlines of the
+  // chunk being read (in order)
+  std::vector<std::vector<uint32_t> > block_newlines;
+  std::vector<size_t> newlines;
+
+  // add the line from p to its newline to the lines of a chunk, ending it
+  // with '\0' (in place of the newline, and of a carriage return before it)
+  static void add_line(char* p, char* newline, std::vector<char*> &line_start,
+                       std::vector<size_t> &line_len) {
+    *newline = '\0';
+    size_t len = newline - p;
+    // remove the carriage return of CRLF line endings
+    if ((len > 0) && (p[len - 1] == '\r')) {
+      len--;
+      p[len] = '\0';
+    }
+    line_start.push_back(p);
+    line_len.push_back(len);
+  }
 
   // read the next BGZF block into block (returning false at the end of the
   // file), checking its header
@@ -292,17 +469,31 @@ private:
   // read BGZF blocks with at least min_bytes of uncompressed data (or until
   // the end of the file), and decompress them in parallel, appending them to
   // the buffer at n_data; returns the number of bytes appended.
-  // A possible speed-up, not used for now to avoid a dependency: libdeflate
-  // (https://github.com/ebiggers/libdeflate; R packages can link to the
-  // static library built by the CRAN package libdeflate, located with
-  // system.file() in a configure script) inflates BGZF blocks about 2.2
-  // times as fast as zlib, and computes their CRC32 about 3.5 times as fast
-  // (measured on a 3.4 GB VCF, in November 2026): reading a bgzipped VCF of
-  // 2.3 million variants and 56 samples would take about 3 s less on one
-  // core (16.8 s), and about 1 s less on four (12.4 s). libdeflate only
-  // decompresses whole buffers of known size, which suits BGZF blocks (their
-  // size is in their header, and the uncompressed size in their footer), but
-  // not other gzipped files, which would still be read with zlib.
+  // libdeflate (https://github.com/ebiggers/libdeflate; R packages can link
+  // to the static library built by the CRAN package libdeflate, located
+  // with system.file() in a configure script) is not used, to avoid a
+  // dependency. In November 2026 (on a 3.4 GB VCF of 2.3 million variants
+  // and 56 samples), it inflated BGZF blocks about 2.2 times as fast as
+  // zlib and computed their CRC32 about 3.5 times as fast, which would have
+  // saved about 3 s of 16.8 s on one core. Since the CRC32 is computed with
+  // PCLMULQDQ (see crc32_fast(), as libdeflate computes it), libdeflate 1.23
+  // (Ubuntu's) gave no gain on a large panel: inflating the blocks of chr19
+  // of the 1000 Genomes high-coverage panel (3202 phased samples, GT only)
+  // took 1.3% more cycles than with zlib 1.3.1 on one core (68.2e9 against
+  // 67.3e9 for the whole gen_tibble() call, laptop, December 2026), despite
+  // 36% fewer instructions. Most of such data comes from short overlapping
+  // matches ("0|0\t" repeated), which both libraries copy byte by byte.
+  // gensel (which shares this design) found two remedies, which together
+  // cut its decompression cycles by about half on the same file: libdeflate
+  // 1.27, which copies these matches a word at a time, and giving
+  // libdeflate each block's 8-byte footer and some zero padding after the
+  // deflate data (it decodes its last ~24 input bytes on a slow path, and
+  // these held a quarter of each 64 KB block of such data). zlib's slow
+  // path covers only its last 6 input bytes, so the padding does not help
+  // it. Whether to use libdeflate here is left open (December 2026).
+  // libdeflate only decompresses whole buffers of known size, which suits
+  // BGZF blocks (their size is in their header, and the uncompressed size
+  // in their footer), but not other gzipped files.
   size_t read_bgzf(size_t n_data, size_t min_bytes) {
     size_t n_blocks = 0;
     size_t total = 0;
@@ -331,8 +522,13 @@ private:
       buffer.resize(n_data + total);
     }
     // decompress the blocks (raw deflate data between the 18-byte header
-    // and the 8-byte footer, CRC32 and size), checking their CRC32
+    // and the 8-byte footer, CRC32 and size), checking their CRC32, and
+    // find the newlines of each (which a serial pass over the whole chunk
+    // would do afterwards, from memory rather than from the cache)
     std::vector<char> block_ok(n_blocks, 1);
+    if (block_newlines.size() < n_blocks) {
+      block_newlines.resize(n_blocks);
+    }
     char* out = &buffer[n_data];
 #pragma omp parallel num_threads(n_threads)
     {
@@ -359,9 +555,22 @@ private:
             continue;
           }
         }
-        uLong crc = crc32(0L, this_out, out_size);
+        uint32_t crc = crc32_fast(this_out, out_size);
         if (crc != read_le(&block[block.size() - 8], 4)) {
           block_ok[i] = 0;
+          continue;
+        }
+        // the offsets of the newlines of the block (at most 64 KB)
+        std::vector<uint32_t> &nl = block_newlines[i];
+        nl.clear();
+        const char* block_start = out + block_offset[i];
+        const char* block_end = block_start + out_size;
+        const char* q = block_start;
+        while ((q < block_end) &&
+               ((q = static_cast<const char*>(
+                 std::memchr(q, '\n', block_end - q))) != NULL)) {
+          nl.push_back((uint32_t) (q - block_start));
+          q++;
         }
       }
       if (zs_ok) {
@@ -371,6 +580,14 @@ private:
     for (size_t i = 0; i < n_blocks; i++) {
       if (!block_ok[i]) {
         stop("error decompressing the BGZF file (it may be corrupted)");
+      }
+    }
+    // the positions of the newlines in the buffer, in order
+    for (size_t i = 0; i < n_blocks; i++) {
+      const std::vector<uint32_t> &nl = block_newlines[i];
+      const size_t block_start = n_data + block_offset[i];
+      for (size_t k = 0; k < nl.size(); k++) {
+        newlines.push_back(block_start + nl[k]);
       }
     }
     return total;
