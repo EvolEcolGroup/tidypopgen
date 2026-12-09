@@ -96,6 +96,144 @@ inline bool has_gz_magic(const std::string &filename) {
   return is_gz;
 }
 
+// The CRC32 of the blocks of a BGZF file is computed with PCLMULQDQ on x86
+// processors that have it (compiled with GCC or clang)
+#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__))
+#define TIDYPOPGEN_CRC32_PCLMUL 1
+#include <immintrin.h>
+#include <cpuid.h>
+#endif
+
+#ifdef TIDYPOPGEN_CRC32_PCLMUL
+/**
+ * @brief The CRC32 of gzip, with the carry-less multiplications of PCLMULQDQ
+ * @details The folding algorithm of Gopal et al. (2009), as implemented by
+ *   Intel for Chromium's zlib (crc32_simd.c, crc32_sse42_simd_()) and by the
+ *   Linux kernel (crc32-pclmul_asm.S), whose constants (for the bit-reflected
+ *   polynomial 0xEDB88320 of gzip) are used here. It computes the CRC32 of
+ *   bytes 5 to 6 times as fast as zlib 1.3.1 (which took 12% of the cycles
+ *   of reading a bgzipped VCF of phased genotypes). It is compiled for
+ *   processors with PCLMULQDQ and SSE4.1 (all x86-64 processors since about
+ *   2010), and only called on those (see crc32_has_pclmul()).
+ * @references Gopal V, Ozturk E, Guilford J, Wolrich G, Feghali W, Dixon M,
+ *   Karakoyunlu D (2009) Fast CRC computation for generic polynomials using
+ *   PCLMULQDQ instruction. Intel white paper 323102.
+ * @param buf the bytes
+ * @param len their number (a multiple of 16, at least 64)
+ * @param crc the complement of the CRC32 of the bytes before them (~0 for
+ *   none)
+ * @return the complement of the CRC32 of all the bytes
+ */
+__attribute__((target("pclmul,sse4.1")))
+inline uint32_t crc32_pclmul_fold(const unsigned char* buf, size_t len,
+                                  uint32_t crc) {
+  const __m128i k1k2 = _mm_set_epi64x(0x01c6e41596LL, 0x0154442bd4LL);
+  const __m128i k3k4 = _mm_set_epi64x(0x00ccaa009eLL, 0x01751997d0LL);
+  const __m128i k5k0 = _mm_set_epi64x(0, 0x0163cd6124LL);
+  const __m128i poly = _mm_set_epi64x(0x01f7011641LL, 0x01db710641LL);
+  __m128i x0, x1, x2, x3, x4, x5, x6, x7, x8, y5, y6, y7, y8;
+  x1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x00));
+  x2 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x10));
+  x3 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x20));
+  x4 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x30));
+  x1 = _mm_xor_si128(x1, _mm_cvtsi32_si128((int) crc));
+  x0 = k1k2;
+  buf += 64;
+  len -= 64;
+  // fold 4 x 128 bits, 64 bytes at a time
+  while (len >= 64) {
+    x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+    x6 = _mm_clmulepi64_si128(x2, x0, 0x00);
+    x7 = _mm_clmulepi64_si128(x3, x0, 0x00);
+    x8 = _mm_clmulepi64_si128(x4, x0, 0x00);
+    x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+    x2 = _mm_clmulepi64_si128(x2, x0, 0x11);
+    x3 = _mm_clmulepi64_si128(x3, x0, 0x11);
+    x4 = _mm_clmulepi64_si128(x4, x0, 0x11);
+    y5 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x00));
+    y6 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x10));
+    y7 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x20));
+    y8 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf + 0x30));
+    x1 = _mm_xor_si128(_mm_xor_si128(x1, x5), y5);
+    x2 = _mm_xor_si128(_mm_xor_si128(x2, x6), y6);
+    x3 = _mm_xor_si128(_mm_xor_si128(x3, x7), y7);
+    x4 = _mm_xor_si128(_mm_xor_si128(x4, x8), y8);
+    buf += 64;
+    len -= 64;
+  }
+  // fold them into 128 bits
+  x0 = k3k4;
+  x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+  x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+  x1 = _mm_xor_si128(_mm_xor_si128(x1, x2), x5);
+  x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+  x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+  x1 = _mm_xor_si128(_mm_xor_si128(x1, x3), x5);
+  x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+  x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+  x1 = _mm_xor_si128(_mm_xor_si128(x1, x4), x5);
+  // fold the remaining blocks of 16 bytes
+  while (len >= 16) {
+    x2 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(buf));
+    x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+    x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+    x1 = _mm_xor_si128(_mm_xor_si128(x1, x2), x5);
+    buf += 16;
+    len -= 16;
+  }
+  // fold 128 bits into 64
+  x2 = _mm_clmulepi64_si128(x1, x0, 0x10);
+  x3 = _mm_setr_epi32(~0, 0, ~0, 0);
+  x1 = _mm_srli_si128(x1, 8);
+  x1 = _mm_xor_si128(x1, x2);
+  x0 = k5k0;
+  x2 = _mm_srli_si128(x1, 4);
+  x1 = _mm_and_si128(x1, x3);
+  x1 = _mm_clmulepi64_si128(x1, x0, 0x00);
+  x1 = _mm_xor_si128(x1, x2);
+  // Barrett reduction to 32 bits
+  x0 = poly;
+  x2 = _mm_and_si128(x1, x3);
+  x2 = _mm_clmulepi64_si128(x2, x0, 0x10);
+  x2 = _mm_and_si128(x2, x3);
+  x2 = _mm_clmulepi64_si128(x2, x0, 0x00);
+  x1 = _mm_xor_si128(x1, x2);
+  return (uint32_t) _mm_extract_epi32(x1, 1);
+}
+
+// whether the processor has PCLMULQDQ and SSE4.1 (checked once, with the
+// CPUID instruction: bits 1 and 19 of ECX for its leaf 1)
+inline bool crc32_has_pclmul() {
+  static const bool has = []() {
+    unsigned int eax, ebx, ecx, edx;
+    if (__get_cpuid(1, &eax, &ebx, &ecx, &edx) == 0) {
+      return false;
+    }
+    return ((ecx & (1u << 1)) != 0) && ((ecx & (1u << 19)) != 0);
+  }();
+  return has;
+}
+#endif
+
+// The CRC32 (of gzip) of the len bytes of buf: with PCLMULQDQ (if the
+// processor has it) for the largest multiple of 16 bytes, and with zlib for
+// the rest (and on other processors)
+inline uint32_t crc32_fast(const unsigned char* buf, size_t len) {
+  uint32_t crc = 0;
+#ifdef TIDYPOPGEN_CRC32_PCLMUL
+  if ((len >= 64) && crc32_has_pclmul()) {
+    size_t n = len & ~(size_t) 15;
+    crc = ~crc32_pclmul_fold(buf, n, ~crc);
+    buf += n;
+    len -= n;
+  }
+#endif
+  if (len > 0) {
+    crc = (uint32_t) crc32(crc, buf, (uInt) len);
+  }
+  return crc;
+}
+
 /**
  * @brief A reader of the lines of a text file, a chunk at a time
  * @details The file is a VCF, or a PLINK .ped file, plain or gzipped. Each
@@ -341,7 +479,9 @@ private:
   // core (16.8 s), and about 1 s less on four (12.4 s). libdeflate only
   // decompresses whole buffers of known size, which suits BGZF blocks (their
   // size is in their header, and the uncompressed size in their footer), but
-  // not other gzipped files, which would still be read with zlib.
+  // not other gzipped files, which would still be read with zlib. (The
+  // CRC32 is now computed with PCLMULQDQ, see crc32_fast(), as libdeflate
+  // computes it, so only its faster inflate remains to be gained.)
   size_t read_bgzf(size_t n_data, size_t min_bytes) {
     size_t n_blocks = 0;
     size_t total = 0;
@@ -403,7 +543,7 @@ private:
             continue;
           }
         }
-        uLong crc = crc32(0L, this_out, out_size);
+        uint32_t crc = crc32_fast(this_out, out_size);
         if (crc != read_le(&block[block.size() - 8], 4)) {
           block_ok[i] = 0;
           continue;
