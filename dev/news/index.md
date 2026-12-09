@@ -364,6 +364,10 @@
 
 ### Bug fixes
 
+- [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md):
+  fix genetic distances of `.bim`, `.map` and `.snp` files read one unit
+  in the last place off (about 0.03% of an interpolated map); they now
+  match those read by PLINK and selscan
 - [`bootstrap_pairwise_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/bootstrap_sfs.md)
   and
   [`bootstrap_nwise_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/bootstrap_sfs.md):
