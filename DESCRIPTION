@@ -99,6 +99,7 @@ LinkingTo:
     Rcpp,
     RcppEigen,
     bigstatsr,
+    libdeflate,
     rmio
 LazyData: true
 Config/Needs/website: rmarkdown

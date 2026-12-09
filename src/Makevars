@@ -1,5 +1,6 @@
 
-PKG_LIBS = $(SHLIB_OPENMP_CXXFLAGS) $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS) -lz
+LIBDEFLATE_LIB = "`\"${R_HOME}/bin${R_ARCH_BIN}/Rscript\" -e 'cat(system.file("lib", Sys.info()[["machine"]], "libdeflate.a", package = "libdeflate", mustWork = TRUE))'`"
+PKG_LIBS = $(LIBDEFLATE_LIB) $(SHLIB_OPENMP_CXXFLAGS) $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS) -lz
 # Eigen's matrix products run on the thread that calls them, inside the
 # package's own OpenMP regions: otherwise Eigen runs large products on
 # threads of its own when called outside an active parallel region (e.g.
