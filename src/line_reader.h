@@ -13,6 +13,7 @@
 #include <cctype>
 #include <cstring>
 #include <cstdio>
+#include <cstdint>
 #include <zlib.h>
 
 using Rcpp::stop;
@@ -177,6 +178,8 @@ public:
     }
     size_t n_data = n_carry;
     n_carry = 0;
+    // (the incomplete line carried over has no newline)
+    newlines.clear();
     // read until the buffer holds at least one whole line (growing the
     // buffer if a line is longer than it) or the end of the file
     size_t last_newline = 0;
@@ -194,12 +197,20 @@ public:
         }
         n_data += n_read;
       }
-      // the last newline in the buffer
-      for (size_t i = n_data; i > 0; i--) {
-        if (buffer[i - 1] == '\n') {
-          last_newline = i - 1;
+      // the last newline in the buffer (with BGZF, the newlines were found
+      // while decompressing the blocks)
+      if (is_bgzf) {
+        if (!newlines.empty()) {
+          last_newline = newlines.back();
           found_newline = true;
-          break;
+        }
+      } else {
+        for (size_t i = n_data; i > 0; i--) {
+          if (buffer[i - 1] == '\n') {
+            last_newline = i - 1;
+            found_newline = true;
+            break;
+          }
         }
       }
       if (found_newline || at_eof) {
@@ -223,27 +234,34 @@ public:
       }
       buffer[n_data] = '\n';
       chunk_end = n_data + 1;
+      if (is_bgzf) {
+        newlines.push_back(n_data);
+      }
     } else {
       chunk_end = last_newline + 1;
       // keep the incomplete line for the next chunk
       carry_start = chunk_end;
       n_carry = n_data - chunk_end;
     }
-    // split the lines, ending each with '\0'
+    // split the lines, ending each with '\0' (with BGZF, at the newlines
+    // found while decompressing the blocks, all before chunk_end; otherwise
+    // looking for them here)
     char* p = &buffer[0];
-    char* end = &buffer[0] + chunk_end;
-    while (p < end) {
-      char* newline = static_cast<char*>(std::memchr(p, '\n', end - p));
-      *newline = '\0';
-      size_t len = newline - p;
-      // remove the carriage return of CRLF line endings
-      if ((len > 0) && (p[len - 1] == '\r')) {
-        len--;
-        p[len] = '\0';
+    if (is_bgzf) {
+      line_start.reserve(newlines.size());
+      line_len.reserve(newlines.size());
+      for (size_t k = 0; k < newlines.size(); k++) {
+        char* newline = &buffer[0] + newlines[k];
+        add_line(p, newline, line_start, line_len);
+        p = newline + 1;
       }
-      line_start.push_back(p);
-      line_len.push_back(len);
-      p = newline + 1;
+    } else {
+      char* end = &buffer[0] + chunk_end;
+      while (p < end) {
+        char* newline = static_cast<char*>(std::memchr(p, '\n', end - p));
+        add_line(p, newline, line_start, line_len);
+        p = newline + 1;
+      }
     }
     return true;
   }
@@ -262,6 +280,27 @@ private:
   // uncompressed data of each in the batch
   std::vector<std::vector<unsigned char> > blocks;
   std::vector<size_t> block_offset;
+  // (BGZF only) the offsets of the newlines in each block of the current
+  // batch (found by the thread that decompressed it, while the block is in
+  // its cache), and the positions in the buffer of the newlines of the
+  // chunk being read (in order)
+  std::vector<std::vector<uint32_t> > block_newlines;
+  std::vector<size_t> newlines;
+
+  // add the line from p to its newline to the lines of a chunk, ending it
+  // with '\0' (in place of the newline, and of a carriage return before it)
+  static void add_line(char* p, char* newline, std::vector<char*> &line_start,
+                       std::vector<size_t> &line_len) {
+    *newline = '\0';
+    size_t len = newline - p;
+    // remove the carriage return of CRLF line endings
+    if ((len > 0) && (p[len - 1] == '\r')) {
+      len--;
+      p[len] = '\0';
+    }
+    line_start.push_back(p);
+    line_len.push_back(len);
+  }
 
   // read the next BGZF block into block (returning false at the end of the
   // file), checking its header
@@ -331,8 +370,13 @@ private:
       buffer.resize(n_data + total);
     }
     // decompress the blocks (raw deflate data between the 18-byte header
-    // and the 8-byte footer, CRC32 and size), checking their CRC32
+    // and the 8-byte footer, CRC32 and size), checking their CRC32, and
+    // find the newlines of each (which a serial pass over the whole chunk
+    // would do afterwards, from memory rather than from the cache)
     std::vector<char> block_ok(n_blocks, 1);
+    if (block_newlines.size() < n_blocks) {
+      block_newlines.resize(n_blocks);
+    }
     char* out = &buffer[n_data];
 #pragma omp parallel num_threads(n_threads)
     {
@@ -362,6 +406,19 @@ private:
         uLong crc = crc32(0L, this_out, out_size);
         if (crc != read_le(&block[block.size() - 8], 4)) {
           block_ok[i] = 0;
+          continue;
+        }
+        // the offsets of the newlines of the block (at most 64 KB)
+        std::vector<uint32_t> &nl = block_newlines[i];
+        nl.clear();
+        const char* block_start = out + block_offset[i];
+        const char* block_end = block_start + out_size;
+        const char* q = block_start;
+        while ((q < block_end) &&
+               ((q = static_cast<const char*>(
+                 std::memchr(q, '\n', block_end - q))) != NULL)) {
+          nl.push_back((uint32_t) (q - block_start));
+          q++;
         }
       }
       if (zs_ok) {
@@ -371,6 +428,14 @@ private:
     for (size_t i = 0; i < n_blocks; i++) {
       if (!block_ok[i]) {
         stop("error decompressing the BGZF file (it may be corrupted)");
+      }
+    }
+    // the positions of the newlines in the buffer, in order
+    for (size_t i = 0; i < n_blocks; i++) {
+      const std::vector<uint32_t> &nl = block_newlines[i];
+      const size_t block_start = n_data + block_offset[i];
+      for (size_t k = 0; k < nl.size(); k++) {
+        newlines.push_back(block_start + nl[k]);
       }
     }
     return total;
