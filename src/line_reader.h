@@ -476,13 +476,21 @@ private:
   // and 56 samples), it inflated BGZF blocks about 2.2 times as fast as
   // zlib and computed their CRC32 about 3.5 times as fast, which would have
   // saved about 3 s of 16.8 s on one core. Since the CRC32 is computed with
-  // PCLMULQDQ (see crc32_fast(), as libdeflate computes it), it gave no
-  // gain on a large panel: inflating the blocks of chr19 of the 1000 Genomes
-  // high-coverage panel (3202 phased samples, GT only) with libdeflate took
-  // 1.3% more cycles than with zlib 1.3.1 on one core (68.2e9 against
+  // PCLMULQDQ (see crc32_fast(), as libdeflate computes it), libdeflate 1.23
+  // (Ubuntu's) gave no gain on a large panel: inflating the blocks of chr19
+  // of the 1000 Genomes high-coverage panel (3202 phased samples, GT only)
+  // took 1.3% more cycles than with zlib 1.3.1 on one core (68.2e9 against
   // 67.3e9 for the whole gen_tibble() call, laptop, December 2026), despite
   // 36% fewer instructions. Most of such data comes from short overlapping
   // matches ("0|0\t" repeated), which both libraries copy byte by byte.
+  // gensel (which shares this design) found two remedies, which together
+  // cut its decompression cycles by about half on the same file: libdeflate
+  // 1.27, which copies these matches a word at a time, and giving
+  // libdeflate each block's 8-byte footer and some zero padding after the
+  // deflate data (it decodes its last ~24 input bytes on a slow path, and
+  // these held a quarter of each 64 KB block of such data). zlib's slow
+  // path covers only its last 6 input bytes, so the padding does not help
+  // it. Whether to use libdeflate here is left open (December 2026).
   // libdeflate only decompresses whole buffers of known size, which suits
   // BGZF blocks (their size is in their header, and the uncompressed size
   // in their footer), but not other gzipped files.
