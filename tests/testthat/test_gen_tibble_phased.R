@@ -289,6 +289,38 @@ test_that("genotypes of many samples are decoded 16 at a time", {
     as.vector(rbind(allele(g, 1), allele(g, 3)))
   })
   expect_identical(unname(show_haplotypes(read_phased(vcf))), expected)
+  # an unphased or missing genotype in any 16-genotype block falls back to
+  # per-sample decoding (catching errors and keeping exact bytes)
+  bad_block1 <- genotypes
+  bad_block1[[2]][5] <- "0/1"
+  expect_error(
+    read_phased(write_test_vcf(bad_block1)),
+    "individual s5 at locus 1:200 is unphased"
+  )
+  bad_block2 <- genotypes
+  bad_block2[[2]][22] <- "1/0"
+  expect_error(
+    read_phased(write_test_vcf(bad_block2)),
+    "individual s22 at locus 1:200 is unphased"
+  )
+  miss_block2 <- genotypes
+  miss_block2[[2]][22] <- ".|."
+  expected_miss <- expected
+  expected_miss[c(43, 44), 2] <- NA_integer_
+  expect_identical(
+    unname(show_haplotypes(read_phased(write_test_vcf(miss_block2)))),
+    expected_miss
+  )
+  # non-standard phased_lut exercises the general SSE2 lookup path
+  custom_lut <- c(10L, 11L, 12L, 13L)
+  bk_custom <- tempfile(fileext = ".bk")
+  on.exit(unlink(bk_custom), add = TRUE)
+  vcf_to_bk(vcf, bk_file = bk_custom, phased_lut = custom_lut)
+  got_bytes <- as.integer(readBin(bk_custom, "raw", n = 40 * 3))
+  exp_bytes <- as.integer(unlist(lapply(genotypes, function(g) {
+    custom_lut[1L + 2L * allele(g, 1) + allele(g, 3)]
+  })))
+  expect_identical(got_bytes, exp_bytes)
   # the same genotypes, unphased (with a phased genotype, and a missing one
   # in the second block of 16 genotypes, decoded one at a time)
   unphased <- lapply(genotypes, function(g) sub("|", "/", g, fixed = TRUE))

@@ -1,6 +1,6 @@
 Package: tidypopgen
 Title: Tidy Population Genetics
-Version: 1.1.0.9026
+Version: 1.1.0.9027
 Authors@R: 
     c(person("Evie", "Carter", role = c("aut")),
     person("Eirlys", "Tysall", role = c("aut")),
@@ -99,6 +99,7 @@ LinkingTo:
     Rcpp,
     RcppEigen,
     bigstatsr,
+    libdeflate,
     rmio
 LazyData: true
 Config/Needs/website: rmarkdown

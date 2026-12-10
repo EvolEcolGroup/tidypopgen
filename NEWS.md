@@ -25,7 +25,8 @@
   `include_global = TRUE` on datasets with millions of loci
 * the cpp VCF reader (`gen_tibble()`, `gt_merge_vcfs()`, `gt_concat_vcfs()`)
   is faster: `gen_tibble()` reads a bgzipped panel with GT only more than
-  twice as fast, on one core or many
+  twice as fast, on one core or many, decompresses BGZF blocks with
+  `libdeflate`, and scales chunks with sample count for very large cohorts
 * `gt_pcadapt()` speeds up the robust Mahalanobis distance reweighting,
   genomic control, and OGK scale passes on large datasets with millions of
   loci
