@@ -53,6 +53,7 @@ They were in `data-raw/dev_notes/` until 19 Nov 2026. Start with
 | `bed_reader.md` | Where `gen_tibble()` spends its time on large PLINK filesets (the baboon file: 486 x 91M loci), and a parallel `.bed` reader with size and magic checks (branch `bed_reader`: 1.5x on the `.bed` step with 8 cores on an SSD, none from an HDD). Scripts and logs in `bed_reader/`. |
 | `tgeno_reader.md` | Reading the TGENO layout of packedancestrymap files (individual-major, as in the AADR) and GENO with the same checks and `n_cores`: the format (from EIGENSOFT's `geno.c`), the transposition in 64-bit words, and timings on a 1.5 GB AADR-like file. Scripts and logs in `tgeno_reader/`. |
 | `gt_save_speed.md` | Saving and loading *.gt* files with tens of millions of loci: the allele strings cost most; a prototype saving them as codes (4.2x faster loading, 2.9x saving on 91M loci) was not adopted, and is kept as a patch in `gt_save_speed/`. |
+| `alleles_as_factors.md` | The alleles of the loci table as factors with shared, canonical levels (A, C, G, T first), by default (Dec 2026): design, the helpers in `R/loci_alleles.R`, the upgrade of old objects in `gt_load()`, compatibility of new *.gt* files with older versions, and timings on a synthetic 10M-locus dataset. |
 | `article_timings_speed_vs_big_data_article.md` | Timings of the big data article before and after the speed work. |
 
 ## Features and releases

@@ -81,6 +81,11 @@ To reproduce: `dev_notes/bed_reader/scripts/gt_setup.R <lib> <bed>
 
 ## Open questions
 
+- **Superseded in part (December 2026):** the alleles are now factors in
+  memory, and so in the *.gt* file (`alleles_as_factors.md`), which gives
+  most of the gains of the codes measured here ("with factor alleles, 6.9
+  and 3.3 s"), without the patch.
+
 - **If it is ever revived:** *.gt* files saved with it can not be loaded by
   older versions (they stop with an error when they use the alleles), so it
   is best done with a new minor version. Apply the patch, then NEWS (the

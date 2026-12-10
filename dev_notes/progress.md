@@ -4,6 +4,25 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-10 (cloud session): alleles of the loci table as factors
+
+- **Done:** `allele_ref` and `allele_alt` are factors with shared, canonical
+  levels (A, C, G, T, then others in C-locale order) by default; validated
+  loci tables and `gt_load()` (old *.gt* files) give them, and the internal
+  code also accepts character alleles (the request was to explore it as the
+  default, upgrading old objects on load).
+- **Where:** branch `ccr-41a73d03-u76yrv` (from `dev` at `cc72855`), version
+  1.1.0.9028, no PR yet.
+- **Result:** on a synthetic 10M-locus bed with integer names (-O2, A B B A A
+  B, 4-core cloud container): `gt_load()` 3.9x and `gt_save()` 2.3x faster,
+  loci table 25% smaller, `gen_tibble()` 1.46x and `rbind()` 1.5x faster
+  (both save a *.gt*), identical outputs. Full suite: 0 failures.
+- **Decisions:** for the maintainers: keep factors in the *.gt* file (older versions'
+  `rbind()` then drops loci with a missing allele) or save characters; a new
+  minor version if kept. Shared canonical levels, the helpers (Claude).
+- **Notes changed:** `alleles_as_factors.md` (new), `README.md`,
+  `gt_save_speed.md`, `speed_review_2026-11.md`.
+
 ## 2026-12-07 (manica01): `gt_pseudohaploid()` tests all the loci
 
 - **Done:** `gt_pseudohaploid()` tests all the autosomal loci by default
