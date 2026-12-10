@@ -1097,6 +1097,31 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// encode_strings_cpp
+List encode_strings_cpp(const List& columns);
+RcppExport SEXP _tidypopgen_encode_strings_cpp(SEXP columnsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const List& >::type columns(columnsSEXP);
+    rcpp_result_gen = Rcpp::wrap(encode_strings_cpp(columns));
+    return rcpp_result_gen;
+END_RCPP
+}
+// remap_allele_codes_cpp
+SEXP remap_allele_codes_cpp(SEXP codes, const IntegerVector& lut, Nullable<CharacterVector> levels, bool in_place);
+RcppExport SEXP _tidypopgen_remap_allele_codes_cpp(SEXP codesSEXP, SEXP lutSEXP, SEXP levelsSEXP, SEXP in_placeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type codes(codesSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type lut(lutSEXP);
+    Rcpp::traits::input_parameter< Nullable<CharacterVector> >::type levels(levelsSEXP);
+    Rcpp::traits::input_parameter< bool >::type in_place(in_placeSEXP);
+    rcpp_result_gen = Rcpp::wrap(remap_allele_codes_cpp(codes, lut, levels, in_place));
+    return rcpp_result_gen;
+END_RCPP
+}
 // tajimas_d_window_sums_cpp
 List tajimas_d_window_sums_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool is_pseudohaploid, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, int ncores, int block_size);
 RcppExport SEXP _tidypopgen_tajimas_d_window_sums_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP is_pseudohaploidSEXP, SEXP locus_firstSEXP, SEXP locus_lastSEXP, SEXP n_windowsSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP) {
@@ -1425,6 +1450,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_chromosome_name_candidates_cpp", (DL_FUNC) &_tidypopgen_chromosome_name_candidates_cpp, 3},
     {"_tidypopgen_autosomal_filter_cpp", (DL_FUNC) &_tidypopgen_autosomal_filter_cpp, 9},
     {"_tidypopgen_slice_loci_cols_cpp", (DL_FUNC) &_tidypopgen_slice_loci_cols_cpp, 5},
+    {"_tidypopgen_encode_strings_cpp", (DL_FUNC) &_tidypopgen_encode_strings_cpp, 1},
+    {"_tidypopgen_remap_allele_codes_cpp", (DL_FUNC) &_tidypopgen_remap_allele_codes_cpp, 4},
     {"_tidypopgen_tajimas_d_window_sums_cpp", (DL_FUNC) &_tidypopgen_tajimas_d_window_sums_cpp, 12},
     {"_tidypopgen_tajimas_d_windows_stat_cpp", (DL_FUNC) &_tidypopgen_tajimas_d_windows_stat_cpp, 12},
     {"_tidypopgen_jackknife_tajimas_d_cpp", (DL_FUNC) &_tidypopgen_jackknife_tajimas_d_cpp, 6},

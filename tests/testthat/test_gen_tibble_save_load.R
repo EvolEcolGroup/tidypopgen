@@ -67,24 +67,24 @@ test_that("save and load gt", {
   expect_identical(
     show_loci(new_test_gt$genotypes) %>%
       select(-big_index, -chromosome),
-    as_tibble(test_loci[, c(
+    loci_alleles_as_factors(as_tibble(test_loci[, c(
       "name",
       "position",
       "genetic_dist",
       "allele_ref",
       "allele_alt"
-    )])
+    )]))
   ) # nolint
   expect_identical(
     show_loci(test_gt$genotypes) %>%
       select(c(-big_index, -chromosome)),
-    as_tibble(test_loci[, c(
+    loci_alleles_as_factors(as_tibble(test_loci[, c(
       "name",
       "position",
       "genetic_dist",
       "allele_ref",
       "allele_alt"
-    )])
+    )]))
   ) # nolint
 
   # now remove the tibble
@@ -136,23 +136,23 @@ test_that("save and load gt", {
   expect_identical(
     show_loci(new_test_gt2$genotypes) %>%
       select(-big_index, -chromosome),
-    as_tibble(test_loci[, c(
+    loci_alleles_as_factors(as_tibble(test_loci[, c(
       "name",
       "position",
       "genetic_dist",
       "allele_ref",
       "allele_alt"
-    )])
+    )]))
   ) # nolint
   expect_identical(
     show_loci(test_gt$genotypes) %>% select(-big_index, -chromosome),
-    as_tibble(test_loci[, c(
+    loci_alleles_as_factors(as_tibble(test_loci[, c(
       "name",
       "position",
       "genetic_dist",
       "allele_ref",
       "allele_alt"
-    )])
+    )]))
   ) # nolint
 })
 
@@ -205,6 +205,12 @@ test_that("old bigsnp gen_tibbles can be loaded", {
   )
   example_gt <- load_example_gt("gen_tbl")
   expect_true(all.equal(test_gt, example_gt, check.attributes = FALSE))
+  # the character alleles of the old gen_tibble are now factors
+  expect_type(show_loci(readRDS(gt_path))$allele_ref, "character")
+  expect_identical(
+    show_loci(test_gt)[c("allele_ref", "allele_alt")],
+    show_loci(example_gt)[c("allele_ref", "allele_alt")]
+  )
   # check we have fbm_ploidy
   expect_equal(indiv_ploidy(example_gt), indiv_ploidy(test_gt))
   expect_true(length(indiv_ploidy(test_gt)) == nrow(test_gt))

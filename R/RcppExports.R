@@ -269,6 +269,14 @@ slice_loci_cols_cpp <- function(cols, col_kind, idx_sexp, keep_start = 1L, keep_
     .Call(`_tidypopgen_slice_loci_cols_cpp`, cols, col_kind, idx_sexp, keep_start, keep_len)
 }
 
+encode_strings_cpp <- function(columns) {
+    .Call(`_tidypopgen_encode_strings_cpp`, columns)
+}
+
+remap_allele_codes_cpp <- function(codes, lut, levels = NULL, in_place = FALSE) {
+    .Call(`_tidypopgen_remap_allele_codes_cpp`, codes, lut, levels, in_place)
+}
+
 tajimas_d_window_sums_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, locus_first, locus_last, n_windows, ncores, block_size) {
     .Call(`_tidypopgen_tajimas_d_window_sums_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, locus_first, locus_last, n_windows, ncores, block_size)
 }

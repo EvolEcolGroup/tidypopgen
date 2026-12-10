@@ -43,13 +43,13 @@ test_that("create gen_tibble from dfs", {
   expect_identical(
     show_loci(test_gt$genotypes) %>%
       select(c(-big_index, -chromosome)),
-    as_tibble(test_loci[, c(
+    loci_alleles_as_factors(as_tibble(test_loci[, c(
       "name",
       "position",
       "genetic_dist",
       "allele_ref",
       "allele_alt"
-    )])
+    )]))
   )
   # example of dropping the genotypes, leading to a change in class
   test_drop <- test_gt %>% select(-genotypes)
@@ -215,8 +215,10 @@ test_that("loci_from_bim reads loci names and alleles as characters", {
   writeLines(c("1\t001\t0\t100\tT\tA", "2\t002\t0.5\t200\tT\tC"), bim_file)
   loci <- loci_from_bim(bim_file)
   expect_equal(loci$name, c("001", "002"))
-  expect_equal(loci$allele_alt, c("T", "T"))
-  expect_equal(loci$allele_ref, c("A", "C"))
+  # (the alleles are factors, see R/loci_alleles.R)
+  expect_equal(as.character(loci$allele_alt), c("T", "T"))
+  expect_equal(as.character(loci$allele_ref), c("A", "C"))
+  expect_true(.is_allele_factor(loci$allele_ref))
   expect_equal(loci$chromosome, factor(c(1, 2)))
   expect_equal(loci$position, c(100L, 200L))
   expect_equal(loci$genetic_dist, c(0, 0.5))
@@ -352,8 +354,8 @@ test_that("0 is always a missing genotype in ped files", {
     missing_alleles = "N",
     quiet = TRUE
   )
-  expect_equal(show_loci(ped_n_gt)$allele_ref, c("A", "A"))
-  expect_equal(show_loci(ped_n_gt)$allele_alt, c("G", "C"))
+  expect_equal(as.character(show_loci(ped_n_gt)$allele_ref), c("A", "A"))
+  expect_equal(as.character(show_loci(ped_n_gt)$allele_alt), c("G", "C"))
   expect_equal(show_genotypes(ped_n_gt)[, 1], c(NA, 0, 1))
   expect_identical(show_genotypes(ped_n_gt), show_genotypes(ped_gt))
   expect_identical(show_loci(ped_n_gt), show_loci(ped_gt))
@@ -416,8 +418,8 @@ test_that("ped files: allele coding, missing and multi-allelic loci", {
   )
   expect_equal(ped_gt$id, paste0("i", 1:4))
   loci <- show_loci(ped_gt)
-  expect_equal(loci$allele_ref, c("A", "C", NA, "G", "A"))
-  expect_equal(loci$allele_alt, c("G", "A", NA, NA, "G"))
+  expect_equal(as.character(loci$allele_ref), c("A", "C", NA, "G", "A"))
+  expect_equal(as.character(loci$allele_alt), c("G", "A", NA, NA, "G"))
   geno <- show_genotypes(ped_gt)
   expect_equal(geno[, 1], c(0, 2, 1, 2))
   # "A T" (after C and A) makes the locus multi-allelic
@@ -474,8 +476,8 @@ test_that("ped files: a third allele in either position is multi-allelic", {
     ped_geno <- show_genotypes(ped_gt)
     expect_true(all(is.na(ped_geno[, multi])))
     expect_true(all(ped_geno[, -multi] == 1))
-    expect_equal(show_loci(ped_gt)$allele_ref, rep("A", n_loci))
-    expect_equal(show_loci(ped_gt)$allele_alt, rep("G", n_loci))
+    expect_equal(as.character(show_loci(ped_gt)$allele_ref), rep("A", n_loci))
+    expect_equal(as.character(show_loci(ped_gt)$allele_alt), rep("G", n_loci))
   }
 })
 
@@ -500,8 +502,8 @@ test_that("ped files: alleles and missing values longer than one character", {
       n_cores = n_cores,
       quiet = TRUE
     )
-    expect_equal(show_loci(ped_gt)$allele_ref, c("AT", "G"))
-    expect_equal(show_loci(ped_gt)$allele_alt, c("A", NA))
+    expect_equal(as.character(show_loci(ped_gt)$allele_ref), c("AT", "G"))
+    expect_equal(as.character(show_loci(ped_gt)$allele_alt), c("A", NA))
     # "G NN" counts as "G G"
     expect_equal(show_genotypes(ped_gt)[, 1], c(0, 1, 2))
     expect_equal(show_genotypes(ped_gt)[, 2], c(0, NA, 0))

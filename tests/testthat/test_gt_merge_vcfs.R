@@ -33,7 +33,7 @@ test_that("gt_merge_vcfs keeps the intersection or the union of the sites", {
   )
   expect_identical(merged$id, c("a", "b", "c"))
   expect_identical(show_loci(merged)$name, c("s2", "s3"))
-  expect_identical(show_loci(merged)$allele_alt, c("T", "G"))
+  expect_identical(as.character(show_loci(merged)$allele_alt), c("T", "G"))
   expect_equal(
     show_genotypes(merged),
     cbind(c(0, 1, 1), c(2, NA, 0))
@@ -92,7 +92,7 @@ test_that("gt_merge_vcfs keeps the intersection or the union of the sites", {
     show_loci(merged)$position,
     c(100L, 100L, 200L, 300L, 400L, 50L)
   )
-  expect_identical(show_loci(merged)$allele_alt[1:2], c("C", "G"))
+  expect_identical(as.character(show_loci(merged)$allele_alt[1:2]), c("C", "G"))
   expect_equal(
     show_genotypes(merged)[, 1:2],
     cbind(c(1, 2, NA), c(NA, NA, 2))
@@ -421,7 +421,7 @@ test_that("gt_merge_vcfs keeps loci at the same position in a file apart", {
   )
   # the locus of file b is merged with the line with the same ALT allele
   expect_identical(show_loci(merged)$name, c("m2", "s2"))
-  expect_identical(show_loci(merged)$allele_alt, c("G", "T"))
+  expect_identical(as.character(show_loci(merged)$allele_alt), c("G", "T"))
   expect_equal(show_genotypes(merged), rbind(c(0, 2), c(2, 1)))
   # the same, with the split site in the later file: its line with the same
   # ALT allele is merged first, so that its other lines do not make the site
@@ -465,7 +465,7 @@ test_that("gt_merge_vcfs keeps loci at the same position in a file apart", {
     "duplicated loci"
   )
   expect_identical(show_loci(merged)$name, c("mono", "c1", "s2"))
-  expect_identical(show_loci(merged)$allele_alt, c("G", "C", "T"))
+  expect_identical(as.character(show_loci(merged)$allele_alt), c("G", "C", "T"))
   expect_equal(show_genotypes(merged), rbind(c(0, 2, 1), c(0, 1, 2)))
 })
 

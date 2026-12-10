@@ -47,9 +47,12 @@ This is illustrated in the diagram below. Here, we can see the gen_tibble object
 The `loci` tibble includes columns `big_index` for the index in the File-Backed Matrix (or FBM),
 `name` for the locus name (a `character`, which must be unique), `chromosome` for the chromosome (a factor), `position` for the position on the chromosome (an `integer`, if known, 
 otherwise set to `NA`), `genetic_dist` for the genetic distance on the chromosome
-(`numeric`, if known, else set to 0), `allele_ref` for the the reference allele (a `character`),
-and `allele_alt` for the alternate allele (a `character`, which can be `0` for
-monomorphic loci, following the same convention as plink). Additional individual metadata can be stored as columns in
+(`numeric`, if known, else set to 0), `allele_ref` for the the reference allele,
+and `allele_alt` for the alternate allele (which is missing, `NA`, for
+monomorphic loci whose alternate allele is `0` in plink files). The two allele
+columns are factors with the same levels (A, C, G and T, followed by any other
+allele in the data), which take half the memory of character vectors (see
+`?show_loci`). Additional individual metadata can be stored as columns in
 the main `gen_tbl`, whilst additional loci information (such as the position in 
 centimorgans) can be added as columns in the `loci` attribute table.
 

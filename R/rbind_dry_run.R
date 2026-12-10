@@ -229,7 +229,7 @@ chromosome_codes <- function(chromosome) {
 dry_run_loci <- function(x) {
   if (is.character(x)) {
     # duplicated loci are reported by rbind_dry_run()
-    loci_from_bim(x, allow_duplicates = TRUE)
+    loci <- loci_from_bim(x, allow_duplicates = TRUE)
   } else {
     loci <- show_loci(x)
     # integer chromosomes (chromosomes_as_int) can not be compared across
@@ -238,8 +238,13 @@ dry_run_loci <- function(x) {
     if (is_int_column(loci$chromosome)) {
       loci$chromosome <- chromosome_sidecar_factor(x, loci$chromosome)
     }
-    loci
   }
+  # the alleles are compared, flipped and filled in as strings (factor
+  # alleles of two datasets can have different levels, which `==` does not
+  # allow, and missing alleles are coded as "0", which is not a level)
+  loci$allele_ref <- as.character(loci$allele_ref)
+  loci$allele_alt <- as.character(loci$allele_alt)
+  loci
 }
 
 ##############################################################################

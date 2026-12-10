@@ -715,3 +715,130 @@ List slice_loci_cols_cpp(const List& cols,
   }
   return out_list;
 }
+
+/******************************************************************************/
+// The alleles of the loci table as factors (see .alleles_as_factors() in
+// R/loci_alleles.R).
+//
+// allele_ref and allele_alt are factors that share their levels. The strings
+// of character columns are coded in a single pass each: the distinct CHARSXPs
+// are found by their address in a small hash table (alleles take few distinct
+// values, and consecutive loci often have the same allele), so no strings are
+// compared. R then orders these distinct strings (a handful), and
+// remap_allele_codes_cpp() gives each locus the code of its level.
+
+// The distinct CHARSXPs of character columns (NA is one of them), and the
+// index (1-based) of the CHARSXP of each element. `columns` is a list of
+// character vectors, coded into the same distinct strings. Returns a list
+// with `codes` (a list of integer vectors, one per column) and `levels` (a
+// character vector, in order of first appearance).
+// [[Rcpp::export]]
+List encode_strings_cpp(const List& columns) {
+  const int n_cols = columns.size();
+  std::vector<SEXP> levels;
+  // a hash table of 2^k slots, at most half full, holding the index + 1 of
+  // each distinct CHARSXP (0 for an empty slot), grown as needed
+  int k = 6;
+  std::vector<uint32_t> slots((size_t) 1 << k, 0);
+  List codes(n_cols);
+  for (int c = 0; c < n_cols; c++) {
+    SEXP col = columns[c];
+    if (TYPEOF(col) != STRSXP) {
+      stop("the alleles should be a character vector");
+    }
+    const R_xlen_t n = XLENGTH(col);
+    const SEXP* p = STRING_PTR_RO(col);
+    IntegerVector out(no_init(n));
+    int* o = INTEGER(out);
+    SEXP last = NULL;
+    int last_code = 0;
+    for (R_xlen_t i = 0; i < n; i++) {
+      SEXP s = p[i];
+      if (s == last) {
+        o[i] = last_code;
+        continue;
+      }
+      uint64_t mask = ((uint64_t) 1 << k) - 1;
+      uint64_t h = string_address_hash(s) >> (64 - k);
+      while (slots[h] != 0 && levels[slots[h] - 1] != s) {
+        h = (h + 1) & mask;
+      }
+      if (slots[h] == 0) {
+        // a new distinct string
+        if (levels.size() >= (size_t) INT_MAX - 1) {
+          stop("too many distinct alleles");
+        }
+        levels.push_back(s);
+        slots[h] = (uint32_t) levels.size();
+        if (levels.size() * 2 > slots.size()) {
+          // grow the table, and insert the distinct strings again
+          k++;
+          std::vector<uint32_t>((size_t) 1 << k, 0).swap(slots);
+          mask = ((uint64_t) 1 << k) - 1;
+          for (size_t l = 0; l < levels.size(); l++) {
+            uint64_t g = string_address_hash(levels[l]) >> (64 - k);
+            while (slots[g] != 0) g = (g + 1) & mask;
+            slots[g] = (uint32_t)(l + 1);
+          }
+          h = string_address_hash(s) >> (64 - k);
+          while (levels[slots[h] - 1] != s) h = (h + 1) & mask;
+        }
+      }
+      last = s;
+      last_code = (int) slots[h];
+      o[i] = last_code;
+    }
+    codes[c] = out;
+  }
+  // (each CHARSXP is protected by the columns it comes from)
+  CharacterVector res_levels(levels.size());
+  for (size_t l = 0; l < levels.size(); l++) {
+    SET_STRING_ELT(res_levels, l, levels[l]);
+  }
+  return List::create(_["codes"] = codes, _["levels"] = res_levels);
+}
+
+// Recode integer codes (e.g. of a factor, whose attributes are ignored) with
+// a lookup table: each code i (1-based) becomes lut[i] (which may be NA), and
+// NA stays NA. Returns a factor with `levels` if they are given (setting the
+// attributes here, as setting them in R would copy the vector), or an integer
+// vector without attributes. With in_place, `codes` itself is recoded and
+// returned (only for vectors that nothing else uses, e.g. the codes just made
+// by encode_strings_cpp(), to save a copy); otherwise a new vector.
+// [[Rcpp::export]]
+SEXP remap_allele_codes_cpp(SEXP codes, const IntegerVector& lut,
+                            Nullable<CharacterVector> levels = R_NilValue,
+                            bool in_place = false) {
+  if (TYPEOF(codes) != INTSXP) {
+    stop("the allele codes should be an integer vector");
+  }
+  const R_xlen_t n = XLENGTH(codes);
+  const int* x = INTEGER(codes);
+  const int* l = lut.begin();
+  const int n_lut = lut.size();
+  // (in place, each code is read before it is written)
+  IntegerVector out = in_place ? IntegerVector(codes) :
+    IntegerVector(no_init(n));
+  int* o = INTEGER(out);
+  for (R_xlen_t i = 0; i < n; i++) {
+    const int code = x[i];
+    if (code == NA_INTEGER) {
+      o[i] = NA_INTEGER;
+    } else if (code >= 1 && code <= n_lut) {
+      o[i] = l[code - 1];
+    } else {
+      stop("invalid allele code");
+    }
+  }
+  if (levels.isNotNull()) {
+    out.attr("levels") = levels;
+    out.attr("class") = "factor";
+  } else if (in_place) {
+    // (the codes were made by encode_strings_cpp(), without attributes)
+    out.attr("levels") = R_NilValue;
+    out.attr("class") = R_NilValue;
+  }
+  return out;
+}
+
+/******************************************************************************/

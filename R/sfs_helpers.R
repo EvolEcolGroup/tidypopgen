@@ -149,9 +149,12 @@
   }
   # alleles are compared ignoring case (e.g. lower case ancestral alleles of
   # low confidence)
+  # (for factors, toupper() is applied to their levels, see .allele_apply())
   ancestral <- toupper(ancestral)
-  is_ref <- !is.na(ancestral) & ancestral == toupper(loci$allele_ref)
-  is_alt <- !is.na(ancestral) & ancestral == toupper(loci$allele_alt)
+  is_ref <- !is.na(ancestral) &
+    ancestral == .allele_apply(loci$allele_ref, toupper)
+  is_alt <- !is.na(ancestral) &
+    ancestral == .allele_apply(loci$allele_alt, toupper)
   polarise <- rep(-1L, length(ancestral))
   polarise[is_ref %in% TRUE] <- 0L
   polarise[is_alt %in% TRUE] <- 1L

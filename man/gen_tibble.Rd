@@ -162,7 +162,9 @@ directly from the files.}
 \item{loci}{a data.frame or tibble, with compulsory columns 'name',
 'chromosome', and 'position','genetic_dist', 'allele_ref' and 'allele_alt'.
 This is only used if \code{x} is a genotype matrix. Otherwise this information
-is extracted directly from the files.}
+is extracted directly from the files. The alleles can be character vectors
+or factors; in the \code{gen_tibble}, they are stored as factors (see
+\code{\link[=show_loci]{show_loci()}}).}
 
 \item{ploidy}{the ploidy of the samples (either a single value, or
 a vector of values for mixed ploidy). Only used if creating

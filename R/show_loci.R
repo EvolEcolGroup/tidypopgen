@@ -1,6 +1,21 @@
 #' Show the loci information of a `gen_tibble`
 #'
 #' Extract and set the information on loci from a  `gen_tibble`.
+#'
+#' The alleles of the loci (`allele_ref` and `allele_alt`) are stored as
+#' factors that share the same levels: "A", "C", "G" and "T" (even if some of
+#' them are absent), followed by any other allele in alphabetical order (in
+#' the C locale); missing alleles are `NA`. A factor takes half of the memory
+#' of a character vector, and is saved and loaded much faster. The loci
+#' tables of two datasets of SNPs have the same levels, so their alleles can
+#' be compared with `==`. Note that [ifelse()] gives the integer codes of a
+#' factor, and that values that are not levels can not be assigned to it: use
+#' [as.character()] first if needed. A replacement loci table can have
+#' alleles as character vectors or factors, which are turned into such
+#' factors. `gen_tibble`s saved by older versions of tidypopgen, with
+#' alleles as character vectors, get factor alleles when loaded with
+#' [gt_load()].
+#'
 #' @param .x a vector of class `vctrs_bigSNP` (usually the `genotype` column of
 #' a [`gen_tibble`] object),
 #' or a [`gen_tibble`].

@@ -38,6 +38,21 @@ on compulsory columns that will always be present)
 \description{
 Extract and set the information on loci from a  \code{gen_tibble}.
 }
+\details{
+The alleles of the loci (\code{allele_ref} and \code{allele_alt}) are stored as
+factors that share the same levels: "A", "C", "G" and "T" (even if some of
+them are absent), followed by any other allele in alphabetical order (in
+the C locale); missing alleles are \code{NA}. A factor takes half of the memory
+of a character vector, and is saved and loaded much faster. The loci
+tables of two datasets of SNPs have the same levels, so their alleles can
+be compared with \code{==}. Note that \code{\link[=ifelse]{ifelse()}} gives the integer codes of a
+factor, and that values that are not levels can not be assigned to it: use
+\code{\link[=as.character]{as.character()}} first if needed. A replacement loci table can have
+alleles as character vectors or factors, which are turned into such
+factors. \code{gen_tibble}s saved by older versions of tidypopgen, with
+alleles as character vectors, get factor alleles when loaded with
+\code{\link[=gt_load]{gt_load()}}.
+}
 \examples{
 example_gt <- load_example_gt("gen_tbl")
 

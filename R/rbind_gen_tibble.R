@@ -231,6 +231,15 @@ rbind.gen_tbl <- function(
   }
   # now edit the gen_tibble objects
   ###########
+  # the alleles of both loci tables become factors with the same levels (see
+  # R/loci_alleles.R), so that the alleles filled in from the other dataset,
+  # swapped or flipped are levels of both
+  shared <- .alleles_shared_levels(
+    attr(ref$genotypes, "loci"), attr(target$genotypes, "loci")
+  )
+  attr(ref$genotypes, "loci") <- shared[[1]]
+  attr(target$genotypes, "loci") <- shared[[2]]
+  rm(shared)
   # we start with the ref object
   # we fix the missing alleles
   ## in the gt_table, in whichever allele column was missing

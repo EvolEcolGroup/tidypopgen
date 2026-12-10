@@ -6,7 +6,9 @@
 #' @param check_alphabet whether to check that alleles are in the valid_alleles
 #'   list. Default is FALSE.
 #' @param harmonise_loci whether to harmonise missing alleles in the loci table
-#'   using the missing_alleles list. Default is FALSE.
+#'   using the missing_alleles list. Default is FALSE. Whatever its value, the
+#'   alleles are returned as factors with the same canonical levels (see
+#'   `R/loci_alleles.R`).
 #' @param check_duplicates whether to check for duplicated loci (same chromosome
 #'   and position) or duplicated locus names. Default is FALSE.
 #' @param allow_duplicates whether to allow duplicated loci (same chromosome and
@@ -69,11 +71,11 @@ validate_loci <- function(loci,
   if (!is.numeric(loci$genetic_dist)) {
     stop("loci$genetic_dist must be numeric")
   }
-  if (!is.character(loci$allele_ref)) {
-    stop("loci$allele_ref must be a character")
+  if (!is.character(loci$allele_ref) && !is.factor(loci$allele_ref)) {
+    stop("loci$allele_ref must be a character or a factor")
   }
-  if (!is.character(loci$allele_alt)) {
-    stop("loci$allele_alt must be a character")
+  if (!is.character(loci$allele_alt) && !is.factor(loci$allele_alt)) {
+    stop("loci$allele_alt must be a character or a factor")
   }
   if (check_alphabet == TRUE) {
     check_allele_alphabet(loci,
@@ -81,12 +83,12 @@ validate_loci <- function(loci,
       missing_alleles = missing_alleles
     )
   }
-  if (harmonise_loci == TRUE) {
-    loci <- harmonise_missing_values(
-      loci,
-      missing_alleles
-    )
-  }
+  # the alleles are factors with the same canonical levels (see
+  # R/loci_alleles.R); with harmonise_loci, missing alleles become NA in the
+  # same pass (as harmonise_missing_values() does)
+  loci <- loci_alleles_as_factors(loci,
+    missing = if (harmonise_loci) union(missing_alleles, "0") else NULL
+  )
   if (check_duplicates == TRUE) {
     # check for duplicated positions within chromosomes, i.e. duplicated
     # pairs of chromosome and position. When positions are sorted within

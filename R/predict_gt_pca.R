@@ -343,9 +343,11 @@ pca_match_loci <- function(object, data, what = "new_data",
   # matching millions of names (identical() compares the pointers of the
   # strings); unless names are duplicated, as match() would then give the
   # first locus of each name
+  # (the alleles are factors, or characters in gt_pca objects of older
+  # versions, see R/loci_alleles.R)
   same_loci <- identical(object$loci$name, data_loci$name) &&
-    identical(pca_ref, data_loci$allele_ref) &&
-    identical(pca_alt, data_loci$allele_alt)
+    .alleles_identical(pca_ref, data_loci$allele_ref) &&
+    .alleles_identical(pca_alt, data_loci$allele_alt)
   if (same_loci && any_duplicated_names(data_loci$name) == 0) {
     return(seq_len(nrow(data_loci)))
   }
@@ -356,17 +358,28 @@ pca_match_loci <- function(object, data, what = "new_data",
   }
   data_ref <- data_loci$allele_ref[loci_subset]
   data_alt <- data_loci$allele_alt[loci_subset]
+  # the alleles are compared by their codes into the same set of alleles
+  # (factors of two datasets can have different levels, which `==` does not
+  # allow), with NA for missing alleles
+  ref_codes <- .allele_codes(pca_ref, data_ref)
+  alt_codes <- .allele_codes(pca_alt, data_alt)
   # the same reference allele, or missing in both (never NA)
-  same_ref <- (is.na(data_ref) & is.na(pca_ref)) |
-    (!is.na(data_ref) & !is.na(pca_ref) & data_ref == pca_ref)
+  same_ref <- (is.na(ref_codes[[2]]) & is.na(ref_codes[[1]])) |
+    (!is.na(ref_codes[[2]]) & !is.na(ref_codes[[1]]) &
+       ref_codes[[2]] == ref_codes[[1]])
   # the same alternate allele, or missing in either (never NA)
-  same_alt <- is.na(data_alt) | is.na(pca_alt) | data_alt == pca_alt
+  same_alt <- is.na(alt_codes[[2]]) | is.na(alt_codes[[1]]) |
+    alt_codes[[2]] == alt_codes[[1]]
+  rm(ref_codes, alt_codes)
   bad <- which(!(same_ref & same_alt))
   if (length(bad) > 0) {
     # the alleles of the first 5 loci that differ, e.g. "A/T" ("<NA>" for a
     # missing allele)
     shown <- bad[seq_len(min(5, length(bad)))]
     alleles <- function(ref, alt) {
+      # (as strings: ifelse() would give the codes of factors)
+      ref <- as.character(ref)
+      alt <- as.character(alt)
       paste0(
         ifelse(is.na(ref), "<NA>", ref), "/", ifelse(is.na(alt), "<NA>", alt)
       )

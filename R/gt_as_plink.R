@@ -147,8 +147,8 @@ gt_write_bed <- function(x, file, chromosomes_as_int) {
       "allele_ref",
       "allele_alt"
     )
-    bim_table$allele_alt[is.na(bim_table$allele_alt)] <- "0"
-    bim_table$allele_ref[is.na(bim_table$allele_ref)] <- "0"
+    bim_table$allele_alt <- .alleles_fill_missing(bim_table$allele_alt, "0")
+    bim_table$allele_ref <- .alleles_fill_missing(bim_table$allele_ref, "0")
     bim_table
   } else {
     bim_table <- show_loci(x) %>%
@@ -170,8 +170,8 @@ gt_write_bed <- function(x, file, chromosomes_as_int) {
     )
     # integer codes of chromosomes, with PLINK's codes for X, Y, XY and MT
     bim_table$chromosome <- plink_chromosome_codes(x)
-    bim_table$allele_alt[is.na(bim_table$allele_alt)] <- "0"
-    bim_table$allele_ref[is.na(bim_table$allele_ref)] <- "0"
+    bim_table$allele_alt <- .alleles_fill_missing(bim_table$allele_alt, "0")
+    bim_table$allele_ref <- .alleles_fill_missing(bim_table$allele_ref, "0")
     bim_table
   }
 
@@ -234,9 +234,10 @@ gt_write_ped_raw <- function(
   plink_format <- match.arg(plink_format)
   # loci information
   loci <- show_loci(x)
-  # replace missing values with zero (in either allele column, as for bed)
-  loci$allele_alt[is.na(loci$allele_alt)] <- "0"
-  loci$allele_ref[is.na(loci$allele_ref)] <- "0"
+  # replace missing values with zero (in either allele column, as for bed;
+  # factor alleles get "0" as a level, see .alleles_fill_missing())
+  loci$allele_alt <- .alleles_fill_missing(loci$allele_alt, "0")
+  loci$allele_ref <- .alleles_fill_missing(loci$allele_ref, "0")
 
   # create the info for the fam file
   indiv_meta <- plink_indiv_meta(x)
@@ -290,10 +291,12 @@ gt_write_ped_raw <- function(
     # the strings for each category depend on the alleles of a locus; to avoid
     # creating strings for each locus, we create them for each combination of
     # alleles found in the data, and give each locus the index of its
-    # combination
-    allele_values <- unique(c(loci$allele_ref, loci$allele_alt))
-    allele_pair <- match(loci$allele_ref, allele_values) +
-      length(allele_values) * (match(loci$allele_alt, allele_values) - 1L)
+    # combination (from the codes of the alleles, which for factors are
+    # those of their levels, so no strings are matched)
+    allele_codes <- .allele_codes(loci$allele_ref, loci$allele_alt)
+    n_values <- max(0L, allele_codes[[1]], allele_codes[[2]], na.rm = TRUE)
+    allele_pair <- allele_codes[[1]] + n_values * (allele_codes[[2]] - 1L)
+    rm(allele_codes)
     unique_pairs <- unique(allele_pair)
     locus_lut <- match(allele_pair, unique_pairs) - 1L
     first_locus <- match(unique_pairs, allele_pair)

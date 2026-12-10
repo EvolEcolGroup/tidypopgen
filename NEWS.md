@@ -2,6 +2,16 @@
 
 ## New features and changes
 
+* the alleles of the loci table (`allele_ref` and `allele_alt`, see
+  `show_loci()`) are now factors that share the same levels ("A", "C", "G",
+  "T", then any other allele), rather than character vectors: they take half
+  the memory, and *.gt* files with millions of loci are saved and loaded
+  faster. `gen_tibble()` and `show_loci<-` accept alleles as character
+  vectors or factors, and `gt_load()` turns the alleles of `gen_tibble`s
+  saved by older versions into factors. Code that uses the alleles as
+  strings may need `as.character()` (e.g. `ifelse()` gives the codes of a
+  factor). *.gt* files saved by this version have factor alleles, which
+  older versions of tidypopgen do not expect
 * `gt_pseudohaploid()` tests all the autosomal loci by default, rather than
   the first 10,000 (`test_n_loci` still tests fewer), on `n_cores` cores
 * `gt_pseudohaploid()` says how many individuals it keeps as diploid because
