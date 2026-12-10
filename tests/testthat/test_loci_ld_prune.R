@@ -858,6 +858,36 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
     "too few individuals"
   )
 
+  # C++ entry points reject non-2-row pairs matrices and min_shared < 2
+  c_basis <- tidypopgen:::ld_pca_basis(ld_gt$genotypes, pca, n_pca = 2)
+  fbm <- .gt_get_fbm(ld_gt)
+  rows <- .gt_fbm_rows(ld_gt)
+  cols <- .gt_fbm_cols(ld_gt)[1:4]
+  expect_error(
+    ld_r2_pairs_cpp(fbm, rows, cols, matrix(1L, nrow = 1, ncol = 2)),
+    "2-row matrix"
+  )
+  expect_error(
+    ld_r2_pairs_pca_cpp(
+      fbm, rows, cols, matrix(1L, nrow = 1, ncol = 2), c_basis
+    ),
+    "2-row matrix"
+  )
+  expect_error(
+    ld_prune_pca_cpp(
+      fbm, rows, cols, 0L, 4L, 1:4, 4L, FALSE, 1L, 0.2, rep(0.2, 4),
+      1L, TRUE, c_basis, integer(0), 1L
+    ),
+    "min_shared should be at least 2"
+  )
+  expect_error(
+    ld_clump_pca_cpp(
+      fbm, rows, cols, 4L, 1:4, 1:4, 10, 0.2, 1L, TRUE,
+      c_basis, integer(0), 1L
+    ),
+    "min_shared should be at least 2"
+  )
+
   # A locus genotyped in <= 1 + n_pca individuals (non-zero raw variance) has
   # no estimable residuals and follows `insufficient`
   sparse_gt <- gen_tibble(

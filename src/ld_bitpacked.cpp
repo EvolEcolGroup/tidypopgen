@@ -186,6 +186,9 @@ List ld_r2_pairs_cpp(Environment BM,
                      const IntegerVector& colInd,
                      const IntegerMatrix& pairs,
                      bool pseudohaploid = false) {
+  if (pairs.nrow() != 2) {
+    Rcpp::stop("pairs should be a 2-row matrix.");
+  }
   LdPlanes lp = ld_pack(BM, rowInd, colInd, 1, pseudohaploid);
   const int64_t n = rowInd.size();
   const int m = colInd.size();
@@ -256,6 +259,9 @@ IntegerVector ld_clump_cpp(Environment BM,
   if (ordInd.size() != m || Rf_xlength(pos) != m) {
     Rcpp::stop("ordInd and pos should have one value per locus.");
   }
+  if (min_shared < 2) {
+    Rcpp::stop("min_shared should be at least 2.");
+  }
   // the chromosomes: consecutive ranges of loci, which cover them all
   const int n_chrom = chrom_size.size();
   std::vector<int> chrom_start(n_chrom + 1, 0);
@@ -286,6 +292,9 @@ IntegerVector ld_clump_cpp(Environment BM,
   }
   if (m == 0) return IntegerVector(0);
   if (ncores < 1) ncores = 1;
+#ifndef _OPENMP
+  ncores = 1;
+#endif
   const LdSource src = ld_source(BM, rowInd, colInd, pseudohaploid);
   const int64_t n = rowInd.size();
   const std::size_t nw = (src.n + 63) / 64;
@@ -303,6 +312,7 @@ IntegerVector ld_clump_cpp(Environment BM,
   // -1: not decided yet, 0: removed, 1: kept
   std::vector<int> keep(m, -1);
   const int* p_ord = ordInd.begin();
+  const int* p_size = chrom_size.begin();
 
   // the small chromosomes (packed loci of at most 4 MB, and at most 64 MB
   // over the buffers of all the threads, each sized for the largest small
@@ -395,7 +405,7 @@ IntegerVector ld_clump_cpp(Environment BM,
         f = stop_flag;
         if (f) continue;
         const int c = small[s];
-        const int l0 = chrom_start[c], mc = chrom_size[c];
+        const int l0 = chrom_start[c], mc = p_size[c];
         for (int l = 0; l < mc; l++) {
           ld_pack_locus(src, l0 + l, nw, lp.planes.data() + l * 3 * nw,
                         lp.n_valid[l], lp.sum[l], lp.ssq[l]);
@@ -584,6 +594,9 @@ IntegerVector ld_prune_cpp(Environment BM,
   if (window_size < 1 || step < 1) {
     Rcpp::stop("window_size and step should be positive.");
   }
+  if (min_shared < 2) {
+    Rcpp::stop("min_shared should be at least 2.");
+  }
   const std::size_t n_chrom = chrom_start.size();
   if (static_cast<std::size_t>(chrom_size.size()) != n_chrom) {
     Rcpp::stop("chrom_start and chrom_size should have the same length.");
@@ -603,6 +616,9 @@ IntegerVector ld_prune_cpp(Environment BM,
   IntegerVector keep(m);
   if (m_all == 0) return keep;
   if (ncores < 1) ncores = 1;
+#ifndef _OPENMP
+  ncores = 1;
+#endif
   const LdSource src = ld_source(BM, rowInd, colInd, pseudohaploid);
   const int64_t n = rowInd.size();
   LdPos lpos;
@@ -615,9 +631,8 @@ IntegerVector ld_prune_cpp(Environment BM,
   const int* p_start = chrom_start.begin();
   const int* p_size = chrom_size.begin();
   std::vector<char> pruned(m, 0);
-  bool use_popcnt = false;
 #ifdef PW_X86_POPCNT
-  use_popcnt = pw_cpu_has_popcnt();
+  const bool use_popcnt = pw_cpu_has_popcnt();
 #endif
 
   const double t = ncores;

@@ -796,6 +796,9 @@ List ld_r2_pairs_pca_cpp(Environment BM,
                          const IntegerMatrix& pairs,
                          const NumericMatrix& C,
                          const IntegerVector& ph_ind = IntegerVector(0)) {
+  if (pairs.nrow() != 2) {
+    Rcpp::stop("pairs should be a 2-row matrix.");
+  }
   const std::size_t n = rowInd.size();
   const int m = colInd.size();
   const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n);
@@ -881,6 +884,9 @@ IntegerVector ld_clump_pca_cpp(Environment BM,
   if (ordInd.size() != m || Rf_xlength(pos) != m) {
     Rcpp::stop("ordInd and pos should have one value per locus.");
   }
+  if (min_shared < 2) {
+    Rcpp::stop("min_shared should be at least 2.");
+  }
   const int n_chrom = chrom_size.size();
   std::vector<int> chrom_start(n_chrom + 1, 0);
   int max_mc = 0;
@@ -910,6 +916,9 @@ IntegerVector ld_clump_pca_cpp(Environment BM,
   }
   if (m == 0) return IntegerVector(0);
   if (ncores < 1) ncores = 1;
+#ifndef _OPENMP
+  ncores = 1;
+#endif
 
   const std::size_t n_u = rowInd.size();
   const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n_u);
@@ -931,6 +940,7 @@ IntegerVector ld_clump_pca_cpp(Environment BM,
 
   std::vector<int> keep(m, -1);
   const int* p_ord = ordInd.begin();
+  const int* p_size = chrom_size.begin();
 
   // Single-locus chromosomes/contigs need no packing or regression: they have
   // no neighbour on their chromosome and are always kept.
@@ -1043,7 +1053,7 @@ IntegerVector ld_clump_pca_cpp(Environment BM,
         f = stop_flag;
         if (f) continue;
         const int c = small[s];
-        const int l0 = chrom_start[c], mc = chrom_size[c];
+        const int l0 = chrom_start[c], mc = p_size[c];
         lp.l0 = static_cast<std::size_t>(l0);
         for (int l = 0; l < mc; l++) {
           ld_adj_pack_locus(src, l0 + l, B, solver,
@@ -1253,6 +1263,9 @@ IntegerVector ld_prune_pca_cpp(Environment BM,
   if (window_size < 1 || step < 1) {
     Rcpp::stop("window_size and step should be positive.");
   }
+  if (min_shared < 2) {
+    Rcpp::stop("min_shared should be at least 2.");
+  }
   const std::size_t n_chrom = chrom_start.size();
   if (static_cast<std::size_t>(chrom_size.size()) != n_chrom) {
     Rcpp::stop("chrom_start and chrom_size should have the same length.");
@@ -1283,6 +1296,9 @@ IntegerVector ld_prune_pca_cpp(Environment BM,
     return keep;
   }
   if (ncores < 1) ncores = 1;
+#ifndef _OPENMP
+  ncores = 1;
+#endif
 
   const std::size_t n_u = rowInd.size();
   const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n_u);
@@ -1296,9 +1312,8 @@ IntegerVector ld_prune_pca_cpp(Environment BM,
   }
   const double* p_maf = maf.begin();
   std::vector<char> pruned(m, 0);
-  bool use_popcnt = false;
 #ifdef PW_X86_POPCNT
-  use_popcnt = pw_cpu_has_popcnt();
+  const bool use_popcnt = pw_cpu_has_popcnt();
 #endif
 
   const std::size_t nw = B.nw;
