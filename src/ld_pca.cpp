@@ -63,6 +63,7 @@ struct LdAdjBasis {
   std::size_t P2 = 0;
   LdAdjPloidyMode mode = LD_ADJ_ALL_DIPLOID;
   bool cap_at_one = false;
+  bool unit_intercept = false;
   // row-major n x q2 basis rows, and column sums over 0..n-1
   std::vector<double> Cr;
   std::vector<double> ctot;
@@ -108,22 +109,91 @@ static LdAdjBasis ld_adj_make_basis(const NumericMatrix& C,
       B.pair_index[b + a * B.q] = p;
     }
   }
-  for (std::size_t i = 0; i < n; i++) {
-    double* ci = B.Cr.data() + i * B.q2;
-    for (std::size_t a = 0; a < B.q; a++) {
-      const double v = p_C[i + a * n];
-      ci[a] = v;
-      B.ctot[a] += v;
-    }
-    double* wi = B.W.data() + i * B.P2;
-    for (std::size_t a = 0, p = 0; a < B.q; a++) {
-      const double va = ci[a];
-      for (std::size_t b = a; b < B.q; b++, p++) {
-        const double prod = va * ci[b];
-        wi[p] = prod;
-        B.w_tot[p] += prod;
+  // Detect whether column 0 is the unit-norm intercept 1 / sqrt(n) (always
+  // true from ld_pca_basis()), and if so re-orthogonalize columns 1..q-1 in
+  // 256-row blocks to eliminate O(n * eps) QR drift at large sample sizes.
+  const double c0 = (n > 0) ? (1.0 / std::sqrt(static_cast<double>(n))) : 0.0;
+  bool unit_ic = (n > 0);
+  if (unit_ic) {
+    const double tol = 1e-11 * c0;
+    for (std::size_t i = 0; i < n; i++) {
+      if (std::fabs(p_C[i] - c0) > tol) {
+        unit_ic = false;
+        break;
       }
     }
+  }
+  B.unit_intercept = unit_ic;
+
+  for (std::size_t i = 0; i < n; i++) {
+    double* ci = B.Cr.data() + i * B.q2;
+    ci[0] = unit_ic ? c0 : p_C[i];
+    for (std::size_t a = 1; a < B.q; a++) {
+      ci[a] = p_C[i + a * n];
+    }
+  }
+  if (unit_ic && B.q > 1) {
+    auto blocked_dot = [&](std::size_t col_x, std::size_t col_y) {
+      double tot = 0.0;
+      std::size_t i = 0;
+      while (i < n) {
+        const std::size_t i_end = std::min(n, i + std::size_t(256));
+        double blk = 0.0;
+        for (; i < i_end; i++) {
+          const double* ci = B.Cr.data() + i * B.q2;
+          blk += ci[col_x] * ci[col_y];
+        }
+        tot += blk;
+      }
+      return tot;
+    };
+    for (std::size_t a = 1; a < B.q; a++) {
+      for (std::size_t prev = 0; prev < a; prev++) {
+        const double proj = blocked_dot(prev, a);
+        for (std::size_t i = 0; i < n; i++) {
+          double* ci = B.Cr.data() + i * B.q2;
+          ci[a] -= proj * ci[prev];
+        }
+      }
+      const double nsq = blocked_dot(a, a);
+      if (nsq > 0.0) {
+        const double inv_norm = 1.0 / std::sqrt(nsq);
+        for (std::size_t i = 0; i < n; i++) {
+          B.Cr[i * B.q2 + a] *= inv_norm;
+        }
+      }
+    }
+  }
+
+  // Accumulate ctot and w_tot in 256-row blocks to keep summation drift
+  // O(sqrt(n) * eps) rather than O(n * eps).
+  std::vector<double> c_blk(B.q2, 0.0);
+  std::vector<double> w_blk(B.P2, 0.0);
+  std::size_t i = 0;
+  while (i < n) {
+    const std::size_t i_end = std::min(n, i + std::size_t(256));
+    std::fill(c_blk.begin(), c_blk.end(), 0.0);
+    std::fill(w_blk.begin(), w_blk.end(), 0.0);
+    for (; i < i_end; i++) {
+      const double* ci = B.Cr.data() + i * B.q2;
+      for (std::size_t a = 0; a < B.q; a++) {
+        c_blk[a] += ci[a];
+      }
+      double* wi = B.W.data() + i * B.P2;
+      for (std::size_t a = 0, p = 0; a < B.q; a++) {
+        const double va = ci[a];
+        for (std::size_t b = a; b < B.q; b++, p++) {
+          const double prod = va * ci[b];
+          wi[p] = prod;
+          w_blk[p] += prod;
+        }
+      }
+    }
+    for (std::size_t a = 0; a < B.q; a++) B.ctot[a] += c_blk[a];
+    for (std::size_t p = 0; p < B.P; p++) B.w_tot[p] += w_blk[p];
+  }
+  if (unit_ic) {
+    B.ctot[0] = std::sqrt(static_cast<double>(n));
   }
 
   if (ph_ind.size() == 0 || n == 0) {
@@ -159,23 +229,48 @@ static LdAdjBasis ld_adj_make_basis(const NumericMatrix& C,
 
 /******************************************************************************/
 
+// Exact mean-centred cross-product (n * sxy - sa * sb) / n using 128-bit
+// integers where available so mean cancellation never suffers O(n^2 * eps)
+// floating-point loss on complete loci.
+static inline double ld_exact_centered_num(int64_t n, int64_t sxy,
+                                           int64_t sa, int64_t sb) {
+#ifdef __SIZEOF_INT128__
+  const __int128 num =
+    static_cast<__int128>(n) * static_cast<__int128>(sxy) -
+    static_cast<__int128>(sa) * static_cast<__int128>(sb);
+  return static_cast<double>(num) / static_cast<double>(n);
+#else
+  const long double dn = static_cast<long double>(n);
+  return static_cast<double>(
+    (dn * static_cast<long double>(sxy) -
+     static_cast<long double>(sa) * static_cast<long double>(sb)) / dn);
+#endif
+}
+
 // Register-blocked row sums over individuals listed in idx (as in
-// grm_loci_lsq_cpp() in gt_grm_plink.cpp).
+// grm_loci_lsq_cpp() in gt_grm_plink.cpp), accumulated in 256-row chunks.
 template <int NB>
 static inline void ld_lsq_block_sums(const uint32_t* idx, std::size_t n_idx,
                                      const double* M, std::size_t stride,
                                      std::size_t k0, double* __restrict out) {
-  double s[NB];
-  for (int k = 0; k < NB; k++) s[k] = 0.0;
-  for (std::size_t j = 0; j < n_idx; j++) {
-    const double* __restrict r =
-      M + static_cast<std::size_t>(idx[j]) * stride + k0;
+  double total[NB];
+  for (int k = 0; k < NB; k++) total[k] = 0.0;
+  std::size_t j = 0;
+  while (j < n_idx) {
+    const std::size_t j_end = std::min(n_idx, j + std::size_t(256));
+    double s[NB];
+    for (int k = 0; k < NB; k++) s[k] = 0.0;
+    for (; j < j_end; j++) {
+      const double* __restrict r =
+        M + static_cast<std::size_t>(idx[j]) * stride + k0;
 #if defined(__GNUC__) && !defined(__clang__)
-    #pragma GCC unroll 8
+      #pragma GCC unroll 8
 #endif
-    for (int k = 0; k < NB; k++) s[k] += r[k];
+      for (int k = 0; k < NB; k++) s[k] += r[k];
+    }
+    for (int k = 0; k < NB; k++) total[k] += s[k];
   }
-  for (int k = 0; k < NB; k++) out[k0 + k] = s[k];
+  for (int k = 0; k < NB; k++) out[k0 + k] = total[k];
 }
 
 static inline void ld_lsq_sum_rows(const uint64_t* mask, std::size_t nw,
@@ -380,14 +475,28 @@ static void ld_adj_pack_locus(const LdSource& src, std::size_t l_global,
                           solver.mask_buf.data(), solver.rhs1.data());
     ld_sum_complete_plane(eq2, n_eq2, B, solver.idx.data(),
                           solver.mask_buf.data(), solver.rhs2.data());
-    double b2 = 0.0;
-    for (std::size_t a = 0; a < q; a++) {
-      const double bk = solver.rhs1[a] + solver.rhs2[a];
-      beta_out[a] = bk;
-      b2 += bk * bk;
+    double sse = 0.0;
+    if (B.unit_intercept) {
+      beta_out[0] =
+        static_cast<double>(sum_out) / std::sqrt(static_cast<double>(n));
+      double b2_rest = 0.0;
+      for (std::size_t a = 1; a < q; a++) {
+        const double bk = solver.rhs1[a] + solver.rhs2[a];
+        beta_out[a] = bk;
+        b2_rest += bk * bk;
+      }
+      sse = ld_exact_centered_num(static_cast<int64_t>(n), ssq_out,
+                                  sum_out, sum_out) - b2_rest;
+    } else {
+      double b2 = 0.0;
+      for (std::size_t a = 0; a < q; a++) {
+        const double bk = solver.rhs1[a] + solver.rhs2[a];
+        beta_out[a] = bk;
+        b2 += bk * bk;
+      }
+      sse = static_cast<double>(ssq_out) - b2;
     }
     estimable_out = 1;
-    const double sse = static_cast<double>(ssq_out) - b2;
     const double zero_tol = 1e-11 * static_cast<double>(n);
     if (sse <= zero_tol) {
       var_complete_out = 0.0;
@@ -684,9 +793,16 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdAdjView<Ring, ClumpScratch>& v,
     const double* ba = lp.slot_beta(sa);
     const double* bb = lp.slot_beta(sb);
     const std::size_t q = lp.q;
-    double dot_b = 0.0;
-    for (std::size_t k = 0; k < q; k++) dot_b += ba[k] * bb[k];
-    const double cov = static_cast<double>(sxy) - dot_b;
+    double cov = 0.0;
+    if (B.unit_intercept) {
+      double dot_b_rest = 0.0;
+      for (std::size_t k = 1; k < q; k++) dot_b_rest += ba[k] * bb[k];
+      cov = ld_exact_centered_num(n, sxy, lp.sum[sa], lp.sum[sb]) - dot_b_rest;
+    } else {
+      double dot_b = 0.0;
+      for (std::size_t k = 0; k < q; k++) dot_b += ba[k] * bb[k];
+      cov = static_cast<double>(sxy) - dot_b;
+    }
     double r2 = (cov * cov) / (va * vb);
     if (B.cap_at_one && r2 > 1.0) r2 = 1.0;
     return LdR2{r2, n};

@@ -918,6 +918,51 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
                   pca = u2, insufficient = "remove", n_cores = 1),
     c(TRUE, FALSE)
   )
+
+  # Large-n numerical stability via rowInd over a 3 x 4 FBM (12 bytes):
+  # 1) F_ST = 1 diagnostic SNPs keep zero residual variance (r^2 = NaN) at
+  #    n = 200,000 instead of producing spurious r^2 ~ 1 from 4n cancellation;
+  # 2) Two unlinked REF-singleton SNPs in pop 1 match the exact analytical
+  #    residual r^2 = 1 / (n1 - 1)^2 to < 1e-10 relative error.
+  tiny_fbm <- bigstatsr::FBM.code256(
+    3, 4, code = bigsnpr::CODE_012,
+    init = matrix(c(
+      2L, 0L, 0L,
+      2L, 2L, 0L,
+      1L, 2L, 2L,
+      2L, 1L, 2L
+    ), nrow = 3, ncol = 4),
+    backingfile = tempfile("large_n_stability_")
+  )
+  n1 <- 140000L
+  n2 <- 40000L
+  n3 <- 20000L
+  n_big <- n1 + n2 + n3
+  row_fst <- c(rep(1L, n1), rep(2L, n2), rep(3L, n3))
+  c_fst <- cbind(
+    rep(1 / sqrt(n_big), n_big),
+    qr.Q(qr(cbind(
+      c(rep(1, n1), rep(0, n2 + n3)) - n1 / n_big,
+      c(rep(0, n1), rep(1, n2), rep(0, n3)) - n2 / n_big
+    )))
+  )
+  res_fst <- ld_r2_pairs_pca_cpp(
+    tiny_fbm, row_fst, 1:2, matrix(c(1L, 2L), 2, 1), c_fst
+  )
+  expect_true(is.nan(res_fst$r2))
+
+  nh <- 25000L
+  n_sing <- 2L * nh
+  row_sing <- c(1L, 2L, rep(3L, n_sing - 2L))
+  c_sing <- cbind(
+    rep(1 / sqrt(n_sing), n_sing),
+    c(rep(1 / sqrt(n_sing), nh), rep(-1 / sqrt(n_sing), nh))
+  )
+  res_sing <- ld_r2_pairs_pca_cpp(
+    tiny_fbm, row_sing, 3:4, matrix(c(1L, 2L), 2, 1), c_sing
+  )
+  r2_exact <- 1 / (nh - 1)^2
+  expect_lt(abs(res_sing$r2 - r2_exact) / r2_exact, 1e-10)
 })
 
 
