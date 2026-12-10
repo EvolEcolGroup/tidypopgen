@@ -613,3 +613,161 @@ test_that("n_cores can be set", {
   )
   expect_true(getOption("bigstatsr.check.parallel.blas"))
 })
+
+
+test_that("loci_ld_clump with pca matches sequential residual clumping", {
+  ld_gt <- gen_tibble(test_path("testdata", "plink_ld", "ld.bed"),
+    backingfile = tempfile("ld_clump_adj_"), quiet = TRUE
+  )
+  pca <- gt_pca(ld_gt, k = 3, n_cores = 1)
+  u_mat <- unclass(pca$u)[, 1:2, drop = FALSE]
+  geno <- show_genotypes(ld_gt)
+  loci <- show_loci(ld_gt)
+  maf <- loci_maf(ld_gt)
+
+  # Precompute per-locus OLS residuals on observed individuals
+  q <- ncol(u_mat) + 1L
+  e_mat <- matrix(NA_real_, nrow = nrow(geno), ncol = ncol(geno))
+  est <- rep(FALSE, ncol(geno))
+  for (l in seq_len(ncol(geno))) {
+    obs <- !is.na(geno[, l])
+    if (sum(obs) > q) {
+      fit <- stats::lm.fit(cbind(1, u_mat[obs, , drop = FALSE]), geno[obs, l])
+      if (fit$rank == q) {
+        e_mat[obs, l] <- fit$residuals
+        est[l] <- TRUE
+      }
+    }
+  }
+
+  clump_adj_ref <- function(chrom_vec, coord, size, min_shared = 2,
+                            remove = FALSE) {
+    ref <- rep(FALSE, ncol(geno))
+    for (chrom in unique(chrom_vec)) {
+      idx <- which(chrom_vec == chrom)
+      kept <- integer(0)
+      for (j in idx[order(maf[idx], decreasing = TRUE)]) {
+        linked <- FALSE
+        for (k in kept[abs(coord[kept] - coord[j]) <= size]) {
+          shared <- !is.na(geno[, j]) & !is.na(geno[, k])
+          nj <- sum(shared)
+          if (!est[j] || !est[k] || nj < min_shared) {
+            linked <- remove
+          } else {
+            ej <- e_mat[shared, j] - mean(e_mat[shared, j])
+            ek <- e_mat[shared, k] - mean(e_mat[shared, k])
+            vj <- sum(ej^2)
+            vk <- sum(ek^2)
+            if (vj <= 1e-11 * nj || vk <= 1e-11 * nj) {
+              linked <- FALSE
+            } else {
+              r2 <- sum(ej * ek)^2 / (vj * vk)
+              linked <- r2 > 0.2
+            }
+          }
+          if (linked) break
+        }
+        if (!linked) kept <- c(kept, j)
+      }
+      ref[kept] <- TRUE
+    }
+    ref
+  }
+
+  ref_50kb <- clump_adj_ref(loci$chromosome, loci$position, 50000)
+  expect_identical(
+    loci_ld_clump(ld_gt, thr_r2 = 0.2, size = 50, pca = pca, n_pca = 2,
+                  n_cores = 1),
+    ref_50kb
+  )
+  expect_identical(
+    loci_ld_clump(ld_gt, thr_r2 = 0.2, size = 50, pca = pca, n_pca = 2,
+                  n_cores = 2),
+    ref_50kb
+  )
+  expect_identical(
+    loci_ld_clump(ld_gt, thr_r2 = 0.2, size = 50, pca = u_mat, n_cores = 1),
+    ref_50kb
+  )
+
+  # min_shared and insufficient on incomplete pairs
+  ref_keep <- clump_adj_ref(
+    loci$chromosome, loci$position, 50000, min_shared = 35, remove = FALSE
+  )
+  ref_rem <- clump_adj_ref(
+    loci$chromosome, loci$position, 50000, min_shared = 35, remove = TRUE
+  )
+  expect_false(identical(ref_keep, ref_rem))
+  expect_identical(
+    loci_ld_clump(ld_gt, thr_r2 = 0.2, size = 50, min_shared = 35,
+                  pca = pca, n_pca = 2, n_cores = 2),
+    ref_keep
+  )
+  expect_identical(
+    loci_ld_clump(ld_gt, thr_r2 = 0.2, size = 50, min_shared = 35,
+                  insufficient = "remove", pca = pca, n_pca = 2, n_cores = 2),
+    ref_rem
+  )
+
+  # Many small contigs (including single-locus contigs) on the parallel small
+  # chromosome path
+  contig_gt <- ld_gt
+  contigs <- as.character(c(1:10, rep(11:48, each = 5)))
+  show_loci(contig_gt)$chromosome <- contigs
+  ref_contigs <- clump_adj_ref(contigs, loci$position, 50000)
+  for (nc in 1:2) {
+    expect_identical(
+      loci_ld_clump(contig_gt, thr_r2 = 0.2, size = 50, pca = pca, n_pca = 2,
+                    n_cores = nc),
+      ref_contigs
+    )
+  }
+
+  # Validation errors
+  expect_error(
+    loci_ld_clump(
+      ld_gt[rev(seq_len(nrow(ld_gt))), ], thr_r2 = 0.2, pca = pca
+    ),
+    "do not correspond to those in 'pca'"
+  )
+  expect_error(
+    loci_ld_clump(ld_gt, thr_r2 = 0.2, n_pca = 2),
+    "'n_pca' can only be used when 'pca' is supplied"
+  )
+})
+
+
+test_that("ancestry-adjusted clumping matches PCAone", {
+  pcaone_dir <- test_path("testdata", "pcaone_ld")
+  p_gt <- gen_tibble(
+    file.path(pcaone_dir, "pcaone_ld.bed"),
+    backingfile = tempfile("pcaone_cl_"),
+    quiet = TRUE
+  )
+  eigvecs <- as.matrix(utils::read.table(file.path(pcaone_dir, "pcs.eigvecs")))
+  tpg_pca <- gt_pca(p_gt, k = 5, n_cores = 1)
+  assoc <- utils::read.table(
+    file.path(pcaone_dir, "assoc.tsv"), header = TRUE
+  )
+  s_score <- -log10(assoc$P[match(loci_names(p_gt), assoc$SNP)])
+
+  settings <- list(
+    list("clump_w15kb_r02.in", 15, 0.2),
+    list("clump_w40kb_r05.in", 40, 0.5)
+  )
+  for (s in settings) {
+    expected_in <- readLines(file.path(pcaone_dir, s[[1]]))
+    for (nc in 1:2) {
+      keep_eig <- loci_ld_clump(
+        p_gt, S = s_score, thr_r2 = s[[3]], size = s[[2]],
+        pca = eigvecs, n_pca = 3, n_cores = nc
+      )
+      keep_tpg <- loci_ld_clump(
+        p_gt, S = s_score, thr_r2 = s[[3]], size = s[[2]],
+        pca = tpg_pca, n_pca = 3, n_cores = nc
+      )
+      expect_identical(sort(loci_names(p_gt)[keep_eig]), expected_in)
+      expect_identical(sort(loci_names(p_gt)[keep_tpg]), expected_in)
+    }
+  }
+})

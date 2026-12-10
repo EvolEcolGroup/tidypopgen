@@ -42,6 +42,28 @@
 #' r^2 96% (`dev_notes/ld_pseudohaploid.md`). With diploid individuals only,
 #' r^2 is PLINK's.
 #'
+#' **Population structure and admixture** (`pca`): in structured or admixed
+#' cohorts, differences in allele frequencies across populations or ancestry
+#' gradients create correlations between unlinked loci (the two-locus Wahlund
+#' effect), causing standard LD pruning to disproportionately remove
+#' ancestry-informative (high-\eqn{F_{ST}}) markers. When `pca` is supplied (a
+#' [`gt_pca`] object from [gt_pca()], or a numeric matrix of individual scores
+#' or ancestry proportions such as `Q` from [gt_admixture()]), `loci_ld_prune()`
+#' implements the ancestry-adjusted LD approach of Bercovich et al. (2025): at
+#' each locus, genotypes are regressed by least squares on an intercept and the
+#' first `n_pca` components over the individuals genotyped at that locus, and
+#' r^2 is the squared correlation of the resulting genotype residuals over the
+#' individuals genotyped at both loci. Missing genotypes do not need to be
+#' imputed, no residual matrix is written to disk, and `pca` need not have been
+#' computed on the same set of loci as `.x`. When pseudohaploid individuals are
+#' present, each pseudohaploid's squared residual is weighted by `1 / 2` (and
+#' each diploid's by `1`) in the variance denominator, capped at `1`, which
+#' removes both the ~4-fold pseudohaploid deflation of r^2 and the Wahlund
+#' excess-homozygosity bias. Loci genotyped in too few individuals to estimate
+#' the regression (at most `1 + rank` individuals, or a singular design over
+#' their genotyped individuals) have no estimable residuals and are treated
+#' according to `insufficient`.
+#'
 #' Differences from PLINK: all individuals are used (PLINK uses only
 #' founders); all chromosomes are treated as autosomes (PLINK treats the
 #' sex chromosomes of males as haploid); and loci on chromosome "0"
@@ -68,9 +90,17 @@
 #'   for their r^2 to be used. Default is `2`, as in PLINK (with fewer, r^2 is
 #'   undefined).
 #' @param insufficient what to do with pairs of loci genotyped together in
-#'   fewer than `min_shared` individuals: `"keep"` (the default) both loci,
+#'   fewer than `min_shared` individuals (or involving a locus with too few
+#'   genotyped individuals to fit `pca`): `"keep"` (the default) both loci,
 #'   or `"remove"` the one with the lower minor allele frequency, as if they
 #'   were linked.
+#' @param pca optional [`gt_pca`] object (e.g. from [gt_pca()]) or numeric
+#'   matrix with one row per individual (e.g. principal component scores or
+#'   admixture `Q` proportions) used to adjust LD for population structure and
+#'   admixture (see Details). Default is `NULL` (unadjusted PLINK r^2).
+#' @param n_pca number of components (columns) of `pca` to use when adjusting
+#'   for population structure. Default is `NULL`, which uses all components in
+#'   `pca`.
 #' @param n_cores number of cores to be used: chromosomes are pruned in
 #'   parallel, each on one core (as PLINK prunes each chromosome on its
 #'   own); the loci kept do not depend on `n_cores`.
@@ -84,7 +114,12 @@
 #'   of the indices of the loci kept (with `return_id = TRUE`)
 #' @references Chang C.C. et al. (2015) Second-generation PLINK: rising to the
 #'   challenge of larger and richer datasets. GigaScience 4: 7.
-#' @seealso [loci_ld_clump()] for clumping.
+#'
+#'   Bercovich U., Rasmussen M.S., Li Z., Wiuf C. and Albrechtsen A. (2025)
+#'   Measuring linkage disequilibrium and improvement of pruning and clumping
+#'   in structured populations. Genetics 229: iyaf009.
+#' @seealso [loci_ld_clump()] for clumping; [gt_pca()] to compute principal
+#'   components for `pca`.
 #' @rdname loci_ld_prune
 #' @export
 #' @examples
@@ -97,6 +132,13 @@
 #' example_gt %>%
 #'   loci_ld_prune(window_size = 4, step_size = 1, thr_r2 = 0.2,
 #'     return_id = TRUE
+#'   )
+#' # ancestry-adjusted pruning accounting for the top 2 principal components
+#' pca <- gt_pca(example_gt, k = 2, n_cores = 1)
+#' example_gt %>%
+#'   loci_ld_prune(
+#'     window_size = 4, step_size = 1, thr_r2 = 0.2,
+#'     pca = pca, n_pca = 2, n_cores = 1
 #'   )
 loci_ld_prune <- function(.x, .col = "genotypes", ...) {
   UseMethod("loci_ld_prune", .x)
@@ -113,6 +155,7 @@ loci_ld_prune.tbl_df <- function(.x, .col = "genotypes", ...) {
   if (.col != "genotypes") {
     stop("loci_ld_prune only works with the genotypes column")
   }
+  ld_check_pca_ids(.x, ...)
   loci_ld_prune(.x$genotypes, ...)
 }
 
@@ -127,6 +170,8 @@ loci_ld_prune.vctrs_bigSNP <- function(
   window_in_kb = FALSE,
   min_shared = 2,
   insufficient = c("keep", "remove"),
+  pca = NULL,
+  n_pca = NULL,
   n_cores = tidypopgen_cores(),
   return_id = FALSE,
   ...
@@ -140,6 +185,8 @@ loci_ld_prune.vctrs_bigSNP <- function(
   pseudo <- ld_pseudohaploid(.x)
   insufficient <- match.arg(insufficient)
   stopifnot_min_shared(min_shared)
+  if (!is.null(pca)) local_blas_threads(n_cores)
+  c_basis <- ld_pca_basis(.x, pca = pca, n_pca = n_pca)
   # check the number of cores (the kernel does not use the BLAS, so two
   # levels of parallelism are not a concern)
   .old_opt <- options(bigstatsr.check.parallel.blas = FALSE)
@@ -192,23 +239,44 @@ loci_ld_prune.vctrs_bigSNP <- function(
   chrom_end <- cumsum(chrom_runs$times)
   has_chrom <- !is.na(chrom_runs$key)
   # prune each chromosome, the chromosomes in parallel
-  keep <- ld_prune_cpp(
-    BM = attr(.x, "fbm"),
-    rowInd = vctrs::vec_data(.x),
-    colInd = loci$big_index,
-    chrom_start = (chrom_end - chrom_runs$times)[has_chrom],
-    chrom_size = chrom_runs$times[has_chrom],
-    pos = loci$position,
-    window_size = as.integer(window_size),
-    window_kb = window_in_kb,
-    step = as.integer(step_size),
-    thr = thr_r2,
-    maf = maf,
-    min_shared = min_shared,
-    remove_insufficient = insufficient == "remove",
-    pseudohaploid = pseudo,
-    ncores = n_cores
-  )
+  keep <- if (is.null(c_basis)) {
+    ld_prune_cpp(
+      BM = attr(.x, "fbm"),
+      rowInd = vctrs::vec_data(.x),
+      colInd = loci$big_index,
+      chrom_start = (chrom_end - chrom_runs$times)[has_chrom],
+      chrom_size = chrom_runs$times[has_chrom],
+      pos = loci$position,
+      window_size = as.integer(window_size),
+      window_kb = window_in_kb,
+      step = as.integer(step_size),
+      thr = thr_r2,
+      maf = maf,
+      min_shared = min_shared,
+      remove_insufficient = insufficient == "remove",
+      pseudohaploid = pseudo,
+      ncores = n_cores
+    )
+  } else {
+    ld_prune_pca_cpp(
+      BM = attr(.x, "fbm"),
+      rowInd = vctrs::vec_data(.x),
+      colInd = loci$big_index,
+      chrom_start = (chrom_end - chrom_runs$times)[has_chrom],
+      chrom_size = chrom_runs$times[has_chrom],
+      pos = loci$position,
+      window_size = as.integer(window_size),
+      window_kb = window_in_kb,
+      step = as.integer(step_size),
+      thr = thr_r2,
+      maf = maf,
+      min_shared = min_shared,
+      remove_insufficient = insufficient == "remove",
+      C = c_basis,
+      ph_ind = ld_pseudohaploid_ind(.x, pseudo),
+      ncores = n_cores
+    )
+  }
 
   if (return_id) {
     which(keep == 1L)
@@ -224,4 +292,120 @@ loci_ld_prune.vctrs_bigSNP <- function(
 ld_pseudohaploid <- function(x) {
   is_pseudohaploid(x) &&
     any(attr(x, "fbm_ploidy")[vctrs::vec_data(x)] == 1)
+}
+
+# Per-individual pseudohaploid indicator (1L for pseudohaploid, 0L for diploid)
+# for ancestry-adjusted LD kernels; empty integer vector when all diploid.
+ld_pseudohaploid_ind <- function(x, pseudo) {
+  if (!pseudo) {
+    return(integer(0))
+  }
+  as.integer(attr(x, "fbm_ploidy")[vctrs::vec_data(x)] == 1)
+}
+
+# Check that rownames of `pca` match `.x$id` when called on a gen_tibble.
+ld_check_pca_ids <- function(x, pca = NULL, ...) {
+  if (is.null(pca) || !"id" %in% names(x)) {
+    return(invisible(NULL))
+  }
+  if (inherits(pca, "gt_pca")) {
+    u_names <- rownames(pca$u)
+    u_nrow <- nrow(pca$u)
+  } else if (is.matrix(pca)) {
+    u_names <- rownames(pca)
+    u_nrow <- nrow(pca)
+  } else {
+    return(invisible(NULL))
+  }
+  if (
+    !is.null(u_names) && identical(u_nrow, nrow(x)) &&
+      !identical(as.character(u_names), as.character(x$id))
+  ) {
+    stop("the individuals in '.x' do not correspond to those in 'pca'")
+  }
+  invisible(NULL)
+}
+
+# Build an orthonormal basis C (n x q, crossprod(C) = I_q, C[, 1] = 1/sqrt(n))
+# spanning an intercept and the first `n_pca` columns of `pca` (either a
+# `gt_pca` object or a numeric matrix of individual scores / Q proportions).
+# Collinear columns (such as the last column of an ADMIXTURE Q matrix whose
+# rows sum to 1) are dropped automatically. Returns NULL when `pca` is NULL.
+ld_pca_basis <- function(x, pca, n_pca) {
+  if (is.null(pca)) {
+    if (!is.null(n_pca)) {
+      stop("'n_pca' can only be used when 'pca' is supplied")
+    }
+    return(NULL)
+  }
+  if (inherits(pca, "gt_pca")) {
+    u <- unclass(pca$u)
+  } else if (is.matrix(pca) && is.numeric(pca)) {
+    u <- pca
+    storage.mode(u) <- "double"
+  } else {
+    stop(
+      "'pca' should be a 'gt_pca' object or a numeric matrix of ",
+      "individual scores"
+    )
+  }
+  n_ind <- length(vctrs::vec_data(x))
+  if (nrow(u) != n_ind) {
+    stop(
+      "'pca' should have one row per individual (", n_ind, ", not ",
+      nrow(u), ")"
+    )
+  }
+  if (ncol(u) < 1) {
+    stop("'pca' should have at least one component")
+  }
+  if (is.null(n_pca)) {
+    n_pca <- ncol(u)
+  } else {
+    valid_npca <- is.numeric(n_pca) && length(n_pca) == 1 &&
+      !is.na(n_pca) && n_pca >= 1 && n_pca == round(n_pca)
+    if (!valid_npca) {
+      stop("'n_pca' should be a positive integer")
+    }
+    if (n_pca > ncol(u)) {
+      stop(
+        "'n_pca' (", n_pca, ") should not be larger than the number of ",
+        "components in 'pca' (", ncol(u), ")"
+      )
+    }
+  }
+  u <- u[, seq_len(n_pca), drop = FALSE]
+  if (!all(is.finite(u))) {
+    stop("'pca' should not contain missing or non-finite values")
+  }
+  if (n_ind == 0) {
+    return(matrix(numeric(0), nrow = 0, ncol = 1))
+  }
+  c0 <- rep(1 / sqrt(n_ind), n_ind)
+  u_cent <- sweep(u, 2, colMeans(u), "-")
+  raw_scale <- pmax(sqrt(colSums(u^2)), 1)
+  cent_norm <- sqrt(colSums(u_cent^2))
+  keep_cols <- cent_norm > 1e-8 * raw_scale
+  if (!any(keep_cols)) {
+    return(matrix(c0, nrow = n_ind, ncol = 1))
+  }
+  u_scaled <- sweep(
+    u_cent[, keep_cols, drop = FALSE], 2, cent_norm[keep_cols], "/"
+  )
+  qr_u <- qr(u_scaled, tol = 1e-8)
+  r <- qr_u$rank
+  if (r == 0) {
+    return(matrix(c0, nrow = n_ind, ncol = 1))
+  }
+  q_mat <- qr.Q(qr_u)[, seq_len(r), drop = FALSE]
+  q_mat <- q_mat - outer(c0, as.vector(crossprod(c0, q_mat)))
+  qr_q <- qr(q_mat, tol = 1e-8)
+  r2 <- qr_q$rank
+  if (r2 == 0) {
+    return(matrix(c0, nrow = n_ind, ncol = 1))
+  }
+  q_mat <- qr.Q(qr_q)[, seq_len(r2), drop = FALSE]
+  c_mat <- cbind(c0, q_mat)
+  dimnames(c_mat) <- NULL
+  c_mat
 }

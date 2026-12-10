@@ -499,3 +499,367 @@ test_that("r2 of pseudohaploid data estimates the r2 of diploid genotypes", {
     sum(loci_ld_clump(dip_gt, thr_r2 = 0.4, size = 10, use_positions = FALSE))
   )
 })
+
+
+test_that("ancestry-adjusted r2 matches lm() and cor() across ploidy", {
+  bed_file <- system.file("extdata", "example-missing.bed", package = "bigsnpr")
+  sub_gt <- gen_tibble(
+    bed_file,
+    backingfile = tempfile("adj_miss_"),
+    quiet = TRUE
+  ) %>%
+    select_loci(1:80)
+  geno <- show_genotypes(sub_gt)
+  n_ind <- nrow(geno)
+  complete <- colSums(is.na(geno)) == 0
+  pairs <- rbind(rep(1:75, each = 5), rep(1:75, each = 5) + 1:5)
+  expect_true(all(table(complete[pairs[1, ]], complete[pairs[2, ]]) > 0))
+
+  # 1. Intercept-only basis (K = 0) matches unadjusted diploid and pseudohaploid
+  c0 <- matrix(1 / sqrt(n_ind), nrow = n_ind, ncol = 1)
+  r2_unadj <- ld_r2_pairs_cpp(
+    .gt_get_fbm(sub_gt), .gt_fbm_rows(sub_gt), .gt_fbm_cols(sub_gt), pairs
+  )
+  r2_k0 <- ld_r2_pairs_pca_cpp(
+    .gt_get_fbm(sub_gt), .gt_fbm_rows(sub_gt), .gt_fbm_cols(sub_gt), pairs, c0
+  )
+  both_comp <- complete[pairs[1, ]] & complete[pairs[2, ]]
+  expect_identical(r2_k0$n_shared, r2_unadj$n_shared)
+  expect_equal(r2_k0$r2[both_comp], r2_unadj$r2[both_comp], tolerance = 1e-12)
+  expect_equal(r2_k0$r2[!both_comp], r2_unadj$r2[!both_comp], tolerance = 1e-5)
+
+  # 2. Structure-adjusted r2 (K = 3 from missing-data GRM PCA)
+  pca <- gt_pca(sub_gt, k = 4, n_cores = 1)
+  c_basis <- tidypopgen:::ld_pca_basis(sub_gt$genotypes, pca = pca, n_pca = 3)
+  expect_equal(crossprod(c_basis), diag(4), tolerance = 1e-14)
+  u_mat <- unclass(pca$u)[, 1:3, drop = FALSE]
+
+  # Reference OLS residuals per locus on observed individuals
+  resid_mat <- function(g_mat, u_cov) {
+    q <- ncol(u_cov) + 1L
+    e_mat <- matrix(NA_real_, nrow = nrow(g_mat), ncol = ncol(g_mat))
+    for (l in seq_len(ncol(g_mat))) {
+      obs <- !is.na(g_mat[, l])
+      if (sum(obs) > q) {
+        x_obs <- cbind(1, u_cov[obs, , drop = FALSE])
+        fit <- stats::lm.fit(x_obs, g_mat[obs, l])
+        if (fit$rank == q) e_mat[obs, l] <- fit$residuals
+      }
+    }
+    e_mat
+  }
+  ref_r2 <- function(e_mat, d_wt, cap_one = FALSE) {
+    vapply(seq_len(ncol(pairs)), function(idx) {
+      a <- pairs[1, idx]
+      b <- pairs[2, idx]
+      sh <- !is.na(e_mat[, a]) & !is.na(e_mat[, b])
+      if (sum(sh) < 2) return(NaN)
+      ea <- e_mat[sh, a] - mean(e_mat[sh, a])
+      eb <- e_mat[sh, b] - mean(e_mat[sh, b])
+      va <- sum(d_wt[sh] * ea^2)
+      vb <- sum(d_wt[sh] * eb^2)
+      if (va <= 1e-11 * sum(sh) || vb <= 1e-11 * sum(sh)) return(NaN)
+      val <- sum(ea * eb)^2 / (va * vb)
+      if (cap_one) min(1, val) else val
+    }, numeric(1))
+  }
+
+  e_dip <- resid_mat(geno, u_mat)
+  r2_dip <- ld_r2_pairs_pca_cpp(
+    .gt_get_fbm(sub_gt), .gt_fbm_rows(sub_gt), .gt_fbm_cols(sub_gt),
+    pairs, c_basis
+  )
+  ref_dip <- ref_r2(e_dip, rep(1, n_ind), cap_one = FALSE)
+  expect_equal(r2_dip$r2[both_comp], ref_dip[both_comp], tolerance = 1e-12)
+  expect_equal(r2_dip$r2[!both_comp], ref_dip[!both_comp], tolerance = 1e-5)
+
+  # 3. Collinear ADMIXTURE-like Q matrix whose rows sum to 1
+  set.seed(42)
+  raw_q <- matrix(stats::runif(n_ind * 4), nrow = n_ind, ncol = 4)
+  q_mat <- raw_q / rowSums(raw_q)
+  c_q4 <- tidypopgen:::ld_pca_basis(sub_gt$genotypes, pca = q_mat, n_pca = NULL)
+  c_q3 <- tidypopgen:::ld_pca_basis(sub_gt$genotypes, pca = q_mat, n_pca = 3)
+  expect_identical(ncol(c_q4), 4L)
+  r2_q4 <- ld_r2_pairs_pca_cpp(
+    .gt_get_fbm(sub_gt), .gt_fbm_rows(sub_gt), .gt_fbm_cols(sub_gt), pairs, c_q4
+  )
+  r2_q3 <- ld_r2_pairs_pca_cpp(
+    .gt_get_fbm(sub_gt), .gt_fbm_rows(sub_gt), .gt_fbm_cols(sub_gt), pairs, c_q3
+  )
+  expect_equal(r2_q4$r2, r2_q3$r2, tolerance = 1e-6)
+
+  # 4. All-pseudohaploid and mixed diploid + pseudohaploid (across 64-bit words)
+  geno_mix <- geno
+  ph_rows <- 1:90
+  het_ph <- !is.na(geno_mix[ph_rows, ]) & geno_mix[ph_rows, ] == 1
+  geno_mix[ph_rows, ][het_ph] <- sample(
+    c(0, 2), sum(het_ph), replace = TRUE
+  )
+  mix_gt <- gen_tibble(
+    x = geno_mix,
+    indiv_meta = data.frame(id = sub_gt$id, population = "pop1"),
+    loci = show_loci(sub_gt)[, c(
+      "name", "chromosome", "position", "genetic_dist", "allele_ref",
+      "allele_alt"
+    )],
+    backingfile = tempfile("adj_mix_"),
+    quiet = TRUE
+  )
+  mix_gt <- gt_pseudohaploid(mix_gt, test_n_loci = NULL)
+  ph_ind <- tidypopgen:::ld_pseudohaploid_ind(mix_gt$genotypes, TRUE)
+  expect_true(any(ph_ind == 1L) && any(ph_ind == 0L))
+
+  e_mix <- resid_mat(show_genotypes(mix_gt), u_mat)
+  d_mix <- ifelse(ph_ind == 1L, 0.5, 1.0)
+  r2_mix <- ld_r2_pairs_pca_cpp(
+    .gt_get_fbm(mix_gt), .gt_fbm_rows(mix_gt), .gt_fbm_cols(mix_gt),
+    pairs, c_basis, ph_ind
+  )
+  ref_mix <- ref_r2(e_mix, d_mix, cap_one = TRUE)
+  expect_equal(r2_mix$r2[both_comp], ref_mix[both_comp], tolerance = 1e-12)
+  expect_equal(r2_mix$r2[!both_comp], ref_mix[!both_comp], tolerance = 1e-5)
+
+  # All-pseudohaploid mode equals min(1, 4 * diploid-formula residual r2)
+  geno_all_ph <- geno
+  het_all <- !is.na(geno_all_ph) & geno_all_ph == 1
+  geno_all_ph[het_all] <- sample(c(0, 2), sum(het_all), replace = TRUE)
+  all_ph_gt <- gen_tibble(
+    x = geno_all_ph,
+    indiv_meta = data.frame(id = sub_gt$id, population = "pop1"),
+    loci = show_loci(sub_gt)[, c(
+      "name", "chromosome", "position", "genetic_dist", "allele_ref",
+      "allele_alt"
+    )],
+    backingfile = tempfile("adj_allph_"),
+    quiet = TRUE
+  )
+  r2_ph_raw <- ld_r2_pairs_pca_cpp(
+    .gt_get_fbm(all_ph_gt), .gt_fbm_rows(all_ph_gt), .gt_fbm_cols(all_ph_gt),
+    pairs, c_basis
+  )
+  r2_ph_adj <- ld_r2_pairs_pca_cpp(
+    .gt_get_fbm(all_ph_gt), .gt_fbm_rows(all_ph_gt), .gt_fbm_cols(all_ph_gt),
+    pairs, c_basis, rep(1L, n_ind)
+  )
+  expect_equal(r2_ph_adj$r2, pmin(1, 4 * r2_ph_raw$r2), tolerance = 1e-12)
+})
+
+test_that("ancestry-adjusted pruning retains high-Fst SNPs and drops LD", {
+  set.seed(7)
+  n_per_pop <- 45
+  n_ind <- 2 * n_per_pop
+  pop <- rep(c("A", "B"), each = n_per_pop)
+  # 10 independent high-Fst SNPs (p_A = 0.05, p_B = 0.95), 2 fixed diagnostic
+  # SNPs (F_ST = 1: all 0 in A, all 2 in B), and 4 physical duplicates of the
+  # first 4 SNPs
+  high_fst <- sapply(1:10, function(j) {
+    c(
+      stats::rbinom(n_per_pop, 2, 0.05),
+      stats::rbinom(n_per_pop, 2, 0.95)
+    )
+  })
+  fixed_diag <- cbind(
+    c(rep(0, n_per_pop), rep(2, n_per_pop)),
+    c(rep(0, n_per_pop), rep(2, n_per_pop))
+  )
+  linked_dups_chr1 <- high_fst[, 1:2]
+  linked_dups_chr2 <- high_fst[, 7:8]
+  geno <- cbind(
+    high_fst[, 1:6], fixed_diag, linked_dups_chr1,
+    high_fst[, 7:10], linked_dups_chr2,
+    c(rep(0, n_per_pop), rep(2, n_per_pop))
+  )
+  n_loci <- ncol(geno)
+  loci_df <- data.frame(
+    name = paste0("rs", seq_len(n_loci)),
+    chromosome = c(rep("1", 10), rep("2", 6), "3"),
+    position = c(1:10 * 1000L, 1:6 * 1000L, 1000L),
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "T"
+  )
+  struct_gt <- gen_tibble(
+    x = geno,
+    indiv_meta = data.frame(
+      id = paste0("id", seq_len(n_ind)), population = pop
+    ),
+    loci = loci_df,
+    backingfile = tempfile("struct_"),
+    quiet = TRUE
+  )
+  # True 2-population ancestry Q matrix: fixed_diag SNPs have identically zero
+  # residuals (0/0 -> NaN -> unlinked, NOT pruned as monomorphic!), while all
+  # 4 physical duplicates (cols 9, 10 on chr1 and cols 15, 16 on chr2) are
+  # pruned
+  q_true <- cbind(
+    c(rep(1, n_per_pop), rep(0, n_per_pop)),
+    c(rep(0, n_per_pop), rep(1, n_per_pop))
+  )
+  keep_unadj <- loci_ld_prune(
+    struct_gt, window_size = 20, step_size = 1, thr_r2 = 0.2, n_cores = 1
+  )
+  keep_q <- loci_ld_prune(
+    struct_gt, window_size = 20, step_size = 1, thr_r2 = 0.2,
+    pca = q_true, n_cores = 1
+  )
+  expect_lt(sum(keep_unadj[1:8]), 3)
+  expect_identical(which(keep_q), c(1:8, 11:14, 17L))
+
+  # Empirical PCA from the genotypes also retains all 10 independent high-Fst
+  # SNPs and prunes all 4 physical duplicates
+  pca <- gt_pca(struct_gt, k = 3, n_cores = 1)
+  keep_adj <- loci_ld_prune(
+    struct_gt, window_size = 20, step_size = 1, thr_r2 = 0.2,
+    pca = pca, n_pca = 1, n_cores = 1
+  )
+  expect_true(all(keep_adj[c(1:6, 11:14, 17L)]))
+  expect_false(any(keep_adj[c(9, 10, 15, 16)]))
+  # Multi-core, single-chromosome full-pack path, and select_loci_if() agree
+  expect_identical(
+    loci_ld_prune(
+      struct_gt, window_size = 20, step_size = 1, thr_r2 = 0.2,
+      pca = pca, n_pca = 1, n_cores = 2
+    ),
+    keep_adj
+  )
+  chr1_gt <- struct_gt %>% select_loci_if(loci_chromosomes(genotypes) == "1")
+  expect_identical(
+    loci_ld_prune(
+      chr1_gt, window_size = 20, step_size = 1, thr_r2 = 0.2,
+      pca = pca, n_pca = 1, n_cores = 2
+    ),
+    keep_adj[1:10]
+  )
+  pruned_gt <- struct_gt %>%
+    select_loci_if(loci_ld_prune(
+      genotypes, window_size = 20, step_size = 1, thr_r2 = 0.2,
+      pca = pca, n_pca = 1, n_cores = 1
+    ))
+  expect_identical(loci_names(pruned_gt), loci_names(struct_gt)[keep_adj])
+})
+
+test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
+  pca <- gt_pca(ld_gt, k = 3, n_cores = 1)
+  expect_error(
+    loci_ld_prune(ld_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
+                  n_pca = 2),
+    "'n_pca' can only be used when 'pca' is supplied"
+  )
+  expect_error(
+    loci_ld_prune(ld_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
+                  pca = "bad"),
+    "'pca' should be a 'gt_pca' object or a numeric matrix"
+  )
+  expect_error(
+    loci_ld_prune(ld_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
+                  pca = pca$u[1:10, ]),
+    "'pca' should have one row per individual"
+  )
+  reordered_gt <- ld_gt[rev(seq_len(nrow(ld_gt))), ]
+  expect_error(
+    loci_ld_prune(reordered_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
+                  pca = pca),
+    "do not correspond to those in 'pca'"
+  )
+  expect_error(
+    loci_ld_prune(ld_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
+                  pca = pca, n_pca = 0),
+    "'n_pca' should be a positive integer"
+  )
+  expect_error(
+    loci_ld_prune(ld_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
+                  pca = pca, n_pca = 4),
+    "should not be larger than the number of components"
+  )
+  bad_u <- unclass(pca$u)
+  bad_u[1, 1] <- NA_real_
+  expect_error(
+    loci_ld_prune(ld_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
+                  pca = bad_u),
+    "missing or non-finite"
+  )
+
+  # A locus genotyped in <= 1 + n_pca individuals (non-zero raw variance) has
+  # no estimable residuals and follows `insufficient`
+  sparse_gt <- gen_tibble(
+    x = cbind(
+      c(0, 1, 2, rep(NA, 7)),
+      c(0, 1, 2, 0, 1, 2, 0, 1, 2, 1)
+    ),
+    indiv_meta = data.frame(id = paste0("i", 1:10), population = "p"),
+    loci = data.frame(
+      name = c("rs1", "rs2"),
+      chromosome = "1",
+      position = c(1000L, 2000L),
+      genetic_dist = 0,
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    backingfile = tempfile("sparse_adj_"),
+    quiet = TRUE
+  )
+  u2 <- cbind(seq(-1, 1, length.out = 10), c(rep(1, 5), rep(-1, 5)))
+  expect_identical(
+    loci_ld_prune(sparse_gt, window_size = 2, step_size = 1, thr_r2 = 0.2,
+                  pca = u2, insufficient = "keep", n_cores = 1),
+    c(TRUE, TRUE)
+  )
+  expect_identical(
+    loci_ld_prune(sparse_gt, window_size = 2, step_size = 1, thr_r2 = 0.2,
+                  pca = u2, insufficient = "remove", n_cores = 1),
+    c(TRUE, FALSE)
+  )
+})
+
+
+test_that("ancestry-adjusted r2 and pruning match PCAone", {
+  pcaone_dir <- test_path("testdata", "pcaone_ld")
+  p_gt <- gen_tibble(
+    file.path(pcaone_dir, "pcaone_ld.bed"),
+    backingfile = tempfile("pcaone_pr_"),
+    quiet = TRUE
+  )
+  eigvecs <- as.matrix(utils::read.table(file.path(pcaone_dir, "pcs.eigvecs")))
+  tpg_pca <- gt_pca(p_gt, k = 5, n_cores = 1)
+
+  # 1. Pairwise ancestry-adjusted r2 against PCAone --print-r2 (6 digits)
+  pcaone_r2 <- utils::read.table(
+    file.path(pcaone_dir, "r2_k3.ld"), header = TRUE
+  )
+  pairs <- rbind(
+    match(pcaone_r2$SNP_A, loci_names(p_gt)),
+    match(pcaone_r2$SNP_B, loci_names(p_gt))
+  )
+  c_pcaone <- tidypopgen:::ld_pca_basis(p_gt$genotypes, eigvecs, n_pca = 3)
+  c_tpg <- tidypopgen:::ld_pca_basis(p_gt$genotypes, tpg_pca, n_pca = 3)
+  r2_same <- ld_r2_pairs_pca_cpp(
+    .gt_get_fbm(p_gt), .gt_fbm_rows(p_gt), .gt_fbm_cols(p_gt), pairs, c_pcaone
+  )
+  r2_own <- ld_r2_pairs_pca_cpp(
+    .gt_get_fbm(p_gt), .gt_fbm_rows(p_gt), .gt_fbm_cols(p_gt), pairs, c_tpg
+  )
+  # PCAone writes 6 decimal digits (max rounding error 5e-7)
+  expect_lt(max(abs(r2_same$r2 - pcaone_r2$R2)), 5.1e-7)
+  expect_lt(max(abs(r2_own$r2 - pcaone_r2$R2)), 1e-6)
+
+  # 2. Ancestry-adjusted LD pruning against PCAone --ld-r2 (incl. MAF ties)
+  settings <- list(
+    list("prune_w15kb_r02.in", 15, 0.2),
+    list("prune_w40kb_r05.in", 40, 0.5)
+  )
+  for (s in settings) {
+    expected_in <- readLines(file.path(pcaone_dir, s[[1]]))
+    for (nc in 1:2) {
+      keep_eig <- loci_ld_prune(
+        p_gt, window_size = s[[2]], step_size = 1, thr_r2 = s[[3]],
+        window_in_kb = TRUE, pca = eigvecs, n_pca = 3, n_cores = nc
+      )
+      keep_tpg <- loci_ld_prune(
+        p_gt, window_size = s[[2]], step_size = 1, thr_r2 = s[[3]],
+        window_in_kb = TRUE, pca = tpg_pca, n_pca = 3, n_cores = nc
+      )
+      expect_identical(loci_names(p_gt)[keep_eig], expected_in)
+      expect_identical(loci_names(p_gt)[keep_tpg], expected_in)
+    }
+  }
+})

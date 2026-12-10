@@ -1,0 +1,1443 @@
+/******************************************************************************/
+
+// Ancestry-adjusted linkage disequilibrium (r^2_S) for loci_ld_prune() and
+// loci_ld_clump(), accounting for population structure and admixture via an
+// orthonormal basis C (n x q, C^T C = I_q, first column 1 / sqrt(n)) spanning
+// an intercept and principal components or ancestry proportions (Bercovich et
+// al. 2025, Genetics 229(3):iyaf009), extended to missing genotypes (without
+// imputation) and pseudohaploid or mixed diploid/pseudohaploid cohorts.
+//
+// Method:
+// 1. At each locus l, fit the expected genotype dosage g_hat_{il} = c_i^T b_l
+//    by least squares over all individuals O_l genotyped at locus l:
+//    - complete locus (|O_l| = n): b_l = C^T g_l (no linear solve);
+//    - incomplete locus (q < |O_l| < n): solve (C_{O_l}^T C_{O_l}) b_l =
+//      C_{O_l}^T g_{O_l} by a q x q Cholesky decomposition cached per
+//      thread by a hash of the missingness bitmask;
+//    - loci with |O_l| <= q or a singular system (reciprocal condition number
+//      below 1e-10) have no estimable residuals (treated as insufficient).
+// 2. For a pair of estimable loci (a, b), compute r^2_S over the individuals
+//    S = O_a \cap O_b genotyped at both loci, with residuals e_{il} = g_{il} -
+//    c_i^T b_l and residual variance weights d_i = 1 for diploids and d_i =
+//    1/2 for 0/2-coded pseudohaploids (capped at 1 when pseudohaploids are
+//    present):
+//    - complete pair (|O_a| = |O_b| = n): by orthogonality (C^T e_a = 0),
+//      e_a^T e_b = g_a^T g_b - b_a^T b_b, requiring only the 4 bit-packed
+//      popcounts per 64-bit word plus q multiply-adds, and no residual vector
+//      in memory;
+//    - incomplete pair (|O_a| < n or |O_b| < n): first count |S| via popcount
+//      on the valid bitplanes (exiting immediately if |S| < min_shared), then
+//      evaluate the sample covariance and d_i-weighted residual variances on
+//      S using single-precision residual vectors cached per thread in a
+//      bounded 64-byte-aligned direct-mapped cache (at most 64 MB across all
+//      threads).
+
+#ifndef EIGEN_DONT_PARALLELIZE
+#error "EIGEN_DONT_PARALLELIZE should be defined (see src/Makevars)"
+#endif
+
+#include "ld_bitpacked.h"
+#include <Eigen/Core>
+#include <Eigen/Cholesky>
+#include <cstring>
+
+/******************************************************************************/
+
+enum LdAdjPloidyMode {
+  LD_ADJ_ALL_DIPLOID = 0,
+  LD_ADJ_ALL_PSEUDO = 1,
+  LD_ADJ_MIXED_PSEUDO = 2
+};
+
+// Precomputed orthonormal basis C (n x q, C^T C = I_q) and per-individual
+// outer products w_i = c_i c_i^T (P = q(q+1)/2 upper-triangle entries), plus
+// ploidy masks for pseudohaploid variance weighting. Built once per call
+// before any OpenMP parallel region.
+struct LdAdjBasis {
+  std::size_t n = 0;
+  std::size_t nw = 0;
+  uint64_t last_mask = ~uint64_t(0);
+  std::size_t q = 0;
+  std::size_t q2 = 0;
+  std::size_t P = 0;
+  std::size_t P2 = 0;
+  LdAdjPloidyMode mode = LD_ADJ_ALL_DIPLOID;
+  bool cap_at_one = false;
+  // row-major n x q2 basis rows, and column sums over 0..n-1
+  std::vector<double> Cr;
+  std::vector<double> ctot;
+  // row-major n x P2 outer products, their column sums over 0..n-1, and
+  // symmetric (a, b) -> p lookup
+  std::vector<double> W;
+  std::vector<double> w_tot;
+  std::vector<std::size_t> pair_index;
+  // for MIXED_PSEUDO: bitplane of pseudohaploid individuals and their indices
+  std::vector<uint64_t> ph_mask;
+  std::vector<uint32_t> ph_list;
+};
+
+static LdAdjBasis ld_adj_make_basis(const NumericMatrix& C,
+                                    const IntegerVector& ph_ind,
+                                    std::size_t n) {
+  if (static_cast<std::size_t>(C.nrow()) != n || C.ncol() < 1) {
+    Rcpp::stop("C should have n rows and at least one column.");
+  }
+  if (ph_ind.size() != 0 && static_cast<std::size_t>(ph_ind.size()) != n) {
+    Rcpp::stop("ph_ind should be empty or have one value per individual.");
+  }
+  LdAdjBasis B;
+  B.n = n;
+  B.nw = (n + 63) / 64;
+  B.last_mask = (n % 64 == 0) ? ~uint64_t(0) :
+    ((uint64_t(1) << (n % 64)) - 1);
+  B.q = static_cast<std::size_t>(C.ncol());
+  B.q2 = (B.q + 1) / 2 * 2;
+  B.P = B.q * (B.q + 1) / 2;
+  B.P2 = (B.P + 1) / 2 * 2;
+
+  B.Cr.assign(n * B.q2, 0.0);
+  B.ctot.assign(B.q2, 0.0);
+  B.W.assign(n * B.P2, 0.0);
+  B.w_tot.assign(B.P2, 0.0);
+  B.pair_index.assign(B.q * B.q, 0);
+
+  const double* p_C = C.begin();
+  for (std::size_t a = 0, p = 0; a < B.q; a++) {
+    for (std::size_t b = a; b < B.q; b++, p++) {
+      B.pair_index[a + b * B.q] = p;
+      B.pair_index[b + a * B.q] = p;
+    }
+  }
+  for (std::size_t i = 0; i < n; i++) {
+    double* ci = B.Cr.data() + i * B.q2;
+    for (std::size_t a = 0; a < B.q; a++) {
+      const double v = p_C[i + a * n];
+      ci[a] = v;
+      B.ctot[a] += v;
+    }
+    double* wi = B.W.data() + i * B.P2;
+    for (std::size_t a = 0, p = 0; a < B.q; a++) {
+      const double va = ci[a];
+      for (std::size_t b = a; b < B.q; b++, p++) {
+        const double prod = va * ci[b];
+        wi[p] = prod;
+        B.w_tot[p] += prod;
+      }
+    }
+  }
+
+  if (ph_ind.size() == 0 || n == 0) {
+    B.mode = LD_ADJ_ALL_DIPLOID;
+    B.cap_at_one = false;
+  } else {
+    const int* p_ph = ph_ind.begin();
+    std::size_t n_ph = 0;
+    B.ph_mask.assign(B.nw, 0);
+    for (std::size_t i = 0; i < n; i++) {
+      if (p_ph[i] != 0) {
+        n_ph++;
+        B.ph_mask[i >> 6] |= (uint64_t(1) << (i & 63u));
+        B.ph_list.push_back(static_cast<uint32_t>(i));
+      }
+    }
+    if (n_ph == 0) {
+      B.mode = LD_ADJ_ALL_DIPLOID;
+      B.cap_at_one = false;
+      B.ph_mask.clear();
+    } else if (n_ph == n) {
+      B.mode = LD_ADJ_ALL_PSEUDO;
+      B.cap_at_one = true;
+      B.ph_mask.clear();
+      B.ph_list.clear();
+    } else {
+      B.mode = LD_ADJ_MIXED_PSEUDO;
+      B.cap_at_one = true;
+    }
+  }
+  return B;
+}
+
+/******************************************************************************/
+
+// Register-blocked row sums over individuals listed in idx (as in
+// grm_loci_lsq_cpp() in gt_grm_plink.cpp).
+template <int NB>
+static inline void ld_lsq_block_sums(const uint32_t* idx, std::size_t n_idx,
+                                     const double* M, std::size_t stride,
+                                     std::size_t k0, double* __restrict out) {
+  double s[NB];
+  for (int k = 0; k < NB; k++) s[k] = 0.0;
+  for (std::size_t j = 0; j < n_idx; j++) {
+    const double* __restrict r =
+      M + static_cast<std::size_t>(idx[j]) * stride + k0;
+#if defined(__GNUC__) && !defined(__clang__)
+    #pragma GCC unroll 8
+#endif
+    for (int k = 0; k < NB; k++) s[k] += r[k];
+  }
+  for (int k = 0; k < NB; k++) out[k0 + k] = s[k];
+}
+
+static inline void ld_lsq_sum_rows(const uint64_t* mask, std::size_t nw,
+                                   const double* M, std::size_t stride,
+                                   std::size_t len, uint32_t* idx,
+                                   double* __restrict out) {
+  std::size_t n_idx = 0;
+  for (std::size_t w = 0; w < nw; w++) {
+    uint64_t bits = mask[w];
+    while (bits) {
+      idx[n_idx++] = static_cast<uint32_t>(
+        64 * w + static_cast<std::size_t>(__builtin_ctzll(bits)));
+      bits &= bits - 1;
+    }
+  }
+  std::size_t k0 = 0;
+  for (; k0 + 8 <= len; k0 += 8) {
+    ld_lsq_block_sums<8>(idx, n_idx, M, stride, k0, out);
+  }
+  if (k0 + 4 <= len) {
+    ld_lsq_block_sums<4>(idx, n_idx, M, stride, k0, out);
+    k0 += 4;
+  }
+  if (k0 + 2 <= len) {
+    ld_lsq_block_sums<2>(idx, n_idx, M, stride, k0, out);
+  }
+}
+
+// Sum rows of Cr over a bitplane of a COMPLETE locus, summing the complement
+// and subtracting from ctot whenever more than half of the bits are set.
+static inline void ld_sum_complete_plane(const uint64_t* plane, int64_t count,
+                                         const LdAdjBasis& B, uint32_t* idx,
+                                         uint64_t* inv_buf,
+                                         double* __restrict out) {
+  if (count == 0) {
+    std::fill(out, out + B.q2, 0.0);
+    return;
+  }
+  if (2 * static_cast<std::size_t>(count) <= B.n) {
+    ld_lsq_sum_rows(plane, B.nw, B.Cr.data(), B.q2, B.q2, idx, out);
+  } else {
+    for (std::size_t w = 0; w + 1 < B.nw; w++) inv_buf[w] = ~plane[w];
+    if (B.nw > 0) inv_buf[B.nw - 1] = (~plane[B.nw - 1]) & B.last_mask;
+    ld_lsq_sum_rows(inv_buf, B.nw, B.Cr.data(), B.q2, B.q2, idx, out);
+    for (std::size_t a = 0; a < B.q; a++) out[a] = B.ctot[a] - out[a];
+  }
+}
+
+static inline std::size_t ld_lsq_cache_slots(std::size_t q, std::size_t nw,
+                                             std::size_t m) {
+  const std::size_t slot_bytes = 8 * (q * q + nw) + 64;
+  std::size_t slots = 1024;
+  while (slots > 16 &&
+         (slots * slot_bytes > (std::size_t(4) << 20) || slots / 2 >= m)) {
+    slots /= 2;
+  }
+  return slots;
+}
+
+static inline std::size_t ld_lsq_slot(const uint64_t* mask, std::size_t nw,
+                                      std::size_t slots) {
+  uint64_t h = 0;
+  for (std::size_t w = 0; w < nw; w++) {
+    uint64_t z = (h ^ mask[w]) + 0x9E3779B97F4A7C15ULL;
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    h = z ^ (z >> 31);
+  }
+  return static_cast<std::size_t>(h & (slots - 1));
+}
+
+// Fast reciprocal condition check for A = L L^T (same bound and fallback to
+// Eigen::LLT::rcond() as grm_lsq_solvable() in gt_grm_plink.cpp).
+static bool ld_lsq_solvable(const Eigen::LLT<Eigen::MatrixXd>& llt,
+                            const Eigen::MatrixXd& A, double tol,
+                            double* Linv) {
+  if (llt.info() != Eigen::Success) return false;
+  const Eigen::Index q = A.rows();
+  double norm_a = 0.0;
+  for (Eigen::Index j = 0; j < q; j++) {
+    double col = 0.0;
+    for (Eigen::Index i = 0; i < q; i++) col += std::abs(A(i, j));
+    norm_a = std::max(norm_a, col);
+  }
+  const Eigen::MatrixXd& L = llt.matrixLLT();
+  for (Eigen::Index j = 0; j < q; j++) {
+    double* x = Linv + j * q;
+    for (Eigen::Index i = 0; i < j; i++) x[i] = 0.0;
+    for (Eigen::Index i = j; i < q; i++) {
+      double sum = (i == j) ? 1.0 : 0.0;
+      for (Eigen::Index k = j; k < i; k++) sum -= L(i, k) * x[k];
+      x[i] = sum / L(i, i);
+    }
+  }
+  double norm_1 = 0.0, norm_inf = 0.0;
+  for (Eigen::Index j = 0; j < q; j++) {
+    double col = 0.0, row = 0.0;
+    for (Eigen::Index i = 0; i < q; i++) {
+      col += std::abs(Linv[i + j * q]);
+      row += std::abs(Linv[j + i * q]);
+    }
+    norm_1 = std::max(norm_1, col);
+    norm_inf = std::max(norm_inf, row);
+  }
+  if (1.0 / (norm_a * norm_1 * norm_inf) >= 100.0 * tol) return true;
+  return llt.rcond() >= tol;
+}
+
+// Per-thread scratch buffers and direct-mapped Cholesky cache for solving
+// per-locus regressions on incomplete loci (allocated outside OpenMP).
+struct LdLsqSolver {
+  std::size_t cache_slots = 16;
+  std::vector<uint64_t> mask_buf;
+  std::vector<uint32_t> idx;
+  std::vector<double> rhs1, rhs2, w_acc, Linv;
+  Eigen::MatrixXd A;
+  Eigen::VectorXd rhs_vec, beta_vec;
+  std::vector<uint64_t> cache_mask;
+  std::vector<unsigned char> cache_state;
+  std::vector<Eigen::LLT<Eigen::MatrixXd>> cache_llt;
+
+  LdLsqSolver(const LdAdjBasis& B, std::size_t m_hint)
+    : cache_slots(ld_lsq_cache_slots(B.q, B.nw, std::max<std::size_t>(1, m_hint))),
+      mask_buf(B.nw, 0),
+      idx(64 * std::max<std::size_t>(1, B.nw)),
+      rhs1(B.q2, 0.0),
+      rhs2(B.q2, 0.0),
+      w_acc(B.P2, 0.0),
+      Linv(B.q * B.q, 0.0),
+      A(B.q, B.q),
+      rhs_vec(B.q),
+      beta_vec(B.q),
+      cache_mask(cache_slots * B.nw, 0),
+      cache_state(cache_slots, 0),
+      cache_llt(cache_slots, Eigen::LLT<Eigen::MatrixXd>(B.q)) {}
+};
+
+/******************************************************************************/
+
+// Packed loci with per-locus OLS coefficients beta (q doubles per slot),
+// precomputed complete-locus denominator var_complete, and estimability flag.
+template <bool Ring>
+struct LdAdjPlanesT {
+  std::size_t nw = 0;
+  std::size_t q = 0;
+  std::size_t mask = 0;
+  // 0-based start of this chromosome in src.cols, so l0 + k is a globally
+  // unique tag across all chromosomes in a pruning or clumping call
+  std::size_t l0 = 0;
+  std::vector<uint64_t> planes;
+  std::vector<int64_t> n_valid, sum, ssq;
+  std::vector<double> beta;
+  std::vector<double> var_complete;
+  std::vector<unsigned char> estimable;
+
+  std::size_t slot(std::size_t k) const {
+    return Ring ? (k & mask) : k;
+  }
+  const uint64_t* slot_planes(std::size_t s) const {
+    return planes.data() + s * 3 * nw;
+  }
+  const double* slot_beta(std::size_t s) const {
+    return beta.data() + s * q;
+  }
+  double* slot_beta_mut(std::size_t s) {
+    return beta.data() + s * q;
+  }
+};
+typedef LdAdjPlanesT<false> LdAdjPlanes;
+typedef LdAdjPlanesT<true> LdAdjRing;
+
+/**
+ * @brief Pack one locus and solve its structure regression b_l over its
+ *   observed individuals.
+ */
+static void ld_adj_pack_locus(const LdSource& src, std::size_t l_global,
+                              const LdAdjBasis& B, LdLsqSolver& solver,
+                              uint64_t* valid, int64_t& n_valid_out,
+                              int64_t& sum_out, int64_t& ssq_out,
+                              double* beta_out, double& var_complete_out,
+                              unsigned char& estimable_out) {
+  const std::size_t nw = B.nw;
+  const std::size_t n = B.n;
+  const std::size_t q = B.q;
+  ld_pack_locus(src, l_global, nw, valid, n_valid_out, sum_out, ssq_out);
+
+  if (n_valid_out <= static_cast<int64_t>(q)) {
+    std::fill(beta_out, beta_out + q, 0.0);
+    var_complete_out = 0.0;
+    estimable_out = 0;
+    return;
+  }
+
+  const uint64_t* ge1 = valid + nw;
+  const uint64_t* eq2 = valid + 2 * nw;
+  const int64_t n_ge1 = (3 * sum_out - ssq_out) / 2;
+  const int64_t n_eq2 = (ssq_out - sum_out) / 2;
+
+  if (n_valid_out == static_cast<int64_t>(n)) {
+    // Complete locus: C^T C = I_q, so b_l = C^T g_l directly.
+    ld_sum_complete_plane(ge1, n_ge1, B, solver.idx.data(),
+                          solver.mask_buf.data(), solver.rhs1.data());
+    ld_sum_complete_plane(eq2, n_eq2, B, solver.idx.data(),
+                          solver.mask_buf.data(), solver.rhs2.data());
+    double b2 = 0.0;
+    for (std::size_t a = 0; a < q; a++) {
+      const double bk = solver.rhs1[a] + solver.rhs2[a];
+      beta_out[a] = bk;
+      b2 += bk * bk;
+    }
+    estimable_out = 1;
+    const double sse = static_cast<double>(ssq_out) - b2;
+    const double zero_tol = 1e-11 * static_cast<double>(n);
+    if (sse <= zero_tol) {
+      var_complete_out = 0.0;
+    } else if (B.mode == LD_ADJ_ALL_DIPLOID) {
+      var_complete_out = sse;
+    } else if (B.mode == LD_ADJ_ALL_PSEUDO) {
+      var_complete_out = 0.5 * sse;
+    } else {
+      const double* Cr = B.Cr.data();
+      const std::size_t q2 = B.q2;
+      double sse_ph = 0.0;
+      for (uint32_t idx : B.ph_list) {
+        const std::size_t w = idx >> 6;
+        const unsigned sh = idx & 63u;
+        const double g = static_cast<double>(((ge1[w] >> sh) & 1ULL) +
+                                             ((eq2[w] >> sh) & 1ULL));
+        const double* ci = Cr + static_cast<std::size_t>(idx) * q2;
+        double pred = 0.0;
+        for (std::size_t a = 0; a < q; a++) pred += ci[a] * beta_out[a];
+        const double diff = g - pred;
+        sse_ph += diff * diff;
+      }
+      const double vc = sse - 0.5 * sse_ph;
+      var_complete_out = (vc <= zero_tol) ? 0.0 : vc;
+    }
+    return;
+  }
+
+  // Incomplete locus (q < n_valid < n): cached q x q Cholesky solve.
+  uint64_t* miss = solver.mask_buf.data();
+  for (std::size_t w = 0; w + 1 < nw; w++) miss[w] = ~valid[w];
+  miss[nw - 1] = (~valid[nw - 1]) & B.last_mask;
+
+  const std::size_t slot = ld_lsq_slot(miss, nw, solver.cache_slots);
+  uint64_t* cmask = solver.cache_mask.data() + slot * nw;
+  if (solver.cache_state[slot] == 0 ||
+      std::memcmp(cmask, miss, nw * sizeof(uint64_t)) != 0) {
+    std::memcpy(cmask, miss, nw * sizeof(uint64_t));
+    const int64_t n_miss = static_cast<int64_t>(n) - n_valid_out;
+    const std::size_t* pi = B.pair_index.data();
+    if (n_miss <= n_valid_out) {
+      ld_lsq_sum_rows(miss, nw, B.W.data(), B.P2, B.P2,
+                      solver.idx.data(), solver.w_acc.data());
+      for (std::size_t a = 0; a < q; a++) {
+        for (std::size_t b = 0; b < q; b++) {
+          const std::size_t p = pi[a + b * q];
+          solver.A(a, b) = B.w_tot[p] - solver.w_acc[p];
+        }
+      }
+    } else {
+      ld_lsq_sum_rows(valid, nw, B.W.data(), B.P2, B.P2,
+                      solver.idx.data(), solver.w_acc.data());
+      for (std::size_t a = 0; a < q; a++) {
+        for (std::size_t b = 0; b < q; b++) {
+          solver.A(a, b) = solver.w_acc[pi[a + b * q]];
+        }
+      }
+    }
+    solver.cache_llt[slot].compute(solver.A);
+    const bool ok = ld_lsq_solvable(solver.cache_llt[slot], solver.A, 1e-10,
+                                    solver.Linv.data());
+    solver.cache_state[slot] = ok ? 1 : 2;
+  }
+
+  if (solver.cache_state[slot] == 2) {
+    std::fill(beta_out, beta_out + q, 0.0);
+    var_complete_out = 0.0;
+    estimable_out = 0;
+    return;
+  }
+
+  if (n_ge1 > 0) {
+    ld_lsq_sum_rows(ge1, nw, B.Cr.data(), B.q2, B.q2,
+                    solver.idx.data(), solver.rhs1.data());
+  } else {
+    std::fill(solver.rhs1.begin(), solver.rhs1.begin() + q, 0.0);
+  }
+  if (n_eq2 > 0) {
+    ld_lsq_sum_rows(eq2, nw, B.Cr.data(), B.q2, B.q2,
+                    solver.idx.data(), solver.rhs2.data());
+  } else {
+    std::fill(solver.rhs2.begin(), solver.rhs2.begin() + q, 0.0);
+  }
+  for (std::size_t a = 0; a < q; a++) {
+    solver.rhs_vec(a) = solver.rhs1[a] + solver.rhs2[a];
+  }
+  solver.beta_vec = solver.cache_llt[slot].solve(solver.rhs_vec);
+  for (std::size_t a = 0; a < q; a++) beta_out[a] = solver.beta_vec(a);
+  var_complete_out = 0.0;
+  estimable_out = 1;
+}
+
+static LdAdjPlanes ld_adj_pack(const LdSource& src, const LdAdjBasis& B,
+                               std::size_t l0, std::size_t m,
+                               std::vector<LdLsqSolver>& solvers,
+                               int ncores) {
+  LdAdjPlanes lp;
+  lp.nw = B.nw;
+  lp.q = B.q;
+  lp.l0 = l0;
+  lp.planes.assign(m * 3 * lp.nw, 0);
+  lp.n_valid.assign(m, 0);
+  lp.sum.assign(m, 0);
+  lp.ssq.assign(m, 0);
+  lp.beta.assign(m * lp.q, 0.0);
+  lp.var_complete.assign(m, 0.0);
+  lp.estimable.assign(m, 0);
+  const std::size_t nw = lp.nw;
+  const std::size_t q = lp.q;
+  #pragma omp parallel num_threads(ncores)
+  {
+#ifdef _OPENMP
+    LdLsqSolver& solver = solvers[omp_get_thread_num()];
+#else
+    LdLsqSolver& solver = solvers[0];
+#endif
+    #pragma omp for schedule(dynamic, 256)
+    for (std::size_t l = 0; l < m; l++) {
+      ld_adj_pack_locus(src, l0 + l, B, solver,
+                        lp.planes.data() + l * 3 * nw,
+                        lp.n_valid[l], lp.sum[l], lp.ssq[l],
+                        lp.beta.data() + l * q, lp.var_complete[l],
+                        lp.estimable[l]);
+    }
+  }
+  return lp;
+}
+
+/******************************************************************************/
+
+// Materialise single-precision residuals e_i = g_i - c_i^T b_l (0.0f where
+// missing) for one packed slot into a 64-byte-aligned buffer.
+template <bool Ring>
+static inline void ld_adj_fill_residuals(const LdAdjPlanesT<Ring>& lp,
+                                         std::size_t s, const LdAdjBasis& B,
+                                         float* __restrict e_out) {
+  const std::size_t n = B.n;
+  const std::size_t nw = B.nw;
+  const std::size_t q = B.q;
+  const std::size_t q2 = B.q2;
+  const uint64_t* valid = lp.slot_planes(s);
+  const uint64_t* ge1 = valid + nw;
+  const uint64_t* eq2 = valid + 2 * nw;
+  const double* beta = lp.slot_beta(s);
+  const double* Cr = B.Cr.data();
+
+  for (std::size_t w = 0; w < nw; w++) {
+    const std::size_t i0 = w * 64;
+    const std::size_t i1 = std::min(n, i0 + 64);
+    const uint64_t v = valid[w];
+    if (v == 0) {
+      std::fill(e_out + i0, e_out + i1, 0.0f);
+      continue;
+    }
+    const uint64_t a1 = ge1[w];
+    const uint64_t a2 = eq2[w];
+    for (std::size_t i = i0; i < i1; i++) {
+      const unsigned sh = static_cast<unsigned>(i - i0);
+      const uint64_t vm = (v >> sh) & 1ULL;
+      const double g = static_cast<double>(((a1 >> sh) & 1ULL) +
+                                           ((a2 >> sh) & 1ULL));
+      const double* ci = Cr + i * q2;
+      double pred = 0.0;
+      for (std::size_t a = 0; a < q; a++) pred += ci[a] * beta[a];
+      e_out[i] = vm ? static_cast<float>(g - pred) : 0.0f;
+    }
+  }
+}
+
+// Per-thread 64-byte-aligned direct-mapped cache of single-precision residual
+// vectors (plus one dedicated scratch vector so the two loci of a pair can
+// never alias the same buffer). Capped at 64 MB in total across all threads.
+struct LdResidCache {
+  std::size_t n_stride = 0;
+  std::size_t slots = 16;
+  std::size_t mask = 15;
+  std::vector<float> raw;
+  std::vector<int64_t> tags;
+  int64_t scratch_tag = -1;
+
+  LdResidCache(std::size_t n, std::size_t max_needed, int ncores) {
+    // multiple of 16 floats (64 bytes) so every slot is 64-byte aligned
+    n_stride = ((n + 15) / 16) * 16;
+    if (n_stride == 0) n_stride = 16;
+    const std::size_t budget_per_thread = std::max<std::size_t>(
+      256 * 1024,
+      (std::size_t(64) << 20) / static_cast<std::size_t>(std::max(ncores, 1)));
+    const std::size_t max_by_mem =
+      budget_per_thread / (n_stride * sizeof(float));
+    const std::size_t target = std::min<std::size_t>(
+      std::max<std::size_t>(16, max_needed),
+      std::min<std::size_t>(2048, std::max<std::size_t>(16, max_by_mem)));
+    slots = 16;
+    while (slots * 2 <= target) slots *= 2;
+    mask = slots - 1;
+    raw.assign((slots + 1) * n_stride + 16, 0.0f);
+    tags.assign(slots, -1);
+    scratch_tag = -1;
+  }
+
+  float* base_ptr() {
+    const std::uintptr_t addr =
+      (reinterpret_cast<std::uintptr_t>(raw.data()) + 63u) &
+      ~std::uintptr_t(63u);
+    return reinterpret_cast<float*>(addr);
+  }
+  float* slot_ptr(std::size_t c) { return base_ptr() + c * n_stride; }
+  float* scratch_ptr() { return base_ptr() + slots * n_stride; }
+
+  template <bool Ring>
+  void get_pair(const LdAdjPlanesT<Ring>& lp, std::size_t ka, std::size_t sa,
+                std::size_t kb, std::size_t sb, const LdAdjBasis& B,
+                bool b_in_scratch, const float*& ea, const float*& eb) {
+    const int64_t ga = static_cast<int64_t>(lp.l0 + ka);
+    const int64_t gb = static_cast<int64_t>(lp.l0 + kb);
+    const std::size_t ca = static_cast<std::size_t>(ga) & mask;
+    float* pa = slot_ptr(ca);
+    if (tags[ca] != ga) {
+      ld_adj_fill_residuals(lp, sa, B, pa);
+      tags[ca] = ga;
+    }
+    ea = pa;
+
+    const std::size_t cb = static_cast<std::size_t>(gb) & mask;
+    if (b_in_scratch || cb == ca) {
+      float* pb = scratch_ptr();
+      if (scratch_tag != gb) {
+        ld_adj_fill_residuals(lp, sb, B, pb);
+        scratch_tag = gb;
+      }
+      eb = pb;
+    } else {
+      float* pb = slot_ptr(cb);
+      if (tags[cb] != gb) {
+        ld_adj_fill_residuals(lp, sb, B, pb);
+        tags[cb] = gb;
+      }
+      eb = pb;
+    }
+  }
+};
+
+/******************************************************************************/
+
+// Thread-local view connecting shared/ring LdAdjPlanesT with the basis,
+// residual cache, and min_shared threshold so ld_prune_body() and
+// ld_clump_locus() work unmodified.
+template <bool Ring, bool ClumpScratch>
+struct LdAdjView {
+  const LdAdjPlanesT<Ring>& lp;
+  const LdAdjBasis& basis;
+  LdResidCache* rcache;
+  int64_t min_shared;
+  const std::vector<int64_t>& n_valid;
+  const std::vector<int64_t>& sum;
+  const std::vector<int64_t>& ssq;
+
+  LdAdjView(const LdAdjPlanesT<Ring>& lp_, const LdAdjBasis& basis_,
+            LdResidCache* rcache_, int64_t min_shared_)
+    : lp(lp_), basis(basis_), rcache(rcache_), min_shared(min_shared_),
+      n_valid(lp_.n_valid), sum(lp_.sum), ssq(lp_.ssq) {}
+
+  std::size_t slot(std::size_t k) const { return lp.slot(k); }
+};
+
+template <bool Ring, bool ClumpScratch>
+PW_ALWAYS_INLINE LdR2 ld_r2(const LdAdjView<Ring, ClumpScratch>& v,
+                            std::size_t ka, std::size_t kb, int64_t n) {
+  const LdAdjPlanesT<Ring>& lp = v.lp;
+  const LdAdjBasis& B = v.basis;
+  const std::size_t sa = lp.slot(ka), sb = lp.slot(kb);
+  if (!lp.estimable[sa] || !lp.estimable[sb]) {
+    return LdR2{R_NaN, -1};
+  }
+  const std::size_t nw = lp.nw;
+  const uint64_t* a = lp.slot_planes(sa);
+  const uint64_t* b = lp.slot_planes(sb);
+
+  // Fast path: both loci are complete (no residual vectors touched).
+  if (lp.n_valid[sa] == n && lp.n_valid[sb] == n) {
+    if (n < v.min_shared) return LdR2{R_NaN, n};
+    const double va = lp.var_complete[sa];
+    const double vb = lp.var_complete[sb];
+    if (va <= 0.0 || vb <= 0.0) return LdR2{R_NaN, n};
+    const uint64_t* a1 = a + nw;
+    const uint64_t* a2 = a + 2 * nw;
+    const uint64_t* b1 = b + nw;
+    const uint64_t* b2 = b + 2 * nw;
+    int64_t sxy = 0;
+    for (std::size_t w = 0; w < nw; w++) {
+      sxy += ld_pop(a1[w] & b1[w]) + ld_pop(a1[w] & b2[w]) +
+        ld_pop(a2[w] & b1[w]) + ld_pop(a2[w] & b2[w]);
+    }
+    const double* ba = lp.slot_beta(sa);
+    const double* bb = lp.slot_beta(sb);
+    const std::size_t q = lp.q;
+    double dot_b = 0.0;
+    for (std::size_t k = 0; k < q; k++) dot_b += ba[k] * bb[k];
+    const double cov = static_cast<double>(sxy) - dot_b;
+    double r2 = (cov * cov) / (va * vb);
+    if (B.cap_at_one && r2 > 1.0) r2 = 1.0;
+    return LdR2{r2, n};
+  }
+
+  // Incomplete path: count shared genotyped individuals first.
+  int64_t nj = 0;
+  for (std::size_t w = 0; w < nw; w++) {
+    nj += ld_pop(a[w] & b[w]);
+  }
+  if (nj < v.min_shared) return LdR2{R_NaN, nj};
+
+  const float* ea = nullptr;
+  const float* eb = nullptr;
+  v.rcache->get_pair(lp, ka, sa, kb, sb, B, ClumpScratch, ea, eb);
+
+  double sx = 0.0, sxx = 0.0, sy = 0.0, syy = 0.0, sxy = 0.0;
+  for (std::size_t w = 0; w < nw; w++) {
+    uint64_t sh = a[w] & b[w];
+    if (!sh) continue;
+    const std::size_t i0 = w * 64;
+    if (sh == ~uint64_t(0)) {
+      const float* pa = ea + i0;
+      const float* pb = eb + i0;
+      for (int k = 0; k < 64; k++) {
+        const double xa = static_cast<double>(pa[k]);
+        const double xb = static_cast<double>(pb[k]);
+        sx += xa;
+        sxx += xa * xa;
+        sy += xb;
+        syy += xb * xb;
+        sxy += xa * xb;
+      }
+    } else {
+      while (sh) {
+        const std::size_t idx =
+          i0 + static_cast<std::size_t>(__builtin_ctzll(sh));
+        sh &= sh - 1;
+        const double xa = static_cast<double>(ea[idx]);
+        const double xb = static_cast<double>(eb[idx]);
+        sx += xa;
+        sxx += xa * xa;
+        sy += xb;
+        syy += xb * xb;
+        sxy += xa * xb;
+      }
+    }
+  }
+
+  const double dnj = static_cast<double>(nj);
+  const double mean_x = sx / dnj;
+  const double mean_y = sy / dnj;
+  const double cov = sxy - sx * mean_y;
+  double var_x = sxx - sx * mean_x;
+  double var_y = syy - sy * mean_y;
+
+  if (B.mode == LD_ADJ_ALL_PSEUDO) {
+    var_x *= 0.5;
+    var_y *= 0.5;
+  } else if (B.mode == LD_ADJ_MIXED_PSEUDO) {
+    const uint64_t* phm = B.ph_mask.data();
+    int64_t nj_ph = 0;
+    double sx_ph = 0.0, sxx_ph = 0.0, sy_ph = 0.0, syy_ph = 0.0;
+    for (std::size_t w = 0; w < nw; w++) {
+      uint64_t sh_ph = a[w] & b[w] & phm[w];
+      if (!sh_ph) continue;
+      nj_ph += ld_pop(sh_ph);
+      const std::size_t i0 = w * 64;
+      while (sh_ph) {
+        const std::size_t idx =
+          i0 + static_cast<std::size_t>(__builtin_ctzll(sh_ph));
+        sh_ph &= sh_ph - 1;
+        const double xa = static_cast<double>(ea[idx]);
+        const double xb = static_cast<double>(eb[idx]);
+        sx_ph += xa;
+        sxx_ph += xa * xa;
+        sy_ph += xb;
+        syy_ph += xb * xb;
+      }
+    }
+    if (nj_ph > 0) {
+      const double dnj_ph = static_cast<double>(nj_ph);
+      var_x -= 0.5 * (sxx_ph - 2.0 * mean_x * sx_ph + dnj_ph * mean_x * mean_x);
+      var_y -= 0.5 * (syy_ph - 2.0 * mean_y * sy_ph + dnj_ph * mean_y * mean_y);
+    }
+  }
+
+  const double zero_tol = 1e-11 * dnj;
+  if (var_x <= zero_tol || var_y <= zero_tol) {
+    return LdR2{R_NaN, nj};
+  }
+  double r2 = (cov * cov) / (var_x * var_y);
+  if (B.cap_at_one && r2 > 1.0) r2 = 1.0;
+  return LdR2{r2, nj};
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Ancestry-adjusted r^2 of given pairs of loci (for unit tests and
+ *   validation against lm() + cor()).
+ */
+// [[Rcpp::export]]
+List ld_r2_pairs_pca_cpp(Environment BM,
+                         const IntegerVector& rowInd,
+                         const IntegerVector& colInd,
+                         const IntegerMatrix& pairs,
+                         const NumericMatrix& C,
+                         const IntegerVector& ph_ind = IntegerVector(0)) {
+  const std::size_t n = rowInd.size();
+  const int m = colInd.size();
+  const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n);
+  const LdSource src = ld_source(BM, rowInd, colInd, B.cap_at_one);
+  std::vector<LdLsqSolver> solvers(1, LdLsqSolver(B, std::max(m, 1)));
+  const LdAdjPlanes lp = ld_adj_pack(src, B, 0, m, solvers, 1);
+  LdResidCache rcache(n, std::max(m, 16), 1);
+  const LdAdjView<false, false> view(lp, B, &rcache, 2);
+
+  const int n_pairs = pairs.ncol();
+  NumericVector r2(n_pairs);
+  IntegerVector n_shared(n_pairs);
+  LogicalVector estimable(n_pairs);
+  const std::size_t nw = lp.nw;
+
+  for (int p = 0; p < n_pairs; p++) {
+    const int a = pairs(0, p), b = pairs(1, p);
+    if (a < 1 || a > m || b < 1 || b > m) {
+      Rcpp::stop("pairs out of bounds.");
+    }
+    const std::size_t ka = static_cast<std::size_t>(a - 1);
+    const std::size_t kb = static_cast<std::size_t>(b - 1);
+    const uint64_t* va = lp.slot_planes(ka);
+    const uint64_t* vb = lp.slot_planes(kb);
+    int64_t nj = 0;
+    for (std::size_t w = 0; w < nw; w++) nj += ld_pop(va[w] & vb[w]);
+    n_shared[p] = static_cast<int>(nj);
+    LdR2 r = ld_r2(view, ka, kb, static_cast<int64_t>(n));
+    estimable[p] = (r.n_shared >= 0);
+    r2[p] = (r.n_shared < 2) ? R_NaN : r.r2;
+  }
+  return List::create(_["r2"] = r2,
+                      _["n_shared"] = n_shared,
+                      _["estimable"] = estimable);
+}
+
+/******************************************************************************/
+
+typedef LdAdjView<false, true> LdAdjClumpView;
+typedef bool (*LdAdjClumpDecide)(int, int*, int, const LdAdjClumpView&,
+                                 int64_t, double, int, bool, int*);
+
+static bool ld_adj_clump_decide_generic(int j0, int* ind_to_check, int nb_check,
+                                        const LdAdjClumpView& view, int64_t n,
+                                        double thr, int min_shared,
+                                        bool remove_insufficient, int* p_keep) {
+  return ld_clump_decide_body(j0, ind_to_check, nb_check, view, n, thr,
+                              min_shared, remove_insufficient, p_keep);
+}
+
+#ifdef PW_X86_POPCNT
+__attribute__((target("popcnt")))
+static bool ld_adj_clump_decide_popcnt(int j0, int* ind_to_check, int nb_check,
+                                       const LdAdjClumpView& view, int64_t n,
+                                       double thr, int min_shared,
+                                       bool remove_insufficient, int* p_keep) {
+  return ld_clump_decide_body(j0, ind_to_check, nb_check, view, n, thr,
+                              min_shared, remove_insufficient, p_keep);
+}
+#endif
+
+/**
+ * @brief Ancestry-adjusted LD clumping of each chromosome.
+ */
+// [[Rcpp::export]]
+IntegerVector ld_clump_pca_cpp(Environment BM,
+                               const IntegerVector& rowInd,
+                               const IntegerVector& colInd,
+                               const IntegerVector& chrom_size,
+                               const IntegerVector& ordInd,
+                               SEXP pos,
+                               double size,
+                               double thr,
+                               int min_shared,
+                               bool remove_insufficient,
+                               const NumericMatrix& C,
+                               const IntegerVector& ph_ind,
+                               int ncores) {
+  const int m = colInd.size();
+  if (TYPEOF(pos) != INTSXP && TYPEOF(pos) != REALSXP) {
+    Rcpp::stop("pos should be a numeric vector.");
+  }
+  if (ordInd.size() != m || Rf_xlength(pos) != m) {
+    Rcpp::stop("ordInd and pos should have one value per locus.");
+  }
+  const int n_chrom = chrom_size.size();
+  std::vector<int> chrom_start(n_chrom + 1, 0);
+  int max_mc = 0;
+  for (int c = 0; c < n_chrom; c++) {
+    const int mc = chrom_size[c];
+    if (mc == NA_INTEGER || mc < 1 || mc > m - chrom_start[c]) {
+      Rcpp::stop("chrom_size should give the number of loci of each "
+                 "chromosome.");
+    }
+    chrom_start[c + 1] = chrom_start[c] + mc;
+    if (mc > max_mc) max_mc = mc;
+  }
+  if (chrom_start[n_chrom] != m) {
+    Rcpp::stop("chrom_size should give the number of loci of each "
+               "chromosome.");
+  }
+  std::vector<int> rank(m, 0);
+  for (int c = 0; c < n_chrom; c++) {
+    for (int k = chrom_start[c]; k < chrom_start[c + 1]; k++) {
+      const int o = ordInd[k];
+      if (o <= chrom_start[c] || o > chrom_start[c + 1] || rank[o - 1] != 0) {
+        Rcpp::stop("ordInd should be a permutation of the loci of each "
+                   "chromosome.");
+      }
+      rank[o - 1] = k + 1;
+    }
+  }
+  if (m == 0) return IntegerVector(0);
+  if (ncores < 1) ncores = 1;
+
+  const std::size_t n_u = rowInd.size();
+  const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n_u);
+  const LdSource src = ld_source(BM, rowInd, colInd, B.cap_at_one);
+  const int64_t n = rowInd.size();
+  const std::size_t nw = B.nw;
+  const std::size_t q = B.q;
+  LdPos lpos;
+  if (TYPEOF(pos) == INTSXP) {
+    lpos.pi = INTEGER(pos);
+  } else {
+    lpos.pd = REAL(pos);
+  }
+
+  LdAdjClumpDecide decide = ld_adj_clump_decide_generic;
+#ifdef PW_X86_POPCNT
+  if (pw_cpu_has_popcnt()) decide = ld_adj_clump_decide_popcnt;
+#endif
+
+  std::vector<int> keep(m, -1);
+  const int* p_ord = ordInd.begin();
+
+  // Single-locus chromosomes/contigs need no packing or regression: they have
+  // no neighbour on their chromosome and are always kept.
+  const double small_bytes = std::min(4.0, 64.0 / ncores) * 1024 * 1024;
+  std::vector<int> small, large;
+  for (int c = 0; c < n_chrom; c++) {
+    const int mc = chrom_size[c];
+    if (mc == 1) {
+      keep[chrom_start[c]] = 1;
+      continue;
+    }
+    const double bytes = (3.0 * nw + q + 2.0) * 8.0 * mc;
+    if (bytes <= small_bytes) {
+      small.push_back(c);
+    } else {
+      large.push_back(c);
+    }
+  }
+  if (small.size() < 4 * static_cast<std::size_t>(ncores)) {
+    large.insert(large.end(), small.begin(), small.end());
+    small.clear();
+  }
+
+  if (large.empty() && small.empty()) {
+    return IntegerVector(keep.begin(), keep.end());
+  }
+
+  // Persistent per-thread Cholesky solvers, residual caches, and buffers,
+  // allocated once outside all OpenMP regions.
+  std::vector<LdLsqSolver> solvers(
+    ncores, LdLsqSolver(B, static_cast<std::size_t>(std::max(max_mc, 16))));
+  std::vector<LdResidCache> rcaches(
+    ncores, LdResidCache(n_u, std::min<std::size_t>(std::max(max_mc, 16), 512),
+                         ncores));
+  std::vector<std::vector<int>> to_check(ncores);
+
+  // Large chromosomes: pack in parallel, then clump in parallel.
+  for (const int c : large) {
+    const int l0 = chrom_start[c], mc = chrom_size[c];
+    const LdAdjPlanes lp = ld_adj_pack(src, B, l0, mc, solvers, ncores);
+    std::vector<double> cpos(mc);
+    for (int l = 0; l < mc; l++) cpos[l] = lpos[l0 + l];
+    const int* c_rank = rank.data() + l0;
+    int* c_keep = keep.data() + l0;
+    for (int th = 0; th < ncores; th++) {
+      if (to_check[th].size() < static_cast<std::size_t>(mc)) {
+        to_check[th].resize(mc);
+      }
+    }
+    #pragma omp parallel num_threads(ncores)
+    {
+#ifdef _OPENMP
+      const int th = omp_get_thread_num();
+#else
+      const int th = 0;
+#endif
+      int* ind_to_check = to_check[th].data();
+      const LdAdjClumpView view(lp, B, &rcaches[th], min_shared);
+      #pragma omp for schedule(dynamic, 1)
+      for (int k = 0; k < mc; k++) {
+        const int j0 = p_ord[l0 + k] - 1 - l0;
+        ld_clump_locus(j0, mc, view, n, c_rank, cpos.data(), size, thr,
+                       min_shared, remove_insufficient, c_keep, ind_to_check,
+                       decide);
+      }
+    }
+    Rcpp::checkUserInterrupt();
+  }
+
+  // Small chromosomes/contigs: in parallel, one thread per chromosome.
+  int stop_flag = 0, n_threads_done = 0;
+  if (!small.empty()) {
+    std::size_t max_small = 0;
+    for (const int c : small) {
+      max_small = std::max(max_small, static_cast<std::size_t>(chrom_size[c]));
+    }
+    std::vector<LdAdjPlanes> small_lp(ncores);
+    std::vector<std::vector<double>> small_pos(ncores);
+    for (int th = 0; th < ncores; th++) {
+      small_lp[th].nw = nw;
+      small_lp[th].q = q;
+      small_lp[th].planes.resize(max_small * 3 * nw);
+      small_lp[th].n_valid.resize(max_small);
+      small_lp[th].sum.resize(max_small);
+      small_lp[th].ssq.resize(max_small);
+      small_lp[th].beta.resize(max_small * q);
+      small_lp[th].var_complete.resize(max_small);
+      small_lp[th].estimable.resize(max_small);
+      small_pos[th].resize(max_small);
+      if (to_check[th].size() < max_small) to_check[th].resize(max_small);
+    }
+    #pragma omp parallel num_threads(ncores)
+    {
+#ifdef _OPENMP
+      const int th = omp_get_thread_num();
+#else
+      const int th = 0;
+#endif
+      const bool on_r_thread = th == 0;
+      LdAdjPlanes& lp = small_lp[th];
+      LdLsqSolver& solver = solvers[th];
+      LdResidCache& rcache = rcaches[th];
+      std::vector<double>& cpos = small_pos[th];
+      int* ind_to_check = to_check[th].data();
+      std::size_t n_decided = 0;
+      #pragma omp for schedule(dynamic, 1) nowait
+      for (std::size_t s = 0; s < small.size(); s++) {
+        int f;
+        #pragma omp atomic read
+        f = stop_flag;
+        if (f) continue;
+        const int c = small[s];
+        const int l0 = chrom_start[c], mc = chrom_size[c];
+        lp.l0 = static_cast<std::size_t>(l0);
+        for (int l = 0; l < mc; l++) {
+          ld_adj_pack_locus(src, l0 + l, B, solver,
+                            lp.planes.data() + l * 3 * nw,
+                            lp.n_valid[l], lp.sum[l], lp.ssq[l],
+                            lp.beta.data() + l * q, lp.var_complete[l],
+                            lp.estimable[l]);
+          cpos[l] = lpos[l0 + l];
+        }
+        const LdAdjClumpView view(lp, B, &rcache, min_shared);
+        const int* c_rank = rank.data() + l0;
+        int* c_keep = keep.data() + l0;
+        for (int k = 0; k < mc; k++) {
+          const int j0 = p_ord[l0 + k] - 1 - l0;
+          ld_clump_locus(j0, mc, view, n, c_rank, cpos.data(), size, thr,
+                         min_shared, remove_insufficient, c_keep,
+                         ind_to_check, decide);
+        }
+        n_decided += mc;
+        if (on_r_thread && n_decided >= 16384) {
+          n_decided = 0;
+          if (ld_interrupt_pending()) {
+            #pragma omp atomic write
+            stop_flag = 1;
+          }
+        }
+      }
+      ld_done_polling(on_r_thread, &n_threads_done, &stop_flag);
+    }
+  }
+  if (stop_flag) throw Rcpp::internal::InterruptedException();
+  Rcpp::checkUserInterrupt();
+  return IntegerVector(keep.begin(), keep.end());
+}
+
+/******************************************************************************/
+
+PW_ALWAYS_INLINE int ld_adj_prune_full_impl(const LdAdjPlanes& lp,
+                                            const LdAdjBasis& B,
+                                            LdResidCache& rcache,
+                                            int64_t n, std::size_t m,
+                                            const LdPos& pos, int window_size,
+                                            bool window_kb, int step,
+                                            double thr, const double* maf,
+                                            int min_shared,
+                                            bool remove_insufficient,
+                                            char* pruned) {
+  std::vector<std::size_t> live(m + 1, 0), start_arr(m + 1, 0);
+  auto enter = [](std::size_t, std::size_t) { return true; };
+  auto stop = []() {
+    Rcpp::checkUserInterrupt();
+    return false;
+  };
+  const LdAdjView<false, false> view(lp, B, &rcache, min_shared);
+  return ld_prune_body(view, enter, stop, n, m, pos, window_size, window_kb,
+                       step, thr, maf, min_shared, remove_insufficient,
+                       pruned, live, start_arr);
+}
+
+static int ld_adj_prune_full_generic(const LdAdjPlanes& lp,
+                                     const LdAdjBasis& B, LdResidCache& rcache,
+                                     int64_t n, std::size_t m,
+                                     const LdPos& pos, int window_size,
+                                     bool window_kb, int step, double thr,
+                                     const double* maf, int min_shared,
+                                     bool remove_insufficient, char* pruned) {
+  return ld_adj_prune_full_impl(lp, B, rcache, n, m, pos, window_size,
+                                window_kb, step, thr, maf, min_shared,
+                                remove_insufficient, pruned);
+}
+
+#ifdef PW_X86_POPCNT
+__attribute__((target("popcnt")))
+static int ld_adj_prune_full_popcnt(const LdAdjPlanes& lp,
+                                    const LdAdjBasis& B, LdResidCache& rcache,
+                                    int64_t n, std::size_t m, const LdPos& pos,
+                                    int window_size, bool window_kb, int step,
+                                    double thr, const double* maf,
+                                    int min_shared, bool remove_insufficient,
+                                    char* pruned) {
+  return ld_adj_prune_full_impl(lp, B, rcache, n, m, pos, window_size,
+                                window_kb, step, thr, maf, min_shared,
+                                remove_insufficient, pruned);
+}
+#endif
+
+PW_ALWAYS_INLINE int ld_adj_prune_ring_impl(const LdSource& src,
+                                            const LdAdjBasis& B,
+                                            LdLsqSolver& solver,
+                                            LdResidCache& rcache,
+                                            std::size_t l0, std::size_t m,
+                                            const LdPos& pos, int window_size,
+                                            bool window_kb, int step,
+                                            double thr, const double* maf,
+                                            int min_shared,
+                                            bool remove_insufficient,
+                                            char* pruned, std::size_t slots,
+                                            LdAdjRing& ring,
+                                            std::vector<std::size_t>& live,
+                                            std::vector<std::size_t>& start_arr,
+                                            int& n_moves, bool on_r_thread,
+                                            int* stop_flag) {
+  const std::size_t nw = ring.nw;
+  const std::size_t q = ring.q;
+  ring.l0 = l0;
+  ring.mask = (slots == m) ? ~static_cast<std::size_t>(0) : slots - 1;
+  std::fill(live.begin(), live.begin() + slots + 1, 0);
+  std::fill(start_arr.begin(), start_arr.begin() + slots + 1, 0);
+  auto enter = [&](std::size_t l, std::size_t ws) {
+    if (l - ws >= slots) return false;
+    const std::size_t s = l & ring.mask;
+    ld_adj_pack_locus(src, l0 + l, B, solver,
+                      ring.planes.data() + s * 3 * nw,
+                      ring.n_valid[s], ring.sum[s], ring.ssq[s],
+                      ring.beta.data() + s * q, ring.var_complete[s],
+                      ring.estimable[s]);
+    return true;
+  };
+  auto stop = [&]() {
+    if (++n_moves < 64) return false;
+    n_moves = 0;
+    if (on_r_thread && ld_interrupt_pending()) {
+      #pragma omp atomic write
+      *stop_flag = 1;
+    }
+    int f;
+    #pragma omp atomic read
+    f = *stop_flag;
+    return f != 0;
+  };
+  const LdAdjView<true, false> view(ring, B, &rcache, min_shared);
+  return ld_prune_body(view, enter, stop, static_cast<int64_t>(src.n), m,
+                       pos, window_size, window_kb, step, thr, maf,
+                       min_shared, remove_insufficient, pruned, live,
+                       start_arr);
+}
+
+static int ld_adj_prune_ring_generic(const LdSource& src, const LdAdjBasis& B,
+                                     LdLsqSolver& solver, LdResidCache& rcache,
+                                     std::size_t l0, std::size_t m,
+                                     const LdPos& pos, int window_size,
+                                     bool window_kb, int step, double thr,
+                                     const double* maf, int min_shared,
+                                     bool remove_insufficient, char* pruned,
+                                     std::size_t slots, LdAdjRing& ring,
+                                     std::vector<std::size_t>& live,
+                                     std::vector<std::size_t>& start_arr,
+                                     int& n_moves, bool on_r_thread,
+                                     int* stop_flag) {
+  return ld_adj_prune_ring_impl(src, B, solver, rcache, l0, m, pos,
+                                window_size, window_kb, step, thr, maf,
+                                min_shared, remove_insufficient, pruned,
+                                slots, ring, live, start_arr, n_moves,
+                                on_r_thread, stop_flag);
+}
+
+#ifdef PW_X86_POPCNT
+__attribute__((target("popcnt")))
+static int ld_adj_prune_ring_popcnt(const LdSource& src, const LdAdjBasis& B,
+                                    LdLsqSolver& solver, LdResidCache& rcache,
+                                    std::size_t l0, std::size_t m,
+                                    const LdPos& pos, int window_size,
+                                    bool window_kb, int step, double thr,
+                                    const double* maf, int min_shared,
+                                    bool remove_insufficient, char* pruned,
+                                    std::size_t slots, LdAdjRing& ring,
+                                    std::vector<std::size_t>& live,
+                                    std::vector<std::size_t>& start_arr,
+                                    int& n_moves, bool on_r_thread,
+                                    int* stop_flag) {
+  return ld_adj_prune_ring_impl(src, B, solver, rcache, l0, m, pos,
+                                window_size, window_kb, step, thr, maf,
+                                min_shared, remove_insufficient, pruned,
+                                slots, ring, live, start_arr, n_moves,
+                                on_r_thread, stop_flag);
+}
+#endif
+
+/**
+ * @brief Ancestry-adjusted LD pruning of the loci of each chromosome.
+ */
+// [[Rcpp::export]]
+IntegerVector ld_prune_pca_cpp(Environment BM,
+                               const IntegerVector& rowInd,
+                               const IntegerVector& colInd,
+                               const IntegerVector& chrom_start,
+                               const IntegerVector& chrom_size,
+                               SEXP pos,
+                               int window_size,
+                               bool window_kb,
+                               int step,
+                               double thr,
+                               const NumericVector& maf,
+                               int min_shared,
+                               bool remove_insufficient,
+                               const NumericMatrix& C,
+                               const IntegerVector& ph_ind,
+                               int ncores) {
+  const std::size_t m = colInd.size();
+  if (TYPEOF(pos) != INTSXP && TYPEOF(pos) != REALSXP) {
+    Rcpp::stop("pos should be a numeric vector.");
+  }
+  if (static_cast<std::size_t>(Rf_xlength(pos)) != m ||
+      static_cast<std::size_t>(maf.size()) != m) {
+    Rcpp::stop("pos and maf should have one value per locus.");
+  }
+  if (window_size < 1 || step < 1) {
+    Rcpp::stop("window_size and step should be positive.");
+  }
+  const std::size_t n_chrom = chrom_start.size();
+  if (static_cast<std::size_t>(chrom_size.size()) != n_chrom) {
+    Rcpp::stop("chrom_start and chrom_size should have the same length.");
+  }
+  std::size_t m_max = 0, m_multi = 0;
+  std::vector<std::size_t> multi_chroms;
+  multi_chroms.reserve(n_chrom);
+  for (std::size_t c = 0; c < n_chrom; c++) {
+    const int c0 = chrom_start[c], mc = chrom_size[c];
+    const int prev_end = (c == 0) ? 0 : chrom_start[c - 1] + chrom_size[c - 1];
+    if (c0 == NA_INTEGER || mc == NA_INTEGER || mc < 1 || c0 < prev_end ||
+        static_cast<std::size_t>(c0) + mc > m) {
+      Rcpp::stop("the chromosomes should be increasing ranges of loci that "
+                 "do not overlap.");
+    }
+    if (mc > 1) {
+      multi_chroms.push_back(c);
+      m_max = std::max(m_max, static_cast<std::size_t>(mc));
+      m_multi += static_cast<std::size_t>(mc);
+    }
+  }
+  IntegerVector keep(m);
+  const int* p_start = chrom_start.begin();
+  const int* p_size = chrom_size.begin();
+  // Single-locus chromosomes are always kept (as in PLINK).
+  if (m_multi == 0) {
+    for (std::size_t c = 0; c < n_chrom; c++) keep[p_start[c]] = 1;
+    return keep;
+  }
+  if (ncores < 1) ncores = 1;
+
+  const std::size_t n_u = rowInd.size();
+  const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n_u);
+  const LdSource src = ld_source(BM, rowInd, colInd, B.cap_at_one);
+  const int64_t n = rowInd.size();
+  LdPos lpos;
+  if (TYPEOF(pos) == INTSXP) {
+    lpos.pi = INTEGER(pos);
+  } else {
+    lpos.pd = REAL(pos);
+  }
+  const double* p_maf = maf.begin();
+  std::vector<char> pruned(m, 0);
+  bool use_popcnt = false;
+#ifdef PW_X86_POPCNT
+  use_popcnt = pw_cpu_has_popcnt();
+#endif
+
+  const std::size_t nw = B.nw;
+  const std::size_t q = B.q;
+  const double t = ncores;
+  bool by_chrom = 3.0 * std::max(static_cast<double>(m_max), m_multi / t)
+    <= m_multi * (1.0 + 2.0 / t);
+  std::vector<std::size_t> slots(multi_chroms.size(), 0);
+  std::size_t max_slots = 0;
+  if (by_chrom) {
+    for (std::size_t idx = 0; idx < multi_chroms.size(); idx++) {
+      const std::size_t c = multi_chroms[idx];
+      slots[idx] = ld_ring_slots(lpos.from(p_start[c]), p_size[c], window_size,
+                                 window_kb, step);
+      max_slots = std::max(max_slots, slots[idx]);
+    }
+    const double slot_bytes = (3.0 * nw + q + 4.0 + 2.0) * 8.0;
+    const double rings = t * (max_slots + 1.0) * slot_bytes;
+    const double full = (m_max + 1.0) * slot_bytes;
+    by_chrom = rings <= std::max(full, 64.0 * 1024 * 1024);
+  }
+
+  std::vector<LdLsqSolver> solvers(
+    ncores, LdLsqSolver(B, std::max<std::size_t>(m_max, 16)));
+
+  if (by_chrom) {
+    std::vector<std::size_t> order(multi_chroms.size());
+    for (std::size_t idx = 0; idx < multi_chroms.size(); idx++) order[idx] = idx;
+    std::stable_sort(order.begin(), order.end(),
+                     [&](std::size_t a, std::size_t b) {
+                       return p_size[multi_chroms[a]] > p_size[multi_chroms[b]];
+                     });
+    std::vector<LdResidCache> rcaches(
+      ncores, LdResidCache(n_u, std::max<std::size_t>(max_slots, 16), ncores));
+    std::vector<LdAdjRing> rings(ncores);
+    std::vector<std::vector<std::size_t>> lives(ncores), starts(ncores);
+    for (int th = 0; th < ncores; th++) {
+      rings[th].nw = nw;
+      rings[th].q = q;
+      rings[th].planes.resize(max_slots * 3 * nw);
+      rings[th].n_valid.resize(max_slots);
+      rings[th].sum.resize(max_slots);
+      rings[th].ssq.resize(max_slots);
+      rings[th].beta.resize(max_slots * q);
+      rings[th].var_complete.resize(max_slots);
+      rings[th].estimable.resize(max_slots);
+      lives[th].resize(max_slots + 1);
+      starts[th].resize(max_slots + 1);
+    }
+    int stop_flag = 0, overflow = 0, n_threads_done = 0;
+    #pragma omp parallel num_threads(ncores)
+    {
+#ifdef _OPENMP
+      const int th = omp_get_thread_num();
+#else
+      const int th = 0;
+#endif
+      const bool on_r_thread = th == 0;
+      LdAdjRing& ring = rings[th];
+      LdLsqSolver& solver = solvers[th];
+      LdResidCache& rcache = rcaches[th];
+      std::vector<std::size_t>& live = lives[th];
+      std::vector<std::size_t>& start_arr = starts[th];
+      int n_moves = 0;
+      #pragma omp for schedule(dynamic, 1) nowait
+      for (std::size_t k = 0; k < order.size(); k++) {
+        int f;
+        #pragma omp atomic read
+        f = stop_flag;
+        if (f) continue;
+        const std::size_t idx = order[k];
+        const std::size_t c = multi_chroms[idx];
+        const std::size_t l0 = p_start[c], mc = p_size[c];
+        const LdPos cpos = lpos.from(l0);
+        int res;
+#ifdef PW_X86_POPCNT
+        if (use_popcnt) {
+          res = ld_adj_prune_ring_popcnt(src, B, solver, rcache, l0, mc, cpos,
+                                         window_size, window_kb, step, thr,
+                                         p_maf + l0, min_shared,
+                                         remove_insufficient, &pruned[l0],
+                                         slots[idx], ring, live, start_arr,
+                                         n_moves, on_r_thread, &stop_flag);
+        } else {
+          res = ld_adj_prune_ring_generic(src, B, solver, rcache, l0, mc, cpos,
+                                          window_size, window_kb, step, thr,
+                                          p_maf + l0, min_shared,
+                                          remove_insufficient, &pruned[l0],
+                                          slots[idx], ring, live, start_arr,
+                                          n_moves, on_r_thread, &stop_flag);
+        }
+#else
+        res = ld_adj_prune_ring_generic(src, B, solver, rcache, l0, mc, cpos,
+                                        window_size, window_kb, step, thr,
+                                        p_maf + l0, min_shared,
+                                        remove_insufficient, &pruned[l0],
+                                        slots[idx], ring, live, start_arr,
+                                        n_moves, on_r_thread, &stop_flag);
+#endif
+        if (res == 2) {
+          #pragma omp atomic write
+          overflow = 1;
+          #pragma omp atomic write
+          stop_flag = 1;
+        }
+      }
+      ld_done_polling(on_r_thread, &n_threads_done, &stop_flag);
+    }
+    if (overflow) {
+      Rcpp::stop("internal error: a window of pruning outgrew its buffer.");
+    }
+    if (stop_flag) throw Rcpp::internal::InterruptedException();
+    Rcpp::checkUserInterrupt();
+  } else {
+    LdResidCache rcache(n_u, std::min<std::size_t>(m_max, 2048), 1);
+    for (const std::size_t c : multi_chroms) {
+      const std::size_t l0 = p_start[c], mc = p_size[c];
+      const LdAdjPlanes lp = ld_adj_pack(src, B, l0, mc, solvers, ncores);
+      const LdPos cpos = lpos.from(l0);
+#ifdef PW_X86_POPCNT
+      if (use_popcnt) {
+        ld_adj_prune_full_popcnt(lp, B, rcache, n, mc, cpos, window_size,
+                                 window_kb, step, thr, p_maf + l0, min_shared,
+                                 remove_insufficient, &pruned[l0]);
+      } else {
+        ld_adj_prune_full_generic(lp, B, rcache, n, mc, cpos, window_size,
+                                  window_kb, step, thr, p_maf + l0, min_shared,
+                                  remove_insufficient, &pruned[l0]);
+      }
+#else
+      ld_adj_prune_full_generic(lp, B, rcache, n, mc, cpos, window_size,
+                                window_kb, step, thr, p_maf + l0, min_shared,
+                                remove_insufficient, &pruned[l0]);
+#endif
+    }
+  }
+  for (std::size_t c = 0; c < n_chrom; c++) {
+    const std::size_t l0 = p_start[c], mc = p_size[c];
+    for (std::size_t l = l0; l < l0 + mc; l++) keep[l] = !pruned[l];
+  }
+  return keep;
+}
