@@ -303,19 +303,34 @@ ld_pseudohaploid_ind <- function(x, pseudo) {
   as.integer(attr(x, "fbm_ploidy")[vctrs::vec_data(x)] == 1)
 }
 
-# Check that rownames of `pca` match `.x$id` when called on a gen_tibble.
+# Extract individual IDs attached to a `gt_pca` object, matrix rownames, or a
+# `q_matrix` object returned by `get_q_matrix()` (`attr(pca, "id")`).
+ld_pca_ids <- function(pca) {
+  if (inherits(pca, "gt_pca")) {
+    rownames(pca$u)
+  } else if (is.matrix(pca)) {
+    u_names <- rownames(pca)
+    if (is.null(u_names)) {
+      u_names <- attr(pca, "id")
+    }
+    u_names
+  } else {
+    NULL
+  }
+}
+
+# Check that individual IDs of `pca` match `.x$id` when called on a gen_tibble.
 ld_check_pca_ids <- function(x, pca = NULL, ...) {
   if (is.null(pca) || !"id" %in% names(x)) {
     return(invisible(NULL))
   }
-  if (inherits(pca, "gt_pca")) {
-    u_names <- rownames(pca$u)
-    u_nrow <- nrow(pca$u)
+  u_names <- ld_pca_ids(pca)
+  u_nrow <- if (inherits(pca, "gt_pca")) {
+    nrow(pca$u)
   } else if (is.matrix(pca)) {
-    u_names <- rownames(pca)
-    u_nrow <- nrow(pca)
+    nrow(pca)
   } else {
-    return(invisible(NULL))
+    NULL
   }
   if (
     !is.null(u_names) && identical(u_nrow, nrow(x)) &&
@@ -338,10 +353,19 @@ ld_pca_basis <- function(x, pca, n_pca) {
     }
     return(NULL)
   }
+  if (inherits(pca, "gt_admix")) {
+    stop(
+      "'pca' is a 'gt_admix' object; extract a single Q matrix with ",
+      "get_q_matrix()"
+    )
+  }
+  u_names <- ld_pca_ids(pca)
   if (inherits(pca, "gt_pca")) {
     u <- unclass(pca$u)
   } else if (is.matrix(pca) && is.numeric(pca)) {
-    u <- pca
+    u <- unclass(pca)
+    attr(u, "id") <- NULL
+    attr(u, "group") <- NULL
     storage.mode(u) <- "double"
   } else {
     stop(
@@ -355,6 +379,20 @@ ld_pca_basis <- function(x, pca, n_pca) {
       "'pca' should have one row per individual (", n_ind, ", not ",
       nrow(u), ")"
     )
+  }
+  # Also check individual IDs when dispatched on `genotypes` inside
+  # `select_loci_if()` (which attaches `attr(genotypes, "indiv_id")`) or on a
+  # named `vctrs_bigSNP`.
+  x_ids <- attr(x, "indiv_id")
+  if (is.null(x_ids)) {
+    x_ids <- names(x)
+  }
+  if (
+    !is.null(u_names) && !is.null(x_ids) &&
+      length(x_ids) == n_ind &&
+      !identical(as.character(u_names), as.character(x_ids))
+  ) {
+    stop("the individuals in '.x' do not correspond to those in 'pca'")
   }
   if (ncol(u) < 1) {
     stop("'pca' should have at least one component")

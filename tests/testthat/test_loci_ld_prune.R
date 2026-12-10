@@ -761,6 +761,43 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
                   pca = pca),
     "do not correspond to those in 'pca'"
   )
+  # Row-order mismatch is also caught inside select_loci_if() (vctrs_bigSNP)
+  expect_error(
+    reordered_gt %>% select_loci_if(loci_ld_prune(
+      genotypes, window_size = 5, step_size = 1, thr_r2 = 0.2, pca = pca
+    )),
+    "do not correspond to those in 'pca'"
+  )
+  # gt_admix gives a targeted error, while get_q_matrix() checks attr(, "id")
+  q_raw <- cbind(seq(0.1, 0.9, length.out = nrow(ld_gt)))
+  q_raw <- cbind(q_raw, 1 - q_raw)
+  adm_obj <- structure(
+    list(k = 2L, Q = list(q_matrix(q_raw)), id = ld_gt$id),
+    class = c("gt_admix", "list")
+  )
+  expect_error(
+    loci_ld_prune(ld_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
+                  pca = adm_obj),
+    "get_q_matrix\\(\\)"
+  )
+  q_obj <- get_q_matrix(adm_obj, k = 2, run = 1)
+  expect_identical(
+    loci_ld_prune(ld_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
+                  pca = q_obj, n_cores = 1),
+    loci_ld_prune(ld_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
+                  pca = q_raw, n_cores = 1)
+  )
+  expect_error(
+    loci_ld_prune(reordered_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
+                  pca = q_obj),
+    "do not correspond to those in 'pca'"
+  )
+  expect_error(
+    reordered_gt %>% select_loci_if(loci_ld_prune(
+      genotypes, window_size = 5, step_size = 1, thr_r2 = 0.2, pca = q_obj
+    )),
+    "do not correspond to those in 'pca'"
+  )
   expect_error(
     loci_ld_prune(ld_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
                   pca = pca, n_pca = 0),

@@ -723,11 +723,31 @@ test_that("loci_ld_clump with pca matches sequential residual clumping", {
     )
   }
 
-  # Validation errors
+  # Validation errors (gen_tibble, vctrs_bigSNP, gt_admix, and q_matrix IDs)
+  reordered_gt <- ld_gt[rev(seq_len(nrow(ld_gt))), ]
   expect_error(
-    loci_ld_clump(
-      ld_gt[rev(seq_len(nrow(ld_gt))), ], thr_r2 = 0.2, pca = pca
+    loci_ld_clump(reordered_gt, thr_r2 = 0.2, pca = pca),
+    "do not correspond to those in 'pca'"
+  )
+  expect_error(
+    reordered_gt %>% select_loci_if(
+      loci_ld_clump(genotypes, thr_r2 = 0.2, pca = pca)
     ),
+    "do not correspond to those in 'pca'"
+  )
+  q_raw <- cbind(seq(0.1, 0.9, length.out = nrow(ld_gt)))
+  q_raw <- cbind(q_raw, 1 - q_raw)
+  adm_obj <- structure(
+    list(k = 2L, Q = list(q_matrix(q_raw)), id = ld_gt$id),
+    class = c("gt_admix", "list")
+  )
+  expect_error(
+    loci_ld_clump(ld_gt, thr_r2 = 0.2, pca = adm_obj),
+    "get_q_matrix\\(\\)"
+  )
+  q_obj <- get_q_matrix(adm_obj, k = 2, run = 1)
+  expect_error(
+    loci_ld_clump(reordered_gt, thr_r2 = 0.2, pca = q_obj),
     "do not correspond to those in 'pca'"
   )
   expect_error(
