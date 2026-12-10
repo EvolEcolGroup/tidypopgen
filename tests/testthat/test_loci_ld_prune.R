@@ -990,13 +990,20 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
                   pca = pca, n_pca = 2, n_cores = 1)
   )
 
+  # Loci with a missing chromosome are not in any chromosome run and are not
+  # kept (matching unadjusted loci_ld_prune())
   na_chr_gt <- ld_gt %>% select_loci(1:10)
-  show_loci(na_chr_gt)$chromosome[c(9, 10)] <- NA_character_
+  show_loci(na_chr_gt)$chromosome[10] <- NA_character_
   keep_na <- loci_ld_prune(
     na_chr_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
     pca = pca, n_pca = 2, n_cores = 1
   )
-  expect_identical(keep_na[9:10], c(TRUE, TRUE))
+  expect_false(keep_na[10])
+  expect_identical(
+    keep_na[10],
+    loci_ld_prune(na_chr_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
+                  n_cores = 1)[10]
+  )
 
   imp_gt <- gt_impute_simple(
     gen_tibble(
