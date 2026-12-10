@@ -768,6 +768,11 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
   )
   expect_error(
     loci_ld_prune(ld_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
+                  pca = pca, n_pca = Inf),
+    "'n_pca' should be a positive integer"
+  )
+  expect_error(
+    loci_ld_prune(ld_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
                   pca = pca, n_pca = 4),
     "should not be larger than the number of components"
   )
@@ -777,6 +782,43 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
     loci_ld_prune(ld_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
                   pca = bad_u),
     "missing or non-finite"
+  )
+
+  # Scale invariance across tiny and huge score scales, and constant K = 1 Q
+  u_ref <- unclass(pca$u)
+  keep_ref <- loci_ld_prune(
+    ld_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
+    pca = u_ref, n_cores = 1
+  )
+  expect_equal(
+    tidypopgen:::ld_pca_basis(ld_gt$genotypes, u_ref * 1e-12, NULL),
+    tidypopgen:::ld_pca_basis(ld_gt$genotypes, u_ref, NULL),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    tidypopgen:::ld_pca_basis(ld_gt$genotypes, u_ref * 1e160, NULL),
+    tidypopgen:::ld_pca_basis(ld_gt$genotypes, u_ref, NULL),
+    tolerance = 1e-12
+  )
+  expect_identical(
+    loci_ld_prune(ld_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
+                  pca = u_ref * 1e-12, n_cores = 1),
+    keep_ref
+  )
+  expect_identical(
+    loci_ld_prune(ld_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
+                  pca = matrix(1, nrow(ld_gt), 1), n_cores = 1),
+    loci_ld_prune(ld_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
+                  n_cores = 1)
+  )
+
+  # Zero residual degrees of freedom (1 + rank >= n_ind) errors clearly
+  small_gt <- ld_gt[1:5, ]
+  small_pca <- gt_pca(small_gt, k = 4, n_cores = 1)
+  expect_error(
+    loci_ld_prune(small_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
+                  pca = small_pca, n_cores = 1),
+    "too few individuals"
   )
 
   # A locus genotyped in <= 1 + n_pca individuals (non-zero raw variance) has

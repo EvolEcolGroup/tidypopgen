@@ -363,7 +363,8 @@ ld_pca_basis <- function(x, pca, n_pca) {
     n_pca <- ncol(u)
   } else {
     valid_npca <- is.numeric(n_pca) && length(n_pca) == 1 &&
-      !is.na(n_pca) && n_pca >= 1 && n_pca == round(n_pca)
+      is.finite(n_pca) && n_pca >= 1 &&
+      n_pca <= .Machine$integer.max && n_pca == round(n_pca)
     if (!valid_npca) {
       stop("'n_pca' should be a positive integer")
     }
@@ -381,31 +382,67 @@ ld_pca_basis <- function(x, pca, n_pca) {
   if (n_ind == 0) {
     return(matrix(numeric(0), nrow = 0, ncol = 1))
   }
+
+  # Unit-norm intercept column C[, 1] = 1 / sqrt(n_ind)
   c0 <- rep(1 / sqrt(n_ind), n_ind)
-  u_cent <- sweep(u, 2, colMeans(u), "-")
-  raw_scale <- pmax(sqrt(colSums(u^2)), 1)
-  cent_norm <- sqrt(colSums(u_cent^2))
-  keep_cols <- cent_norm > 1e-8 * raw_scale
-  if (!any(keep_cols)) {
-    return(matrix(c0, nrow = n_ind, ncol = 1))
+  intercept_only <- function() {
+    if (n_ind <= 1L) {
+      stop(
+        "too few individuals (", n_ind, ") to adjust for 0 component(s); ",
+        "at least 2 individuals are needed"
+      )
+    }
+    matrix(c0, nrow = n_ind, ncol = 1L)
   }
+
+  # Pre-scale each non-zero column by its maximum magnitude so constancy and
+  # rank checks are scale-invariant and cannot underflow or overflow.
+  col_max <- apply(abs(u), 2, max)
+  nonzero <- col_max > 0
+  if (!any(nonzero)) {
+    return(intercept_only())
+  }
+  u <- sweep(u[, nonzero, drop = FALSE], 2, col_max[nonzero], "/")
+
+  # Drop columns that are constant across individuals up to relative tolerance
+  u_cent <- sweep(u, 2, colMeans(u), "-")
+  cent_norm <- sqrt(colSums(u_cent^2))
+  keep_cols <- cent_norm > 1e-8 * sqrt(colSums(u^2))
+  if (!any(keep_cols)) {
+    return(intercept_only())
+  }
+
+  # First QR pass on centred, unit-norm columns to drop collinear predictors
+  # (e.g. the last column of an ADMIXTURE Q matrix whose rows sum to 1)
   u_scaled <- sweep(
     u_cent[, keep_cols, drop = FALSE], 2, cent_norm[keep_cols], "/"
   )
   qr_u <- qr(u_scaled, tol = 1e-8)
   r <- qr_u$rank
   if (r == 0) {
-    return(matrix(c0, nrow = n_ind, ncol = 1))
+    return(intercept_only())
   }
   q_mat <- qr.Q(qr_u)[, seq_len(r), drop = FALSE]
+
+  # Second QR pass after projecting out c0 guarantees C^T C = I_q
   q_mat <- q_mat - outer(c0, as.vector(crossprod(c0, q_mat)))
   qr_q <- qr(q_mat, tol = 1e-8)
   r2 <- qr_q$rank
   if (r2 == 0) {
-    return(matrix(c0, nrow = n_ind, ncol = 1))
+    return(intercept_only())
   }
   q_mat <- qr.Q(qr_q)[, seq_len(r2), drop = FALSE]
   c_mat <- cbind(c0, q_mat)
   dimnames(c_mat) <- NULL
+
+  # At least ncol(c_mat) + 1 individuals are required for >= 1 residual df
+  if (n_ind <= ncol(c_mat)) {
+    n_comp <- ncol(c_mat) - 1L
+    stop(
+      "too few individuals (", n_ind, ") to adjust for ", n_comp,
+      " component(s); at least ", ncol(c_mat) + 1L,
+      " individuals are needed"
+    )
+  }
   c_mat
 }
