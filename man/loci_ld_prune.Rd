@@ -59,14 +59,13 @@ genotyped individuals to fit \code{pca}): \code{"keep"} (the default) both loci,
 or \code{"remove"} the one with the lower minor allele frequency, as if they
 were linked.}
 
-\item{pca}{optional \code{\link{gt_pca}} object (e.g. from \code{\link[=gt_pca]{gt_pca()}}) or numeric
-matrix with one row per individual (e.g. principal component scores or
-admixture \code{Q} proportions) used to adjust LD for population structure and
-admixture (see Details). Default is \code{NULL} (unadjusted PLINK r^2).}
+\item{pca}{optional \code{\link{gt_pca}} object (from \code{\link[=gt_pca]{gt_pca()}}) or numeric matrix
+with one row per individual (e.g. PC scores, or a \code{Q} matrix from
+\code{\link[=get_q_matrix]{get_q_matrix()}}) to adjust r^2 for population structure (see Details).
+Default is \code{NULL} (unadjusted PLINK r^2).}
 
-\item{n_pca}{number of components (columns) of \code{pca} to use when adjusting
-for population structure. Default is \code{NULL}, which uses all components in
-\code{pca}.}
+\item{n_pca}{number of leading columns of \code{pca} to use; \code{NULL} (the
+default) uses all columns.}
 
 \item{n_cores}{number of cores to be used: chromosomes are pruned in
 parallel, each on one core (as PLINK prunes each chromosome on its
@@ -126,27 +125,26 @@ test with 295 present-day genomes made pseudohaploid, PLINK's r^2 found
 r^2 96\% (\code{dev_notes/ld_pseudohaploid.md}). With diploid individuals only,
 r^2 is PLINK's.
 
-\strong{Population structure and admixture} (\code{pca}): in structured or admixed
-cohorts, differences in allele frequencies across populations or ancestry
-gradients create correlations between unlinked loci (the two-locus Wahlund
-effect), causing standard LD pruning to disproportionately remove
-ancestry-informative (high-\eqn{F_{ST}}) markers. When \code{pca} is supplied (a
-\code{\link{gt_pca}} object from \code{\link[=gt_pca]{gt_pca()}}, or a numeric matrix of individual scores
-or ancestry proportions such as \code{Q} from \code{\link[=gt_admixture]{gt_admixture()}}), \code{loci_ld_prune()}
-implements the ancestry-adjusted LD approach of Bercovich et al. (2025): at
-each locus, genotypes are regressed by least squares on an intercept and the
-first \code{n_pca} components over the individuals genotyped at that locus, and
-r^2 is the squared correlation of the resulting genotype residuals over the
-individuals genotyped at both loci. Missing genotypes do not need to be
-imputed, no residual matrix is written to disk, and \code{pca} need not have been
-computed on the same set of loci as \code{.x}. When pseudohaploid individuals are
-present, each pseudohaploid's squared residual is weighted by \code{1 / 2} (and
-each diploid's by \code{1}) in the variance denominator, capped at \code{1}, which
-removes both the ~4-fold pseudohaploid deflation of r^2 and the Wahlund
-excess-homozygosity bias. Loci genotyped in too few individuals to estimate
-the regression (at most \code{1 + rank} individuals, or a singular design over
-their genotyped individuals) have no estimable residuals and are treated
-according to \code{insufficient}.
+\strong{Population structure and admixture} (\code{pca}): population structure
+correlates unlinked loci whose allele frequencies differ across populations
+or ancestry (the two-locus Wahlund effect), so standard LD pruning
+disproportionately removes high-\eqn{F_{ST}} markers. With \code{pca} (a
+\code{\link{gt_pca}} object from \code{\link[=gt_pca]{gt_pca()}}, or a numeric matrix of scores or ancestry
+proportions such as a \code{Q} matrix from \code{\link[=get_q_matrix]{get_q_matrix()}}), each locus is
+regressed by least squares on an intercept and the first \code{n_pca} columns
+over the individuals genotyped at that locus, and r^2 is the squared
+correlation of the residuals over the individuals genotyped at both loci
+(Bercovich et al. 2025; \code{PCAone} matches on complete data, whereas it
+mean-imputes missing genotypes). Include only components capturing
+population structure (not local LD blocks or inversions) via \code{n_pca}; \code{pca}
+need not use the same loci as \code{.x}, and collinear columns (such as the last
+column of \code{Q}) are dropped automatically. With pseudohaploid individuals,
+weighting their squared residuals by \code{1 / 2} in the variance denominator
+(with r^2 capped at \code{1}) removes both the 4-fold deflation and the
+excess-homozygosity bias. Loci with no raw genotype variance are still
+pruned as monomorphic, whereas loci whose regression cannot be estimated
+(too few genotyped individuals, or collinear scores among them) follow
+\code{insufficient}.
 
 Differences from PLINK: all individuals are used (PLINK uses only
 founders); all chromosomes are treated as autosomes (PLINK treats the
@@ -168,7 +166,7 @@ example_gt \%>\%
     return_id = TRUE
   )
 # ancestry-adjusted pruning accounting for the top 2 principal components
-pca <- gt_pca(example_gt, k = 2, n_cores = 1)
+pca <- gt_pca(example_gt, k = 3, n_cores = 1)
 example_gt \%>\%
   loci_ld_prune(
     window_size = 4, step_size = 1, thr_r2 = 0.2,
@@ -184,6 +182,6 @@ Measuring linkage disequilibrium and improvement of pruning and clumping
 in structured populations. Genetics 229: iyaf009.
 }
 \seealso{
-\code{\link[=loci_ld_clump]{loci_ld_clump()}} for clumping; \code{\link[=gt_pca]{gt_pca()}} to compute principal
-components for \code{pca}.
+\code{\link[=loci_ld_clump]{loci_ld_clump()}} for clumping; \code{\link[=gt_pca]{gt_pca()}} and \code{\link[=get_q_matrix]{get_q_matrix()}} for
+\code{pca}.
 }

@@ -44,27 +44,21 @@
 #' r^2 96% (`dev_notes/ld_pseudohaploid.md`). With diploid individuals only,
 #' r^2 is PLINK's.
 #'
-#' **Population structure and admixture** (`pca`): in structured or admixed
-#' cohorts, differences in allele frequencies across populations or ancestry
-#' gradients create correlations between unlinked loci (the two-locus Wahlund
-#' effect), causing standard clumping to treat population structure as linkage
-#' disequilibrium. When `pca` is supplied (a [`gt_pca`] object from [gt_pca()],
-#' or a numeric matrix of individual scores or ancestry proportions such as `Q`
-#' from [gt_admixture()]), `loci_ld_clump()` implements the ancestry-adjusted
-#' LD approach of Bercovich et al. (2025): at each locus, genotypes are
-#' regressed by least squares on an intercept and the first `n_pca` components
-#' over the individuals genotyped at that locus, and r^2 is the squared
-#' correlation of the resulting genotype residuals over the individuals
-#' genotyped at both loci. Missing genotypes do not need to be imputed, no
-#' residual matrix is written to disk, and `pca` need not have been computed on
-#' the same set of loci as `.x`. When pseudohaploid individuals are present,
-#' each pseudohaploid's squared residual is weighted by `1 / 2` (and each
-#' diploid's by `1`) in the variance denominator, capped at `1`, which removes
-#' both the ~4-fold pseudohaploid deflation of r^2 and the Wahlund
-#' excess-homozygosity bias. Loci genotyped in too few individuals to estimate
-#' the regression (at most `1 + rank` individuals, or a singular design over
-#' their genotyped individuals) have no estimable residuals and are treated
-#' according to `insufficient`.
+#' **Population structure and admixture** (`pca`): population structure
+#' correlates unlinked loci whose allele frequencies differ across populations
+#' or ancestry, causing standard clumping to clump unlinked markers. With `pca`
+#' (a [`gt_pca`] object from [gt_pca()], or a numeric matrix of scores or
+#' ancestry proportions such as a `Q` matrix from [get_q_matrix()]), each locus
+#' is regressed by least squares on an intercept and the first `n_pca` columns
+#' over its genotyped individuals, and r^2 is the squared correlation of the
+#' residuals over the individuals genotyped at both loci (Bercovich et al.
+#' 2025; `PCAone` matches on complete data, whereas it mean-imputes missing
+#' genotypes). Include only components capturing population structure (not
+#' local LD blocks or inversions) via `n_pca`; collinear columns (e.g. the last
+#' column of `Q`) are dropped automatically. With pseudohaploid individuals,
+#' their squared residuals are weighted by `1 / 2` in the variance denominator
+#' (with r^2 capped at `1`). Loci whose regression cannot be estimated follow
+#' `insufficient` (see [loci_ld_prune()]).
 #'
 #' r^2 is computed on genotypes packed as bits (64 individuals per word), as
 #' in PLINK; each chromosome is packed at once, which takes 3 bits per
@@ -103,13 +97,12 @@
 #'   fewer than `min_shared` individuals (or involving a locus with too few
 #'   genotyped individuals to fit `pca`): `"keep"` (the default) both loci,
 #'   or `"remove"` the less important one, as if they were linked.
-#' @param pca optional [`gt_pca`] object (e.g. from [gt_pca()]) or numeric
-#'   matrix with one row per individual (e.g. principal component scores or
-#'   admixture `Q` proportions) used to adjust LD for population structure and
-#'   admixture (see Details). Default is `NULL` (unadjusted r^2).
-#' @param n_pca number of components (columns) of `pca` to use when adjusting
-#'   for population structure. Default is `NULL`, which uses all components in
-#'   `pca`.
+#' @param pca optional [`gt_pca`] object (from [gt_pca()]) or numeric matrix
+#'   with one row per individual (e.g. PC scores, or a `Q` matrix from
+#'   [get_q_matrix()]) to adjust r^2 for population structure (see Details).
+#'   Default is `NULL` (unadjusted r^2).
+#' @param n_pca number of leading columns of `pca` to use; `NULL` (the
+#'   default) uses all columns.
 #' @param n_cores number of cores to be used.
 #'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param return_id boolean on whether the id of SNPs to keep should be
@@ -129,8 +122,8 @@
 #' @rdname loci_ld_clump
 #' @export
 #' @seealso [bigsnpr::snp_clumping()], whose algorithm this function
-#'   follows; [loci_ld_prune()] for pruning as in PLINK; [gt_pca()] to compute
-#'   principal components for `pca`.
+#'   follows; [loci_ld_prune()] for pruning as in PLINK; [gt_pca()] and
+#'   [get_q_matrix()] for `pca`.
 #' @examplesIf all(rlang::is_installed(c("RhpcBLASctl", "data.table")))
 #' \dontshow{
 #' data.table::setDTthreads(2)
@@ -145,7 +138,7 @@
 #' # To return a vector of SNP indices to be kept
 #' example_gt %>% loci_ld_clump(return_id = TRUE)
 #' # Ancestry-adjusted clumping accounting for the top 2 principal components
-#' pca <- gt_pca(example_gt, k = 2, n_cores = 1)
+#' pca <- gt_pca(example_gt, k = 3, n_cores = 1)
 #' example_gt %>% loci_ld_clump(pca = pca, n_pca = 2, n_cores = 1)
 #'
 loci_ld_clump <- function(.x, .col = "genotypes", ...) {

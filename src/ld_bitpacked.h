@@ -286,7 +286,15 @@ PW_ALWAYS_INLINE bool ld_clump_decide_body(int j0, int* ind_to_check,
 
 /**
  * @brief Adds locus j to the loci to compare with j0 if it is more
- *   important (its rank r_j below r0) and not removed (without a branch).
+ *   important (its rank r_j below r0) and not removed.
+ *
+ * @details Without a branch: j is always written at ind_to_check[nb], and
+ *   the count grows only if it qualifies. Whether a locus of the window is
+ *   more important is random, so a branch on it would be mispredicted about
+ *   half the time (this scan takes most of the time of clumping when there
+ *   are few individuals, e.g. 50 SGDP genomes).
+ *
+ * @return the new number of loci to compare with
  */
 PW_ALWAYS_INLINE int ld_clump_candidate(int j, int r0, const int* p_rank,
                                         const int* p_keep, int* ind_to_check,
@@ -348,6 +356,18 @@ PW_ALWAYS_INLINE void ld_clump_locus(int j0, int m, const Planes& lp,
 
 /**
  * @brief The number of slots of the ring buffer for pruning a chromosome.
+ *
+ * @details A power of two (so that the slot of a locus is a mask of its
+ *   index) larger than the most loci a window can span: window_size loci
+ *   (or step, if larger), or, with window_kb, the most loci within
+ *   window_size kb of a locus (as ld_prune_body() fills its windows); or,
+ *   if that power of two is not smaller than the chromosome, the number of
+ *   loci of the chromosome (each locus then has its own slot).
+ *
+ * @param pos the positions of the loci of the chromosome
+ * @param m the number of loci of the chromosome (at least 1)
+ * @param window_size,window_kb,step see ld_prune_cpp()
+ * @return the number of slots
  */
 inline std::size_t ld_ring_slots(const LdPos& pos, std::size_t m,
                                  int window_size, bool window_kb, int step) {

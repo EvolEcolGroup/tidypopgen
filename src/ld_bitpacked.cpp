@@ -635,9 +635,18 @@ IntegerVector ld_prune_cpp(Environment BM,
   const bool use_popcnt = pw_cpu_has_popcnt();
 #endif
 
+  // chromosomes in parallel or one after the other: packing takes about
+  // twice as long as the window loop (perf, HGDP650, windows of 50 loci), so
+  // with t threads the chromosomes take about 3 max(m_max, m_all / t) in
+  // parallel, and m_all (1 + 2 / t) one after the other
   const double t = ncores;
   bool by_chrom = 3.0 * std::max(static_cast<double>(m_max), m_all / t)
     <= m_all * (1.0 + 2.0 / t);
+  // in parallel, each thread holds a ring buffer for the largest window: if
+  // the windows are so large (e.g. window_size of a whole chromosome) that
+  // the buffers of all the threads would take more memory than packing the
+  // largest chromosome (with 64 MB to spare), the chromosomes are pruned one
+  // after the other instead
   const std::size_t nw = (src.n + 63) / 64;
   std::vector<std::size_t> slots(n_chrom, 0);
   std::size_t max_slots = 0;
@@ -647,6 +656,7 @@ IntegerVector ld_prune_cpp(Environment BM,
                                window_kb, step);
       max_slots = std::max(max_slots, slots[c]);
     }
+    // (per slot: its planes, its counts, and two values of the window)
     const double slot_bytes = (3.0 * nw + 3.0 + 2.0) * 8.0;
     const double rings = t * (max_slots + 1.0) * slot_bytes;
     const double full = (m_max + 1.0) * slot_bytes;

@@ -2,9 +2,8 @@
 
 ## New features and changes
 
-* `loci_ld_prune()` and `loci_ld_clump()` gain `pca` and `n_pca` for
-  ancestry-adjusted LD pruning and clumping in structured or admixed
-  populations, supporting missing genotypes and pseudohaploids
+* `loci_ld_prune()` and `loci_ld_clump()` gain `pca` and `n_pca` to adjust r^2
+  for population structure and admixture (with missing data and pseudohaploids)
 * `gt_pseudohaploid()` tests all the autosomal loci by default, rather than
   the first 10,000 (`test_n_loci` still tests fewer), on `n_cores` cores
 * `gt_pseudohaploid()` says how many individuals it keeps as diploid because

@@ -9,11 +9,7 @@
 #
 # Run from the package root, with PCAone on the PATH (or in PCAONE):
 #   PCAONE=/path/to/PCAone Rscript data-raw/validate/create_pcaone_ld_test_data.R
-if (file.exists("src/tidypopgen.so")) {
-  pkgload::load_all(compile = FALSE, quiet = TRUE)
-} else {
-  devtools::load_all(quiet = TRUE)
-}
+devtools::load_all(quiet = TRUE)
 out_dir <- "tests/testthat/testdata/pcaone_ld"
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 pcaone <- Sys.getenv("PCAONE", "PCAone")
