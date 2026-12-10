@@ -54,7 +54,8 @@
   is faster:
   [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
   reads a bgzipped panel with GT only more than twice as fast, on one
-  core or many
+  core or many, decompresses BGZF blocks with `libdeflate`, and scales
+  chunks with sample count for very large cohorts
 - [`gt_pcadapt()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pcadapt.md)
   speeds up the robust Mahalanobis distance reweighting, genomic
   control, and OGK scale passes on large datasets with millions of loci

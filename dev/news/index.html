@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9026</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9027</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -65,7 +65,7 @@
 <li>filtering to autosomal loci in functions that assume diploid autosomes (e.g. <code><a href="../reference/indiv_het_obs.html">indiv_het_obs()</a></code>, <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>, <code><a href="../reference/pop_het_obs.html">pop_het_obs()</a></code>, <code><a href="../reference/qc_report_indiv.html">qc_report_indiv()</a></code>) is much faster on datasets with millions of loci and sex chromosomes or declared non-autosomal contigs</li>
 <li>
 <code><a href="../reference/pop_global_stats.html">pop_global_stats()</a></code>, <code><a href="../reference/pop_het_obs.html">pop_het_obs()</a></code>, <code><a href="../reference/pop_het_exp.html">pop_het_exp()</a></code> and <code><a href="../reference/pop_fis.html">pop_fis()</a></code> are faster and use less memory, especially with <code>by_locus = TRUE</code> and <code>include_global = TRUE</code> on datasets with millions of loci</li>
-<li>the cpp VCF reader (<code><a href="../reference/gen_tibble.html">gen_tibble()</a></code>, <code><a href="../reference/gt_merge_vcfs.html">gt_merge_vcfs()</a></code>, <code><a href="../reference/gt_concat_vcfs.html">gt_concat_vcfs()</a></code>) is faster: <code><a href="../reference/gen_tibble.html">gen_tibble()</a></code> reads a bgzipped panel with GT only more than twice as fast, on one core or many</li>
+<li>the cpp VCF reader (<code><a href="../reference/gen_tibble.html">gen_tibble()</a></code>, <code><a href="../reference/gt_merge_vcfs.html">gt_merge_vcfs()</a></code>, <code><a href="../reference/gt_concat_vcfs.html">gt_concat_vcfs()</a></code>) is faster: <code><a href="../reference/gen_tibble.html">gen_tibble()</a></code> reads a bgzipped panel with GT only more than twice as fast, on one core or many, decompresses BGZF blocks with <code>libdeflate</code>, and scales chunks with sample count for very large cohorts</li>
 <li>
 <code><a href="../reference/gt_pcadapt.html">gt_pcadapt()</a></code> speeds up the robust Mahalanobis distance reweighting, genomic control, and OGK scale passes on large datasets with millions of loci</li>
 <li>
