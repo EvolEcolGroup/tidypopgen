@@ -59,19 +59,15 @@ struct LdAdjBasis {
   uint64_t last_mask = ~uint64_t(0);
   std::size_t q = 0;
   std::size_t q2 = 0;
-  std::size_t P = 0;
-  std::size_t P2 = 0;
   LdAdjPloidyMode mode = LD_ADJ_ALL_DIPLOID;
   bool cap_at_one = false;
   bool unit_intercept = false;
-  // row-major n x q2 basis rows, and column sums over 0..n-1
+  // row-major n x q2 basis rows, column sums over 0..n-1, and q x q total Gram
+  // matrix C^T C (used to form A = C^T C - C_miss^T C_miss without storing an
+  // O(n q^2) per-individual outer-product table)
   std::vector<double> Cr;
   std::vector<double> ctot;
-  // row-major n x P2 outer products, their column sums over 0..n-1, and
-  // symmetric (a, b) -> p lookup
-  std::vector<double> W;
-  std::vector<double> w_tot;
-  std::vector<std::size_t> pair_index;
+  Eigen::MatrixXd gram_tot;
   // for MIXED_PSEUDO: bitplane of pseudohaploid individuals and their indices
   std::vector<uint64_t> ph_mask;
   std::vector<uint32_t> ph_list;
@@ -93,22 +89,12 @@ static LdAdjBasis ld_adj_make_basis(const NumericMatrix& C,
     ((uint64_t(1) << (n % 64)) - 1);
   B.q = static_cast<std::size_t>(C.ncol());
   B.q2 = (B.q + 1) / 2 * 2;
-  B.P = B.q * (B.q + 1) / 2;
-  B.P2 = (B.P + 1) / 2 * 2;
 
   B.Cr.assign(n * B.q2, 0.0);
   B.ctot.assign(B.q2, 0.0);
-  B.W.assign(n * B.P2, 0.0);
-  B.w_tot.assign(B.P2, 0.0);
-  B.pair_index.assign(B.q * B.q, 0);
+  B.gram_tot.setZero(B.q, B.q);
 
   const double* p_C = C.begin();
-  for (std::size_t a = 0, p = 0; a < B.q; a++) {
-    for (std::size_t b = a; b < B.q; b++, p++) {
-      B.pair_index[a + b * B.q] = p;
-      B.pair_index[b + a * B.q] = p;
-    }
-  }
   // Detect whether column 0 is the unit-norm intercept 1 / sqrt(n) (always
   // true from ld_pca_basis()), and if so re-orthogonalize columns 1..q-1 in
   // 256-row blocks to eliminate O(n * eps) QR drift at large sample sizes.
@@ -165,32 +151,34 @@ static LdAdjBasis ld_adj_make_basis(const NumericMatrix& C,
     }
   }
 
-  // Accumulate ctot and w_tot in 256-row blocks to keep summation drift
-  // O(sqrt(n) * eps) rather than O(n * eps).
+  // Accumulate ctot and the q x q total Gram matrix in 256-row blocks to keep
+  // summation drift O(sqrt(n) * eps) with O(q^2) memory instead of O(n * q^2).
+  using RowMatMap = Eigen::Map<
+    const Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>,
+    0, Eigen::OuterStride<>>;
   std::vector<double> c_blk(B.q2, 0.0);
-  std::vector<double> w_blk(B.P2, 0.0);
   std::size_t i = 0;
   while (i < n) {
     const std::size_t i_end = std::min(n, i + std::size_t(256));
+    const std::size_t blk_rows = i_end - i;
+    RowMatMap blk_map(B.Cr.data() + i * B.q2,
+                      static_cast<Eigen::Index>(blk_rows),
+                      static_cast<Eigen::Index>(B.q),
+                      Eigen::OuterStride<>(static_cast<Eigen::Index>(B.q2)));
+    B.gram_tot.noalias() += blk_map.transpose() * blk_map;
     std::fill(c_blk.begin(), c_blk.end(), 0.0);
-    std::fill(w_blk.begin(), w_blk.end(), 0.0);
     for (; i < i_end; i++) {
       const double* ci = B.Cr.data() + i * B.q2;
       for (std::size_t a = 0; a < B.q; a++) {
         c_blk[a] += ci[a];
       }
-      double* wi = B.W.data() + i * B.P2;
-      for (std::size_t a = 0, p = 0; a < B.q; a++) {
-        const double va = ci[a];
-        for (std::size_t b = a; b < B.q; b++, p++) {
-          const double prod = va * ci[b];
-          wi[p] = prod;
-          w_blk[p] += prod;
-        }
-      }
     }
     for (std::size_t a = 0; a < B.q; a++) B.ctot[a] += c_blk[a];
-    for (std::size_t p = 0; p < B.P; p++) B.w_tot[p] += w_blk[p];
+  }
+  for (std::size_t a = 0; a < B.q; a++) {
+    for (std::size_t b = 0; b < a; b++) {
+      B.gram_tot(a, b) = B.gram_tot(b, a);
+    }
   }
   if (unit_ic) {
     B.ctot[0] = std::sqrt(static_cast<double>(n));
@@ -299,12 +287,12 @@ static inline void ld_lsq_sum_rows(const uint64_t* mask, std::size_t nw,
   }
 }
 
-// Sum rows of Cr over a bitplane of a COMPLETE locus, summing the complement
-// and subtracting from ctot whenever more than half of the bits are set.
-static inline void ld_sum_complete_plane(const uint64_t* plane, int64_t count,
-                                         const LdAdjBasis& B, uint32_t* idx,
-                                         uint64_t* inv_buf,
-                                         double* __restrict out) {
+// Sum rows of Cr over any 0/1 bitplane (complete or incomplete: missing
+// genotypes have 0 bits in ge1 and eq2), summing the complement and
+// subtracting from ctot whenever more than half of the bits are set.
+static inline void ld_sum_plane(const uint64_t* plane, int64_t count,
+                                const LdAdjBasis& B, uint32_t* idx,
+                                uint64_t* inv_buf, double* __restrict out) {
   if (count == 0) {
     std::fill(out, out + B.q2, 0.0);
     return;
@@ -316,6 +304,40 @@ static inline void ld_sum_complete_plane(const uint64_t* plane, int64_t count,
     if (B.nw > 0) inv_buf[B.nw - 1] = (~plane[B.nw - 1]) & B.last_mask;
     ld_lsq_sum_rows(inv_buf, B.nw, B.Cr.data(), B.q2, B.q2, idx, out);
     for (std::size_t a = 0; a < B.q; a++) out[a] = B.ctot[a] - out[a];
+  }
+}
+
+// Form C_sub^T C_sub over the individuals selected by `mask` using a 64-row
+// L1 tile of `B.Cr` (avoids storing an O(n * q^2) outer-product matrix).
+static inline void ld_lsq_gram_rows(const uint64_t* mask, std::size_t nw,
+                                    const LdAdjBasis& B, uint32_t* idx,
+                                    Eigen::MatrixXd& tile,
+                                    Eigen::MatrixXd& out) {
+  std::size_t n_idx = 0;
+  for (std::size_t w = 0; w < nw; w++) {
+    uint64_t bits = mask[w];
+    while (bits) {
+      idx[n_idx++] = static_cast<uint32_t>(
+        64 * w + static_cast<std::size_t>(__builtin_ctzll(bits)));
+      bits &= bits - 1;
+    }
+  }
+  const std::size_t q = B.q;
+  const std::size_t q2 = B.q2;
+  const double* Cr = B.Cr.data();
+  out.setZero(static_cast<Eigen::Index>(q), static_cast<Eigen::Index>(q));
+  std::size_t j = 0;
+  while (j < n_idx) {
+    const std::size_t chunk = std::min<std::size_t>(64, n_idx - j);
+    for (std::size_t r = 0; r < chunk; r++) {
+      const double* ci = Cr + static_cast<std::size_t>(idx[j + r]) * q2;
+      for (std::size_t a = 0; a < q; a++) {
+        tile(static_cast<Eigen::Index>(r), static_cast<Eigen::Index>(a)) = ci[a];
+      }
+    }
+    auto top = tile.topRows(static_cast<Eigen::Index>(chunk));
+    out.noalias() += top.transpose() * top;
+    j += chunk;
   }
 }
 
@@ -385,8 +407,8 @@ struct LdLsqSolver {
   std::size_t cache_slots = 16;
   std::vector<uint64_t> mask_buf;
   std::vector<uint32_t> idx;
-  std::vector<double> rhs1, rhs2, w_acc, Linv;
-  Eigen::MatrixXd A;
+  std::vector<double> rhs1, rhs2, Linv;
+  Eigen::MatrixXd tile, gram_sub, A;
   Eigen::VectorXd rhs_vec, beta_vec;
   std::vector<uint64_t> cache_mask;
   std::vector<unsigned char> cache_state;
@@ -398,8 +420,9 @@ struct LdLsqSolver {
       idx(64 * std::max<std::size_t>(1, B.nw)),
       rhs1(B.q2, 0.0),
       rhs2(B.q2, 0.0),
-      w_acc(B.P2, 0.0),
       Linv(B.q * B.q, 0.0),
+      tile(64, B.q),
+      gram_sub(B.q, B.q),
       A(B.q, B.q),
       rhs_vec(B.q),
       beta_vec(B.q),
@@ -435,9 +458,6 @@ struct LdAdjPlanesT {
   const double* slot_beta(std::size_t s) const {
     return beta.data() + s * q;
   }
-  double* slot_beta_mut(std::size_t s) {
-    return beta.data() + s * q;
-  }
 };
 typedef LdAdjPlanesT<false> LdAdjPlanes;
 typedef LdAdjPlanesT<true> LdAdjRing;
@@ -471,10 +491,10 @@ static void ld_adj_pack_locus(const LdSource& src, std::size_t l_global,
 
   if (n_valid_out == static_cast<int64_t>(n)) {
     // Complete locus: C^T C = I_q, so b_l = C^T g_l directly.
-    ld_sum_complete_plane(ge1, n_ge1, B, solver.idx.data(),
-                          solver.mask_buf.data(), solver.rhs1.data());
-    ld_sum_complete_plane(eq2, n_eq2, B, solver.idx.data(),
-                          solver.mask_buf.data(), solver.rhs2.data());
+    ld_sum_plane(ge1, n_ge1, B, solver.idx.data(),
+                 solver.mask_buf.data(), solver.rhs1.data());
+    ld_sum_plane(eq2, n_eq2, B, solver.idx.data(),
+                 solver.mask_buf.data(), solver.rhs2.data());
     double sse = 0.0;
     if (B.unit_intercept) {
       beta_out[0] =
@@ -536,23 +556,18 @@ static void ld_adj_pack_locus(const LdSource& src, std::size_t l_global,
       std::memcmp(cmask, miss, nw * sizeof(uint64_t)) != 0) {
     std::memcpy(cmask, miss, nw * sizeof(uint64_t));
     const int64_t n_miss = static_cast<int64_t>(n) - n_valid_out;
-    const std::size_t* pi = B.pair_index.data();
     if (n_miss <= n_valid_out) {
-      ld_lsq_sum_rows(miss, nw, B.W.data(), B.P2, B.P2,
-                      solver.idx.data(), solver.w_acc.data());
-      for (std::size_t a = 0; a < q; a++) {
-        for (std::size_t b = 0; b < q; b++) {
-          const std::size_t p = pi[a + b * q];
-          solver.A(a, b) = B.w_tot[p] - solver.w_acc[p];
-        }
-      }
+      ld_lsq_gram_rows(miss, nw, B, solver.idx.data(), solver.tile,
+                       solver.gram_sub);
+      solver.A.noalias() = B.gram_tot - solver.gram_sub;
     } else {
-      ld_lsq_sum_rows(valid, nw, B.W.data(), B.P2, B.P2,
-                      solver.idx.data(), solver.w_acc.data());
-      for (std::size_t a = 0; a < q; a++) {
-        for (std::size_t b = 0; b < q; b++) {
-          solver.A(a, b) = solver.w_acc[pi[a + b * q]];
-        }
+      ld_lsq_gram_rows(valid, nw, B, solver.idx.data(), solver.tile,
+                       solver.gram_sub);
+      solver.A = solver.gram_sub;
+    }
+    for (std::size_t a = 0; a < q; a++) {
+      for (std::size_t b = 0; b < a; b++) {
+        solver.A(a, b) = solver.A(b, a);
       }
     }
     solver.cache_llt[slot].compute(solver.A);
@@ -568,18 +583,10 @@ static void ld_adj_pack_locus(const LdSource& src, std::size_t l_global,
     return;
   }
 
-  if (n_ge1 > 0) {
-    ld_lsq_sum_rows(ge1, nw, B.Cr.data(), B.q2, B.q2,
-                    solver.idx.data(), solver.rhs1.data());
-  } else {
-    std::fill(solver.rhs1.begin(), solver.rhs1.begin() + q, 0.0);
-  }
-  if (n_eq2 > 0) {
-    ld_lsq_sum_rows(eq2, nw, B.Cr.data(), B.q2, B.q2,
-                    solver.idx.data(), solver.rhs2.data());
-  } else {
-    std::fill(solver.rhs2.begin(), solver.rhs2.begin() + q, 0.0);
-  }
+  ld_sum_plane(ge1, n_ge1, B, solver.idx.data(),
+               solver.mask_buf.data(), solver.rhs1.data());
+  ld_sum_plane(eq2, n_eq2, B, solver.idx.data(),
+               solver.mask_buf.data(), solver.rhs2.data());
   for (std::size_t a = 0; a < q; a++) {
     solver.rhs_vec(a) = solver.rhs1[a] + solver.rhs2[a];
   }
@@ -671,30 +678,40 @@ static inline void ld_adj_fill_residuals(const LdAdjPlanesT<Ring>& lp,
 // never alias the same buffer). Capped at 64 MB in total across all threads.
 struct LdResidCache {
   std::size_t n_stride = 0;
-  std::size_t slots = 16;
-  std::size_t mask = 15;
+  std::size_t slots = 1;
+  std::size_t mask = 0;
   std::vector<float> raw;
   std::vector<int64_t> tags;
   int64_t scratch_tag = -1;
 
-  LdResidCache(std::size_t n, std::size_t max_needed, int ncores) {
+  LdResidCache(std::size_t n, std::size_t max_needed, int ncores,
+               bool allocate = true) {
     // multiple of 16 floats (64 bytes) so every slot is 64-byte aligned
     n_stride = ((n + 15) / 16) * 16;
     if (n_stride == 0) n_stride = 16;
-    const std::size_t budget_per_thread = std::max<std::size_t>(
-      256 * 1024,
-      (std::size_t(64) << 20) / static_cast<std::size_t>(std::max(ncores, 1)));
-    const std::size_t max_by_mem =
-      budget_per_thread / (n_stride * sizeof(float));
+    const std::size_t budget_per_thread =
+      (std::size_t(64) << 20) /
+      static_cast<std::size_t>(std::max(ncores, 1));
+    const std::size_t vec_bytes = n_stride * sizeof(float);
+    // Account for the +1 dedicated scratch vector; allow slots down to 1 so
+    // large-n multi-thread runs strictly honour the 64 MB total cap.
+    const std::size_t max_vecs = budget_per_thread / vec_bytes;
+    const std::size_t max_slots = (max_vecs > 1) ? (max_vecs - 1) : 1;
     const std::size_t target = std::min<std::size_t>(
-      std::max<std::size_t>(16, max_needed),
-      std::min<std::size_t>(2048, std::max<std::size_t>(16, max_by_mem)));
-    slots = 16;
+      std::max<std::size_t>(1, max_needed),
+      std::min<std::size_t>(2048, max_slots));
+    slots = 1;
     while (slots * 2 <= target) slots *= 2;
     mask = slots - 1;
-    raw.assign((slots + 1) * n_stride + 16, 0.0f);
-    tags.assign(slots, -1);
-    scratch_tag = -1;
+    if (allocate) ensure_allocated();
+  }
+
+  void ensure_allocated() {
+    if (raw.empty()) {
+      raw.assign((slots + 1) * n_stride + 16, 0.0f);
+      tags.assign(slots, -1);
+      scratch_tag = -1;
+    }
   }
 
   float* base_ptr() {
@@ -921,7 +938,13 @@ List ld_r2_pairs_pca_cpp(Environment BM,
   const LdSource src = ld_source(BM, rowInd, colInd, B.cap_at_one);
   std::vector<LdLsqSolver> solvers(1, LdLsqSolver(B, std::max(m, 1)));
   const LdAdjPlanes lp = ld_adj_pack(src, B, 0, m, solvers, 1);
-  LdResidCache rcache(n, std::max(m, 16), 1);
+  LdResidCache rcache(n, std::max(m, 16), 1, false);
+  for (int l = 0; l < m; l++) {
+    if (lp.estimable[l] && lp.n_valid[l] < static_cast<int64_t>(n)) {
+      rcache.ensure_allocated();
+      break;
+    }
+  }
   const LdAdjView<false, false> view(lp, B, &rcache, 2);
 
   const int n_pairs = pairs.ncol();
@@ -937,14 +960,20 @@ List ld_r2_pairs_pca_cpp(Environment BM,
     }
     const std::size_t ka = static_cast<std::size_t>(a - 1);
     const std::size_t kb = static_cast<std::size_t>(b - 1);
-    const uint64_t* va = lp.slot_planes(ka);
-    const uint64_t* vb = lp.slot_planes(kb);
-    int64_t nj = 0;
-    for (std::size_t w = 0; w < nw; w++) nj += ld_pop(va[w] & vb[w]);
-    n_shared[p] = static_cast<int>(nj);
     LdR2 r = ld_r2(view, ka, kb, static_cast<int64_t>(n));
-    estimable[p] = (r.n_shared >= 0);
-    r2[p] = (r.n_shared < 2) ? R_NaN : r.r2;
+    if (r.n_shared >= 0) {
+      n_shared[p] = static_cast<int>(r.n_shared);
+      estimable[p] = true;
+      r2[p] = (r.n_shared < 2) ? R_NaN : r.r2;
+    } else {
+      const uint64_t* va = lp.slot_planes(ka);
+      const uint64_t* vb = lp.slot_planes(kb);
+      int64_t nj = 0;
+      for (std::size_t w = 0; w < nw; w++) nj += ld_pop(va[w] & vb[w]);
+      n_shared[p] = static_cast<int>(nj);
+      estimable[p] = false;
+      r2[p] = R_NaN;
+    }
   }
   return List::create(_["r2"] = r2,
                       _["n_shared"] = n_shared,
@@ -1090,13 +1119,19 @@ IntegerVector ld_clump_pca_cpp(Environment BM,
     ncores, LdLsqSolver(B, static_cast<std::size_t>(std::max(max_mc, 16))));
   std::vector<LdResidCache> rcaches(
     ncores, LdResidCache(n_u, std::min<std::size_t>(std::max(max_mc, 16), 512),
-                         ncores));
+                         ncores, !small.empty()));
   std::vector<std::vector<int>> to_check(ncores);
 
   // Large chromosomes: pack in parallel, then clump in parallel.
   for (const int c : large) {
     const int l0 = chrom_start[c], mc = chrom_size[c];
     const LdAdjPlanes lp = ld_adj_pack(src, B, l0, mc, solvers, ncores);
+    for (int l = 0; l < mc; l++) {
+      if (lp.estimable[l] && lp.n_valid[l] < n) {
+        for (int th = 0; th < ncores; th++) rcaches[th].ensure_allocated();
+        break;
+      }
+    }
     std::vector<double> cpos(mc);
     for (int l = 0; l < mc; l++) cpos[l] = lpos[l0 + l];
     const int* c_rank = rank.data() + l0;
@@ -1544,10 +1579,16 @@ IntegerVector ld_prune_pca_cpp(Environment BM,
     if (stop_flag) throw Rcpp::internal::InterruptedException();
     Rcpp::checkUserInterrupt();
   } else {
-    LdResidCache rcache(n_u, std::min<std::size_t>(m_max, 2048), 1);
+    LdResidCache rcache(n_u, std::min<std::size_t>(m_max, 2048), 1, false);
     for (const std::size_t c : multi_chroms) {
       const std::size_t l0 = p_start[c], mc = p_size[c];
       const LdAdjPlanes lp = ld_adj_pack(src, B, l0, mc, solvers, ncores);
+      for (std::size_t l = 0; l < mc; l++) {
+        if (lp.estimable[l] && lp.n_valid[l] < n) {
+          rcache.ensure_allocated();
+          break;
+        }
+      }
       const LdPos cpos = lpos.from(l0);
 #ifdef PW_X86_POPCNT
       if (use_popcnt) {
