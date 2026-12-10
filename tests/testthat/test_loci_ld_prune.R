@@ -642,6 +642,35 @@ test_that("ancestry-adjusted r2 matches lm() and cor() across ploidy", {
     pairs, c_basis, rep(1L, n_ind)
   )
   expect_equal(r2_ph_adj$r2, pmin(1, 4 * r2_ph_raw$r2), tolerance = 1e-12)
+
+  # End-to-end R-level loci_ld_prune() and loci_ld_clump() on gt_pseudohaploid()
+  # data (both mixed diploid/pseudohaploid and all-pseudohaploid)
+  all_ph_marked <- gt_pseudohaploid(all_ph_gt, test_n_loci = NULL)
+  expect_identical(
+    loci_ld_prune(mix_gt, window_size = 10, step_size = 1, thr_r2 = 0.2,
+                  pca = u_mat, n_cores = 1),
+    loci_ld_prune(mix_gt, window_size = 10, step_size = 1, thr_r2 = 0.2,
+                  pca = u_mat, n_cores = 2)
+  )
+  expect_identical(
+    loci_ld_clump(mix_gt, thr_r2 = 0.2, size = 50, pca = u_mat, n_cores = 1),
+    loci_ld_clump(mix_gt, thr_r2 = 0.2, size = 50, pca = u_mat, n_cores = 2)
+  )
+  # Because all-pseudohaploid adjusted r^2 = min(1, 4 * diploid-formula r^2),
+  # pruning/clumping all_ph_marked at thr_r2 = 0.4 matches pruning/clumping the
+  # unmarked 0/2 genotypes at thr_r2 = 0.1
+  expect_identical(
+    loci_ld_prune(all_ph_marked, window_size = 10, step_size = 1, thr_r2 = 0.4,
+                  pca = u_mat, n_cores = 2),
+    loci_ld_prune(all_ph_gt, window_size = 10, step_size = 1, thr_r2 = 0.1,
+                  pca = u_mat, n_cores = 1)
+  )
+  expect_identical(
+    loci_ld_clump(all_ph_marked, thr_r2 = 0.4, size = 50, pca = u_mat,
+                  n_cores = 2),
+    loci_ld_clump(all_ph_gt, thr_r2 = 0.1, size = 50, pca = u_mat,
+                  n_cores = 1)
+  )
 })
 
 test_that("ancestry-adjusted pruning retains high-Fst SNPs and drops LD", {
@@ -918,6 +947,81 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
                   pca = u2, insufficient = "remove", n_cores = 1),
     c(TRUE, FALSE)
   )
+
+  # Singular subset Cholesky (q < n_valid < n): 5 observed individuals (> q = 2)
+  # all belong to population 1, making C_{O_l}^T C_{O_l} singular
+  sing_gt <- gen_tibble(
+    x = cbind(
+      c(0, 1, 2, 1, 0, rep(NA, 5)),
+      c(0, 1, 2, 0, 1, 2, 0, 1, 2, 1)
+    ),
+    indiv_meta = data.frame(id = paste0("i", 1:10), population = "p"),
+    loci = data.frame(
+      name = c("rs1", "rs2"),
+      chromosome = "1",
+      position = c(1000L, 2000L),
+      genetic_dist = 0,
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    backingfile = tempfile("sing_adj_"),
+    quiet = TRUE
+  )
+  u_pop <- cbind(c(rep(1, 5), rep(-1, 5)))
+  expect_identical(
+    loci_ld_prune(sing_gt, window_size = 2, step_size = 1, thr_r2 = 0.2,
+                  pca = u_pop, insufficient = "keep", n_cores = 1),
+    c(TRUE, TRUE)
+  )
+  expect_identical(
+    loci_ld_prune(sing_gt, window_size = 2, step_size = 1, thr_r2 = 0.2,
+                  pca = u_pop, insufficient = "remove", n_cores = 1),
+    c(FALSE, TRUE)
+  )
+
+  # grouped_gen_tbl, NA chromosomes, and gt_set_imputed() toggle with pca
+  grp_gt <- ld_gt
+  grp_gt$population <- rep(c("p1", "p2"), length.out = nrow(grp_gt))
+  grp_gt <- dplyr::group_by(grp_gt, population)
+  expect_identical(
+    loci_ld_prune(grp_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
+                  pca = pca, n_pca = 2, n_cores = 1),
+    loci_ld_prune(ld_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
+                  pca = pca, n_pca = 2, n_cores = 1)
+  )
+
+  na_chr_gt <- ld_gt %>% select_loci(1:10)
+  show_loci(na_chr_gt)$chromosome[c(9, 10)] <- NA_character_
+  keep_na <- loci_ld_prune(
+    na_chr_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
+    pca = pca, n_pca = 2, n_cores = 1
+  )
+  expect_identical(keep_na[9:10], c(TRUE, TRUE))
+
+  imp_gt <- gt_impute_simple(
+    gen_tibble(
+      test_path("testdata", "plink_ld", "ld.bed"),
+      backingfile = tempfile("ld_imp_adj_"),
+      quiet = TRUE
+    ),
+    method = "mode"
+  )
+  gt_set_imputed(imp_gt, TRUE)
+  keep_imp <- loci_ld_prune(
+    imp_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
+    pca = pca, n_pca = 2, n_cores = 1
+  )
+  gt_set_imputed(imp_gt, FALSE)
+  keep_raw <- loci_ld_prune(
+    imp_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
+    pca = pca, n_pca = 2, n_cores = 1
+  )
+  expect_identical(
+    keep_raw,
+    loci_ld_prune(ld_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
+                  pca = pca, n_pca = 2, n_cores = 1)
+  )
+  expect_type(keep_imp, "logical")
 
   # Large-n numerical stability via rowInd over a 3 x 4 FBM (12 bytes):
   # 1) F_ST = 1 diagnostic SNPs keep zero residual variance (r^2 = NaN) at

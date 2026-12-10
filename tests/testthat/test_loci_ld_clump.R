@@ -723,6 +723,35 @@ test_that("loci_ld_clump with pca matches sequential residual clumping", {
     )
   }
 
+  # SNP-count window (use_positions = FALSE), exclude, and grouped_gen_tbl
+  ref_snpwin <- clump_adj_ref(
+    loci$chromosome, seq_len(ncol(geno)), 8
+  )
+  expect_identical(
+    loci_ld_clump(ld_gt, thr_r2 = 0.2, size = 8, use_positions = FALSE,
+                  pca = pca, n_pca = 2, n_cores = 2),
+    ref_snpwin
+  )
+  excl <- c(2L, 7L, 15L)
+  keep_excl_logical <- loci_ld_clump(
+    ld_gt, thr_r2 = 0.2, size = 50, exclude = excl,
+    pca = pca, n_pca = 2, n_cores = 1
+  )
+  expect_false(any(keep_excl_logical[excl]))
+  expect_identical(
+    which(keep_excl_logical),
+    loci_ld_clump(ld_gt, thr_r2 = 0.2, size = 50, exclude = excl,
+                  pca = pca, n_pca = 2, return_id = TRUE, n_cores = 2)
+  )
+  grp_gt <- ld_gt
+  grp_gt$population <- rep(c("p1", "p2"), length.out = nrow(grp_gt))
+  grp_gt <- dplyr::group_by(grp_gt, population)
+  expect_identical(
+    loci_ld_clump(grp_gt, thr_r2 = 0.2, size = 50, pca = pca, n_pca = 2,
+                  n_cores = 1),
+    ref_50kb
+  )
+
   # Validation errors (gen_tibble, vctrs_bigSNP, gt_admix, and q_matrix IDs)
   reordered_gt <- ld_gt[rev(seq_len(nrow(ld_gt))), ]
   expect_error(
