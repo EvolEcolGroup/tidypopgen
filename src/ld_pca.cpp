@@ -35,8 +35,9 @@
 //      on the valid bitplanes (exiting immediately if |S| < min_shared), then
 //      evaluate the sample covariance and d_i-weighted residual variances on
 //      S using single-precision residual vectors cached per thread in a
-//      bounded 64-byte-aligned direct-mapped cache (at most 64 MB across all
-//      threads).
+//      bounded 64-byte-aligned direct-mapped cache (see LdResidCache: about
+//      64 MB across all threads, but at least one slot and one scratch
+//      vector per thread).
 
 #ifndef EIGEN_DONT_PARALLELIZE
 #error "EIGEN_DONT_PARALLELIZE should be defined (see src/Makevars)"
@@ -727,7 +728,15 @@ static inline void ld_adj_fill_residuals(const LdAdjPlanesT<Ring>& lp,
 
 // Per-thread 64-byte-aligned direct-mapped cache of single-precision residual
 // vectors (plus one dedicated scratch vector so the two loci of a pair can
-// never alias the same buffer). Capped at 64 MB in total across all threads.
+// never alias the same buffer). The slots of all threads share 64 MB, but
+// each thread keeps at least one slot and the scratch vector, so the total
+// exceeds 64 MB when 8 n bytes times the number of threads does (128 MB at
+// n = 1e6 on 16 threads). Allocated on construction, or later by
+// ensure_allocated() when `allocate` is false: the paths that pack whole
+// chromosomes first (clumping of large chromosomes, pruning without
+// by_chrom) call it only when a packed locus is incomplete; those that pack
+// loci on the fly (pruning in windows, clumping of small chromosomes in
+// parallel) allocate up front.
 struct LdResidCache {
   std::size_t n_stride = 0;
   std::size_t slots = 1;
@@ -745,8 +754,9 @@ struct LdResidCache {
       (std::size_t(64) << 20) /
       static_cast<std::size_t>(std::max(ncores, 1));
     const std::size_t vec_bytes = n_stride * sizeof(float);
-    // Account for the +1 dedicated scratch vector; allow slots down to 1 so
-    // large-n multi-thread runs strictly honour the 64 MB total cap.
+    // Account for the +1 dedicated scratch vector, with slots down to 1 (the
+    // floor of one slot and the scratch vector can exceed the per-thread
+    // share at large n).
     const std::size_t max_vecs = budget_per_thread / vec_bytes;
     const std::size_t max_slots = (max_vecs > 1) ? (max_vecs - 1) : 1;
     const std::size_t target = std::min<std::size_t>(
