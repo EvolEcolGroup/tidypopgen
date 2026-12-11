@@ -610,13 +610,17 @@ static void ld_adj_pack_locus(const LdSource& src, std::size_t l_global,
       sse = static_cast<double>(ssq_out) - b2;
     }
     estimable_out = 1;
+    // the cutoff applies to the weighted variance, as for incomplete loci
+    // (ld_r2()); the weighted variance is at most sse, so a locus with sse
+    // under the cutoff has no variance in any mode
     const double zero_tol = 1e-11 * static_cast<double>(n);
     if (sse <= zero_tol) {
       var_complete_out = 0.0;
     } else if (B.mode == LD_ADJ_ALL_DIPLOID) {
       var_complete_out = sse;
     } else if (B.mode == LD_ADJ_ALL_PSEUDO) {
-      var_complete_out = 0.5 * sse;
+      const double vc = 0.5 * sse;
+      var_complete_out = (vc <= zero_tol) ? 0.0 : vc;
     } else {
       const double* Cr = B.Cr.data();
       const std::size_t q2 = B.q2;

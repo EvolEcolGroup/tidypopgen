@@ -643,6 +643,31 @@ test_that("ancestry-adjusted r2 matches lm() and cor() across ploidy", {
   )
   expect_equal(r2_ph_adj$r2, pmin(1, 4 * r2_ph_raw$r2), tolerance = 1e-12)
 
+  # The cutoff of no residual variance applies to the weighted variance, for
+  # complete and incomplete pseudohaploid loci alike: here the squared
+  # residuals sum to 1.28e-10, above the cutoff (1e-11 per individual), and
+  # their weighted sum, 6.4e-11, below it
+  g_tiny <- c(0, 0, 0, 0, 2, 2, 2, 2, 0)
+  tiny_gt <- gen_tibble(
+    x = cbind(g_tiny, g_tiny, c(g_tiny[-9], NA)),
+    indiv_meta = data.frame(id = paste0("i", 1:9), population = "pop1"),
+    loci = data.frame(
+      name = paste0("s", 1:3), chromosome = 1L, position = 1:3 * 100L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    backingfile = tempfile("adj_tiny_"),
+    quiet = TRUE
+  )
+  u_tiny <- cbind(g_tiny + 4e-6 * c(1, -1, 1, -1, 1, -1, 1, -1, 0))
+  r2_tiny <- ld_r2_pairs_pca_cpp(
+    .gt_get_fbm(tiny_gt), .gt_fbm_rows(tiny_gt), .gt_fbm_cols(tiny_gt),
+    rbind(c(1, 1), c(2, 3)),
+    tidypopgen:::ld_pca_basis(tiny_gt$genotypes, pca = u_tiny, n_pca = NULL),
+    rep(1L, 9)
+  )
+  expect_identical(r2_tiny$n_shared, c(9L, 8L))
+  expect_true(all(is.nan(r2_tiny$r2)))
+
   # End-to-end R-level loci_ld_prune() and loci_ld_clump() on gt_pseudohaploid()
   # data (both mixed diploid/pseudohaploid and all-pseudohaploid)
   all_ph_marked <- gt_pseudohaploid(all_ph_gt, test_n_loci = NULL)
