@@ -66,8 +66,10 @@
 #' with no raw genotype variance are still pruned as monomorphic. When the
 #' scores of the individuals genotyped at a locus are collinear (e.g. a locus
 #' not genotyped in a whole population, with near-hard ancestry proportions
-#' from a `Q` matrix), the collinear directions are dropped from its
-#' regression, as [lm()] does. Loci genotyped in no more individuals than
+#' from a `Q` matrix), the collinear directions (along which the scores vary
+#' by less than about 1e-6 of their largest spread) are dropped from its
+#' regression, much as [lm()] drops collinear columns. Loci genotyped in no
+#' more individuals than
 #' the regression has coefficients (an intercept and one per column used)
 #' cannot be estimated, and have no r^2 with any locus: they are kept with
 #' `insufficient = "keep"`, and removed with `insufficient = "remove"`.

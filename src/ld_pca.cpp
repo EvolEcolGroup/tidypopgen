@@ -19,7 +19,10 @@
 //      a whole population, with near-hard ancestry proportions as covariates),
 //      the fitted values are still unique: b_l is the minimum-norm solution,
 //      from the pseudo-inverse of C_{O_l}^T C_{O_l} (eigenvalues below 1e-12
-//      of the largest dropped, as lm() drops collinear columns);
+//      of the largest dropped, i.e. collinear directions of the basis),
+//      refined twice against the residuals (iterative refinement of the
+//      normal equations) so that its accuracy does not suffer from their
+//      squared condition number;
 //    - loci with |O_l| <= q have no estimable residuals (treated as
 //      insufficient).
 // 2. For a pair of estimable loci (a, b), compute r^2_S over the individuals
@@ -409,9 +412,11 @@ static bool ld_lsq_solvable(const Eigen::LLT<Eigen::MatrixXd>& llt,
  * @details A = C_O^T C_O is symmetric positive semi-definite; its eigenvalues
  *   below 1e-12 of the largest (directions along which the basis varies by
  *   less than about 1e-6 of its largest spread over the genotyped
- *   individuals) are dropped, as lm() drops collinear columns. b = P C_O^T g
- *   is then the minimum-norm least-squares solution, and C_O b the unique
- *   least-squares fitted values.
+ *   individuals) are dropped, as collinear directions. b = P C_O^T g is then
+ *   the minimum-norm least-squares solution, and C_O b the least-squares
+ *   fitted values (see ld_lsq_refine() for their accuracy). lm() drops
+ *   columns with a tolerance relative to each column's own norm, so it can
+ *   keep (or drop) nearly collinear directions that this does not.
  *
  * @return false if the eigendecomposition fails (the locus is then treated
  *   as not estimable)
@@ -435,11 +440,58 @@ static bool ld_lsq_pinv(const Eigen::MatrixXd& A,
   return true;
 }
 
+/**
+ * @brief Iterative refinement of a least-squares solution b from the
+ *   pseudo-inverse P of the normal equations (see ld_lsq_pinv()).
+ *
+ * @details b += P C_O^T (g_O - C_O b), with the residuals computed from the
+ *   genotypes (bitplanes) and the basis rows. Solving the normal equations
+ *   loses accuracy with the square of the condition number of C_O (up to
+ *   1e12 for the systems that fail the Cholesky check but keep all their
+ *   eigenvalues: residuals off by up to 1e-4); each step divides the error by
+ *   about 1 / (eps cond(A)), down to the accuracy of a QR solve. One pass
+ *   over the genotyped individuals per step, for these loci only.
+ */
+static void ld_lsq_refine(const uint64_t* valid, const uint64_t* ge1,
+                          const uint64_t* eq2, const LdAdjBasis& B,
+                          const Eigen::MatrixXd& P, double* beta,
+                          Eigen::VectorXd& s_vec, Eigen::VectorXd& d_vec) {
+  const std::size_t q = B.q;
+  const std::size_t q2 = B.q2;
+  const double* Cr = B.Cr.data();
+  for (int step = 0; step < 2; step++) {
+    // s = C_O^T (g_O - C_O b)
+    s_vec.setZero();
+    for (std::size_t w = 0; w < B.nw; w++) {
+      uint64_t bits = valid[w];
+      while (bits) {
+        const unsigned sh = static_cast<unsigned>(__builtin_ctzll(bits));
+        bits &= bits - 1;
+        const std::size_t i = 64 * w + sh;
+        const double g = static_cast<double>(((ge1[w] >> sh) & 1ULL) +
+                                             ((eq2[w] >> sh) & 1ULL));
+        const double* ci = Cr + i * q2;
+        double pred = 0.0;
+        for (std::size_t a = 0; a < q; a++) pred += ci[a] * beta[a];
+        const double r = g - pred;
+        for (std::size_t a = 0; a < q; a++) {
+          s_vec(static_cast<Eigen::Index>(a)) += ci[a] * r;
+        }
+      }
+    }
+    // b += P s
+    d_vec.noalias() = P * s_vec;
+    for (std::size_t a = 0; a < q; a++) {
+      beta[a] += d_vec(static_cast<Eigen::Index>(a));
+    }
+  }
+}
+
 // Per-thread scratch buffers and direct-mapped Cholesky cache for solving
-// per-locus regressions on incomplete loci (allocated outside OpenMP). The
+// per-locus regressions on incomplete loci (allocated outside OpenMP, except
+// the q x q pseudo-inverses, sized the first time a slot needs one). The
 // state of a cache slot is 0 (empty), 1 (Cholesky factor), 2 (pseudo-inverse
-// of a rank-deficient system, in cache_pinv, sized only for these slots) or 3
-// (not estimable).
+// of a rank-deficient system, in cache_pinv) or 3 (not estimable).
 struct LdLsqSolver {
   std::size_t cache_slots = 16;
   std::vector<uint64_t> mask_buf;
@@ -641,10 +693,13 @@ static void ld_adj_pack_locus(const LdSource& src, std::size_t l_global,
   }
   if (solver.cache_state[slot] == 1) {
     solver.beta_vec = solver.cache_llt[slot].solve(solver.rhs_vec);
+    for (std::size_t a = 0; a < q; a++) beta_out[a] = solver.beta_vec(a);
   } else {
     solver.beta_vec.noalias() = solver.cache_pinv[slot] * solver.rhs_vec;
+    for (std::size_t a = 0; a < q; a++) beta_out[a] = solver.beta_vec(a);
+    ld_lsq_refine(valid, ge1, eq2, B, solver.cache_pinv[slot], beta_out,
+                  solver.rhs_vec, solver.beta_vec);
   }
-  for (std::size_t a = 0; a < q; a++) beta_out[a] = solver.beta_vec(a);
   var_complete_out = 0.0;
   estimable_out = 1;
 }

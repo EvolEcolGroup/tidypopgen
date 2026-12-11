@@ -1044,6 +1044,45 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
     tolerance = 1e-6
   )
 
+  # An ill-conditioned subset with a nearly collinear direction that is kept
+  # (scores jittered by 1e-5 within population 1, which alone is genotyped at
+  # rs1) and an exactly collinear one (population 2's indicator): solving the
+  # normal equations alone was off by 3e-5 in r2; iterative refinement
+  # matches lm() + cor()
+  set.seed(9)
+  pop_ill <- rep(1:3, each = 4)
+  u_ill <- cbind(
+    ifelse(pop_ill == 1, 1, 0) + stats::rnorm(12, sd = 1e-5),
+    ifelse(pop_ill == 2, 1, 0)
+  )
+  g_ill <- matrix(sample(0:2, 24, replace = TRUE), nrow = 12)
+  g_ill[pop_ill != 1, 1] <- NA
+  ill_gt <- gen_tibble(
+    x = g_ill,
+    indiv_meta = data.frame(id = paste0("i", 1:12), population = "p"),
+    loci = data.frame(
+      name = c("rs1", "rs2"),
+      chromosome = "1",
+      position = c(1000L, 2000L),
+      genetic_dist = 0,
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    backingfile = tempfile("ill_"),
+    quiet = TRUE
+  )
+  e_ill <- lm_resid(g_ill, u_ill)
+  r2_ill <- ld_r2_pairs_pca_cpp(
+    .gt_get_fbm(ill_gt), .gt_fbm_rows(ill_gt), .gt_fbm_cols(ill_gt),
+    matrix(1:2, nrow = 2),
+    tidypopgen:::ld_pca_basis(ill_gt$genotypes, pca = u_ill, n_pca = NULL)
+  )
+  expect_equal(
+    r2_ill$r2,
+    stats::cor(e_ill[1:4, 1], e_ill[1:4, 2])^2,
+    tolerance = 1e-6
+  )
+
   # grouped_gen_tbl, NA chromosomes, and gt_set_imputed() toggle with pca
   grp_gt <- ld_gt
   grp_gt$population <- rep(c("p1", "p2"), length.out = nrow(grp_gt))
