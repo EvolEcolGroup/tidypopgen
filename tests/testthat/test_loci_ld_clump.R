@@ -455,6 +455,50 @@ test_that("loci_ld_clump matches bigsnpr with many small chromosomes", {
   }
 })
 
+test_that("pseudohaploid r2 is used on the small-chromosome path", {
+  # a pseudohaploid copy of the example (each heterozygote becomes a random
+  # homozygote), in 4 chromosomes. With 1 core, the 4 small chromosomes are
+  # clumped in parallel, each on one thread; with 2 cores (fewer than 4 small
+  # chromosomes per core), or one chromosome at a time, each chromosome is
+  # clumped with its loci in parallel. The small-chromosome path used to
+  # compute PLINK's r2 of diploid genotypes, and so kept more loci
+  bedfile <- system.file("extdata/related/families.bed", package = "tidypopgen")
+  dip_gt <- gen_tibble(bedfile,
+    quiet = TRUE, backingfile = tempfile(),
+    valid_alleles = c("1", "2")
+  )
+  geno <- show_genotypes(dip_gt)
+  set.seed(1)
+  het <- !is.na(geno) & geno == 1
+  geno[het] <- sample(c(0, 2), sum(het), replace = TRUE)
+  loci <- show_loci(dip_gt)[, c(
+    "name", "chromosome", "position", "genetic_dist", "allele_ref",
+    "allele_alt"
+  )]
+  loci$chromosome <- (seq_len(nrow(loci)) - 1) %/% ceiling(nrow(loci) / 4) + 1
+  ph_gt <- gen_tibble(
+    x = geno,
+    indiv_meta = data.frame(id = dip_gt$id, population = "pop1"),
+    loci = loci, valid_alleles = c("1", "2"),
+    backingfile = tempfile("ph_"), quiet = TRUE
+  )
+  ph_gt <- gt_pseudohaploid(ph_gt, test_n_loci = NULL)
+  # one chromosome at a time
+  keep_chrom <- unlist(lapply(1:4, function(chrom) {
+    loci_ld_clump(
+      ph_gt %>% select_loci_if(loci_chromosomes(genotypes) == chrom),
+      thr_r2 = 0.2, size = 10, use_positions = FALSE, n_cores = 1
+    )
+  }))
+  for (n_cores in 1:2) {
+    expect_identical(
+      loci_ld_clump(ph_gt, thr_r2 = 0.2, size = 10, use_positions = FALSE,
+                    n_cores = n_cores),
+      keep_chrom
+    )
+  }
+})
+
 test_that("loci_ld_clump error unsorted loci", {
   pop_b <- gen_tibble(
     system.file("extdata/pop_b.bed", package = "tidypopgen"),
