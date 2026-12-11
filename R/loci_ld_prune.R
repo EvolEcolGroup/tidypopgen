@@ -69,11 +69,14 @@
 #' from a `Q` matrix), the collinear directions (along which the scores vary
 #' by less than about 1e-6 of their largest spread) are dropped from its
 #' regression, much as [lm()] drops collinear columns. Loci genotyped in no
-#' more individuals than
-#' the regression has coefficients (an intercept and one per column used)
-#' cannot be estimated, and have no r^2 with any locus: they are kept with
+#' more individuals than the regression has coefficients cannot be
+#' estimated, and have no r^2 with any locus: they are kept with
 #' `insufficient = "keep"`, and removed with `insufficient = "remove"`
-#' (unless alone on their chromosome: such loci are always kept).
+#' (unless alone on their chromosome: such loci are always kept). The
+#' coefficients are counted over all the individuals: an intercept and one
+#' per column of `pca` used, less the columns collinear over all the
+#' individuals (such as the last column of `Q`), even if more directions
+#' are dropped at a locus.
 #'
 #' Differences from PLINK: all individuals are used (PLINK uses only
 #' founders); all chromosomes are treated as autosomes (PLINK treats the
