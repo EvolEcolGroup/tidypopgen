@@ -72,7 +72,8 @@
 #'
 #' **Memory:** as in PLINK, r^2 is computed on genotypes packed as bits (64
 #' individuals per word), which takes 3 bits per genotype. Clumping packs
-#' one chromosome at a time (e.g. about 1.1 GB for 100,000 loci of 30,000
+#' one chromosome at a time, or small chromosomes on all the cores at once
+#' up to 64 MB (e.g. about 1.1 GB for a chromosome of 100,000 loci of 30,000
 #' individuals). With `pca`, a cache of the residuals of loci with missing
 #' genotypes takes up to 64 MB more (or 8 bytes per individual per core, if
 #' that is more).

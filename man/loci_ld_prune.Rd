@@ -164,8 +164,9 @@ are dropped at a locus.
 
 \strong{Memory:} as in PLINK, r^2 is computed on genotypes packed as bits (64
 individuals per word), which takes 3 bits per genotype. Pruning packs at
-most one chromosome at a time (e.g. about 1.1 GB for 100,000 loci of
-30,000 individuals), and often only the loci of a window on each core.
+most one chromosome at a time, or 64 MB if that is more (e.g. about 1.1
+GB for 100,000 loci of 30,000 individuals), and often only the loci of a
+window on each core.
 With \code{pca}, a cache of the residuals of loci with missing genotypes takes
 up to 64 MB more (or 8 bytes per individual per core, if that is more).
 
