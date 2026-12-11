@@ -324,6 +324,28 @@ PW_ALWAYS_INLINE int ld_clump_candidate(int j, int r0, const int* p_rank,
 }
 
 /**
+ * @brief The rank of the next locus of a chromosome to decide on in
+ *   clumping, from a counter shared by the threads.
+ *
+ * @details The threads take the loci of a chromosome in their order of
+ *   importance, one at a time (k = 0, 1, ... until k reaches the number of
+ *   loci). A locus waits only for more important loci (see
+ *   ld_clump_decide_body()); with a shared counter, these were all taken
+ *   before it, by threads that are deciding on them, and the most
+ *   important locus not yet decided waits for none, so clumping always
+ *   progresses. A loop with `omp for schedule(dynamic, 1)` instead lets the
+ *   OpenMP runtime hand out its iterations in any order (OpenMP 5.0 makes
+ *   `dynamic` nonmonotonic by default): all the threads could then wait
+ *   for a locus that none has taken.
+ */
+PW_ALWAYS_INLINE int ld_clump_next(int* next_k) {
+  int k;
+  #pragma omp atomic capture
+  k = (*next_k)++;
+  return k;
+}
+
+/**
  * @brief The decision of clumping on one locus of a chromosome.
  */
 template <class Planes, class Decide>

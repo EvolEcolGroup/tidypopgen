@@ -1269,6 +1269,9 @@ IntegerVector ld_clump_pca_cpp(Environment BM,
         to_check[th].resize(mc);
       }
     }
+    // the loci in order of importance, taken one at a time by the threads
+    // (see ld_clump_next())
+    int next_k = 0;
     #pragma omp parallel num_threads(ncores)
     {
 #ifdef _OPENMP
@@ -1278,8 +1281,8 @@ IntegerVector ld_clump_pca_cpp(Environment BM,
 #endif
       int* ind_to_check = to_check[th].data();
       const LdAdjClumpView view(lp, B, &rcaches[th], min_shared);
-      #pragma omp for schedule(dynamic, 1)
-      for (int k = 0; k < mc; k++) {
+      for (int k = ld_clump_next(&next_k); k < mc;
+           k = ld_clump_next(&next_k)) {
         const int j0 = p_ord[l0 + k] - 1 - l0;
         ld_clump_locus(j0, mc, view, n, c_rank, cpos.data(), size, thr,
                        min_shared, remove_insufficient, c_keep, ind_to_check,
