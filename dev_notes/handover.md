@@ -1,26 +1,26 @@
 # tidypopgen: handover
 
-Updated 2026-12-11 (laptopX1gen14 / manica01): `dev` is 1.1.0.9027 (with PRs
-#270-#277, #279-#283 merged); PR #284 (`admix_prune`, 1.1.0.9028,
-ancestry-adjusted LD pruning and clumping) and PR #278 (`sex_check_assign_fix`)
-are open. 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`; `main` is
-the release, #249). Note: `package_split.md`, `test_times_2026-11.md` and
-`article_timings/` remain only on `split_plan`. For the next session: read
-this and `summary.md` first. History is in `progress.md`; designs are in the
-topic documents listed in `README.md`.
+Updated 2026-12-11 (manica01): `dev` is 1.1.0.9028 (with PRs #270-#277,
+#279-#284 merged; #284, ancestry-adjusted LD pruning and clumping, merged on
+11 Dec as `fbc4ecf1`); PR #278 (`sex_check_assign_fix`) is open. 1.1.0 is on
+CRAN (27 Nov, tag `v1.1.0`; `main` is the release, #249). Note:
+`package_split.md`, `test_times_2026-11.md` and `article_timings/` remain
+only on `split_plan`. For the next session: read this and `summary.md`
+first. History is in `progress.md`; designs are in the topic documents
+listed in `README.md`.
 
 ## Branches
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `admix_prune` | Ancestry-adjusted LD pruning and clumping (`pca`, `n_pca` in `loci_ld_prune()` and `loci_ld_clump()`, with missing data and pseudohaploids; `dev_notes/ld_pca.md`, `dev_notes/code_review_2026-12_admix_prune.md`); reviewed, benchmarked on `manica01` P-cores, bumped to 1.1.0.9028 | `dev` at `cc728553` (1.1.0.9027) | yes | open (#284) |
 | `sex_check_assign_fix` | Extended `indiv_sex_check()` coherence diagnostics + new `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests) | `dev` | yes | open (#278) |
 | `fix_admix_cv_plot` | Local work in main checkout `~/git/tidypopgen` | `dev` | check | no |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
 
-(Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
+(Merged on 11 Dec: `admix_prune` #284 (`fbc4ecf1`; the branch is still on
+origin). Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
 `pca_pseudohaploid_diag` #272, `speed_pcadapt_tail` #273, `speed_by_locus` #274,
 `speed_autosome_filter` #275, `speed_windows_tajima` #276,
 `sex_chromosomes_phase2` #277.
@@ -31,49 +31,23 @@ results live on `manica01` under
 
 ## Next tasks
 
-### 1. **P1** [review] Review and merge PR #284 (`admix_prune`)
-
-- PR #284 (`admix_prune`, version `1.1.0.9028`, worktree
-  `/home/andrea-manica/project_temp/claude/tidypopgen/wt_admix_prune` on
-  `laptopX1gen14`, branched from `origin/dev` at `cc728553`): adds
-  `pca = NULL, n_pca = NULL` to `loci_ld_prune()` and `loci_ld_clump()`,
-  reviewed (`dev_notes/code_review_2026-12_admix_prune.md`), validated against
-  `PCAone v0.9.0`, and benchmarked on `manica01` P-cores (`dev_notes/ld_pca.md`).
-- Review fixes pushed on 11 Dec (`41aeded1`..`b93e0c71`, see `progress.md`):
-  `int64_t` centring, pseudo-inverse fallback (with iterative refinement)
-  for rank-deficient subsets,
-  `insufficient = "remove"` removing unestimable loci themselves, and a test
-  for the pseudohaploid small-chromosome clumping fix. The local branch in
-  `wt_admix_prune` is behind `origin/admix_prune`: `git pull --ff-only`
-  before working in it.
-- Decided (Andrea, 11 Dec): `pca` and `n_pca` stay before `n_cores` and
-  `return_id` in both signatures (CodeRabbit flagged positional calls; these
-  arguments are not meant to be passed by position).
-- CodeRabbit's two reviews and Evie's notes on the help pages answered on
-  11 Dec (manica01, worktree `~/git/tidypopgen_admix_prune`): 13 commits
-  `a5f1f544`..`a43ae67d`, listed with the findings not fixed in the
-  second-round section of `code_review_2026-12_admix_prune.md`; replies
-  posted in CodeRabbit's threads. Left for Andrea: tick the boxes of that
-  section, then merge.
-- Once merged, delete `wt_admix_prune` on `laptopX1gen14`.
-
-### 2. **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`)
+### 1. **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`)
 
 - PR #278: extended `indiv_sex_check()` coherence diagnostics,
   `gt_assign_sex()` and `gt_fix_sex_genotypes()`. Merge `origin/dev` in and
   bump `Version` in `DESCRIPTION` before merging.
 
-### 3. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
-
-- Both `speed_windows_tajima` and `sex_chromosomes_phase2` are already benchmarked at `-O2` (+ `perf stat`) on `laptopX1gen14`. If desired once `manica01` is idle, run the optional real-data confirmation from `B=~/project_temp/claude/tidypopgen/overnight_dec6` (rebuilding `lib_sex_chromosomes_phase2` from `736a04ca`).
-
-### 4. **P2** [claude] Sex chromosomes Phase 2 next step
+### 2. **P2** [claude] Sex chromosomes Phase 2 next step
 
 - Sex-aware `qc_report_loci()` (making `loci_qc_cpp()` class-aware, adding
   het-haploid count + Graffelman & Weir exact HWE on X) and `loci_pi()`
   (reusing `alt_valid_counts_by_class()` from `sex_chromosomes_phase2`).
 
-### 5. **P3** [claude] Remaining lower-priority speed-up leads
+### 3. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
+
+- Both `speed_windows_tajima` and `sex_chromosomes_phase2` are already benchmarked at `-O2` (+ `perf stat`) on `laptopX1gen14`. If desired once `manica01` is idle, run the optional real-data confirmation from `B=~/project_temp/claude/tidypopgen/overnight_dec6` (rebuilding `lib_sex_chromosomes_phase2` from `736a04ca`).
+
+### 4. **P3** [claude] Remaining lower-priority speed-up leads
 
 - Leads 1–4 from the 30 Nov list are implemented on the four `speed_*`
   branches above. Remaining leads (5–8):
@@ -85,12 +59,16 @@ results live on `manica01` under
   - Small: time AADR shared-loci count with #257+#259; KING's E-core kernel
     (-5%, `speed_avx2_hybrid.md`); `indiv_*()` counter layout (backlog).
 
-### 6. **P3** [cleanup] Branches and scratch files
+### 5. **P3** [cleanup] Branches and scratch files
 
 - **Done (7 Dec on manica01):** deleted `articles_2026-11-30`, `check`,
   `parser_ab`, `merge_vcf`, `pr_timing`, `king`, `plink_king`,
   `articles_2026-11-22`, `vignette_grouping`, `lib_e3b2b69c` (~10 GB freed;
   41 GB free on `/`).
+- **After #284 (merged 11 Dec):** delete the remote branch `admix_prune`
+  (`git push origin --delete admix_prune`) and the worktree `wt_admix_prune`
+  on laptopX1gen14 (its branch is behind `origin/admix_prune`, nothing to
+  keep). On manica01 the review worktree and benchmark scratch are deleted.
 - **On laptopX1gen14:** `~/project_temp/claude/tidypopgen/wt_*` (4 remaining
   worktrees — 5 merged ones removed on 7 Dec; delete remaining after merging).
 - **On manica01:** keep `~/project_temp/claude/tidypopgen/overnight_dec6/`
