@@ -7,12 +7,24 @@
 # chromosomes of 50 SNPs (100 SNPs in total, 2 kb apart) with multi-SNP LD
 # chains and exact MAF ties (identical and allele-flipped).
 #
-# Run from the package root, with PCAone on the PATH (or in PCAONE):
+# The checked-in outputs were made with PCAone v0.9.0 (the -P workflow of
+# --print-r2, --ld-r2 and --clump needs v0.8.0 or later; earlier versions
+# take residual files instead). Run from the package root, with PCAone
+# v0.9.0 on the PATH (or in PCAONE):
 #   PCAONE=/path/to/PCAone Rscript data-raw/validate/create_pcaone_ld_test_data.R
 devtools::load_all(quiet = TRUE)
-out_dir <- "tests/testthat/testdata/pcaone_ld"
-dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 pcaone <- Sys.getenv("PCAONE", "PCAone")
+# check the version of PCAone before writing anything
+ver_line <- system2(pcaone, "--help", stdout = TRUE)[1]
+if (!grepl("(v0.9.0)", ver_line, fixed = TRUE)) {
+  stop("this fixture was made with PCAone v0.9.0, not: ", ver_line)
+}
+# the files are written in a temporary folder, and replace those of the
+# tests only when every step has succeeded
+final_dir <- "tests/testthat/testdata/pcaone_ld"
+out_dir <- tempfile("pcaone_ld_")
+# (in R's temporary folder, removed when R exits)
+dir.create(out_dir)
 
 set.seed(202612)
 sim_gt <- gt_simulate_bn(
@@ -127,12 +139,16 @@ for (nm in names(clump_cfg)) {
       "-n", "1", "-o", cl_pref)
   ) == 0)
   cl_tab <- utils::read.table(paste0(cl_pref, ".p0.clump"), header = TRUE)
-  writeLines(sort(cl_tab$SNP), paste0(cl_pref, ".in"))
+  writeLines(sort(cl_tab$SNP, method = "radix"), paste0(cl_pref, ".in"))
   unlink(paste0(cl_pref, c(".p0.clump", ".log")))
 }
 
-ver_line <- system2(pcaone, "--help", stdout = TRUE)[1]
 writeLines(ver_line, file.path(out_dir, "pcaone_version.txt"))
 # Keep only .eigvecs from pcs.*
 unlink(paste0(pcs_pref, c(".eigvals", ".eigvecs2", ".loadings", ".log",
                           ".mbim", ".sigvals")))
+
+# every step succeeded: replace the files of the tests
+dir.create(final_dir, showWarnings = FALSE, recursive = TRUE)
+unlink(list.files(final_dir, full.names = TRUE))
+stopifnot(all(file.copy(list.files(out_dir, full.names = TRUE), final_dir)))
