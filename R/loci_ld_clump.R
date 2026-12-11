@@ -184,7 +184,7 @@ loci_ld_clump.tbl_df <- function(.x, .col = "genotypes", ...) {
     stop("loci_ld_clump only works with the genotypes column")
   }
   ld_check_pca_ids(.x, ...)
-  loci_ld_clump(.x$genotypes, ...)
+  loci_ld_clump(ld_genotypes_with_ids(.x), ...)
 }
 
 

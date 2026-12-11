@@ -189,7 +189,7 @@ loci_ld_prune.tbl_df <- function(.x, .col = "genotypes", ...) {
     stop("loci_ld_prune only works with the genotypes column")
   }
   ld_check_pca_ids(.x, ...)
-  loci_ld_prune(.x$genotypes, ...)
+  loci_ld_prune(ld_genotypes_with_ids(.x), ...)
 }
 
 #' @export
@@ -374,6 +374,18 @@ ld_check_pca_ids <- function(x, pca = NULL, ...) {
   invisible(NULL)
 }
 
+# The genotypes of a gen_tibble, with the current ids of its individuals
+# (attr(, "indiv_id"), checked against those of `pca` by ld_pca_basis()): the
+# names of the genotypes keep the ids given when the gen_tibble was created,
+# so they are out of date after mutate(id = ...)
+ld_genotypes_with_ids <- function(x) {
+  geno <- x$genotypes
+  if ("id" %in% names(x)) {
+    attr(geno, "indiv_id") <- x$id
+  }
+  geno
+}
+
 # Build an orthonormal basis C (n x q, crossprod(C) = I_q, C[, 1] = 1/sqrt(n))
 # spanning an intercept and the first `n_pca` columns of `pca` (either a
 # `gt_pca` object or a numeric matrix of individual scores / Q proportions).
@@ -413,9 +425,9 @@ ld_pca_basis <- function(x, pca, n_pca) {
       nrow(u), ")"
     )
   }
-  # Also check individual IDs when dispatched on `genotypes` inside
-  # `select_loci_if()` (which attaches `attr(genotypes, "indiv_id")`) or on a
-  # named `vctrs_bigSNP`.
+  # Also check individual IDs when dispatched on `genotypes` by the gen_tibble
+  # methods or inside `select_loci_if()` (which attach the current ids as
+  # `attr(genotypes, "indiv_id")`), or on a named `vctrs_bigSNP`.
   x_ids <- attr(x, "indiv_id")
   if (is.null(x_ids)) {
     x_ids <- names(x)

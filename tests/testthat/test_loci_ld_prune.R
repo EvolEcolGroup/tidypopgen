@@ -827,6 +827,24 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
     )),
     "do not correspond to those in 'pca'"
   )
+  # ids changed with mutate() (the names of the genotypes keep the old ids)
+  # are those of a PCA run afterwards, also in a grouped gen_tibble
+  new_id_gt <- load_example_gt("gen_tbl") %>% mutate(id = paste0("new_", id))
+  new_id_pca <- gt_pca(new_id_gt, k = 2, n_cores = 1)
+  keep_new_id <- loci_ld_prune(
+    new_id_gt, window_size = 4, step_size = 1, thr_r2 = 0.2,
+    pca = unname(new_id_pca$u), n_cores = 1
+  )
+  expect_identical(
+    loci_ld_prune(new_id_gt, window_size = 4, step_size = 1, thr_r2 = 0.2,
+                  pca = new_id_pca, n_cores = 1),
+    keep_new_id
+  )
+  expect_identical(
+    loci_ld_prune(dplyr::group_by(new_id_gt, population), window_size = 4,
+                  step_size = 1, thr_r2 = 0.2, pca = new_id_pca, n_cores = 1),
+    keep_new_id
+  )
   expect_error(
     loci_ld_prune(ld_gt, window_size = 5, step_size = 1, thr_r2 = 0.2,
                   pca = pca, n_pca = 0),
