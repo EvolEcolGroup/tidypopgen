@@ -4,6 +4,11 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-11 (manica01): PR #284 merged
+
+- **Done (Andrea: "merge #284 if green"):** after the second round of fixes (entry below), all 13 CI jobs passed on `4fd45a7e` (codecov thresholds failed, as on #283, #277 and #275); squash-merged into `dev` as `fbc4ecf1` (1.1.0.9028). The `[skip ci]` of one notes commit was reworded before pushing (Andrea), so CI ran on `dev`.
+- **Notes changed:** `handover.md`, `summary.md` (P1 done; the remote branch `admix_prune` and `wt_admix_prune` on laptopX1gen14 left to delete), `ld_pca.md` (decision on the clumping counter).
+
 ## 2026-12-11 (manica01): CodeRabbit's reviews and Evie's notes on PR #284 (`admix_prune`)
 
 - **Done (Andrea asked to answer CodeRabbit's comments and integrate Evie's notes on the help pages):** 13 commits `a5f1f544`..`a43ae67d` on `admix_prune`. Bugs: `a5f1f544` false "do not correspond to those in 'pca'" error after `mutate(id = ...)` (gen_tibble methods now attach the current ids); `6fb597f3` no-variance cutoff of complete all-pseudohaploid loci applied after weighting, as for incomplete loci. Robustness: `f8e744ee` both clumping loops take ranks from a shared counter instead of `schedule(dynamic, 1)` (OpenMP 5 may hand out nonmonotonic iterations in any order; a rank waits for lower ones). Tests `4183d6e8`, `87d912fd`, `04e43487`; help `aaf6d0d9`, `6bad9b3a` and `50144516` (Evie: `pca` need not use the same loci in clumping, pointer to pruning's Details, Memory paragraph in both pages); WORDLIST `85b3660e`; PCAone fixture script `529da7a0`, `a43ae67d`; notes `d9d7738b`.

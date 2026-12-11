@@ -1,8 +1,7 @@
 # tidypopgen: summary
 
-Updated 2026-12-11 (laptopX1gen14 / manica01: `dev` is 1.1.0.9027 with PRs
-#270-#277, #279-#283 merged; PRs #284 (`admix_prune`, 1.1.0.9028) and #278
-open). One
+Updated 2026-12-11 (manica01: `dev` is 1.1.0.9028 with PRs #270-#277 and
+#279-#284 merged; PR #278 open). One
 section: the package's issue in dramanica/claude_jobs, with the single list
 of its tasks. Its first paragraph, status and next steps are copied into the
 issue (`scripts/sync_issue.py`).
@@ -11,9 +10,9 @@ issue (`scripts/sync_issue.py`).
 
 Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning, including ancestry-adjusted LD and pseudohaploids), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
 
-**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9027 after merging PRs #270–#277 and #279–#283 (libdeflate C++ VCF reader, pseudohaploid detection across all autosomal loci, speed branches, and sex chromosomes phase 2). PR #284 (`admix_prune`, 1.1.0.9028: ancestry-adjusted `loci_ld_prune()` and `loci_ld_clump()` via `pca` and `n_pca`, with missing data and pseudohaploids; 15.6x faster and 12x lower RSS than `PCAone` on 8 P-cores of `manica01`; review fixes of 11 Dec and the answers to CodeRabbit's reviews and Evie's notes on the help pages, each verified by a separate agent; 7,462 expectations pass (`NOT_CRAN=true`, release build), 0 lints, vignettes and examples OK) and PR #278 (`sex_check_assign_fix`) are open. Handover: `dev_notes/handover.md`.
+**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9028 after merging PRs #270–#277 and #279–#284, the last being #284 (11 Dec, `fbc4ecf1`): ancestry-adjusted `loci_ld_prune()` and `loci_ld_clump()` via `pca` and `n_pca`, with missing data and pseudohaploids, 15.6x faster and 12x lower RSS than `PCAone` on 8 P-cores of `manica01`, after two rounds of review fixes (Claude, then CodeRabbit and Evie). PR #278 (`sex_check_assign_fix`) is open. Handover: `dev_notes/handover.md`.
 
-Ancestry-adjusted LD pruning and clumping (10–11 Dec, PR #284, branch `admix_prune`,
+Ancestry-adjusted LD pruning and clumping (10–11 Dec, PR #284, merged 11 Dec,
 `ld_pca.md`, `code_review_2026-12_admix_prune.md`): `loci_ld_prune()` and
 `loci_ld_clump()` gain `pca` and `n_pca` (accepting `gt_pca` or score/`Q`
 matrices from `get_q_matrix()`), regressing each locus on an orthonormalized
@@ -152,14 +151,14 @@ stored as homozygotes (as PLINK), and about 40 diploid-autosome functions
 leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
-- [ ] **P1** [review] Review and merge PR #284 (`admix_prune`, version 1.1.0.9028): ancestry-adjusted `loci_ld_prune()` and `loci_ld_clump()` (`pca`, `n_pca`), reviewed (`code_review_2026-12_admix_prune.md`, plus 8 review-fix commits of 11 Dec up to `b93e0c71` and 13 more up to `a43ae67d` answering CodeRabbit and Evie: renamed-id error, pseudohaploid no-variance cutoff, clumping ranks from a shared counter, tests, help pages; all verified by separate agents) and benchmarked on `manica01` P-cores (`ld_pca.md`); then delete `wt_admix_prune` on `laptopX1gen14`.
 - [ ] **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`: `indiv_sex_check()` coherence diagnostics, `gt_assign_sex()`, `gt_fix_sex_genotypes()`); merge `origin/dev` in and bump `Version` in `DESCRIPTION` before merging.
-- [ ] **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD for `speed_windows_tajima` and `sex_chromosomes_phase2` (already verified at `-O2` + `perf stat` on `laptopX1gen14`).
 - [ ] **P2** [claude] Sex chromosomes Phase 2 next step: sex-aware `qc_report_loci()` (with het-haploid count + Graffelman & Weir exact HWE on X) and `loci_pi()` (reusing `alt_valid_counts_by_class()`).
-- [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 5): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
-- [ ] **P3** [cleanup] Delete remaining `laptopX1gen14` worktrees (`~/project_temp/claude/tidypopgen/wt_*`, 4 dirs left) and `manica01` `overnight_dec6/` (2.2 GB) once the remaining PRs merge; check old scratch/branches on `laptopX1` (`codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, `threads/`).
+- [ ] **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD for `speed_windows_tajima` and `sex_chromosomes_phase2` (already verified at `-O2` + `perf stat` on `laptopX1gen14`).
+- [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 4): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
+- [ ] **P3** [cleanup] Delete the remote branch `admix_prune` (merged as #284) and `wt_admix_prune` on `laptopX1gen14`; delete remaining `laptopX1gen14` worktrees (`~/project_temp/claude/tidypopgen/wt_*`, 4 dirs left) and `manica01` `overnight_dec6/` (2.2 GB) once the remaining PRs merge; check old scratch/branches on `laptopX1` (`codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, `threads/`).
 
 **Done**
+- PR #284 (`admix_prune`, ancestry-adjusted LD pruning and clumping) squash-merged into `dev` as `fbc4ecf1` (1.1.0.9028) after CodeRabbit's and Evie's points were answered (13 commits, verified, timed): 11 Dec.
 - PRs #275 (`speed_autosome_filter`), #276 (`speed_windows_tajima`) and #277 (`sex_chromosomes_phase2`) merged into `dev` (1.1.0.9024): 7 Dec.
 - PRs #270 (`bench_thread_mgmt`), #271 (`fix_bootstrap_sfs_autosomes`, 1.1.0.9018), #272 (`pca_pseudohaploid_diag`, 1.1.0.9019), #273 (`speed_pcadapt_tail`, 1.1.0.9020), and #274 (`speed_by_locus`, 1.1.0.9021) merged into `dev`; 5 merged local worktrees removed: 7 Dec.
 - Balanced `-O2` A B B A A B benchmarks + `perf stat` instruction counts on `laptopX1gen14` for `speed_windows_tajima` (`ca32aef2`, 17.7–29.4x on 750k contigs, 1.6–5.4x on 22 chroms) and `sex_chromosomes_phase2` (`736a04ca`, 1.001x instructions on 22 chroms; caught & fixed `+380 ms -> +5 ms` short-contig filter in `chromosome_name_candidates_cpp()`): 7 Dec.
