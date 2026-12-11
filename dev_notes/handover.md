@@ -49,6 +49,12 @@ results live on `manica01` under
 - Decided (Andrea, 11 Dec): `pca` and `n_pca` stay before `n_cores` and
   `return_id` in both signatures (CodeRabbit flagged positional calls; these
   arguments are not meant to be passed by position).
+- CodeRabbit's two reviews and Evie's notes on the help pages answered on
+  11 Dec (manica01, worktree `~/git/tidypopgen_admix_prune`): 13 commits
+  `a5f1f544`..`a43ae67d`, listed with the findings not fixed in the
+  second-round section of `code_review_2026-12_admix_prune.md`; replies
+  posted in CodeRabbit's threads. Left for Andrea: tick the boxes of that
+  section, then merge.
 - Once merged, delete `wt_admix_prune` on `laptopX1gen14`.
 
 ### 2. **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`)

@@ -59,3 +59,81 @@ Fixes were committed one per issue on `admix_prune` without rewriting history. A
 
 - **Single residual degree of freedom (`n_ind == ncol(c_mat) + 1`):** `ld_pca_basis()` errors when `n_ind <= ncol(c_mat)` (zero residual df, where no locus can be estimated), and allows `n_ind == ncol(c_mat) + 1` (1 residual df, where every complete polymorphic pair has $r^2_S = 1$). This matches unadjusted `loci_ld_prune()` / `loci_ld_clump()` at `n_ind = 2` with default `min_shared = 2` (also 1 residual df and $r^2 = 1$). Raising the floor to `ncol(c_mat) + 2` would be a user-visible design choice if desired later.
 - **1-ULP allele-flipped MAF ties vs `PCAone` on non-dyadic sample sizes:** `tidypopgen` uses PLINK 1.9's `1 - 2^-44` tie-breaking tolerance when comparing `maf[a]` and `maf[b]` in `ld_prune_body()`, so complementary allele counts (`c` vs `2n - c` when `2n` is not a power of two, where `1 - (2n - c)/(2n)` can differ from `c/(2n)` by 1 ULP) are treated symmetrically as ties (first SNP kept), whereas `PCAone` uses an unguarded `<`. Kept as PLINK 1.9's behaviour.
+
+## Second round: CodeRabbit and Evie (11 Dec 2026, manica01)
+
+### Summary
+
+- **Reviews answered:** CodeRabbit's two reviews of PR #284 (on `c42e6c6e` and `59b96c15`: 13 inline comments and 4 findings in the review bodies), and Evie's reading of the two help pages.
+- **Base:** `origin/admix_prune` at `59b96c15`; 13 commits (`a5f1f544`..`a43ae67d`) and the notes commit with this section, on the same branch as the first round.
+- **Fixed:** 2 bugs of the new code, 1 robustness fix (clumping could hang under an OpenMP runtime that hands out iterations out of order), 3 tests made stronger or locale-proof, 4 documentation commits (incl. Evie's points and a follow-up from the verification), the fixture script (2 commits), and the notes.
+- **Not changed (answered on the PR):** 7 findings, listed below.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| each bug test fails on `<hash>~1` and passes on `<hash>` (independent subagent, own worktree, `-O2`) | `a5f1f544` (`test_loci_ld_prune.R:838`, `test_loci_ld_clump.R:873`) and `6fb597f3` (`test_loci_ld_prune.R:669`) |
+| `f8e744ee` outputs (subagent) | 120 clumping results identical between `59b96c15` and `f8e744ee`, and 40 settings identical across 1, 2 and 4 cores (`ld.bed`, example data, pseudohaploid families, HGDP chr 21-22, HGDP chr 22 half pseudohaploid with 2% missing; `pca` NULL and k = 3) |
+| `f8e744ee` timing (manica01 P-cores, A B B A A B) | no slowdown: new / old medians 0.98-1.01, same loci kept in all 36 runs (table below) |
+| full test suite, lint, examples, vignettes | on an installed release build of `a43ae67d`: full test suite (`NOT_CRAN=true`) 7,462 expectations, 0 failures, 0 warnings, 0 skipped; `lintr::lint_package()` 0 lints; `R CMD build` rendered all vignettes; `R CMD check --as-cran --run-donttest` (examples incl. donttest) 2 NOTEs, the development version number and a local compiler flag |
+
+Timing of `f8e744ee` (`loci_ld_clump()`, manica01, 11 Dec, 13:18-13:28, start load 0.9-1.5; release builds of `59b96c15` (A) and `f8e744ee` (B) in their own libraries; one R process per run, warm cache; 1 core pinned to P-core 2, 8 cores on P-cores 0-7; `pca` = `gt_pca(k = 5)` scores, `n_pca = 5`; medians of 3 with min-max):
+
+| data | `pca` | cores | A (s) | B (s) | B / A |
+|---|---|---|---|---|---|
+| HGDP650 (1,043 x 643,733) | NULL | 1 | 1.545 (1.535-1.549) | 1.512 (1.506-1.529) | 0.979 |
+| HGDP650 | NULL | 8 | 0.267 (0.266-0.267) | 0.264 (0.263-0.264) | 0.989 |
+| HGDP650 | 5 PCs | 1 | 13.815 (13.814-13.817) | 13.731 (13.717-13.746) | 0.994 |
+| HGDP650 | 5 PCs | 8 | 1.888 (1.887-1.893) | 1.870 (1.869-1.894) | 0.990 |
+| SGDP (50 x 20,761,293) | NULL | 8 | 20.973 (20.955-21.037) | 20.979 (20.943-21.059) | 1.000 |
+| SGDP | 5 PCs | 8 | 21.700 (21.556-21.821) | 21.817 (21.697-21.866) | 1.005 |
+
+Exceptions to "each test fails before the fix": `f8e744ee` (the hang needs a runtime that hands out iterations out of order; none of ours does), the test-only commits `4183d6e8`, `87d912fd` and `04e43487`, and the documentation, spelling, script and notes commits.
+
+### How the review was done
+
+Each CodeRabbit finding was checked against the code at `59b96c15` (and reproduced where it claimed a wrong result: the renamed-id error with `load_example_gt()`, the r^2 of 1 against NaN with CodeRabbit's 9-individual example); those that were right were fixed one per commit, the others answered on the PR. An independent subagent then verified every commit in its own worktree (the recipe of "each test fails before the fix", the claims of the help pages against the code, outputs across versions and cores); its two wording points gave `50144516` and `a43ae67d`.
+
+### Changes in behaviour to check before merging
+
+- With `pca`, a gen_tibble whose ids were changed with `mutate()` no longer errors (`a5f1f544`).
+- With all individuals pseudohaploid and `pca`, a complete locus whose weighted residual variance is under the cutoff (1e-11 per individual) now has no r^2 (NaN, not linked), as an incomplete one had (`6fb597f3`).
+- Clumping with and without `pca` takes its loci from a shared counter (`f8e744ee`): same loci kept.
+
+### Fixes by area
+
+#### Adjusted LD (R and C++)
+
+- [ ] `a5f1f544` · `loci_ld_prune.tbl_df()`, `loci_ld_clump.tbl_df()`, `ld_genotypes_with_ids()` — the genotype method checked `pca` against the names of the genotypes, which keep the ids given when the gen_tibble was made, so ids changed with `mutate()` gave a false "do not correspond" error *[bug: an error on valid input]*
+- [ ] `6fb597f3` · `ld_adj_pack_locus()` — complete all-pseudohaploid loci applied the no-variance cutoff before weighting by 1/2 (incomplete loci after), so near-zero residual variances gave r^2 1 when complete and NaN when not *[bug: inconsistent r^2 at the cutoff]*
+- [ ] `f8e744ee` · `ld_clump_next()`, `ld_clump_cpp()`, `ld_clump_pca_cpp()` — the clumping loops relied on `schedule(dynamic, 1)` handing out ranks in order, which OpenMP 5 does not promise (a rank waits for more important ones); ranks now come from a shared counter *[robustness: possible hang; outputs unchanged]*
+
+#### Tests
+
+- [ ] `4183d6e8` · `test_loci_ld_clump.R` — PCAone comparison sorted in the C locale *[test: failed under numeric collation]*
+- [ ] `87d912fd` · `test_loci_ld_clump.R` — `exclude` with `pca`: the other loci kept are those of clumping without the excluded loci *[test: weak assertion]*
+- [ ] `04e43487` · `test_loci_ld_prune.R` — `gt_set_imputed()` with `pca`: the loci kept are those of the imputed genotypes, not the raw ones *[test: weak assertion]*
+
+#### Documentation and scripts
+
+- [ ] `aaf6d0d9` · `loci_ld_prune()` help — the coefficients that decide whether a locus can be estimated are counted on the global basis, before per-locus drops *[docs]*
+- [ ] `6bad9b3a`, `50144516` · `loci_ld_clump()`, `loci_ld_prune()` help — Evie's points: `pca` need not use the same loci (clumping), the two-locus Wahlund effect and a pointer to the Details of pruning (clumping), and a Memory paragraph in both pages instead of the bit-packing note of clumping only *[docs]*
+- [ ] `85b3660e` · `inst/WORDLIST` — Aschard, Ziyatdinov *[spelling]*
+- [ ] `529da7a0`, `a43ae67d` · `data-raw/validate/create_pcaone_ld_test_data.R` — checks PCAone v0.9.0 first, writes into a temporary folder and replaces the fixture only when every step succeeded, sorts in the C locale *[script]*
+- [ ] `d9d7738b` · `dev_notes/ld_pca.md`, this report — table with bars in its maths; `pca = NULL` outputs changed once (pseudohaploid small-chromosome clumping, unreleased) *[notes]*
+
+### Findings not fixed
+
+#### Decided or deliberate
+
+- **Argument order** (`pca`, `n_pca` before `n_cores`, `return_id`): kept, Andrea's decision of 11 Dec.
+- **Residual cache above 64 MB at very large n** (at least 8 n bytes per thread): the documented floor (`f47f6f0c`); 70 MB at n = 1.1 million on 8 threads, small beside the packed genotypes at that n.
+- **Residual caches allocated up front on paths that pack loci on the fly, even with complete data:** documented (`f47f6f0c`); at most 64 MB (or 8 n bytes per thread), and keeps allocation out of the OpenMP regions.
+
+#### Low value
+
+- **No interrupt check after the last window scan of a chromosome** (full path of pruning): R handles the interrupt as soon as the call returns; only a window covering a whole chromosome makes that scan long, as with `pca = NULL`.
+- **Signed overflow of the exact complete-pair numerator above about 1.5 billion individuals:** far beyond any cohort; the bound is stated in the code.
+- **"A locus alone on its chromosome is always kept" when `pca` fails validation:** the call then stops with an error before any locus is considered.
+- **NEWS item for the pseudohaploid small-chromosome clumping fix:** not needed, pseudohaploid LD in `loci_ld_clump()` is not released.
