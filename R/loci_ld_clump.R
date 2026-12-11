@@ -46,8 +46,9 @@
 #'
 #' **Population structure and admixture** (`pca`): population structure
 #' correlates unlinked loci whose allele frequencies differ across populations
-#' or ancestry (Nei and Li 1973), causing standard clumping to clump unlinked
-#' markers. With `pca` (a [`gt_pca`] object from [gt_pca()], or a numeric
+#' or ancestry (the two-locus Wahlund effect; Nei and Li 1973), causing
+#' standard clumping to clump unlinked markers. With `pca` (a [`gt_pca`]
+#' object from [gt_pca()], or a numeric
 #' matrix of scores or ancestry proportions such as a `Q` matrix from
 #' [get_q_matrix()]), each locus is regressed by least squares on an intercept
 #' and the first `n_pca` columns over its genotyped individuals, and r^2 is the
@@ -58,17 +59,23 @@
 #' control and before clumping (e.g. [gt_pca()] on the same `gen_tibble`), as
 #' in `PCAone` (Li et al. 2023), with `n_pca` chosen from plots of the scores.
 #' Include only components capturing population structure (not relatives,
-#' local LD blocks or inversions; Price et al. 2008) via `n_pca`; collinear
-#' columns (e.g. the last column of `Q`) are dropped automatically. With
-#' pseudohaploid individuals, their squared residuals are weighted by `1 / 2`
-#' in the variance denominator (with r^2 capped at `1`). Collinear scores
-#' among the individuals genotyped at a locus are dropped from its
-#' regression, and loci genotyped in too few individuals to fit it follow
-#' `insufficient` (see [loci_ld_prune()]).
+#' local LD blocks or inversions; Price et al. 2008) via `n_pca`; `pca` need
+#' not use the same loci as `.x`, and collinear columns (e.g. the last column
+#' of `Q`) are dropped automatically. With pseudohaploid individuals, their
+#' squared residuals are weighted by `1 / 2` in the variance denominator
+#' (with r^2 capped at `1`). Collinear scores among the individuals
+#' genotyped at a locus are dropped from its regression, and loci genotyped
+#' in too few individuals to fit it follow `insufficient`. The adjustment is
+#' the same as for pruning: see the Details of [loci_ld_prune()] for why
+#' pseudohaploid squared residuals are weighted, when collinear scores are
+#' dropped, and which loci cannot be estimated.
 #'
-#' r^2 is computed on genotypes packed as bits (64 individuals per word), as
-#' in PLINK; each chromosome is packed at once, which takes 3 bits per
-#' genotype.
+#' **Memory:** as in PLINK, r^2 is computed on genotypes packed as bits (64
+#' individuals per word), which takes 3 bits per genotype. Clumping packs
+#' one chromosome at a time (e.g. about 1.1 GB for 100,000 loci of 30,000
+#' individuals). With `pca`, a cache of the residuals of loci with missing
+#' genotypes takes up to 64 MB more (or 8 bytes per individual per core, if
+#' that is more).
 #'
 #' @param .x a [`gen_tibble`] object
 #' @param .col the column to be used when a tibble (or grouped tibble is passed
