@@ -103,7 +103,8 @@
 #'   fewer than `min_shared` individuals: `"keep"` (the default) both loci,
 #'   or `"remove"` the less important one, as if they were linked. With
 #'   `pca`, a locus genotyped in too few individuals to fit its regression is
-#'   kept with `"keep"`, and removed with `"remove"`.
+#'   kept with `"keep"`, and removed with `"remove"` (unless alone on its
+#'   chromosome, which is always kept).
 #' @param pca optional [`gt_pca`] object (from [gt_pca()]) or numeric matrix
 #'   with one row per individual (e.g. PC scores, or a `Q` matrix from
 #'   [get_q_matrix()]) to adjust r^2 for population structure (see Details).

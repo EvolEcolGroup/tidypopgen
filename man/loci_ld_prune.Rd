@@ -57,7 +57,8 @@ undefined).}
 fewer than \code{min_shared} individuals: \code{"keep"} (the default) both loci,
 or \code{"remove"} the one with the lower minor allele frequency, as if they
 were linked. With \code{pca}, a locus genotyped in too few individuals to fit
-its regression is kept with \code{"keep"}, and removed with \code{"remove"}.}
+its regression is kept with \code{"keep"}, and removed with \code{"remove"}
+(unless alone on its chromosome).}
 
 \item{pca}{optional \code{\link{gt_pca}} object (from \code{\link[=gt_pca]{gt_pca()}}) or numeric matrix
 with one row per individual (e.g. PC scores, or a \code{Q} matrix from
@@ -155,7 +156,8 @@ regression, much as \code{\link[=lm]{lm()}} drops collinear columns. Loci genoty
 more individuals than
 the regression has coefficients (an intercept and one per column used)
 cannot be estimated, and have no r^2 with any locus: they are kept with
-\code{insufficient = "keep"}, and removed with \code{insufficient = "remove"}.
+\code{insufficient = "keep"}, and removed with \code{insufficient = "remove"}
+(unless alone on their chromosome: such loci are always kept).
 
 Differences from PLINK: all individuals are used (PLINK uses only
 founders); all chromosomes are treated as autosomes (PLINK treats the

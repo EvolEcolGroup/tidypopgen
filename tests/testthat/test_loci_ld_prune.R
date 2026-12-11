@@ -948,6 +948,19 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
                   pca = u2, insufficient = "remove", n_cores = 1),
     c(FALSE, TRUE)
   )
+  # also when it is alone in the first window of its chromosome (windows in
+  # kb), where a locus is not loaded (so that it is kept even with no
+  # variance, as in PLINK)
+  sparse_kb_gt <- sparse_gt
+  show_loci(sparse_kb_gt)$position <- c(1000L, 5000L)
+  for (insuff in c("keep", "remove")) {
+    expect_identical(
+      loci_ld_prune(sparse_kb_gt, window_size = 1, step_size = 1,
+                    thr_r2 = 0.2, window_in_kb = TRUE, pca = u2,
+                    insufficient = insuff, n_cores = 1),
+      c(insuff == "keep", TRUE)
+    )
+  }
 
   # Rank-deficient subset (q < n_valid < n): the 5 individuals genotyped at
   # rs1 (> q = 2) all belong to population 1, so that their scores are

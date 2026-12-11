@@ -478,6 +478,11 @@ PW_ALWAYS_INLINE int ld_prune_body(const Planes& lp, Enter& enter, Stop& stop,
   start_arr[cur - 1] = window_end;
   if (cur > 1) {
     for (std::size_t u = 0; u < cur; u++) load(live[u]);
+  } else if (remove_insufficient && ld_not_estimable(lp, live[0])) {
+    // (a locus alone in the first window is not loaded, so that it is kept
+    // even with no variance, as in PLINK; but one that can not be estimated
+    // is removed with remove_insufficient, as elsewhere)
+    pruned[live[0]] = 1;
   }
 
   while (window_start < m || cur > 1) {

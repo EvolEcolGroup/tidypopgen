@@ -71,7 +71,8 @@ undefined).}
 fewer than \code{min_shared} individuals: \code{"keep"} (the default) both loci,
 or \code{"remove"} the less important one, as if they were linked. With
 \code{pca}, a locus genotyped in too few individuals to fit its regression is
-kept with \code{"keep"}, and removed with \code{"remove"}.}
+kept with \code{"keep"}, and removed with \code{"remove"} (unless alone on its
+chromosome, which is always kept).}
 
 \item{pca}{optional \code{\link{gt_pca}} object (from \code{\link[=gt_pca]{gt_pca()}}) or numeric matrix
 with one row per individual (e.g. PC scores, or a \code{Q} matrix from
