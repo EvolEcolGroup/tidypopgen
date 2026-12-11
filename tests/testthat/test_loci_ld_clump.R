@@ -901,7 +901,10 @@ test_that("ancestry-adjusted clumping matches PCAone", {
     list("clump_w40kb_r05.in", 40, 0.5)
   )
   for (s in settings) {
-    expected_in <- readLines(file.path(pcaone_dir, s[[1]]))
+    # (sorted in the C locale, whatever the collation of the session)
+    expected_in <- sort(
+      readLines(file.path(pcaone_dir, s[[1]])), method = "radix"
+    )
     for (nc in 1:2) {
       keep_eig <- loci_ld_clump(
         p_gt, S = s_score, thr_r2 = s[[3]], size = s[[2]],
@@ -911,8 +914,12 @@ test_that("ancestry-adjusted clumping matches PCAone", {
         p_gt, S = s_score, thr_r2 = s[[3]], size = s[[2]],
         pca = tpg_pca, n_pca = 3, n_cores = nc
       )
-      expect_identical(sort(loci_names(p_gt)[keep_eig]), expected_in)
-      expect_identical(sort(loci_names(p_gt)[keep_tpg]), expected_in)
+      expect_identical(
+        sort(loci_names(p_gt)[keep_eig], method = "radix"), expected_in
+      )
+      expect_identical(
+        sort(loci_names(p_gt)[keep_tpg], method = "radix"), expected_in
+      )
     }
   }
 })
