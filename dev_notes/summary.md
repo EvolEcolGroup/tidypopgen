@@ -155,7 +155,7 @@ leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 - [ ] **P2** [claude] Sex chromosomes Phase 2 next step: sex-aware `qc_report_loci()` (with het-haploid count + Graffelman & Weir exact HWE on X) and `loci_pi()` (reusing `alt_valid_counts_by_class()`).
 - [ ] **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD for `speed_windows_tajima` and `sex_chromosomes_phase2` (already verified at `-O2` + `perf stat` on `laptopX1gen14`).
 - [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 4): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
-- [ ] **P3** [cleanup] Delete the remote branch `admix_prune` (merged as #284) and `wt_admix_prune` on `laptopX1gen14`; delete remaining `laptopX1gen14` worktrees (`~/project_temp/claude/tidypopgen/wt_*`, 4 dirs left) and `manica01` `overnight_dec6/` (2.2 GB) once the remaining PRs merge; check old scratch/branches on `laptopX1` (`codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, `threads/`).
+- [ ] **P3** [cleanup] Delete `wt_admix_prune` (#284 merged) and the remaining `laptopX1gen14` worktrees (`~/project_temp/claude/tidypopgen/wt_*`, 4 dirs left) and `manica01` `overnight_dec6/` (2.2 GB) once the remaining PRs merge; check old scratch/branches on `laptopX1` (`codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, `threads/`).
 
 **Done**
 - PR #284 (`admix_prune`, ancestry-adjusted LD pruning and clumping) squash-merged into `dev` as `fbc4ecf1` (1.1.0.9028) after CodeRabbit's and Evie's points were answered (13 commits, verified, timed): 11 Dec.

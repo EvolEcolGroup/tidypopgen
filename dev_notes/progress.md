@@ -4,6 +4,11 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-11 (manica01): clean-up after #284 and #285
+
+- **Done (Andrea: "clean up and check out dev, then wrap up"):** notes PR #285 merged (`25faf594`) after its CI passed; remote branches `admix_prune` and `notes_pr284_merged` deleted; local branches `grouping`, `pca_missing` and `pseudohaploid_all_loci` deleted (PRs #235, #231, #279 merged; no local commit beyond their PR heads); `~/git/tidypopgen` on `dev`, up to date (3 old stashes kept).
+- **Notes changed:** `handover.md`, `summary.md` (clean-up item).
+
 ## 2026-12-11 (manica01): PR #284 merged
 
 - **Done (Andrea: "merge #284 if green"):** after the second round of fixes (entry below), all 13 CI jobs passed on `4fd45a7e` (codecov thresholds failed, as on #283, #277 and #275); squash-merged into `dev` as `fbc4ecf1` (1.1.0.9028). The `[skip ci]` of one notes commit was reworded before pushing (Andrea), so CI ran on `dev`.

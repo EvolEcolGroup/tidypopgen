@@ -19,8 +19,7 @@ listed in `README.md`.
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
 
-(Merged on 11 Dec: `admix_prune` #284 (`fbc4ecf1`; the branch is still on
-origin). Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
+(Merged on 11 Dec: `admix_prune` #284 (`fbc4ecf1`; remote branch deleted). Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
 `pca_pseudohaploid_diag` #272, `speed_pcadapt_tail` #273, `speed_by_locus` #274,
 `speed_autosome_filter` #275, `speed_windows_tajima` #276,
 `sex_chromosomes_phase2` #277.
@@ -65,10 +64,14 @@ results live on `manica01` under
   `parser_ab`, `merge_vcf`, `pr_timing`, `king`, `plink_king`,
   `articles_2026-11-22`, `vignette_grouping`, `lib_e3b2b69c` (~10 GB freed;
   41 GB free on `/`).
-- **After #284 (merged 11 Dec):** delete the remote branch `admix_prune`
-  (`git push origin --delete admix_prune`) and the worktree `wt_admix_prune`
-  on laptopX1gen14 (its branch is behind `origin/admix_prune`, nothing to
-  keep). On manica01 the review worktree and benchmark scratch are deleted.
+- **After #284 (merged 11 Dec):** delete the worktree `wt_admix_prune` on
+  laptopX1gen14 (its branch is behind the merged PR, nothing to keep). Done
+  on 11 Dec on manica01: the remote branches `admix_prune` and
+  `notes_pr284_merged` deleted; the local branches `grouping` (#235),
+  `pca_missing` (#231) and `pseudohaploid_all_loci` (#279), all merged and
+  with no commit beyond their PR, deleted; the main checkout
+  `~/git/tidypopgen` is on `dev` (3 old stashes kept); the review worktree
+  and benchmark scratch deleted.
 - **On laptopX1gen14:** `~/project_temp/claude/tidypopgen/wt_*` (4 remaining
   worktrees — 5 merged ones removed on 7 Dec; delete remaining after merging).
 - **On manica01:** keep `~/project_temp/claude/tidypopgen/overnight_dec6/`
