@@ -4,6 +4,14 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-11 (laptopX1gen14 + manica01): review fixes on PR #284 (`admix_prune`)
+
+- **Done (Andrea asked a Claude session to review #284, then to fix its findings directly on the PR):** `41aeded1` `int64_t` instead of `__int128` (CRAN `-pedantic` WARNING); `7502600c` pseudo-inverse fallback for rank-deficient subset Gram matrices (near-hard `Q` with a locus missing in a whole population was not estimable, r^2 `NaN`); `bb796311` `insufficient = "remove"` removes an unestimable locus itself (it removed its neighbours); `aa4b557a` test of the `pca = NULL` pseudohaploid small-chromosome fix; `f47f6f0c`, `3ca29c5f` memory claims corrected, help says where the PCs come from. After an independent verification: `11b2b7eb` iterative refinement of the pseudo-inverse solve (ill-conditioned subsets gave r^2 0.888 instead of 0.975), `b93e0c71` unestimable locus alone in the first window (windows in kb) also removed with "remove".
+- **Verification (separate subagent):** all commits confirmed; on 400 random rank-deficient cases (26,400 pairs) the kernel matches an SVD reference with its threshold to 1e-5 (largest difference 9.8e-6, from single-precision residuals on 5 shared individuals), and `lm()` + `cor()` wherever `lm()` keeps the same directions (lm's per-column tolerance can keep directions with singular values below 1e-6 of the largest, which the kernel drops); `pca = NULL` identical to the PR head in 64 runs.
+- **Checks:** each new test fails on the code before its fix; full suite on a release build 6,577 expectations, 0 failures (11 `gt_admixture` errors: ADMIXTURE absent while tidygenclust is installed, as on the PR head); 0 lints in the changed files; no `-pedantic` warnings in `ld_pca.cpp`. HGDP (1,043 x 642,794, manica01 8 P-cores): kept loci identical to the PR head for 6 pruning/clumping calls (pca = NULL and 10 PCs, keep/remove); time identical except adjusted pruning, 3% slower (0.709 vs 0.687 s, accepted as within noise).
+- **Not fixed (reported to Andrea):** CodeRabbit's other points (spec-level OpenMP ordering concern, a pattern that `dev` already has; minor consistency and test points).
+- **Decision (Andrea, 11 Dec):** `pca` and `n_pca` stay before `n_cores` in the signatures: arguments are not meant to be passed by position.
+
 ## 2026-12-11 (laptopX1gen14): literature references, version 1.1.0.9028, and PR #284 (`admix_prune`)
 
 - **Done:** added full literature citations for unadjusted and ancestry-adjusted

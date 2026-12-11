@@ -39,6 +39,16 @@ results live on `manica01` under
   `pca = NULL, n_pca = NULL` to `loci_ld_prune()` and `loci_ld_clump()`,
   reviewed (`dev_notes/code_review_2026-12_admix_prune.md`), validated against
   `PCAone v0.9.0`, and benchmarked on `manica01` P-cores (`dev_notes/ld_pca.md`).
+- Review fixes pushed on 11 Dec (`41aeded1`..`b93e0c71`, see `progress.md`):
+  `int64_t` centring, pseudo-inverse fallback (with iterative refinement)
+  for rank-deficient subsets,
+  `insufficient = "remove"` removing unestimable loci themselves, and a test
+  for the pseudohaploid small-chromosome clumping fix. The local branch in
+  `wt_admix_prune` is behind `origin/admix_prune`: `git pull --ff-only`
+  before working in it.
+- Decided (Andrea, 11 Dec): `pca` and `n_pca` stay before `n_cores` and
+  `return_id` in both signatures (CodeRabbit flagged positional calls; these
+  arguments are not meant to be passed by position).
 - Once merged, delete `wt_admix_prune` on `laptopX1gen14`.
 
 ### 2. **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`)

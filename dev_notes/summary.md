@@ -152,7 +152,7 @@ stored as homozygotes (as PLINK), and about 40 diploid-autosome functions
 leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
-- [ ] **P1** [review] Review and merge PR #284 (`admix_prune`, version 1.1.0.9028): ancestry-adjusted `loci_ld_prune()` and `loci_ld_clump()` (`pca`, `n_pca`), reviewed (`code_review_2026-12_admix_prune.md`) and benchmarked on `manica01` P-cores (`ld_pca.md`), then delete `wt_admix_prune` on `laptopX1gen14`.
+- [ ] **P1** [review] Review and merge PR #284 (`admix_prune`, version 1.1.0.9028): ancestry-adjusted `loci_ld_prune()` and `loci_ld_clump()` (`pca`, `n_pca`), reviewed (`code_review_2026-12_admix_prune.md`, plus review fixes of 11 Dec: rank-deficient fallback, `insufficient = "remove"`, `int64_t`) and benchmarked on `manica01` P-cores (`ld_pca.md`); then delete `wt_admix_prune` on `laptopX1gen14`.
 - [ ] **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`: `indiv_sex_check()` coherence diagnostics, `gt_assign_sex()`, `gt_fix_sex_genotypes()`); merge `origin/dev` in and bump `Version` in `DESCRIPTION` before merging.
 - [ ] **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD for `speed_windows_tajima` and `sex_chromosomes_phase2` (already verified at `-O2` + `perf stat` on `laptopX1gen14`).
 - [ ] **P2** [claude] Sex chromosomes Phase 2 next step: sex-aware `qc_report_loci()` (with het-haploid count + Graffelman & Weir exact HWE on X) and `loci_pi()` (reusing `alt_valid_counts_by_class()`).
