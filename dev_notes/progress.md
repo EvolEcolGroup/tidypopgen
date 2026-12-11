@@ -4,6 +4,55 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-11 (manica01): CodeRabbit's reviews and Evie's notes on PR #284 (`admix_prune`)
+
+- **Done (Andrea asked to answer CodeRabbit's comments and integrate Evie's notes on the help pages):** 13 commits `a5f1f544`..`a43ae67d` on `admix_prune`. Bugs: `a5f1f544` false "do not correspond to those in 'pca'" error after `mutate(id = ...)` (gen_tibble methods now attach the current ids); `6fb597f3` no-variance cutoff of complete all-pseudohaploid loci applied after weighting, as for incomplete loci. Robustness: `f8e744ee` both clumping loops take ranks from a shared counter instead of `schedule(dynamic, 1)` (OpenMP 5 may hand out nonmonotonic iterations in any order; a rank waits for lower ones). Tests `4183d6e8`, `87d912fd`, `04e43487`; help `aaf6d0d9`, `6bad9b3a` and `50144516` (Evie: `pca` need not use the same loci in clumping, pointer to pruning's Details, Memory paragraph in both pages); WORDLIST `85b3660e`; PCAone fixture script `529da7a0`, `a43ae67d`; notes `d9d7738b`.
+- **Not changed, answered on the PR:** argument order (decided), residual cache floor and up-front allocation (documented in `f47f6f0c`), last-scan interrupt, overflow above 1.5e9 individuals, single-locus wording, NEWS for an unreleased fix.
+- **Verification:** separate subagent: both bug tests fail before their fix; 120 clumping results identical before and after `f8e744ee` across 1-4 cores; help claims checked against the code (its two wording points gave `50144516`, `a43ae67d`). Timing of `f8e744ee` on manica01 P-cores (A B B A A B, HGDP and SGDP, `pca` NULL and 5 PCs, 1 and 8 cores): new/old 0.98-1.01, same loci. Full checks: 7,462 expectations pass (`NOT_CRAN=true`, release build), 0 lints, vignettes and examples OK.
+- **Notes changed:** `code_review_2026-12_admix_prune.md` (second-round section), `ld_pca.md` (table), `handover.md`, `summary.md`.
+
+## 2026-12-11 (laptopX1gen14 + manica01): review fixes on PR #284 (`admix_prune`)
+
+- **Done (Andrea asked a Claude session to review #284, then to fix its findings directly on the PR):** `41aeded1` `int64_t` instead of `__int128` (CRAN `-pedantic` WARNING); `7502600c` pseudo-inverse fallback for rank-deficient subset Gram matrices (near-hard `Q` with a locus missing in a whole population was not estimable, r^2 `NaN`); `bb796311` `insufficient = "remove"` removes an unestimable locus itself (it removed its neighbours); `aa4b557a` test of the `pca = NULL` pseudohaploid small-chromosome fix; `f47f6f0c`, `3ca29c5f` memory claims corrected, help says where the PCs come from. After an independent verification: `11b2b7eb` iterative refinement of the pseudo-inverse solve (ill-conditioned subsets gave r^2 0.888 instead of 0.975), `b93e0c71` unestimable locus alone in the first window (windows in kb) also removed with "remove".
+- **Verification (separate subagent):** all commits confirmed; on 400 random rank-deficient cases (26,400 pairs) the kernel matches an SVD reference with its threshold to 1e-5 (largest difference 9.8e-6, from single-precision residuals on 5 shared individuals), and `lm()` + `cor()` wherever `lm()` keeps the same directions (lm's per-column tolerance can keep directions with singular values below 1e-6 of the largest, which the kernel drops); `pca = NULL` identical to the PR head in 64 runs.
+- **Checks:** each new test fails on the code before its fix; full suite on a release build 6,577 expectations, 0 failures (11 `gt_admixture` errors: ADMIXTURE absent while tidygenclust is installed, as on the PR head); 0 lints in the changed files; no `-pedantic` warnings in `ld_pca.cpp`. HGDP (1,043 x 642,794, manica01 8 P-cores): kept loci identical to the PR head for 6 pruning/clumping calls (pca = NULL and 10 PCs, keep/remove); time identical except adjusted pruning, 3% slower (0.709 vs 0.687 s, accepted as within noise).
+- **Not fixed (reported to Andrea):** CodeRabbit's other points (spec-level OpenMP ordering concern, a pattern that `dev` already has; minor consistency and test points).
+- **Decision (Andrea, 11 Dec):** `pca` and `n_pca` stay before `n_cores` in the signatures: arguments are not meant to be passed by position.
+
+## 2026-12-11 (laptopX1gen14): literature references, version 1.1.0.9028, and PR #284 (`admix_prune`)
+
+- **Done:** added full literature citations for unadjusted and ancestry-adjusted
+  LD pruning and clumping (`ed5a0117`: Nei & Li 1973, Price et al. 2008, Mangin
+  et al. 2012, Li et al. 2023, Bercovich et al. 2025, Purcell et al. 2007,
+  Chang et al. 2015, Privé et al. 2018), bumped `Version` to `1.1.0.9028`
+  (`56696794`), pushed `admix_prune`, and opened PR #284 into `dev`.
+- **Decisions (Andrea, 11 Dec):** cite all foundational and `PCAone` references;
+  bump version and open PR into `dev`.
+- **Notes changed:** `handover.md`, `summary.md`.
+
+## 2026-12-10/11 (laptopX1gen14 and manica01): ancestry-adjusted LD pruning and clumping (`admix_prune`)
+
+- **Done:** added `pca = NULL` and `n_pca = NULL` to `loci_ld_prune()` and
+  `loci_ld_clump()` (`src/ld_pca.cpp`, `src/ld_bitpacked.h`), clean-room from
+  Bercovich et al. (2025) adapted to `gt_pca()`'s pairwise-complete GRM,
+  missing genotypes without mean-imputation, and pseudohaploid/mixed-ploidy
+  cohorts; audited by two review subagents with 8 atomic fix/test/doc commits
+  verified by a separate subagent (`3526c3d6`; 6,552 tests pass, 0 lints).
+- **Where:** local branch `admix_prune` from `origin/dev` (`cc728553`,
+  1.1.0.9027), ready for review/PR (version bump to `.9028` before merging).
+- **Result:** 100% SNP-set parity with `PCAone v0.9.0` across 6 pruning and 6
+  clumping settings on complete data (`max |dr^2| = 5.0e-7`), and 75.6% vs
+  0.8% recovery on 35% missing + 50% pseudohaploid data. On `manica01` P-cores:
+  32/32 identical digests and zero regression (`0.986..1.031x`) on `pca = NULL`;
+  6.2-7.4x 8-core scaling with `n_pca = 5` (complete HGDP650 `0.273 s` vs
+  `PCAone` `4.252 s` = 15.6x faster and ~420 MB vs 5.31 GB RSS; AADR 3,858 x
+  380k 39% missing + pseudohaploid prune `6.67 s`, clump `38.3 s`; SGDP 20.8M
+  prune `1.44 s`; 1 GB memory check passed).
+- **Decisions (Andrea, 10 Dec):** branch `admix_prune`, `pca`/`n_pca` on both
+  functions (`gt_pca` or score/`Q` matrix), `min_shared = 2`, pooled MAF tie-breaker.
+- **Notes changed:** `ld_pca.md` (new), `code_review_2026-12_admix_prune.md`
+  (new), `README.md`, `handover.md`, `summary.md`.
+
 ## 2026-12-07 (manica01): `gt_pseudohaploid()` tests all the loci
 
 - **Done:** `gt_pseudohaploid()` tests all the autosomal loci by default

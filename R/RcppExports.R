@@ -89,6 +89,18 @@ ld_prune_cpp <- function(BM, rowInd, colInd, chrom_start, chrom_size, pos, windo
     .Call(`_tidypopgen_ld_prune_cpp`, BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, ncores, pseudohaploid)
 }
 
+ld_r2_pairs_pca_cpp <- function(BM, rowInd, colInd, pairs, C, ph_ind = integer(0)) {
+    .Call(`_tidypopgen_ld_r2_pairs_pca_cpp`, BM, rowInd, colInd, pairs, C, ph_ind)
+}
+
+ld_clump_pca_cpp <- function(BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, C, ph_ind, ncores) {
+    .Call(`_tidypopgen_ld_clump_pca_cpp`, BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, C, ph_ind, ncores)
+}
+
+ld_prune_pca_cpp <- function(BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, C, ph_ind, ncores) {
+    .Call(`_tidypopgen_ld_prune_pca_cpp`, BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, C, ph_ind, ncores)
+}
+
 unsorted_by_chromosome_cpp <- function(x, chromosome, level_group) {
     .Call(`_tidypopgen_unsorted_by_chromosome_cpp`, x, chromosome, level_group)
 }

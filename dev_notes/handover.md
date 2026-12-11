@@ -1,8 +1,9 @@
 # tidypopgen: handover
 
-Updated 2026-12-07 (manica01): `dev` is 1.1.0.9024 with PRs #270-#277
-merged; PRs #278 (`sex_check_assign_fix`) and #279 (`pseudohaploid_all_loci`)
-are open (tasks 1 and 2). 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`; `main` is
+Updated 2026-12-11 (laptopX1gen14 / manica01): `dev` is 1.1.0.9027 (with PRs
+#270-#277, #279-#283 merged); PR #284 (`admix_prune`, 1.1.0.9028,
+ancestry-adjusted LD pruning and clumping) and PR #278 (`sex_check_assign_fix`)
+are open. 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`; `main` is
 the release, #249). Note: `package_split.md`, `test_times_2026-11.md` and
 `article_timings/` remain only on `split_plan`. For the next session: read
 this and `summary.md` first. History is in `progress.md`; designs are in the
@@ -12,8 +13,9 @@ topic documents listed in `README.md`.
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `pseudohaploid_all_loci` | `gt_pseudohaploid()` tests all the autosomal loci by default, takes `n_cores`, and says how many individuals stay diploid for lack of genotypes (`dev_notes/pseudohaploid_detection.md`); 1.1.0.9025, `origin/dev` merged in on 7 Dec (after #277) | `dev` at `eb35e82b` | yes | open (#279) |
-| `sex_check_assign_fix` | Extended `indiv_sex_check()` coherence diagnostics + new `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests, `758f89bb`) | `dev` at `eb35e82b` | yes | open (#278) |
+| `admix_prune` | Ancestry-adjusted LD pruning and clumping (`pca`, `n_pca` in `loci_ld_prune()` and `loci_ld_clump()`, with missing data and pseudohaploids; `dev_notes/ld_pca.md`, `dev_notes/code_review_2026-12_admix_prune.md`); reviewed, benchmarked on `manica01` P-cores, bumped to 1.1.0.9028 | `dev` at `cc728553` (1.1.0.9027) | yes | open (#284) |
+| `sex_check_assign_fix` | Extended `indiv_sex_check()` coherence diagnostics + new `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests) | `dev` | yes | open (#278) |
+| `fix_admix_cv_plot` | Local work in main checkout `~/git/tidypopgen` | `dev` | check | no |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
@@ -29,26 +31,37 @@ results live on `manica01` under
 
 ## Next tasks
 
-### 1. **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`)
+### 1. **P1** [review] Review and merge PR #284 (`admix_prune`)
 
-- PRs #275 (`speed_autosome_filter`), #276 (`speed_windows_tajima`) and #277
-  (`sex_chromosomes_phase2`) are merged (`dev` 1.1.0.9024).
-- PR #278 (`758f89bb` and later): extended `indiv_sex_check()` coherence
-  diagnostics, `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests).
-- #278 and #279 both set 1.1.0.9025 and add NEWS items at the top: whichever
-  merges second merges `origin/dev` in, takes 1.1.0.9026, and keeps both
-  NEWS items.
+- PR #284 (`admix_prune`, version `1.1.0.9028`, worktree
+  `/home/andrea-manica/project_temp/claude/tidypopgen/wt_admix_prune` on
+  `laptopX1gen14`, branched from `origin/dev` at `cc728553`): adds
+  `pca = NULL, n_pca = NULL` to `loci_ld_prune()` and `loci_ld_clump()`,
+  reviewed (`dev_notes/code_review_2026-12_admix_prune.md`), validated against
+  `PCAone v0.9.0`, and benchmarked on `manica01` P-cores (`dev_notes/ld_pca.md`).
+- Review fixes pushed on 11 Dec (`41aeded1`..`b93e0c71`, see `progress.md`):
+  `int64_t` centring, pseudo-inverse fallback (with iterative refinement)
+  for rank-deficient subsets,
+  `insufficient = "remove"` removing unestimable loci themselves, and a test
+  for the pseudohaploid small-chromosome clumping fix. The local branch in
+  `wt_admix_prune` is behind `origin/admix_prune`: `git pull --ff-only`
+  before working in it.
+- Decided (Andrea, 11 Dec): `pca` and `n_pca` stay before `n_cores` and
+  `return_id` in both signatures (CodeRabbit flagged positional calls; these
+  arguments are not meant to be passed by position).
+- CodeRabbit's two reviews and Evie's notes on the help pages answered on
+  11 Dec (manica01, worktree `~/git/tidypopgen_admix_prune`): 13 commits
+  `a5f1f544`..`a43ae67d`, listed with the findings not fixed in the
+  second-round section of `code_review_2026-12_admix_prune.md`; replies
+  posted in CodeRabbit's threads. Left for Andrea: tick the boxes of that
+  section, then merge.
+- Once merged, delete `wt_admix_prune` on `laptopX1gen14`.
 
-### 2. **P2** [review] Review and merge PR #279 (`pseudohaploid_all_loci`)
+### 2. **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`)
 
-- Three commits, a test-comment fix and a version bump (1.1.0.9025, after
-  merging `origin/dev` with #275-#277) on `R/gt_pseudohaploid.R`, its test
-  file, `NEWS.md` and the aDNA article (text and call only; its 286
-  pseudohaploids are the same with all the loci, so it is not re-knitted).
-  Numbers and decisions in `dev_notes/pseudohaploid_detection.md`.
-- To confirm: no heterozygosity threshold (no AADR pseudohaploid has a stray
-  heterozygote), the message for individuals without genotypes on the tested
-  loci, and `n_cores`.
+- PR #278: extended `indiv_sex_check()` coherence diagnostics,
+  `gt_assign_sex()` and `gt_fix_sex_genotypes()`. Merge `origin/dev` in and
+  bump `Version` in `DESCRIPTION` before merging.
 
 ### 3. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
 

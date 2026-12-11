@@ -42,6 +42,50 @@
 #' r^2 96% (`dev_notes/ld_pseudohaploid.md`). With diploid individuals only,
 #' r^2 is PLINK's.
 #'
+#' **Population structure and admixture** (`pca`): population structure
+#' correlates unlinked loci whose allele frequencies differ across populations
+#' or ancestry (the two-locus Wahlund effect; Nei and Li 1973), so standard LD
+#' pruning disproportionately removes high-\eqn{F_{ST}} markers. With `pca` (a
+#' [`gt_pca`] object from [gt_pca()], or a numeric matrix of scores or ancestry
+#' proportions such as a `Q` matrix from [get_q_matrix()]), each locus is
+#' regressed by least squares on an intercept and the first `n_pca` columns
+#' over the individuals genotyped at that locus, and r^2 is the squared
+#' correlation of the residuals over the individuals genotyped at both loci
+#' (Mangin et al. 2012; Li et al. 2023; Bercovich et al. 2025; `PCAone` matches
+#' on complete data, whereas it mean-imputes missing genotypes). As in
+#' `PCAone` (Li et al. 2023), `pca` is typically a PCA of all the loci to be
+#' pruned, after quality control and before pruning (e.g. [gt_pca()] on the
+#' same `gen_tibble`), with `n_pca` chosen from plots of the scores. Include
+#' only components capturing population structure (not relatives, local LD
+#' blocks or inversions; Price et al. 2008) via `n_pca`; `pca` need not use
+#' the same loci as `.x`, and collinear columns (such as the last column of
+#' `Q`) are dropped
+#' automatically. With pseudohaploid individuals, weighting their squared
+#' residuals by `1 / 2` in the variance denominator (with r^2 capped at `1`)
+#' removes both the 4-fold deflation and the excess-homozygosity bias. Loci
+#' with no raw genotype variance are still pruned as monomorphic. When the
+#' scores of the individuals genotyped at a locus are collinear (e.g. a locus
+#' not genotyped in a whole population, with near-hard ancestry proportions
+#' from a `Q` matrix), the collinear directions (along which the scores vary
+#' by less than about 1e-6 of their largest spread) are dropped from its
+#' regression, much as [lm()] drops collinear columns. Loci genotyped in no
+#' more individuals than the regression has coefficients cannot be
+#' estimated, and have no r^2 with any locus: they are kept with
+#' `insufficient = "keep"`, and removed with `insufficient = "remove"`
+#' (unless alone on their chromosome: such loci are always kept). The
+#' coefficients are counted over all the individuals: an intercept and one
+#' per column of `pca` used, less the columns collinear over all the
+#' individuals (such as the last column of `Q`), even if more directions
+#' are dropped at a locus.
+#'
+#' **Memory:** as in PLINK, r^2 is computed on genotypes packed as bits (64
+#' individuals per word), which takes 3 bits per genotype. Pruning packs at
+#' most one chromosome at a time, or 64 MB if that is more (e.g. about 1.1
+#' GB for 100,000 loci of 30,000 individuals), and often only the loci of a
+#' window on each core.
+#' With `pca`, a cache of the residuals of loci with missing genotypes takes
+#' up to 64 MB more (or 8 bytes per individual per core, if that is more).
+#'
 #' Differences from PLINK: all individuals are used (PLINK uses only
 #' founders); all chromosomes are treated as autosomes (PLINK treats the
 #' sex chromosomes of males as haploid); and loci on chromosome "0"
@@ -70,7 +114,15 @@
 #' @param insufficient what to do with pairs of loci genotyped together in
 #'   fewer than `min_shared` individuals: `"keep"` (the default) both loci,
 #'   or `"remove"` the one with the lower minor allele frequency, as if they
-#'   were linked.
+#'   were linked. With `pca`, a locus genotyped in too few individuals to fit
+#'   its regression is kept with `"keep"`, and removed with `"remove"`
+#'   (unless alone on its chromosome).
+#' @param pca optional [`gt_pca`] object (from [gt_pca()]) or numeric matrix
+#'   with one row per individual (e.g. PC scores, or a `Q` matrix from
+#'   [get_q_matrix()]) to adjust r^2 for population structure (see Details).
+#'   Default is `NULL` (unadjusted PLINK r^2).
+#' @param n_pca number of leading columns of `pca` to use; `NULL` (the
+#'   default) uses all columns.
 #' @param n_cores number of cores to be used: chromosomes are pruned in
 #'   parallel, each on one core (as PLINK prunes each chromosome on its
 #'   own); the loci kept do not depend on `n_cores`.
@@ -82,9 +134,36 @@
 #' @returns a boolean vector indicating whether each locus is kept (as the
 #'   loci of `plink --indep-pairwise` in the `.prune.in` file), or a vector
 #'   of the indices of the loci kept (with `return_id = TRUE`)
-#' @references Chang C.C. et al. (2015) Second-generation PLINK: rising to the
+#' @references Purcell S. et al. (2007) PLINK: a tool set for whole-genome
+#'   association and population-based linkage analyses. American Journal of
+#'   Human Genetics 81: 559-575. \doi{10.1086/519795}
+#'
+#'   Chang C.C. et al. (2015) Second-generation PLINK: rising to the
 #'   challenge of larger and richer datasets. GigaScience 4: 7.
-#' @seealso [loci_ld_clump()] for clumping.
+#'   \doi{10.1186/s13742-015-0047-8}
+#'
+#'   Nei M. and Li W.-H. (1973) Linkage disequilibrium in subdivided
+#'   populations. Genetics 75: 213-219. \doi{10.1093/genetics/75.1.213}
+#'
+#'   Price A.L., Weale M.E., Patterson N. et al. (2008) Long-range LD can
+#'   confound genome scans in admixed populations. American Journal of Human
+#'   Genetics 83: 132-135. \doi{10.1016/j.ajhg.2008.06.005}
+#'
+#'   Mangin B., Siberchicot A., Nicolas S., Doligez A., This P. and
+#'   Cierco-Ayrolles C. (2012) Novel measures of linkage disequilibrium that
+#'   correct the bias due to population structure and relatedness. Heredity
+#'   108: 285-291. \doi{10.1038/hdy.2011.73}
+#'
+#'   Li Z., Meisner J. and Albrechtsen A. (2023) Fast and accurate out-of-core
+#'   PCA framework for large scale biobank data. Genome Research 33: 1599-1608.
+#'   \doi{10.1101/gr.277525.122}
+#'
+#'   Bercovich U., Rasmussen M.S., Li Z., Wiuf C. and Albrechtsen A. (2025)
+#'   Measuring linkage disequilibrium and improvement of pruning and clumping
+#'   in structured populations. Genetics 229: iyaf009.
+#'   \doi{10.1093/genetics/iyaf009}
+#' @seealso [loci_ld_clump()] for clumping; [gt_pca()] and [get_q_matrix()] for
+#'   `pca`.
 #' @rdname loci_ld_prune
 #' @export
 #' @examples
@@ -97,6 +176,13 @@
 #' example_gt %>%
 #'   loci_ld_prune(window_size = 4, step_size = 1, thr_r2 = 0.2,
 #'     return_id = TRUE
+#'   )
+#' # ancestry-adjusted pruning accounting for the top 2 principal components
+#' pca <- gt_pca(example_gt, k = 3, n_cores = 1)
+#' example_gt %>%
+#'   loci_ld_prune(
+#'     window_size = 4, step_size = 1, thr_r2 = 0.2,
+#'     pca = pca, n_pca = 2, n_cores = 1
 #'   )
 loci_ld_prune <- function(.x, .col = "genotypes", ...) {
   UseMethod("loci_ld_prune", .x)
@@ -113,7 +199,8 @@ loci_ld_prune.tbl_df <- function(.x, .col = "genotypes", ...) {
   if (.col != "genotypes") {
     stop("loci_ld_prune only works with the genotypes column")
   }
-  loci_ld_prune(.x$genotypes, ...)
+  ld_check_pca_ids(.x, ...)
+  loci_ld_prune(ld_genotypes_with_ids(.x), ...)
 }
 
 #' @export
@@ -127,6 +214,8 @@ loci_ld_prune.vctrs_bigSNP <- function(
   window_in_kb = FALSE,
   min_shared = 2,
   insufficient = c("keep", "remove"),
+  pca = NULL,
+  n_pca = NULL,
   n_cores = tidypopgen_cores(),
   return_id = FALSE,
   ...
@@ -140,6 +229,8 @@ loci_ld_prune.vctrs_bigSNP <- function(
   pseudo <- ld_pseudohaploid(.x)
   insufficient <- match.arg(insufficient)
   stopifnot_min_shared(min_shared)
+  if (!is.null(pca)) local_blas_threads(n_cores)
+  c_basis <- ld_pca_basis(.x, pca = pca, n_pca = n_pca)
   # check the number of cores (the kernel does not use the BLAS, so two
   # levels of parallelism are not a concern)
   .old_opt <- options(bigstatsr.check.parallel.blas = FALSE)
@@ -192,23 +283,44 @@ loci_ld_prune.vctrs_bigSNP <- function(
   chrom_end <- cumsum(chrom_runs$times)
   has_chrom <- !is.na(chrom_runs$key)
   # prune each chromosome, the chromosomes in parallel
-  keep <- ld_prune_cpp(
-    BM = attr(.x, "fbm"),
-    rowInd = vctrs::vec_data(.x),
-    colInd = loci$big_index,
-    chrom_start = (chrom_end - chrom_runs$times)[has_chrom],
-    chrom_size = chrom_runs$times[has_chrom],
-    pos = loci$position,
-    window_size = as.integer(window_size),
-    window_kb = window_in_kb,
-    step = as.integer(step_size),
-    thr = thr_r2,
-    maf = maf,
-    min_shared = min_shared,
-    remove_insufficient = insufficient == "remove",
-    pseudohaploid = pseudo,
-    ncores = n_cores
-  )
+  keep <- if (is.null(c_basis)) {
+    ld_prune_cpp(
+      BM = attr(.x, "fbm"),
+      rowInd = vctrs::vec_data(.x),
+      colInd = loci$big_index,
+      chrom_start = (chrom_end - chrom_runs$times)[has_chrom],
+      chrom_size = chrom_runs$times[has_chrom],
+      pos = loci$position,
+      window_size = as.integer(window_size),
+      window_kb = window_in_kb,
+      step = as.integer(step_size),
+      thr = thr_r2,
+      maf = maf,
+      min_shared = min_shared,
+      remove_insufficient = insufficient == "remove",
+      pseudohaploid = pseudo,
+      ncores = n_cores
+    )
+  } else {
+    ld_prune_pca_cpp(
+      BM = attr(.x, "fbm"),
+      rowInd = vctrs::vec_data(.x),
+      colInd = loci$big_index,
+      chrom_start = (chrom_end - chrom_runs$times)[has_chrom],
+      chrom_size = chrom_runs$times[has_chrom],
+      pos = loci$position,
+      window_size = as.integer(window_size),
+      window_kb = window_in_kb,
+      step = as.integer(step_size),
+      thr = thr_r2,
+      maf = maf,
+      min_shared = min_shared,
+      remove_insufficient = insufficient == "remove",
+      C = c_basis,
+      ph_ind = ld_pseudohaploid_ind(.x, pseudo),
+      ncores = n_cores
+    )
+  }
 
   if (return_id) {
     which(keep == 1L)
@@ -224,4 +336,207 @@ loci_ld_prune.vctrs_bigSNP <- function(
 ld_pseudohaploid <- function(x) {
   is_pseudohaploid(x) &&
     any(attr(x, "fbm_ploidy")[vctrs::vec_data(x)] == 1)
+}
+
+# Per-individual pseudohaploid indicator (1L for pseudohaploid, 0L for diploid)
+# for ancestry-adjusted LD kernels; empty integer vector when all diploid.
+ld_pseudohaploid_ind <- function(x, pseudo) {
+  if (!pseudo) {
+    return(integer(0))
+  }
+  as.integer(attr(x, "fbm_ploidy")[vctrs::vec_data(x)] == 1)
+}
+
+# Extract individual IDs attached to a `gt_pca` object, matrix rownames, or a
+# `q_matrix` object returned by `get_q_matrix()` (`attr(pca, "id")`).
+ld_pca_ids <- function(pca) {
+  if (inherits(pca, "gt_pca")) {
+    rownames(pca$u)
+  } else if (is.matrix(pca)) {
+    u_names <- rownames(pca)
+    if (is.null(u_names)) {
+      u_names <- attr(pca, "id")
+    }
+    u_names
+  } else {
+    NULL
+  }
+}
+
+# Check that individual IDs of `pca` match `.x$id` when called on a gen_tibble.
+ld_check_pca_ids <- function(x, pca = NULL, ...) {
+  if (is.null(pca) || !"id" %in% names(x)) {
+    return(invisible(NULL))
+  }
+  u_names <- ld_pca_ids(pca)
+  u_nrow <- if (inherits(pca, "gt_pca")) {
+    nrow(pca$u)
+  } else if (is.matrix(pca)) {
+    nrow(pca)
+  } else {
+    NULL
+  }
+  if (
+    !is.null(u_names) && identical(u_nrow, nrow(x)) &&
+      !identical(as.character(u_names), as.character(x$id))
+  ) {
+    stop("the individuals in '.x' do not correspond to those in 'pca'")
+  }
+  invisible(NULL)
+}
+
+# The genotypes of a gen_tibble, with the current ids of its individuals
+# (attr(, "indiv_id"), checked against those of `pca` by ld_pca_basis()): the
+# names of the genotypes keep the ids given when the gen_tibble was created,
+# so they are out of date after mutate(id = ...)
+ld_genotypes_with_ids <- function(x) {
+  geno <- x$genotypes
+  if ("id" %in% names(x)) {
+    attr(geno, "indiv_id") <- x$id
+  }
+  geno
+}
+
+# Build an orthonormal basis C (n x q, crossprod(C) = I_q, C[, 1] = 1/sqrt(n))
+# spanning an intercept and the first `n_pca` columns of `pca` (either a
+# `gt_pca` object or a numeric matrix of individual scores / Q proportions).
+# Collinear columns (such as the last column of an ADMIXTURE Q matrix whose
+# rows sum to 1) are dropped automatically. Returns NULL when `pca` is NULL.
+ld_pca_basis <- function(x, pca, n_pca) {
+  if (is.null(pca)) {
+    if (!is.null(n_pca)) {
+      stop("'n_pca' can only be used when 'pca' is supplied")
+    }
+    return(NULL)
+  }
+  if (inherits(pca, "gt_admix")) {
+    stop(
+      "'pca' is a 'gt_admix' object; extract a single Q matrix with ",
+      "get_q_matrix()"
+    )
+  }
+  u_names <- ld_pca_ids(pca)
+  if (inherits(pca, "gt_pca")) {
+    u <- unclass(pca$u)
+  } else if (is.matrix(pca) && is.numeric(pca)) {
+    u <- unclass(pca)
+    attr(u, "id") <- NULL
+    attr(u, "group") <- NULL
+    storage.mode(u) <- "double"
+  } else {
+    stop(
+      "'pca' should be a 'gt_pca' object or a numeric matrix of ",
+      "individual scores"
+    )
+  }
+  n_ind <- length(vctrs::vec_data(x))
+  if (nrow(u) != n_ind) {
+    stop(
+      "'pca' should have one row per individual (", n_ind, ", not ",
+      nrow(u), ")"
+    )
+  }
+  # Also check individual IDs when dispatched on `genotypes` by the gen_tibble
+  # methods or inside `select_loci_if()` (which attach the current ids as
+  # `attr(genotypes, "indiv_id")`), or on a named `vctrs_bigSNP`.
+  x_ids <- attr(x, "indiv_id")
+  if (is.null(x_ids)) {
+    x_ids <- names(x)
+  }
+  if (
+    !is.null(u_names) && !is.null(x_ids) &&
+      length(x_ids) == n_ind &&
+      !identical(as.character(u_names), as.character(x_ids))
+  ) {
+    stop("the individuals in '.x' do not correspond to those in 'pca'")
+  }
+  if (ncol(u) < 1) {
+    stop("'pca' should have at least one component")
+  }
+  if (is.null(n_pca)) {
+    n_pca <- ncol(u)
+  } else {
+    valid_npca <- is.numeric(n_pca) && length(n_pca) == 1 &&
+      is.finite(n_pca) && n_pca >= 1 &&
+      n_pca <= .Machine$integer.max && n_pca == round(n_pca)
+    if (!valid_npca) {
+      stop("'n_pca' should be a positive integer")
+    }
+    if (n_pca > ncol(u)) {
+      stop(
+        "'n_pca' (", n_pca, ") should not be larger than the number of ",
+        "components in 'pca' (", ncol(u), ")"
+      )
+    }
+  }
+  u <- u[, seq_len(n_pca), drop = FALSE]
+  if (!all(is.finite(u))) {
+    stop("'pca' should not contain missing or non-finite values")
+  }
+  if (n_ind == 0) {
+    return(matrix(numeric(0), nrow = 0, ncol = 1))
+  }
+
+  # Unit-norm intercept column C[, 1] = 1 / sqrt(n_ind)
+  c0 <- rep(1 / sqrt(n_ind), n_ind)
+  intercept_only <- function() {
+    if (n_ind <= 1L) {
+      stop(
+        "too few individuals (", n_ind, ") to adjust for 0 component(s); ",
+        "at least 2 individuals are needed"
+      )
+    }
+    matrix(c0, nrow = n_ind, ncol = 1L)
+  }
+
+  # Pre-scale each non-zero column by its maximum magnitude so constancy and
+  # rank checks are scale-invariant and cannot underflow or overflow.
+  col_max <- apply(abs(u), 2, max)
+  nonzero <- col_max > 0
+  if (!any(nonzero)) {
+    return(intercept_only())
+  }
+  u <- sweep(u[, nonzero, drop = FALSE], 2, col_max[nonzero], "/")
+
+  # Drop columns that are constant across individuals up to relative tolerance
+  u_cent <- sweep(u, 2, colMeans(u), "-")
+  cent_norm <- sqrt(colSums(u_cent^2))
+  keep_cols <- cent_norm > 1e-8 * sqrt(colSums(u^2))
+  if (!any(keep_cols)) {
+    return(intercept_only())
+  }
+
+  # First QR pass on centred, unit-norm columns to drop collinear predictors
+  # (e.g. the last column of an ADMIXTURE Q matrix whose rows sum to 1)
+  u_scaled <- sweep(
+    u_cent[, keep_cols, drop = FALSE], 2, cent_norm[keep_cols], "/"
+  )
+  qr_u <- qr(u_scaled, tol = 1e-8)
+  r <- qr_u$rank
+  if (r == 0) {
+    return(intercept_only())
+  }
+  q_mat <- qr.Q(qr_u)[, seq_len(r), drop = FALSE]
+
+  # Second QR pass after projecting out c0 guarantees C^T C = I_q
+  q_mat <- q_mat - outer(c0, as.vector(crossprod(c0, q_mat)))
+  qr_q <- qr(q_mat, tol = 1e-8)
+  r2 <- qr_q$rank
+  if (r2 == 0) {
+    return(intercept_only())
+  }
+  q_mat <- qr.Q(qr_q)[, seq_len(r2), drop = FALSE]
+  c_mat <- cbind(c0, q_mat)
+  dimnames(c_mat) <- NULL
+
+  # At least ncol(c_mat) + 1 individuals are required for >= 1 residual df
+  if (n_ind <= ncol(c_mat)) {
+    n_comp <- ncol(c_mat) - 1L
+    stop(
+      "too few individuals (", n_ind, ") to adjust for ", n_comp,
+      " component(s); at least ", ncol(c_mat) + 1L,
+      " individuals are needed"
+    )
+  }
+  c_mat
 }
