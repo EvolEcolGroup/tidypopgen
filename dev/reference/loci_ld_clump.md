@@ -32,6 +32,8 @@ loci_ld_clump(
   use_positions = TRUE,
   min_shared = 2,
   insufficient = c("keep", "remove"),
+  pca = NULL,
+  n_pca = NULL,
   n_cores = tidypopgen_cores(),
   return_id = FALSE,
   ...
@@ -83,11 +85,11 @@ loci_ld_clump(
 - exclude:
 
   Vector of SNP indices to exclude anyway. For example, can be used to
-  exclude long-range LD regions (see Price2008). Another use can be for
-  thresholding with respect to p-values associated with `S`. The indices
-  are those of the loci of `.x` (whole numbers between 1 and the number
-  of loci); a logical vector with one value per locus (`TRUE` for the
-  loci to exclude) also works. Other values are an error.
+  exclude long-range LD regions (see Price et al. 2008). Another use can
+  be for thresholding with respect to p-values associated with `S`. The
+  indices are those of the loci of `.x` (whole numbers between 1 and the
+  number of loci); a logical vector with one value per locus (`TRUE` for
+  the loci to exclude) also works. Other values are an error.
 
 - use_positions:
 
@@ -104,7 +106,27 @@ loci_ld_clump(
 
   what to do with pairs of loci genotyped together in fewer than
   `min_shared` individuals: `"keep"` (the default) both loci, or
-  `"remove"` the less important one, as if they were linked.
+  `"remove"` the less important one, as if they were linked. With `pca`,
+  a locus genotyped in too few individuals to fit its regression is kept
+  with `"keep"`, and removed with `"remove"` (unless alone on its
+  chromosome, which is always kept).
+
+- pca:
+
+  optional
+  [`gt_pca`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+  object (from
+  [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md))
+  or numeric matrix with one row per individual (e.g. PC scores, or a
+  `Q` matrix from
+  [`get_q_matrix()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/get_q_matrix.md))
+  to adjust r^2 for population structure (see Details). Default is
+  `NULL` (unadjusted r^2).
+
+- n_pca:
+
+  number of leading columns of `pca` to use; `NULL` (the default) uses
+  all columns.
 
 - n_cores:
 
@@ -159,16 +181,89 @@ pseudohaploid, PLINK's r^2 found 4% of the pairs of loci with r^2 above
 (`dev_notes/ld_pseudohaploid.md`). With diploid individuals only, r^2 is
 PLINK's.
 
-r^2 is computed on genotypes packed as bits (64 individuals per word),
-as in PLINK; each chromosome is packed at once, which takes 3 bits per
-genotype.
+**Population structure and admixture** (`pca`): population structure
+correlates unlinked loci whose allele frequencies differ across
+populations or ancestry (the two-locus Wahlund effect; Nei and Li 1973),
+causing standard clumping to clump unlinked markers. With `pca` (a
+[`gt_pca`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+object from
+[`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md),
+or a numeric matrix of scores or ancestry proportions such as a `Q`
+matrix from
+[`get_q_matrix()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/get_q_matrix.md)),
+each locus is regressed by least squares on an intercept and the first
+`n_pca` columns over its genotyped individuals, and r^2 is the squared
+correlation of the residuals over the individuals genotyped at both loci
+(Mangin et al. 2012; Li et al. 2023; Bercovich et al. 2025; `PCAone`
+matches on complete data, whereas it mean-imputes missing genotypes).
+`pca` is typically a PCA of all the loci to be clumped, after quality
+control and before clumping (e.g.
+[`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+on the same `gen_tibble`), as in `PCAone` (Li et al. 2023), with `n_pca`
+chosen from plots of the scores. Include only components capturing
+population structure (not relatives, local LD blocks or inversions;
+Price et al. 2008) via `n_pca`; `pca` need not use the same loci as
+`.x`, and collinear columns (e.g. the last column of `Q`) are dropped
+automatically. With pseudohaploid individuals, their squared residuals
+are weighted by `1 / 2` in the variance denominator (with r^2 capped at
+`1`). Collinear scores among the individuals genotyped at a locus are
+dropped from its regression, and loci genotyped in too few individuals
+to fit it follow `insufficient`. The adjustment is the same as for
+pruning: see the Details of
+[`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
+for why pseudohaploid squared residuals are weighted, when collinear
+scores are dropped, and which loci cannot be estimated.
+
+**Memory:** as in PLINK, r^2 is computed on genotypes packed as bits (64
+individuals per word), which takes 3 bits per genotype. Clumping packs
+one chromosome at a time, or small chromosomes on all the cores at once
+up to 64 MB (e.g. about 1.1 GB for a chromosome of 100,000 loci of
+30,000 individuals). With `pca`, a cache of the residuals of loci with
+missing genotypes takes up to 64 MB more (or 8 bytes per individual per
+core, if that is more).
+
+## References
+
+Privé F., Aschard H., Ziyatdinov A. and Blum M.G.B. (2018) Efficient
+analysis of large-scale genome-wide data with two R packages: bigstatsr
+and bigsnpr. Bioinformatics 34: 2781-2787.
+[doi:10.1093/bioinformatics/bty185](https://doi.org/10.1093/bioinformatics/bty185)
+
+Nei M. and Li W.-H. (1973) Linkage disequilibrium in subdivided
+populations. Genetics 75: 213-219.
+[doi:10.1093/genetics/75.1.213](https://doi.org/10.1093/genetics/75.1.213)
+
+Price A.L., Weale M.E., Patterson N. et al. (2008) Long-range LD can
+confound genome scans in admixed populations. American Journal of Human
+Genetics 83: 132-135.
+[doi:10.1016/j.ajhg.2008.06.005](https://doi.org/10.1016/j.ajhg.2008.06.005)
+
+Mangin B., Siberchicot A., Nicolas S., Doligez A., This P. and
+Cierco-Ayrolles C. (2012) Novel measures of linkage disequilibrium that
+correct the bias due to population structure and relatedness. Heredity
+108: 285-291.
+[doi:10.1038/hdy.2011.73](https://doi.org/10.1038/hdy.2011.73)
+
+Li Z., Meisner J. and Albrechtsen A. (2023) Fast and accurate
+out-of-core PCA framework for large scale biobank data. Genome Research
+33: 1599-1608.
+[doi:10.1101/gr.277525.122](https://doi.org/10.1101/gr.277525.122)
+
+Bercovich U., Rasmussen M.S., Li Z., Wiuf C. and Albrechtsen A. (2025)
+Measuring linkage disequilibrium and improvement of pruning and clumping
+in structured populations. Genetics 229: iyaf009.
+[doi:10.1093/genetics/iyaf009](https://doi.org/10.1093/genetics/iyaf009)
 
 ## See also
 
 [`bigsnpr::snp_clumping()`](https://privefl.github.io/bigsnpr/reference/snp_clumping.html),
 whose algorithm this function follows;
 [`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
-for pruning as in PLINK.
+for pruning as in PLINK;
+[`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md)
+and
+[`get_q_matrix()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/get_q_matrix.md)
+for `pca`.
 
 ## Examples
 
@@ -182,4 +277,8 @@ example_gt %>% loci_ld_clump()
 # To return a vector of SNP indices to be kept
 example_gt %>% loci_ld_clump(return_id = TRUE)
 #> [1] 1 2 4 5
+# Ancestry-adjusted clumping accounting for the top 2 principal components
+pca <- gt_pca(example_gt, k = 3, n_cores = 1)
+example_gt %>% loci_ld_clump(pca = pca, n_pca = 2, n_cores = 1)
+#> [1]  TRUE FALSE FALSE FALSE  TRUE FALSE
 ```

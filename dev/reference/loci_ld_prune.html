@@ -29,7 +29,7 @@ chromosomes."><meta property="og:image" content="https://evolecolgroup.github.io
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9027</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9028</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -103,6 +103,8 @@ chromosomes.</p>
 <span>  window_in_kb <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  min_shared <span class="op">=</span> <span class="fl">2</span>,</span>
 <span>  insufficient <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"keep"</span>, <span class="st">"remove"</span><span class="op">)</span>,</span>
+<span>  pca <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  n_pca <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  n_cores <span class="op">=</span> <span class="fu"><a href="tidypopgen_cores.html">tidypopgen_cores</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  return_id <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  <span class="va">...</span></span>
@@ -159,7 +161,21 @@ undefined).</p></dd>
 <dd><p>what to do with pairs of loci genotyped together in
 fewer than <code>min_shared</code> individuals: <code>"keep"</code> (the default) both loci,
 or <code>"remove"</code> the one with the lower minor allele frequency, as if they
-were linked.</p></dd>
+were linked. With <code>pca</code>, a locus genotyped in too few individuals to fit
+its regression is kept with <code>"keep"</code>, and removed with <code>"remove"</code>
+(unless alone on its chromosome).</p></dd>
+
+
+<dt id="arg-pca">pca<a class="anchor" aria-label="anchor" href="#arg-pca"></a></dt>
+<dd><p>optional <code><a href="gt_pca.html">gt_pca</a></code> object (from <code><a href="gt_pca.html">gt_pca()</a></code>) or numeric matrix
+with one row per individual (e.g. PC scores, or a <code>Q</code> matrix from
+<code><a href="get_q_matrix.html">get_q_matrix()</a></code>) to adjust r^2 for population structure (see Details).
+Default is <code>NULL</code> (unadjusted PLINK r^2).</p></dd>
+
+
+<dt id="arg-n-pca">n_pca<a class="anchor" aria-label="anchor" href="#arg-n-pca"></a></dt>
+<dd><p>number of leading columns of <code>pca</code> to use; <code>NULL</code> (the
+default) uses all columns.</p></dd>
 
 
 <dt id="arg-n-cores">n_cores<a class="anchor" aria-label="anchor" href="#arg-n-cores"></a></dt>
@@ -210,6 +226,48 @@ test with 295 present-day genomes made pseudohaploid, PLINK's r^2 found
 4% of the pairs of loci with r^2 above 0.4 in the diploid data, and this
 r^2 96% (<code>dev_notes/ld_pseudohaploid.md</code>). With diploid individuals only,
 r^2 is PLINK's.</p>
+<p><strong>Population structure and admixture</strong> (<code>pca</code>): population structure
+correlates unlinked loci whose allele frequencies differ across populations
+or ancestry (the two-locus Wahlund effect; Nei and Li 1973), so standard LD
+pruning disproportionately removes high-\(F_{ST}\) markers. With <code>pca</code> (a
+<code><a href="gt_pca.html">gt_pca</a></code> object from <code><a href="gt_pca.html">gt_pca()</a></code>, or a numeric matrix of scores or ancestry
+proportions such as a <code>Q</code> matrix from <code><a href="get_q_matrix.html">get_q_matrix()</a></code>), each locus is
+regressed by least squares on an intercept and the first <code>n_pca</code> columns
+over the individuals genotyped at that locus, and r^2 is the squared
+correlation of the residuals over the individuals genotyped at both loci
+(Mangin et al. 2012; Li et al. 2023; Bercovich et al. 2025; <code>PCAone</code> matches
+on complete data, whereas it mean-imputes missing genotypes). As in
+<code>PCAone</code> (Li et al. 2023), <code>pca</code> is typically a PCA of all the loci to be
+pruned, after quality control and before pruning (e.g. <code><a href="gt_pca.html">gt_pca()</a></code> on the
+same <code>gen_tibble</code>), with <code>n_pca</code> chosen from plots of the scores. Include
+only components capturing population structure (not relatives, local LD
+blocks or inversions; Price et al. 2008) via <code>n_pca</code>; <code>pca</code> need not use
+the same loci as <code>.x</code>, and collinear columns (such as the last column of
+<code>Q</code>) are dropped
+automatically. With pseudohaploid individuals, weighting their squared
+residuals by <code>1 / 2</code> in the variance denominator (with r^2 capped at <code>1</code>)
+removes both the 4-fold deflation and the excess-homozygosity bias. Loci
+with no raw genotype variance are still pruned as monomorphic. When the
+scores of the individuals genotyped at a locus are collinear (e.g. a locus
+not genotyped in a whole population, with near-hard ancestry proportions
+from a <code>Q</code> matrix), the collinear directions (along which the scores vary
+by less than about 1e-6 of their largest spread) are dropped from its
+regression, much as <code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm()</a></code> drops collinear columns. Loci genotyped in no
+more individuals than the regression has coefficients cannot be
+estimated, and have no r^2 with any locus: they are kept with
+<code>insufficient = "keep"</code>, and removed with <code>insufficient = "remove"</code>
+(unless alone on their chromosome: such loci are always kept). The
+coefficients are counted over all the individuals: an intercept and one
+per column of <code>pca</code> used, less the columns collinear over all the
+individuals (such as the last column of <code>Q</code>), even if more directions
+are dropped at a locus.</p>
+<p><strong>Memory:</strong> as in PLINK, r^2 is computed on genotypes packed as bits (64
+individuals per word), which takes 3 bits per genotype. Pruning packs at
+most one chromosome at a time, or 64 MB if that is more (e.g. about 1.1
+GB for 100,000 loci of 30,000 individuals), and often only the loci of a
+window on each core.
+With <code>pca</code>, a cache of the residuals of loci with missing genotypes takes
+up to 64 MB more (or 8 bytes per individual per core, if that is more).</p>
 <p>Differences from PLINK: all individuals are used (PLINK uses only
 founders); all chromosomes are treated as autosomes (PLINK treats the
 sex chromosomes of males as haploid); and loci on chromosome "0"
@@ -220,12 +278,33 @@ ignores them and lists them in neither its <em>.prune.in</em> nor its
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
-    <p>Chang C.C. et al. (2015) Second-generation PLINK: rising to the
-challenge of larger and richer datasets. GigaScience 4: 7.</p>
+    <p>Purcell S. et al. (2007) PLINK: a tool set for whole-genome
+association and population-based linkage analyses. American Journal of
+Human Genetics 81: 559-575. <a href="https://doi.org/10.1086/519795" class="external-link">doi:10.1086/519795</a></p>
+<p>Chang C.C. et al. (2015) Second-generation PLINK: rising to the
+challenge of larger and richer datasets. GigaScience 4: 7.
+<a href="https://doi.org/10.1186/s13742-015-0047-8" class="external-link">doi:10.1186/s13742-015-0047-8</a></p>
+<p>Nei M. and Li W.-H. (1973) Linkage disequilibrium in subdivided
+populations. Genetics 75: 213-219. <a href="https://doi.org/10.1093/genetics/75.1.213" class="external-link">doi:10.1093/genetics/75.1.213</a></p>
+<p>Price A.L., Weale M.E., Patterson N. et al. (2008) Long-range LD can
+confound genome scans in admixed populations. American Journal of Human
+Genetics 83: 132-135. <a href="https://doi.org/10.1016/j.ajhg.2008.06.005" class="external-link">doi:10.1016/j.ajhg.2008.06.005</a></p>
+<p>Mangin B., Siberchicot A., Nicolas S., Doligez A., This P. and
+Cierco-Ayrolles C. (2012) Novel measures of linkage disequilibrium that
+correct the bias due to population structure and relatedness. Heredity
+108: 285-291. <a href="https://doi.org/10.1038/hdy.2011.73" class="external-link">doi:10.1038/hdy.2011.73</a></p>
+<p>Li Z., Meisner J. and Albrechtsen A. (2023) Fast and accurate out-of-core
+PCA framework for large scale biobank data. Genome Research 33: 1599-1608.
+<a href="https://doi.org/10.1101/gr.277525.122" class="external-link">doi:10.1101/gr.277525.122</a></p>
+<p>Bercovich U., Rasmussen M.S., Li Z., Wiuf C. and Albrechtsen A. (2025)
+Measuring linkage disequilibrium and improvement of pruning and clumping
+in structured populations. Genetics 229: iyaf009.
+<a href="https://doi.org/10.1093/genetics/iyaf009" class="external-link">doi:10.1093/genetics/iyaf009</a></p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p><code><a href="loci_ld_clump.html">loci_ld_clump()</a></code> for clumping.</p></div>
+    <div class="dont-index"><p><code><a href="loci_ld_clump.html">loci_ld_clump()</a></code> for clumping; <code><a href="gt_pca.html">gt_pca()</a></code> and <code><a href="get_q_matrix.html">get_q_matrix()</a></code> for
+<code>pca</code>.</p></div>
     </div>
 
     <div class="section level2">
@@ -242,6 +321,14 @@ challenge of larger and richer datasets. GigaScience 4: 7.</p>
 <span class="r-in"><span>    return_id <span class="op">=</span> <span class="cn">TRUE</span></span></span>
 <span class="r-in"><span>  <span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1 2 4 5</span>
+<span class="r-in"><span><span class="co"># ancestry-adjusted pruning accounting for the top 2 principal components</span></span></span>
+<span class="r-in"><span><span class="va">pca</span> <span class="op">&lt;-</span> <span class="fu"><a href="gt_pca.html">gt_pca</a></span><span class="op">(</span><span class="va">example_gt</span>, k <span class="op">=</span> <span class="fl">3</span>, n_cores <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">example_gt</span> <span class="op"><a href="pipe.html">%&gt;%</a></span></span></span>
+<span class="r-in"><span>  <span class="fu">loci_ld_prune</span><span class="op">(</span></span></span>
+<span class="r-in"><span>    window_size <span class="op">=</span> <span class="fl">4</span>, step_size <span class="op">=</span> <span class="fl">1</span>, thr_r2 <span class="op">=</span> <span class="fl">0.2</span>,</span></span>
+<span class="r-in"><span>    pca <span class="op">=</span> <span class="va">pca</span>, n_pca <span class="op">=</span> <span class="fl">2</span>, n_cores <span class="op">=</span> <span class="fl">1</span></span></span>
+<span class="r-in"><span>  <span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1]  TRUE FALSE FALSE FALSE  TRUE FALSE</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

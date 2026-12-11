@@ -25,7 +25,7 @@ information on the differences between pruning and clumping."><meta property="og
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9027</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9028</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -98,6 +98,8 @@ information on the differences between pruning and clumping.</p>
 <span>  use_positions <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  min_shared <span class="op">=</span> <span class="fl">2</span>,</span>
 <span>  insufficient <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"keep"</span>, <span class="st">"remove"</span><span class="op">)</span>,</span>
+<span>  pca <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  n_pca <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  n_cores <span class="op">=</span> <span class="fu"><a href="tidypopgen_cores.html">tidypopgen_cores</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  return_id <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  <span class="va">...</span></span>
@@ -146,8 +148,8 @@ as they provide a more sensible approach.</p></dd>
 
 <dt id="arg-exclude">exclude<a class="anchor" aria-label="anchor" href="#arg-exclude"></a></dt>
 <dd><p>Vector of SNP indices to exclude anyway. For example, can be
-used to exclude long-range LD regions (see Price2008). Another use can be
-for thresholding with respect to p-values associated with <code>S</code>. The
+used to exclude long-range LD regions (see Price et al. 2008). Another use
+can be for thresholding with respect to p-values associated with <code>S</code>. The
 indices are those of the loci of <code>.x</code> (whole numbers between 1 and the
 number of loci); a logical vector with one value per locus (<code>TRUE</code> for
 the loci to exclude) also works. Other values are an error.</p></dd>
@@ -167,7 +169,22 @@ undefined).</p></dd>
 <dt id="arg-insufficient">insufficient<a class="anchor" aria-label="anchor" href="#arg-insufficient"></a></dt>
 <dd><p>what to do with pairs of loci genotyped together in
 fewer than <code>min_shared</code> individuals: <code>"keep"</code> (the default) both loci,
-or <code>"remove"</code> the less important one, as if they were linked.</p></dd>
+or <code>"remove"</code> the less important one, as if they were linked. With
+<code>pca</code>, a locus genotyped in too few individuals to fit its regression is
+kept with <code>"keep"</code>, and removed with <code>"remove"</code> (unless alone on its
+chromosome, which is always kept).</p></dd>
+
+
+<dt id="arg-pca">pca<a class="anchor" aria-label="anchor" href="#arg-pca"></a></dt>
+<dd><p>optional <code><a href="gt_pca.html">gt_pca</a></code> object (from <code><a href="gt_pca.html">gt_pca()</a></code>) or numeric matrix
+with one row per individual (e.g. PC scores, or a <code>Q</code> matrix from
+<code><a href="get_q_matrix.html">get_q_matrix()</a></code>) to adjust r^2 for population structure (see Details).
+Default is <code>NULL</code> (unadjusted r^2).</p></dd>
+
+
+<dt id="arg-n-pca">n_pca<a class="anchor" aria-label="anchor" href="#arg-n-pca"></a></dt>
+<dd><p>number of leading columns of <code>pca</code> to use; <code>NULL</code> (the
+default) uses all columns.</p></dd>
 
 
 <dt id="arg-n-cores">n_cores<a class="anchor" aria-label="anchor" href="#arg-n-cores"></a></dt>
@@ -219,14 +236,67 @@ test with 295 present-day genomes made pseudohaploid, PLINK's r^2 found
 4% of the pairs of loci with r^2 above 0.4 in the diploid data, and this
 r^2 96% (<code>dev_notes/ld_pseudohaploid.md</code>). With diploid individuals only,
 r^2 is PLINK's.</p>
-<p>r^2 is computed on genotypes packed as bits (64 individuals per word), as
-in PLINK; each chromosome is packed at once, which takes 3 bits per
-genotype.</p>
+<p><strong>Population structure and admixture</strong> (<code>pca</code>): population structure
+correlates unlinked loci whose allele frequencies differ across populations
+or ancestry (the two-locus Wahlund effect; Nei and Li 1973), causing
+standard clumping to clump unlinked markers. With <code>pca</code> (a <code><a href="gt_pca.html">gt_pca</a></code>
+object from <code><a href="gt_pca.html">gt_pca()</a></code>, or a numeric
+matrix of scores or ancestry proportions such as a <code>Q</code> matrix from
+<code><a href="get_q_matrix.html">get_q_matrix()</a></code>), each locus is regressed by least squares on an intercept
+and the first <code>n_pca</code> columns over its genotyped individuals, and r^2 is the
+squared correlation of the residuals over the individuals genotyped at both
+loci (Mangin et al. 2012; Li et al. 2023; Bercovich et al. 2025; <code>PCAone</code>
+matches on complete data, whereas it mean-imputes missing genotypes).
+<code>pca</code> is typically a PCA of all the loci to be clumped, after quality
+control and before clumping (e.g. <code><a href="gt_pca.html">gt_pca()</a></code> on the same <code>gen_tibble</code>), as
+in <code>PCAone</code> (Li et al. 2023), with <code>n_pca</code> chosen from plots of the scores.
+Include only components capturing population structure (not relatives,
+local LD blocks or inversions; Price et al. 2008) via <code>n_pca</code>; <code>pca</code> need
+not use the same loci as <code>.x</code>, and collinear columns (e.g. the last column
+of <code>Q</code>) are dropped automatically. With pseudohaploid individuals, their
+squared residuals are weighted by <code>1 / 2</code> in the variance denominator
+(with r^2 capped at <code>1</code>). Collinear scores among the individuals
+genotyped at a locus are dropped from its regression, and loci genotyped
+in too few individuals to fit it follow <code>insufficient</code>. The adjustment is
+the same as for pruning: see the Details of <code><a href="loci_ld_prune.html">loci_ld_prune()</a></code> for why
+pseudohaploid squared residuals are weighted, when collinear scores are
+dropped, and which loci cannot be estimated.</p>
+<p><strong>Memory:</strong> as in PLINK, r^2 is computed on genotypes packed as bits (64
+individuals per word), which takes 3 bits per genotype. Clumping packs
+one chromosome at a time, or small chromosomes on all the cores at once
+up to 64 MB (e.g. about 1.1 GB for a chromosome of 100,000 loci of 30,000
+individuals). With <code>pca</code>, a cache of the residuals of loci with missing
+genotypes takes up to 64 MB more (or 8 bytes per individual per core, if
+that is more).</p>
+    </div>
+    <div class="section level2">
+    <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
+    <p>Privé F., Aschard H., Ziyatdinov A. and Blum M.G.B. (2018)
+Efficient analysis of large-scale genome-wide data with two R packages:
+bigstatsr and bigsnpr. Bioinformatics 34: 2781-2787.
+<a href="https://doi.org/10.1093/bioinformatics/bty185" class="external-link">doi:10.1093/bioinformatics/bty185</a></p>
+<p>Nei M. and Li W.-H. (1973) Linkage disequilibrium in subdivided
+populations. Genetics 75: 213-219. <a href="https://doi.org/10.1093/genetics/75.1.213" class="external-link">doi:10.1093/genetics/75.1.213</a></p>
+<p>Price A.L., Weale M.E., Patterson N. et al. (2008) Long-range LD can
+confound genome scans in admixed populations. American Journal of Human
+Genetics 83: 132-135. <a href="https://doi.org/10.1016/j.ajhg.2008.06.005" class="external-link">doi:10.1016/j.ajhg.2008.06.005</a></p>
+<p>Mangin B., Siberchicot A., Nicolas S., Doligez A., This P. and
+Cierco-Ayrolles C. (2012) Novel measures of linkage disequilibrium that
+correct the bias due to population structure and relatedness. Heredity
+108: 285-291. <a href="https://doi.org/10.1038/hdy.2011.73" class="external-link">doi:10.1038/hdy.2011.73</a></p>
+<p>Li Z., Meisner J. and Albrechtsen A. (2023) Fast and accurate out-of-core
+PCA framework for large scale biobank data. Genome Research 33: 1599-1608.
+<a href="https://doi.org/10.1101/gr.277525.122" class="external-link">doi:10.1101/gr.277525.122</a></p>
+<p>Bercovich U., Rasmussen M.S., Li Z., Wiuf C. and Albrechtsen A. (2025)
+Measuring linkage disequilibrium and improvement of pruning and clumping
+in structured populations. Genetics 229: iyaf009.
+<a href="https://doi.org/10.1093/genetics/iyaf009" class="external-link">doi:10.1093/genetics/iyaf009</a></p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><code><a href="https://privefl.github.io/bigsnpr/reference/snp_clumping.html" class="external-link">bigsnpr::snp_clumping()</a></code>, whose algorithm this function
-follows; <code><a href="loci_ld_prune.html">loci_ld_prune()</a></code> for pruning as in PLINK.</p></div>
+follows; <code><a href="loci_ld_prune.html">loci_ld_prune()</a></code> for pruning as in PLINK; <code><a href="gt_pca.html">gt_pca()</a></code> and
+<code><a href="get_q_matrix.html">get_q_matrix()</a></code> for <code>pca</code>.</p></div>
     </div>
 
     <div class="section level2">
@@ -240,6 +310,10 @@ follows; <code><a href="loci_ld_prune.html">loci_ld_prune()</a></code> for pruni
 <span class="r-in"><span><span class="co"># To return a vector of SNP indices to be kept</span></span></span>
 <span class="r-in"><span><span class="va">example_gt</span> <span class="op"><a href="pipe.html">%&gt;%</a></span> <span class="fu">loci_ld_clump</span><span class="op">(</span>return_id <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1 2 4 5</span>
+<span class="r-in"><span><span class="co"># Ancestry-adjusted clumping accounting for the top 2 principal components</span></span></span>
+<span class="r-in"><span><span class="va">pca</span> <span class="op">&lt;-</span> <span class="fu"><a href="gt_pca.html">gt_pca</a></span><span class="op">(</span><span class="va">example_gt</span>, k <span class="op">=</span> <span class="fl">3</span>, n_cores <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">example_gt</span> <span class="op"><a href="pipe.html">%&gt;%</a></span> <span class="fu">loci_ld_clump</span><span class="op">(</span>pca <span class="op">=</span> <span class="va">pca</span>, n_pca <span class="op">=</span> <span class="fl">2</span>, n_cores <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1]  TRUE FALSE FALSE FALSE  TRUE FALSE</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

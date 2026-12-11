@@ -4,6 +4,11 @@
 
 ### New features and changes
 
+- [`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
+  and
+  [`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md)
+  gain `pca` and `n_pca` to adjust r^2 for population structure and
+  admixture (with missing data and pseudohaploids)
 - [`gt_pseudohaploid()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pseudohaploid.md)
   tests all the autosomal loci by default, rather than the first 10,000
   (`test_n_loci` still tests fewer), on `n_cores` cores

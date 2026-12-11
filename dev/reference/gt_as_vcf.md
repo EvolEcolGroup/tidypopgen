@@ -64,5 +64,5 @@ example_gt <- load_example_gt("gen_tbl")
 
 # Write a vcf file
 example_gt %>% gt_as_vcf()
-#> [1] "/tmp/RtmpC5RjV0/file22b37f98dc1a.vcf"
+#> [1] "/tmp/RtmpzrIEbq/file22eab968bea.vcf"
 ```
