@@ -4,6 +4,29 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-10/11 (laptopX1gen14 and manica01): ancestry-adjusted LD pruning and clumping (`admix_prune`)
+
+- **Done:** added `pca = NULL` and `n_pca = NULL` to `loci_ld_prune()` and
+  `loci_ld_clump()` (`src/ld_pca.cpp`, `src/ld_bitpacked.h`), clean-room from
+  Bercovich et al. (2025) adapted to `gt_pca()`'s pairwise-complete GRM,
+  missing genotypes without mean-imputation, and pseudohaploid/mixed-ploidy
+  cohorts; audited by two review subagents with 8 atomic fix/test/doc commits
+  verified by a separate subagent (`3526c3d6`; 6,552 tests pass, 0 lints).
+- **Where:** local branch `admix_prune` from `origin/dev` (`cc728553`,
+  1.1.0.9027), ready for review/PR (version bump to `.9028` before merging).
+- **Result:** 100% SNP-set parity with `PCAone v0.9.0` across 6 pruning and 6
+  clumping settings on complete data (`max |dr^2| = 5.0e-7`), and 75.6% vs
+  0.8% recovery on 35% missing + 50% pseudohaploid data. On `manica01` P-cores:
+  32/32 identical digests and zero regression (`0.986..1.031x`) on `pca = NULL`;
+  6.2-7.4x 8-core scaling with `n_pca = 5` (complete HGDP650 `0.273 s` vs
+  `PCAone` `4.252 s` = 15.6x faster and ~420 MB vs 5.31 GB RSS; AADR 3,858 x
+  380k 39% missing + pseudohaploid prune `6.67 s`, clump `38.3 s`; SGDP 20.8M
+  prune `1.44 s`; 1 GB memory check passed).
+- **Decisions (Andrea, 10 Dec):** branch `admix_prune`, `pca`/`n_pca` on both
+  functions (`gt_pca` or score/`Q` matrix), `min_shared = 2`, pooled MAF tie-breaker.
+- **Notes changed:** `ld_pca.md` (new), `code_review_2026-12_admix_prune.md`
+  (new), `README.md`, `handover.md`, `summary.md`.
+
 ## 2026-12-07 (manica01): `gt_pseudohaploid()` tests all the loci
 
 - **Done:** `gt_pseudohaploid()` tests all the autosomal loci by default

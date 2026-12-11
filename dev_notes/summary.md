@@ -1,16 +1,32 @@
 # tidypopgen: summary
 
-Updated 2026-12-07 (manica01: `dev` is 1.1.0.9024 with PRs #270-#277
-merged; PRs #278 and #279 open). One
+Updated 2026-12-11 (laptopX1gen14 / manica01: `dev` is 1.1.0.9027 with PRs
+#270-#277, #279-#283 merged; PR #278 open; local branch `admix_prune` ready
+for review). One
 section: the package's issue in dramanica/claude_jobs, with the single list
 of its tasks. Its first paragraph, status and next steps are copied into the
 issue (`scripts/sync_issue.py`).
 
 ## tidypopgen: dramanica/claude_jobs#5
 
-Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
+Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning, including ancestry-adjusted LD and pseudohaploids), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
 
-**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9024 after merging PRs #270–#277 (the overnight speed branches, the pseudohaploid GRM diagonal, and sex chromosomes phase 2). Two PRs are open, both at 1.1.0.9025 (the second to merge takes 1.1.0.9026): #278 (`sex_check_assign_fix`) and #279 (`gt_pseudohaploid()` tests all the loci by default; the first 10,000 left 14 AADR pseudohaploids diploid). Handover: `dev_notes/handover.md` on `dev`.
+**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9027 after merging PRs #270–#277 and #279–#283 (libdeflate C++ VCF reader, pseudohaploid detection across all autosomal loci, speed branches, and sex chromosomes phase 2). PR #278 (`sex_check_assign_fix`) is open, and branch `admix_prune` (ancestry-adjusted `loci_ld_prune()` and `loci_ld_clump()` via `pca` and `n_pca`, with missing data and pseudohaploids; 15.6x faster and 12x lower RSS than `PCAone` on 8 P-cores of `manica01`, 6,552 tests passing, 0 lints) is reviewed and ready for PR. Handover: `dev_notes/handover.md`.
+
+Ancestry-adjusted LD pruning and clumping (10–11 Dec, branch `admix_prune`,
+`ld_pca.md`, `code_review_2026-12_admix_prune.md`): `loci_ld_prune()` and
+`loci_ld_clump()` gain `pca` and `n_pca` (accepting `gt_pca` or score/`Q`
+matrices from `get_q_matrix()`), regressing each locus on an orthonormalized
+`[1, U]` over its genotyped individuals and weighting pseudohaploid squared
+residuals by `1/2` (capped at `1`). Matches `PCAone v0.9.0` 100% across 6
+pruning and 6 clumping settings on complete data (`max |dr^2| = 5.0e-7`) and
+recovers 75.6% vs 0.8% of linked pairs under 35% missingness + 50%
+pseudohaploids. On `manica01` P-cores (`A B B A A B`), `pca = NULL` shows zero
+regression across 32/32 runs (`0.986..1.031x`, identical digests); with
+`n_pca = 5`, 8-core speedups reach 6.2–7.4x (complete HGDP650 `0.273 s` vs
+`PCAone` `4.252 s` and `~420 MB` vs `5.31 GB` RSS; 3,858 x 380k 39%-missing
+pseudohaploid AADR prune `6.67 s`, clump `38.3 s`; SGDP 20.8M prune `1.44 s`;
+1 GB memory check passed).
 
 Overnight work on `#5` issues (6–7 Dec, 7 pushed branches, all unit-tested,
 lint-clean, built at `-O2` on manica01):
@@ -136,8 +152,8 @@ stored as homozygotes (as PLINK), and about 40 diploid-autosome functions
 leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
-- [ ] **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`: `indiv_sex_check()` coherence diagnostics, `gt_assign_sex()`, `gt_fix_sex_genotypes()`); bump the version of whichever of #278 and #279 merges second to 1.1.0.9026.
-- [ ] **P2** [review] Review and merge PR #279 (`pseudohaploid_all_loci`, 1.1.0.9025): `gt_pseudohaploid()` tests all the autosomal loci by default (2.0 s on the whole AADR on 8 P-cores; the first 10,000 left 14 AADR pseudohaploids diploid), with `n_cores` and a message for individuals without genotypes; confirm no heterozygosity threshold.
+- [ ] **P1** [review] Review, push and open/merge PR for `admix_prune` (`wt_admix_prune` on `laptopX1gen14`): ancestry-adjusted `loci_ld_prune()` and `loci_ld_clump()` (`pca`, `n_pca`), reviewed (`code_review_2026-12_admix_prune.md`) and benchmarked on `manica01` P-cores (`ld_pca.md`); bump `Version` in `DESCRIPTION` before merging into `dev`.
+- [ ] **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`: `indiv_sex_check()` coherence diagnostics, `gt_assign_sex()`, `gt_fix_sex_genotypes()`); merge `origin/dev` in and bump `Version` in `DESCRIPTION` before merging.
 - [ ] **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD for `speed_windows_tajima` and `sex_chromosomes_phase2` (already verified at `-O2` + `perf stat` on `laptopX1gen14`).
 - [ ] **P2** [claude] Sex chromosomes Phase 2 next step: sex-aware `qc_report_loci()` (with het-haploid count + Graffelman & Weir exact HWE on X) and `loci_pi()` (reusing `alt_valid_counts_by_class()`).
 - [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 5): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
