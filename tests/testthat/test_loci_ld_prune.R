@@ -1178,6 +1178,7 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
     imp_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
     pca = pca, n_pca = 2, n_cores = 1
   )
+  imp_geno <- show_genotypes(imp_gt)
   gt_set_imputed(imp_gt, FALSE)
   keep_raw <- loci_ld_prune(
     imp_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
@@ -1188,7 +1189,24 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
     loci_ld_prune(ld_gt, window_size = 15, step_size = 1, thr_r2 = 0.2,
                   pca = pca, n_pca = 2, n_cores = 1)
   )
-  expect_type(keep_imp, "logical")
+  # the imputed genotypes are used: the loci kept are those of a gen_tibble
+  # of the imputed genotypes (and not those of the raw genotypes)
+  plain_imp_gt <- gen_tibble(
+    x = imp_geno,
+    indiv_meta = data.frame(id = imp_gt$id, population = "pop1"),
+    loci = show_loci(imp_gt)[, c(
+      "name", "chromosome", "position", "genetic_dist", "allele_ref",
+      "allele_alt"
+    )],
+    backingfile = tempfile("ld_imp_plain_"),
+    quiet = TRUE
+  )
+  expect_identical(
+    keep_imp,
+    loci_ld_prune(plain_imp_gt, window_size = 15, step_size = 1,
+                  thr_r2 = 0.2, pca = pca, n_pca = 2, n_cores = 1)
+  )
+  expect_false(identical(keep_imp, keep_raw))
 
   # Large-n numerical stability via rowInd over a 3 x 4 FBM (12 bytes):
   # 1) F_ST = 1 diagnostic SNPs keep zero residual variance (r^2 = NaN) at
