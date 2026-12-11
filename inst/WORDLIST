@@ -2,9 +2,11 @@ AADR
 ADMIXTOOLS
 AVX
 Af
+Albrechtsen
 Anolis
 Autoplot
 Autoplots
+Ayrolles
 Bakker
 BGZF
 BIM
@@ -13,6 +15,7 @@ BS
 Balloux
 Baumdicker
 Bazin
+Bercovich
 Bhatia
 Biscarini
 Bonferroni
@@ -23,6 +26,7 @@ chrX
 CMD
 Carnaval
 Chr
+Cierco
 Cozzi
 Czabarka
 DAPC
@@ -30,6 +34,7 @@ Devillard
 Dinka
 DiscoSnpRad
 Distruct
+Doligez
 Dusun
 EIGENSOFT
 EIGENSTRAT
@@ -85,6 +90,7 @@ Maller
 MJ
 MKL
 Mandenka
+Mangin
 Manichaikul
 Marras
 Marth
@@ -92,6 +98,7 @@ Math
 Mbuti
 Mei
 Meijer
+Meisner
 Mozabite
 Murvai
 Novembre
@@ -129,6 +136,7 @@ SNMF
 SNPHWE
 Samuk
 Sankararaman
+Siberchicot
 Stevison
 TGENO
 Tajima
@@ -144,7 +152,10 @@ Vattikuti
 Vilhjálmsson
 WG
 WSS
+Wahlund
 Wam
+Weale
+Wiuf
 XGBoost
 XY
 ycount
@@ -256,6 +267,7 @@ int
 io
 ipyrad
 iyab
+iyaf
 jc
 kmeans
 ld

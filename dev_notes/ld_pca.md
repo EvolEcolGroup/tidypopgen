@@ -96,3 +96,11 @@ All **44 / 44** configurations produced **identical output digests across 1, 2, 
 ## Open questions and future speed leads
 
 - **SIMD inner loop for incomplete pairs at high missingness:** on `aadr_ph` (`3,858 x 379,851`, 39% missingness), `loci_ld_prune(..., pca = pca, n_pca = 5)` takes `6.7 s` and `loci_ld_clump(..., pca = pca, n_pca = 5)` (500 kb window) takes `38.3 s` on 8 P-cores (`7.4x` scaling). Most of the incomplete-pair time is the scalar `while (sh)` `__builtin_ctzll` loop in `ld_r2()` (`src/ld_pca.cpp`). Since missing residuals are already stored as `0.0f`, `sxy` is an unmasked contiguous float dot-product and `sx`/`sxx` can use branchless AVX2 mask expansion (`_mm256_blendv_ps`), which could speed up dense-window clumping on high-missingness cohorts (`n > 10,000`) by another ~2-3x if ever needed.
+
+## References
+
+- Nei M. and Li W.-H. (1973) Linkage disequilibrium in subdivided populations. *Genetics* 75: 213-219 (`10.1093/genetics/75.1.213`).
+- Price A.L., Weale M.E., Patterson N. et al. (2008) Long-range LD can confound genome scans in admixed populations. *American Journal of Human Genetics* 83: 132-135 (`10.1016/j.ajhg.2008.06.005`).
+- Mangin B., Siberchicot A., Nicolas S., Doligez A., This P. and Cierco-Ayrolles C. (2012) Novel measures of linkage disequilibrium that correct the bias due to population structure and relatedness. *Heredity* 108: 285-291 (`10.1038/hdy.2011.73`).
+- Li Z., Meisner J. and Albrechtsen A. (2023) Fast and accurate out-of-core PCA framework for large scale biobank data. *Genome Research* 33: 1599-1608 (`10.1101/gr.277525.122`).
+- Bercovich U., Rasmussen M.S., Li Z., Wiuf C. and Albrechtsen A. (2025) Measuring linkage disequilibrium and improvement of pruning and clumping in structured populations. *Genetics* 229: iyaf009 (`10.1093/genetics/iyaf009`).

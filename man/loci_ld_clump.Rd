@@ -54,8 +54,8 @@ otherwise it is a window in kb (genetic distance). Ideally, use positions,
 as they provide a more sensible approach.}
 
 \item{exclude}{Vector of SNP indices to exclude anyway. For example, can be
-used to exclude long-range LD regions (see Price2008). Another use can be
-for thresholding with respect to p-values associated with \code{S}. The
+used to exclude long-range LD regions (see Price et al. 2008). Another use
+can be for thresholding with respect to p-values associated with \code{S}. The
 indices are those of the loci of \code{.x} (whole numbers between 1 and the
 number of loci); a logical vector with one value per locus (\code{TRUE} for
 the loci to exclude) also works. Other values are an error.}
@@ -139,19 +139,20 @@ r^2 is PLINK's.
 
 \strong{Population structure and admixture} (\code{pca}): population structure
 correlates unlinked loci whose allele frequencies differ across populations
-or ancestry, causing standard clumping to clump unlinked markers. With \code{pca}
-(a \code{\link{gt_pca}} object from \code{\link[=gt_pca]{gt_pca()}}, or a numeric matrix of scores or
-ancestry proportions such as a \code{Q} matrix from \code{\link[=get_q_matrix]{get_q_matrix()}}), each locus
-is regressed by least squares on an intercept and the first \code{n_pca} columns
-over its genotyped individuals, and r^2 is the squared correlation of the
-residuals over the individuals genotyped at both loci (Bercovich et al.
-2025; \code{PCAone} matches on complete data, whereas it mean-imputes missing
-genotypes). Include only components capturing population structure (not
-local LD blocks or inversions) via \code{n_pca}; collinear columns (e.g. the last
-column of \code{Q}) are dropped automatically. With pseudohaploid individuals,
-their squared residuals are weighted by \code{1 / 2} in the variance denominator
-(with r^2 capped at \code{1}). Loci whose regression cannot be estimated follow
-\code{insufficient} (see \code{\link[=loci_ld_prune]{loci_ld_prune()}}).
+or ancestry (Nei and Li 1973), causing standard clumping to clump unlinked
+markers. With \code{pca} (a \code{\link{gt_pca}} object from \code{\link[=gt_pca]{gt_pca()}}, or a numeric
+matrix of scores or ancestry proportions such as a \code{Q} matrix from
+\code{\link[=get_q_matrix]{get_q_matrix()}}), each locus is regressed by least squares on an intercept
+and the first \code{n_pca} columns over its genotyped individuals, and r^2 is the
+squared correlation of the residuals over the individuals genotyped at both
+loci (Mangin et al. 2012; Li et al. 2023; Bercovich et al. 2025; \code{PCAone}
+matches on complete data, whereas it mean-imputes missing genotypes).
+Include only components capturing population structure (not local LD blocks
+or inversions; Price et al. 2008) via \code{n_pca}; collinear columns (e.g. the
+last column of \code{Q}) are dropped automatically. With pseudohaploid
+individuals, their squared residuals are weighted by \code{1 / 2} in the variance
+denominator (with r^2 capped at \code{1}). Loci whose regression cannot be
+estimated follow \code{insufficient} (see \code{\link[=loci_ld_prune]{loci_ld_prune()}}).
 
 r^2 is computed on genotypes packed as bits (64 individuals per word), as
 in PLINK; each chromosome is packed at once, which takes 3 bits per
@@ -180,10 +181,28 @@ example_gt \%>\% loci_ld_clump(pca = pca, n_pca = 2, n_cores = 1)
 Privé F., Aschard H., Ziyatdinov A. and Blum M.G.B. (2018)
 Efficient analysis of large-scale genome-wide data with two R packages:
 bigstatsr and bigsnpr. Bioinformatics 34: 2781-2787.
+\doi{10.1093/bioinformatics/bty185}
+
+Nei M. and Li W.-H. (1973) Linkage disequilibrium in subdivided
+populations. Genetics 75: 213-219. \doi{10.1093/genetics/75.1.213}
+
+Price A.L., Weale M.E., Patterson N. et al. (2008) Long-range LD can
+confound genome scans in admixed populations. American Journal of Human
+Genetics 83: 132-135. \doi{10.1016/j.ajhg.2008.06.005}
+
+Mangin B., Siberchicot A., Nicolas S., Doligez A., This P. and
+Cierco-Ayrolles C. (2012) Novel measures of linkage disequilibrium that
+correct the bias due to population structure and relatedness. Heredity
+108: 285-291. \doi{10.1038/hdy.2011.73}
+
+Li Z., Meisner J. and Albrechtsen A. (2023) Fast and accurate out-of-core
+PCA framework for large scale biobank data. Genome Research 33: 1599-1608.
+\doi{10.1101/gr.277525.122}
 
 Bercovich U., Rasmussen M.S., Li Z., Wiuf C. and Albrechtsen A. (2025)
 Measuring linkage disequilibrium and improvement of pruning and clumping
 in structured populations. Genetics 229: iyaf009.
+\doi{10.1093/genetics/iyaf009}
 }
 \seealso{
 \code{\link[bigsnpr:snp_clumping]{bigsnpr::snp_clumping()}}, whose algorithm this function

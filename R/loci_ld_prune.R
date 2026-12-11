@@ -44,24 +44,24 @@
 #'
 #' **Population structure and admixture** (`pca`): population structure
 #' correlates unlinked loci whose allele frequencies differ across populations
-#' or ancestry (the two-locus Wahlund effect), so standard LD pruning
-#' disproportionately removes high-\eqn{F_{ST}} markers. With `pca` (a
+#' or ancestry (the two-locus Wahlund effect; Nei and Li 1973), so standard LD
+#' pruning disproportionately removes high-\eqn{F_{ST}} markers. With `pca` (a
 #' [`gt_pca`] object from [gt_pca()], or a numeric matrix of scores or ancestry
 #' proportions such as a `Q` matrix from [get_q_matrix()]), each locus is
 #' regressed by least squares on an intercept and the first `n_pca` columns
 #' over the individuals genotyped at that locus, and r^2 is the squared
 #' correlation of the residuals over the individuals genotyped at both loci
-#' (Bercovich et al. 2025; `PCAone` matches on complete data, whereas it
-#' mean-imputes missing genotypes). Include only components capturing
-#' population structure (not local LD blocks or inversions) via `n_pca`; `pca`
-#' need not use the same loci as `.x`, and collinear columns (such as the last
-#' column of `Q`) are dropped automatically. With pseudohaploid individuals,
-#' weighting their squared residuals by `1 / 2` in the variance denominator
-#' (with r^2 capped at `1`) removes both the 4-fold deflation and the
-#' excess-homozygosity bias. Loci with no raw genotype variance are still
-#' pruned as monomorphic, whereas loci whose regression cannot be estimated
-#' (too few genotyped individuals, or collinear scores among them) follow
-#' `insufficient`.
+#' (Mangin et al. 2012; Li et al. 2023; Bercovich et al. 2025; `PCAone` matches
+#' on complete data, whereas it mean-imputes missing genotypes). Include only
+#' components capturing population structure (not local LD blocks or
+#' inversions; Price et al. 2008) via `n_pca`; `pca` need not use the same loci
+#' as `.x`, and collinear columns (such as the last column of `Q`) are dropped
+#' automatically. With pseudohaploid individuals, weighting their squared
+#' residuals by `1 / 2` in the variance denominator (with r^2 capped at `1`)
+#' removes both the 4-fold deflation and the excess-homozygosity bias. Loci
+#' with no raw genotype variance are still pruned as monomorphic, whereas loci
+#' whose regression cannot be estimated (too few genotyped individuals, or
+#' collinear scores among them) follow `insufficient`.
 #'
 #' Differences from PLINK: all individuals are used (PLINK uses only
 #' founders); all chromosomes are treated as autosomes (PLINK treats the
@@ -110,12 +110,34 @@
 #' @returns a boolean vector indicating whether each locus is kept (as the
 #'   loci of `plink --indep-pairwise` in the `.prune.in` file), or a vector
 #'   of the indices of the loci kept (with `return_id = TRUE`)
-#' @references Chang C.C. et al. (2015) Second-generation PLINK: rising to the
+#' @references Purcell S. et al. (2007) PLINK: a tool set for whole-genome
+#'   association and population-based linkage analyses. American Journal of
+#'   Human Genetics 81: 559-575. \doi{10.1086/519795}
+#'
+#'   Chang C.C. et al. (2015) Second-generation PLINK: rising to the
 #'   challenge of larger and richer datasets. GigaScience 4: 7.
+#'   \doi{10.1186/s13742-015-0047-8}
+#'
+#'   Nei M. and Li W.-H. (1973) Linkage disequilibrium in subdivided
+#'   populations. Genetics 75: 213-219. \doi{10.1093/genetics/75.1.213}
+#'
+#'   Price A.L., Weale M.E., Patterson N. et al. (2008) Long-range LD can
+#'   confound genome scans in admixed populations. American Journal of Human
+#'   Genetics 83: 132-135. \doi{10.1016/j.ajhg.2008.06.005}
+#'
+#'   Mangin B., Siberchicot A., Nicolas S., Doligez A., This P. and
+#'   Cierco-Ayrolles C. (2012) Novel measures of linkage disequilibrium that
+#'   correct the bias due to population structure and relatedness. Heredity
+#'   108: 285-291. \doi{10.1038/hdy.2011.73}
+#'
+#'   Li Z., Meisner J. and Albrechtsen A. (2023) Fast and accurate out-of-core
+#'   PCA framework for large scale biobank data. Genome Research 33: 1599-1608.
+#'   \doi{10.1101/gr.277525.122}
 #'
 #'   Bercovich U., Rasmussen M.S., Li Z., Wiuf C. and Albrechtsen A. (2025)
 #'   Measuring linkage disequilibrium and improvement of pruning and clumping
 #'   in structured populations. Genetics 229: iyaf009.
+#'   \doi{10.1093/genetics/iyaf009}
 #' @seealso [loci_ld_clump()] for clumping; [gt_pca()] and [get_q_matrix()] for
 #'   `pca`.
 #' @rdname loci_ld_prune
