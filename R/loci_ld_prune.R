@@ -52,10 +52,14 @@
 #' over the individuals genotyped at that locus, and r^2 is the squared
 #' correlation of the residuals over the individuals genotyped at both loci
 #' (Mangin et al. 2012; Li et al. 2023; Bercovich et al. 2025; `PCAone` matches
-#' on complete data, whereas it mean-imputes missing genotypes). Include only
-#' components capturing population structure (not local LD blocks or
-#' inversions; Price et al. 2008) via `n_pca`; `pca` need not use the same loci
-#' as `.x`, and collinear columns (such as the last column of `Q`) are dropped
+#' on complete data, whereas it mean-imputes missing genotypes). As in
+#' `PCAone` (Li et al. 2023), `pca` is typically a PCA of all the loci to be
+#' pruned, after quality control and before pruning (e.g. [gt_pca()] on the
+#' same `gen_tibble`), with `n_pca` chosen from plots of the scores. Include
+#' only components capturing population structure (not relatives, local LD
+#' blocks or inversions; Price et al. 2008) via `n_pca`; `pca` need not use
+#' the same loci as `.x`, and collinear columns (such as the last column of
+#' `Q`) are dropped
 #' automatically. With pseudohaploid individuals, weighting their squared
 #' residuals by `1 / 2` in the variance denominator (with r^2 capped at `1`)
 #' removes both the 4-fold deflation and the excess-homozygosity bias. Loci
