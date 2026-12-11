@@ -831,6 +831,13 @@ struct LdAdjView {
   std::size_t slot(std::size_t k) const { return lp.slot(k); }
 };
 
+// (see ld_not_estimable() in ld_bitpacked.h)
+template <bool Ring, bool ClumpScratch>
+PW_ALWAYS_INLINE bool ld_not_estimable(const LdAdjView<Ring, ClumpScratch>& v,
+                                       std::size_t k) {
+  return !v.lp.estimable[v.lp.slot(k)];
+}
+
 template <bool Ring, bool ClumpScratch>
 PW_ALWAYS_INLINE LdR2 ld_r2(const LdAdjView<Ring, ClumpScratch>& v,
                             std::size_t ka, std::size_t kb, int64_t n) {

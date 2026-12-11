@@ -646,11 +646,18 @@ test_that("loci_ld_clump with pca matches sequential residual clumping", {
       idx <- which(chrom_vec == chrom)
       kept <- integer(0)
       for (j in idx[order(maf[idx], decreasing = TRUE)]) {
+        # a locus that can not be estimated has no r2 with any locus: it is
+        # kept, or removed with `remove`
+        if (!est[j]) {
+          if (!remove) kept <- c(kept, j)
+          next
+        }
         linked <- FALSE
         for (k in kept[abs(coord[kept] - coord[j]) <= size]) {
+          if (!est[k]) next
           shared <- !is.na(geno[, j]) & !is.na(geno[, k])
           nj <- sum(shared)
-          if (!est[j] || !est[k] || nj < min_shared) {
+          if (nj < min_shared) {
             linked <- remove
           } else {
             ej <- e_mat[shared, j] - mean(e_mat[shared, j])
@@ -707,6 +714,43 @@ test_that("loci_ld_clump with pca matches sequential residual clumping", {
                   insufficient = "remove", pca = pca, n_pca = 2, n_cores = 2),
     ref_rem
   )
+
+  # A locus genotyped in too few individuals to fit the regression (rs2: 3,
+  # with q = 3) is removed itself with insufficient = "remove", rather than
+  # the loci compared with it (rs1 and rs3, 80 kb apart, are not compared
+  # with each other): as the most important locus (highest MAF), it used to
+  # be kept, and to remove both of them
+  sparse_gt <- gen_tibble(
+    x = cbind(
+      c(0, 0, 1, 0, 1, 0, 0, 1, 0, 1),
+      c(0, 1, 2, rep(NA, 7)),
+      c(1, 0, 0, 1, 0, 0, 1, 0, 0, 0)
+    ),
+    indiv_meta = data.frame(id = paste0("i", 1:10), population = "p"),
+    loci = data.frame(
+      name = c("rs1", "rs2", "rs3"),
+      chromosome = "1",
+      position = c(1L, 40001L, 80001L),
+      genetic_dist = 0,
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    backingfile = tempfile("sparse_clump_"),
+    quiet = TRUE
+  )
+  u2 <- cbind(seq(-1, 1, length.out = 10), c(rep(1, 5), rep(-1, 5)))
+  for (nc in 1:2) {
+    expect_identical(
+      loci_ld_clump(sparse_gt, thr_r2 = 0.2, size = 50, pca = u2,
+                    insufficient = "keep", n_cores = nc),
+      c(TRUE, TRUE, TRUE)
+    )
+    expect_identical(
+      loci_ld_clump(sparse_gt, thr_r2 = 0.2, size = 50, pca = u2,
+                    insufficient = "remove", n_cores = nc),
+      c(TRUE, FALSE, TRUE)
+    )
+  }
 
   # Many small contigs (including single-locus contigs) on the parallel small
   # chromosome path

@@ -173,6 +173,23 @@ struct LdR2 {
 };
 
 /**
+ * @brief Whether locus k can not be estimated (it has no r^2 with any
+ *   locus).
+ *
+ * @details Never for unadjusted r^2; ancestry-adjusted LD overloads it for
+ *   its planes (loci genotyped in too few individuals to fit the regression
+ *   on the basis, see ld_pca.cpp). With remove_insufficient, such a locus is
+ *   removed itself (by ld_prune_body() when it is loaded, and by
+ *   ld_clump_locus()), rather than through its pairs: as these count as
+ *   linked, the MAF rule of pruning, or a kept locus that can not be
+ *   estimated in clumping, would otherwise remove its neighbours.
+ */
+template <class Planes>
+PW_ALWAYS_INLINE bool ld_not_estimable(const Planes&, std::size_t) {
+  return false;
+}
+
+/**
  * @brief Whether a pair of loci counts as linked.
  *
  * @details r^2 above thr; or, when fewer than min_shared individuals are
@@ -317,6 +334,13 @@ PW_ALWAYS_INLINE void ld_clump_locus(int j0, int m, const Planes& lp,
                                      bool remove_insufficient, int* p_keep,
                                      int* ind_to_check,
                                      Decide decide) {
+  // with remove_insufficient, a locus that can not be estimated is removed
+  // (see ld_not_estimable())
+  if (remove_insufficient && ld_not_estimable(lp, j0)) {
+    #pragma omp atomic write
+    p_keep[j0] = 0;
+    return;
+  }
   // the number of loci within the window after and before j0 (the loci of
   // the window are those up to the first one out of it on each side)
   const double pos_min = pos[j0] - size;
@@ -417,10 +441,14 @@ PW_ALWAYS_INLINE int ld_prune_body(const Planes& lp, Enter& enter, Stop& stop,
   // ancestry-adjusted data: only loci whose raw observed genotypes have zero
   // variance are pruned here (population-diagnostic SNPs with F_ST = 1 vary
   // in raw genotypes and have undefined 0/0 residual correlation, so they are
-  // kept rather than pruned as monomorphic).
+  // kept rather than pruned as monomorphic). With remove_insufficient, a
+  // locus that can not be estimated (see ld_not_estimable()) is pruned too.
   auto load = [&](std::size_t l) {
     const std::size_t s = lp.slot(l);
-    if (lp.n_valid[s] * lp.ssq[s] - lp.sum[s] * lp.sum[s] == 0) pruned[l] = 1;
+    if (lp.n_valid[s] * lp.ssq[s] - lp.sum[s] * lp.sum[s] == 0 ||
+        (remove_insufficient && ld_not_estimable(lp, l))) {
+      pruned[l] = 1;
+    }
   };
 
   // the first window (PLINK's ld_prune_start_chrom())

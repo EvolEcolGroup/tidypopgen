@@ -54,10 +54,10 @@ for their r^2 to be used. Default is \code{2}, as in PLINK (with fewer, r^2 is
 undefined).}
 
 \item{insufficient}{what to do with pairs of loci genotyped together in
-fewer than \code{min_shared} individuals (or involving a locus with too few
-genotyped individuals to fit \code{pca}): \code{"keep"} (the default) both loci,
+fewer than \code{min_shared} individuals: \code{"keep"} (the default) both loci,
 or \code{"remove"} the one with the lower minor allele frequency, as if they
-were linked.}
+were linked. With \code{pca}, a locus genotyped in too few individuals to fit
+its regression is kept with \code{"keep"}, and removed with \code{"remove"}.}
 
 \item{pca}{optional \code{\link{gt_pca}} object (from \code{\link[=gt_pca]{gt_pca()}}) or numeric matrix
 with one row per individual (e.g. PC scores, or a \code{Q} matrix from
@@ -148,7 +148,8 @@ not genotyped in a whole population, with near-hard ancestry proportions
 from a \code{Q} matrix), the collinear directions are dropped from its
 regression, as \code{\link[=lm]{lm()}} does. Loci genotyped in no more individuals than
 the regression has coefficients (an intercept and one per column used)
-cannot be estimated, and follow \code{insufficient}.
+cannot be estimated, and have no r^2 with any locus: they are kept with
+\code{insufficient = "keep"}, and removed with \code{insufficient = "remove"}.
 
 Differences from PLINK: all individuals are used (PLINK uses only
 founders); all chromosomes are treated as autosomes (PLINK treats the

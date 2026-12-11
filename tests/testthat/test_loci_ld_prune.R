@@ -918,7 +918,8 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
   )
 
   # A locus genotyped in <= 1 + n_pca individuals (non-zero raw variance) has
-  # no estimable residuals and follows `insufficient`
+  # no estimable residuals: it is kept with insufficient = "keep", and
+  # removed itself with "remove" (not its neighbour, which has the same MAF)
   sparse_gt <- gen_tibble(
     x = cbind(
       c(0, 1, 2, rep(NA, 7)),
@@ -945,7 +946,7 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
   expect_identical(
     loci_ld_prune(sparse_gt, window_size = 2, step_size = 1, thr_r2 = 0.2,
                   pca = u2, insufficient = "remove", n_cores = 1),
-    c(TRUE, FALSE)
+    c(FALSE, TRUE)
   )
 
   # Rank-deficient subset (q < n_valid < n): the 5 individuals genotyped at

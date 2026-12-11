@@ -65,7 +65,8 @@
 #' from a `Q` matrix), the collinear directions are dropped from its
 #' regression, as [lm()] does. Loci genotyped in no more individuals than
 #' the regression has coefficients (an intercept and one per column used)
-#' cannot be estimated, and follow `insufficient`.
+#' cannot be estimated, and have no r^2 with any locus: they are kept with
+#' `insufficient = "keep"`, and removed with `insufficient = "remove"`.
 #'
 #' Differences from PLINK: all individuals are used (PLINK uses only
 #' founders); all chromosomes are treated as autosomes (PLINK treats the
@@ -93,10 +94,10 @@
 #'   for their r^2 to be used. Default is `2`, as in PLINK (with fewer, r^2 is
 #'   undefined).
 #' @param insufficient what to do with pairs of loci genotyped together in
-#'   fewer than `min_shared` individuals (or involving a locus with too few
-#'   genotyped individuals to fit `pca`): `"keep"` (the default) both loci,
+#'   fewer than `min_shared` individuals: `"keep"` (the default) both loci,
 #'   or `"remove"` the one with the lower minor allele frequency, as if they
-#'   were linked.
+#'   were linked. With `pca`, a locus genotyped in too few individuals to fit
+#'   its regression is kept with `"keep"`, and removed with `"remove"`.
 #' @param pca optional [`gt_pca`] object (from [gt_pca()]) or numeric matrix
 #'   with one row per individual (e.g. PC scores, or a `Q` matrix from
 #'   [get_q_matrix()]) to adjust r^2 for population structure (see Details).

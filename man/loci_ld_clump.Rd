@@ -68,9 +68,10 @@ for their r^2 to be used. Default is \code{2}, as in PLINK (with fewer, r^2 is
 undefined).}
 
 \item{insufficient}{what to do with pairs of loci genotyped together in
-fewer than \code{min_shared} individuals (or involving a locus with too few
-genotyped individuals to fit \code{pca}): \code{"keep"} (the default) both loci,
-or \code{"remove"} the less important one, as if they were linked.}
+fewer than \code{min_shared} individuals: \code{"keep"} (the default) both loci,
+or \code{"remove"} the less important one, as if they were linked. With
+\code{pca}, a locus genotyped in too few individuals to fit its regression is
+kept with \code{"keep"}, and removed with \code{"remove"}.}
 
 \item{pca}{optional \code{\link{gt_pca}} object (from \code{\link[=gt_pca]{gt_pca()}}) or numeric matrix
 with one row per individual (e.g. PC scores, or a \code{Q} matrix from
