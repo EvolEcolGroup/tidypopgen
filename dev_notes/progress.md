@@ -4,6 +4,17 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-11 (laptopX1gen14): literature references, version 1.1.0.9028, and PR #284 (`admix_prune`)
+
+- **Done:** added full literature citations for unadjusted and ancestry-adjusted
+  LD pruning and clumping (`ed5a0117`: Nei & Li 1973, Price et al. 2008, Mangin
+  et al. 2012, Li et al. 2023, Bercovich et al. 2025, Purcell et al. 2007,
+  Chang et al. 2015, Privé et al. 2018), bumped `Version` to `1.1.0.9028`
+  (`56696794`), pushed `admix_prune`, and opened PR #284 into `dev`.
+- **Decisions (Andrea, 11 Dec):** cite all foundational and `PCAone` references;
+  bump version and open PR into `dev`.
+- **Notes changed:** `handover.md`, `summary.md`.
+
 ## 2026-12-10/11 (laptopX1gen14 and manica01): ancestry-adjusted LD pruning and clumping (`admix_prune`)
 
 - **Done:** added `pca = NULL` and `n_pca = NULL` to `loci_ld_prune()` and

@@ -1,9 +1,9 @@
 # tidypopgen: handover
 
 Updated 2026-12-11 (laptopX1gen14 / manica01): `dev` is 1.1.0.9027 (with PRs
-#270-#277, #279-#283 merged); PR #278 (`sex_check_assign_fix`) is open, and
-local branch `admix_prune` (ancestry-adjusted LD pruning and clumping) is
-tested, reviewed, and benchmarked on `manica01` P-cores. 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`; `main` is
+#270-#277, #279-#283 merged); PR #284 (`admix_prune`, 1.1.0.9028,
+ancestry-adjusted LD pruning and clumping) and PR #278 (`sex_check_assign_fix`)
+are open. 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`; `main` is
 the release, #249). Note: `package_split.md`, `test_times_2026-11.md` and
 `article_timings/` remain only on `split_plan`. For the next session: read
 this and `summary.md` first. History is in `progress.md`; designs are in the
@@ -13,7 +13,7 @@ topic documents listed in `README.md`.
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `admix_prune` | Ancestry-adjusted LD pruning and clumping (`pca`, `n_pca` in `loci_ld_prune()` and `loci_ld_clump()`, with missing data and pseudohaploids; `dev_notes/ld_pca.md`, `dev_notes/code_review_2026-12_admix_prune.md`); reviewed and benchmarked on `manica01` P-cores | `dev` at `cc728553` (1.1.0.9027) | no (local `wt_admix_prune`) | no |
+| `admix_prune` | Ancestry-adjusted LD pruning and clumping (`pca`, `n_pca` in `loci_ld_prune()` and `loci_ld_clump()`, with missing data and pseudohaploids; `dev_notes/ld_pca.md`, `dev_notes/code_review_2026-12_admix_prune.md`); reviewed, benchmarked on `manica01` P-cores, bumped to 1.1.0.9028 | `dev` at `cc728553` (1.1.0.9027) | yes | open (#284) |
 | `sex_check_assign_fix` | Extended `indiv_sex_check()` coherence diagnostics + new `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests) | `dev` | yes | open (#278) |
 | `fix_admix_cv_plot` | Local work in main checkout `~/git/tidypopgen` | `dev` | check | no |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
@@ -31,15 +31,15 @@ results live on `manica01` under
 
 ## Next tasks
 
-### 1. **P1** [review] Review, push and open/merge PR for `admix_prune`
+### 1. **P1** [review] Review and merge PR #284 (`admix_prune`)
 
-- Worktree `/home/andrea-manica/project_temp/claude/tidypopgen/wt_admix_prune`
-  on `laptopX1gen14` (branched from `origin/dev` at `cc728553`): adds
+- PR #284 (`admix_prune`, version `1.1.0.9028`, worktree
+  `/home/andrea-manica/project_temp/claude/tidypopgen/wt_admix_prune` on
+  `laptopX1gen14`, branched from `origin/dev` at `cc728553`): adds
   `pca = NULL, n_pca = NULL` to `loci_ld_prune()` and `loci_ld_clump()`,
   reviewed (`dev_notes/code_review_2026-12_admix_prune.md`), validated against
   `PCAone v0.9.0`, and benchmarked on `manica01` P-cores (`dev_notes/ld_pca.md`).
-- Bump `Version` in `DESCRIPTION` (e.g. `1.1.0.9027` -> `1.1.0.9028`) as the
-  last commit before merging into `dev`.
+- Once merged, delete `wt_admix_prune` on `laptopX1gen14`.
 
 ### 2. **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`)
 
