@@ -825,6 +825,13 @@ test_that("loci_ld_clump with pca matches sequential residual clumping", {
     pca = pca, n_pca = 2, n_cores = 1
   )
   expect_false(any(keep_excl_logical[excl]))
+  # excluded loci do not remove others: the other loci kept are those of
+  # clumping without the excluded loci
+  expect_identical(
+    keep_excl_logical[-excl],
+    loci_ld_clump(select_loci(ld_gt, -dplyr::all_of(excl)), thr_r2 = 0.2,
+                  size = 50, pca = pca, n_pca = 2, n_cores = 1)
+  )
   expect_identical(
     which(keep_excl_logical),
     loci_ld_clump(ld_gt, thr_r2 = 0.2, size = 50, exclude = excl,
