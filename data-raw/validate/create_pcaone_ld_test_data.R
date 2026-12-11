@@ -11,14 +11,15 @@
 # --print-r2, --ld-r2 and --clump needs v0.8.0 or later; earlier versions
 # take residual files instead). Run from the package root, with PCAone
 # v0.9.0 on the PATH (or in PCAONE):
-#   PCAONE=/path/to/PCAone Rscript data-raw/validate/create_pcaone_ld_test_data.R
-devtools::load_all(quiet = TRUE)
+#   PCAONE=/path/to/PCAone \
+#     Rscript data-raw/validate/create_pcaone_ld_test_data.R
 pcaone <- Sys.getenv("PCAONE", "PCAone")
-# check the version of PCAone before writing anything
+# check the version of PCAone before anything else
 ver_line <- system2(pcaone, "--help", stdout = TRUE)[1]
 if (!grepl("(v0.9.0)", ver_line, fixed = TRUE)) {
   stop("this fixture was made with PCAone v0.9.0, not: ", ver_line)
 }
+devtools::load_all(quiet = TRUE)
 # the files are written in a temporary folder, and replace those of the
 # tests only when every step has succeeded
 final_dir <- "tests/testthat/testdata/pcaone_ld"
