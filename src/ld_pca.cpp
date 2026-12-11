@@ -217,22 +217,16 @@ static LdAdjBasis ld_adj_make_basis(const NumericMatrix& C,
 
 /******************************************************************************/
 
-// Exact mean-centred cross-product (n * sxy - sa * sb) / n using 128-bit
-// integers where available so mean cancellation never suffers O(n^2 * eps)
-// floating-point loss on complete loci.
+// Exact mean-centred cross-product (n * sxy - sa * sb) / n in 64-bit
+// integers, so that mean cancellation never suffers O(n^2 * eps)
+// floating-point loss on complete loci. The genotypes are 0, 1 or 2, so
+// sxy <= 4 n and sa, sb <= 2 n: both products are at most 4 n^2, which is
+// exact in int64_t up to n of about 1.5e9 individuals (ISO C++ has no 128-bit
+// integers: __int128 gives a -Wpedantic warning, which R CMD check reports).
 static inline double ld_exact_centered_num(int64_t n, int64_t sxy,
                                            int64_t sa, int64_t sb) {
-#ifdef __SIZEOF_INT128__
-  const __int128 num =
-    static_cast<__int128>(n) * static_cast<__int128>(sxy) -
-    static_cast<__int128>(sa) * static_cast<__int128>(sb);
+  const int64_t num = n * sxy - sa * sb;
   return static_cast<double>(num) / static_cast<double>(n);
-#else
-  const long double dn = static_cast<long double>(n);
-  return static_cast<double>(
-    (dn * static_cast<long double>(sxy) -
-     static_cast<long double>(sa) * static_cast<long double>(sb)) / dn);
-#endif
 }
 
 // Register-blocked row sums over individuals listed in idx (as in

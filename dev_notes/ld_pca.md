@@ -23,7 +23,7 @@
 
 2. **Complete-locus packing and complete-pair $r^2_S$ (`ld_adj_pack_locus()`, `ld_r2()`):**
    - When locus $l$ is complete ($n_{\text{valid}} = n$), $C^\top C = I_q$, so $\beta_l = C^\top g_l = C^\top \mathbf{1}_{\{g_l \ge 1\}} + C^\top \mathbf{1}_{\{g_l = 2\}}$, using the complement shortcut `ctot - sum(~plane)` whenever more than half of the bits are set.
-   - Intercept centring uses exact 128-bit integer numerators `(n * ssq - sum^2) / n` and `(n * sxy - sum_a * sum_b) / n` minus the non-intercept $\beta$ products $\sum_{a=1}^{q-1} \beta_{la}\beta_{mb}$, preventing $O(n^2 \varepsilon_{\text{mach}})$ catastrophic cancellation on $F_{ST} = 1$ markers and REF-major rare SNPs at biobank $n$.
+   - Intercept centring uses exact 64-bit integer numerators (exact up to $n \approx 1.5 \times 10^9$; ISO C++ has no `__int128`) `(n * ssq - sum^2) / n` and `(n * sxy - sum_a * sum_b) / n` minus the non-intercept $\beta$ products $\sum_{a=1}^{q-1} \beta_{la}\beta_{mb}$, preventing $O(n^2 \varepsilon_{\text{mach}})$ catastrophic cancellation on $F_{ST} = 1$ markers and REF-major rare SNPs at biobank $n$.
    - Pairwise $g_a^\top g_b$ uses 4 hardware `popcnt` instructions per 64-individual word plus $q - 1$ FMAs — no $N \times M$ residual matrix is materialized in memory or on disk.
 
 3. **Incomplete-locus Cholesky cache and 64 MB residual cache (`LdLsqSolver`, `LdResidCache`):**
