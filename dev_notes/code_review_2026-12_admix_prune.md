@@ -30,7 +30,7 @@ Fixes were committed one per issue on `admix_prune` without rewriting history. A
 
 ## Changes in behaviour to check before merging
 
-- `loci_ld_prune()` and `loci_ld_clump()` gain `pca = NULL` and `n_pca = NULL`. With `pca = NULL` (the default), behaviour, outputs, memory use, and speed are unchanged.
+- `loci_ld_prune()` and `loci_ld_clump()` gain `pca = NULL` and `n_pca = NULL`. With `pca = NULL` (the default), behaviour, memory use, and speed are unchanged, and so are outputs, except one fix: on pseudohaploid data with at least 4 small chromosomes per core, `loci_ld_clump()` now uses the pseudohaploid r^2 on its small-chromosome path too (it used PLINK's diploid r^2 there, about a quarter of it, and kept more loci; a bug of `dev` since pseudohaploid LD, not released; test `aa4b557a`).
 - Passing a `gt_admix` object directly to `pca` errors with a targeted message pointing to `get_q_matrix()`, and `q_matrix` objects validate `attr(pca, "id")` against `.x$id` (including inside `select_loci_if()`).
 - Remember to bump the fourth component of `Version` in `DESCRIPTION` before merging a PR into `dev`.
 
