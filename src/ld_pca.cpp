@@ -14,8 +14,14 @@
 //    - incomplete locus (q < |O_l| < n): solve (C_{O_l}^T C_{O_l}) b_l =
 //      C_{O_l}^T g_{O_l} by a q x q Cholesky decomposition cached per
 //      thread by a hash of the missingness bitmask;
-//    - loci with |O_l| <= q or a singular system (reciprocal condition number
-//      below 1e-10) have no estimable residuals (treated as insufficient).
+//    - when C_{O_l} is rank-deficient or nearly so (reciprocal condition
+//      number of C_{O_l}^T C_{O_l} below 1e-10, e.g. a locus not genotyped in
+//      a whole population, with near-hard ancestry proportions as covariates),
+//      the fitted values are still unique: b_l is the minimum-norm solution,
+//      from the pseudo-inverse of C_{O_l}^T C_{O_l} (eigenvalues below 1e-12
+//      of the largest dropped, as lm() drops collinear columns);
+//    - loci with |O_l| <= q have no estimable residuals (treated as
+//      insufficient).
 // 2. For a pair of estimable loci (a, b), compute r^2_S over the individuals
 //    S = O_a \cap O_b genotyped at both loci, with residuals e_{il} = g_{il} -
 //    c_i^T b_l and residual variance weights d_i = 1 for diploids and d_i =
@@ -39,6 +45,7 @@
 #include "ld_bitpacked.h"
 #include <Eigen/Core>
 #include <Eigen/Cholesky>
+#include <Eigen/Eigenvalues>
 #include <cstring>
 
 /******************************************************************************/
@@ -395,8 +402,43 @@ static bool ld_lsq_solvable(const Eigen::LLT<Eigen::MatrixXd>& llt,
   return llt.rcond() >= tol;
 }
 
+/**
+ * @brief Pseudo-inverse of a rank-deficient (or nearly so) subset Gram matrix.
+ *
+ * @details A = C_O^T C_O is symmetric positive semi-definite; its eigenvalues
+ *   below 1e-12 of the largest (directions along which the basis varies by
+ *   less than about 1e-6 of its largest spread over the genotyped
+ *   individuals) are dropped, as lm() drops collinear columns. b = P C_O^T g
+ *   is then the minimum-norm least-squares solution, and C_O b the unique
+ *   least-squares fitted values.
+ *
+ * @return false if the eigendecomposition fails (the locus is then treated
+ *   as not estimable)
+ */
+static bool ld_lsq_pinv(const Eigen::MatrixXd& A,
+                        Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd>& eig,
+                        Eigen::MatrixXd& P) {
+  eig.compute(A);
+  if (eig.info() != Eigen::Success) return false;
+  // (eigenvalues in increasing order)
+  const Eigen::VectorXd& lam = eig.eigenvalues();
+  const Eigen::MatrixXd& V = eig.eigenvectors();
+  const Eigen::Index q = A.rows();
+  const double tol = 1e-12 * lam(q - 1);
+  P.setZero(q, q);
+  for (Eigen::Index k = 0; k < q; k++) {
+    if (lam(k) > tol) {
+      P.noalias() += (V.col(k) / lam(k)) * V.col(k).transpose();
+    }
+  }
+  return true;
+}
+
 // Per-thread scratch buffers and direct-mapped Cholesky cache for solving
-// per-locus regressions on incomplete loci (allocated outside OpenMP).
+// per-locus regressions on incomplete loci (allocated outside OpenMP). The
+// state of a cache slot is 0 (empty), 1 (Cholesky factor), 2 (pseudo-inverse
+// of a rank-deficient system, in cache_pinv, sized only for these slots) or 3
+// (not estimable).
 struct LdLsqSolver {
   std::size_t cache_slots = 16;
   std::vector<uint64_t> mask_buf;
@@ -407,6 +449,8 @@ struct LdLsqSolver {
   std::vector<uint64_t> cache_mask;
   std::vector<unsigned char> cache_state;
   std::vector<Eigen::LLT<Eigen::MatrixXd>> cache_llt;
+  std::vector<Eigen::MatrixXd> cache_pinv;
+  Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> eig;
 
   LdLsqSolver(const LdAdjBasis& B, std::size_t m_hint)
     : cache_slots(ld_lsq_cache_slots(B.q, B.nw, std::max<std::size_t>(1, m_hint))),
@@ -422,7 +466,9 @@ struct LdLsqSolver {
       beta_vec(B.q),
       cache_mask(cache_slots * B.nw, 0),
       cache_state(cache_slots, 0),
-      cache_llt(cache_slots, Eigen::LLT<Eigen::MatrixXd>(B.q)) {}
+      cache_llt(cache_slots, Eigen::LLT<Eigen::MatrixXd>(B.q)),
+      cache_pinv(cache_slots),
+      eig(static_cast<Eigen::Index>(B.q)) {}
 };
 
 /******************************************************************************/
@@ -567,10 +613,18 @@ static void ld_adj_pack_locus(const LdSource& src, std::size_t l_global,
     solver.cache_llt[slot].compute(solver.A);
     const bool ok = ld_lsq_solvable(solver.cache_llt[slot], solver.A, 1e-10,
                                     solver.Linv.data());
-    solver.cache_state[slot] = ok ? 1 : 2;
+    if (ok) {
+      solver.cache_state[slot] = 1;
+    } else {
+      // rank-deficient or ill-conditioned: the pseudo-inverse still gives
+      // the unique least-squares fitted values (see ld_lsq_pinv())
+      const bool ok_pinv =
+        ld_lsq_pinv(solver.A, solver.eig, solver.cache_pinv[slot]);
+      solver.cache_state[slot] = ok_pinv ? 2 : 3;
+    }
   }
 
-  if (solver.cache_state[slot] == 2) {
+  if (solver.cache_state[slot] == 3) {
     std::fill(beta_out, beta_out + q, 0.0);
     var_complete_out = 0.0;
     estimable_out = 0;
@@ -584,7 +638,11 @@ static void ld_adj_pack_locus(const LdSource& src, std::size_t l_global,
   for (std::size_t a = 0; a < q; a++) {
     solver.rhs_vec(a) = solver.rhs1[a] + solver.rhs2[a];
   }
-  solver.beta_vec = solver.cache_llt[slot].solve(solver.rhs_vec);
+  if (solver.cache_state[slot] == 1) {
+    solver.beta_vec = solver.cache_llt[slot].solve(solver.rhs_vec);
+  } else {
+    solver.beta_vec.noalias() = solver.cache_pinv[slot] * solver.rhs_vec;
+  }
   for (std::size_t a = 0; a < q; a++) beta_out[a] = solver.beta_vec(a);
   var_complete_out = 0.0;
   estimable_out = 1;

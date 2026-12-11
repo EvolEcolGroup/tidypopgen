@@ -142,9 +142,13 @@ as \code{.x}, and collinear columns (such as the last column of \code{Q}) are dr
 automatically. With pseudohaploid individuals, weighting their squared
 residuals by \code{1 / 2} in the variance denominator (with r^2 capped at \code{1})
 removes both the 4-fold deflation and the excess-homozygosity bias. Loci
-with no raw genotype variance are still pruned as monomorphic, whereas loci
-whose regression cannot be estimated (too few genotyped individuals, or
-collinear scores among them) follow \code{insufficient}.
+with no raw genotype variance are still pruned as monomorphic. When the
+scores of the individuals genotyped at a locus are collinear (e.g. a locus
+not genotyped in a whole population, with near-hard ancestry proportions
+from a \code{Q} matrix), the collinear directions are dropped from its
+regression, as \code{\link[=lm]{lm()}} does. Loci genotyped in no more individuals than
+the regression has coefficients (an intercept and one per column used)
+cannot be estimated, and follow \code{insufficient}.
 
 Differences from PLINK: all individuals are used (PLINK uses only
 founders); all chromosomes are treated as autosomes (PLINK treats the

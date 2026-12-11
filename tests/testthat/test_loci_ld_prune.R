@@ -542,8 +542,8 @@ test_that("ancestry-adjusted r2 matches lm() and cor() across ploidy", {
       obs <- !is.na(g_mat[, l])
       if (sum(obs) > q) {
         x_obs <- cbind(1, u_cov[obs, , drop = FALSE])
-        fit <- stats::lm.fit(x_obs, g_mat[obs, l])
-        if (fit$rank == q) e_mat[obs, l] <- fit$residuals
+        # (lm.fit() drops collinear columns, as the kernel does)
+        e_mat[obs, l] <- stats::lm.fit(x_obs, g_mat[obs, l])$residuals
       }
     }
     e_mat
@@ -948,8 +948,11 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
     c(TRUE, FALSE)
   )
 
-  # Singular subset Cholesky (q < n_valid < n): 5 observed individuals (> q = 2)
-  # all belong to population 1, making C_{O_l}^T C_{O_l} singular
+  # Rank-deficient subset (q < n_valid < n): the 5 individuals genotyped at
+  # rs1 (> q = 2) all belong to population 1, so that their scores are
+  # collinear with the intercept and C_{O_l}^T C_{O_l} is singular. The
+  # collinear direction is dropped, as lm() does: rs1 is estimable, and its
+  # r2 with rs2 (0.41) is that of lm() + cor()
   sing_gt <- gen_tibble(
     x = cbind(
       c(0, 1, 2, 1, 0, rep(NA, 5)),
@@ -968,15 +971,76 @@ test_that("loci_ld_prune validates pca, n_pca, and unestimable loci", {
     quiet = TRUE
   )
   u_pop <- cbind(c(rep(1, 5), rep(-1, 5)))
-  expect_identical(
-    loci_ld_prune(sing_gt, window_size = 2, step_size = 1, thr_r2 = 0.2,
-                  pca = u_pop, insufficient = "keep", n_cores = 1),
-    c(TRUE, TRUE)
+  lm_resid <- function(geno_mat, cov_mat) {
+    apply(geno_mat, 2, function(g) {
+      obs <- !is.na(g)
+      e <- rep(NA_real_, length(g))
+      x_obs <- cbind(1, cov_mat[obs, , drop = FALSE])
+      e[obs] <- stats::lm.fit(x_obs, g[obs])$residuals
+      e
+    })
+  }
+  e_sing <- lm_resid(show_genotypes(sing_gt), u_pop)
+  r2_sing <- ld_r2_pairs_pca_cpp(
+    .gt_get_fbm(sing_gt), .gt_fbm_rows(sing_gt), .gt_fbm_cols(sing_gt),
+    matrix(1:2, nrow = 2),
+    tidypopgen:::ld_pca_basis(sing_gt$genotypes, pca = u_pop, n_pca = NULL)
   )
-  expect_identical(
-    loci_ld_prune(sing_gt, window_size = 2, step_size = 1, thr_r2 = 0.2,
-                  pca = u_pop, insufficient = "remove", n_cores = 1),
-    c(FALSE, TRUE)
+  expect_true(r2_sing$estimable)
+  expect_equal(r2_sing$r2, stats::cor(e_sing[1:5, 1], e_sing[1:5, 2])^2,
+               tolerance = 1e-6)
+  # (linked: rs1, with the lower MAF, is pruned whatever `insufficient`)
+  for (insuff in c("keep", "remove")) {
+    expect_identical(
+      loci_ld_prune(sing_gt, window_size = 2, step_size = 1, thr_r2 = 0.2,
+                    pca = u_pop, insufficient = insuff, n_cores = 1),
+      c(FALSE, TRUE)
+    )
+  }
+
+  # Near-hard ancestry proportions (as ADMIXTURE writes them, with a floor of
+  # 1e-5) and loci not genotyped in a whole population: the scores of their
+  # genotyped individuals are collinear, and r2 still matches lm() + cor()
+  set.seed(3)
+  pop <- rep(1:3, each = 10)
+  q_hard <- matrix(1e-5, nrow = 30, ncol = 3)
+  q_hard[cbind(1:30, pop)] <- 1 - 2e-5
+  g_hard <- matrix(sample(0:2, 90, replace = TRUE), nrow = 30)
+  # rs2 is rs1 with a few genotypes changed; rs1 and rs3 are not genotyped
+  # in population 3, nor rs2 in population 1
+  g_hard[, 2] <- g_hard[, 1]
+  g_hard[c(2, 15, 24), 2] <- c(0, 2, 1)
+  g_hard[pop == 3, c(1, 3)] <- NA
+  g_hard[pop == 1, 2] <- NA
+  hard_gt <- gen_tibble(
+    x = g_hard,
+    indiv_meta = data.frame(id = paste0("i", 1:30), population = "p"),
+    loci = data.frame(
+      name = paste0("rs", 1:3),
+      chromosome = "1",
+      position = c(1000L, 2000L, 3000L),
+      genetic_dist = 0,
+      allele_ref = "A",
+      allele_alt = "T"
+    ),
+    backingfile = tempfile("hard_q_"),
+    quiet = TRUE
+  )
+  c_hard <- tidypopgen:::ld_pca_basis(hard_gt$genotypes, pca = q_hard,
+                                      n_pca = NULL)
+  e_hard <- lm_resid(g_hard, q_hard[, 1:2])
+  pairs_hard <- rbind(c(1L, 1L, 2L), c(2L, 3L, 3L))
+  r2_hard <- ld_r2_pairs_pca_cpp(
+    .gt_get_fbm(hard_gt), .gt_fbm_rows(hard_gt), .gt_fbm_cols(hard_gt),
+    pairs_hard, c_hard
+  )
+  expect_true(all(r2_hard$estimable))
+  expect_equal(
+    r2_hard$r2,
+    apply(pairs_hard, 2, function(pr) {
+      stats::cor(e_hard[, pr], use = "complete.obs")[1, 2]^2
+    }),
+    tolerance = 1e-6
   )
 
   # grouped_gen_tbl, NA chromosomes, and gt_set_imputed() toggle with pca

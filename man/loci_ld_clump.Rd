@@ -151,8 +151,10 @@ Include only components capturing population structure (not local LD blocks
 or inversions; Price et al. 2008) via \code{n_pca}; collinear columns (e.g. the
 last column of \code{Q}) are dropped automatically. With pseudohaploid
 individuals, their squared residuals are weighted by \code{1 / 2} in the variance
-denominator (with r^2 capped at \code{1}). Loci whose regression cannot be
-estimated follow \code{insufficient} (see \code{\link[=loci_ld_prune]{loci_ld_prune()}}).
+denominator (with r^2 capped at \code{1}). Collinear scores among the
+individuals genotyped at a locus are dropped from its regression, and loci
+genotyped in too few individuals to fit it follow \code{insufficient} (see
+\code{\link[=loci_ld_prune]{loci_ld_prune()}}).
 
 r^2 is computed on genotypes packed as bits (64 individuals per word), as
 in PLINK; each chromosome is packed at once, which takes 3 bits per

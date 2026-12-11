@@ -632,11 +632,10 @@ test_that("loci_ld_clump with pca matches sequential residual clumping", {
   for (l in seq_len(ncol(geno))) {
     obs <- !is.na(geno[, l])
     if (sum(obs) > q) {
+      # (lm.fit() drops collinear columns, as the kernel does)
       fit <- stats::lm.fit(cbind(1, u_mat[obs, , drop = FALSE]), geno[obs, l])
-      if (fit$rank == q) {
-        e_mat[obs, l] <- fit$residuals
-        est[l] <- TRUE
-      }
+      e_mat[obs, l] <- fit$residuals
+      est[l] <- TRUE
     }
   }
 
