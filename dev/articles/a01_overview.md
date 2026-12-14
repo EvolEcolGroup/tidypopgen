@@ -116,12 +116,12 @@ example_gt <- gen_tibble(example_genotypes,
   backingfile = tempfile()
 )
 #> 
-#> gen_tibble saved to /tmp/RtmpIW8k2I/file2e4f134b9861.gt
-#> using FBM RDS: /tmp/RtmpIW8k2I/file2e4f134b9861.rds
-#> with FBM backing file: /tmp/RtmpIW8k2I/file2e4f134b9861.bk
+#> gen_tibble saved to /tmp/RtmpIlIcOl/file2e4c51794000.gt
+#> using FBM RDS: /tmp/RtmpIlIcOl/file2e4c51794000.rds
+#> with FBM backing file: /tmp/RtmpIlIcOl/file2e4c51794000.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpIW8k2I/file2e4f134b9861.gt')
+#> gt_load('/tmp/RtmpIlIcOl/file2e4c51794000.gt')
 ```
 
 We are provided information on where the three files underlying the
@@ -713,12 +713,12 @@ for example, if we want to read a PLINK bed file, we can simply use:
 bed_path_pop_a <- system.file("extdata/pop_a.bed", package = "tidypopgen")
 pop_a_gt <- gen_tibble(bed_path_pop_a, backingfile = tempfile("pop_a_"))
 #> 
-#> gen_tibble saved to /tmp/RtmpIW8k2I/pop_a_2e4f4bc904ab.gt
-#> using FBM RDS: /tmp/RtmpIW8k2I/pop_a_2e4f4bc904ab.rds
-#> with FBM backing file: /tmp/RtmpIW8k2I/pop_a_2e4f4bc904ab.bk
+#> gen_tibble saved to /tmp/RtmpIlIcOl/pop_a_2e4cb060387.gt
+#> using FBM RDS: /tmp/RtmpIlIcOl/pop_a_2e4cb060387.rds
+#> with FBM backing file: /tmp/RtmpIlIcOl/pop_a_2e4cb060387.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpIW8k2I/pop_a_2e4f4bc904ab.gt')
+#> gt_load('/tmp/RtmpIlIcOl/pop_a_2e4cb060387.gt')
 ```
 
 For this vignette, we don’t want to keep files, so we are using again a
@@ -743,7 +743,7 @@ use:
 ``` r
 
 gt_as_plink(example_gt, file = tempfile("new_bed_"))
-#> [1] "/tmp/RtmpIW8k2I/new_bed_2e4f4171267b.bed"
+#> [1] "/tmp/RtmpIlIcOl/new_bed_2e4c10f82de0.bed"
 ```
 
 This will also write a .bim and .fam file and save them together with
@@ -780,21 +780,21 @@ the bed file is stored):
 bed_path_pop_a <- system.file("extdata/pop_a.bed", package = "tidypopgen")
 pop_a_gt <- gen_tibble(bed_path_pop_a, backingfile = tempfile("pop_a_"))
 #> 
-#> gen_tibble saved to /tmp/RtmpIW8k2I/pop_a_2e4f74912460.gt
-#> using FBM RDS: /tmp/RtmpIW8k2I/pop_a_2e4f74912460.rds
-#> with FBM backing file: /tmp/RtmpIW8k2I/pop_a_2e4f74912460.bk
+#> gen_tibble saved to /tmp/RtmpIlIcOl/pop_a_2e4c1dbdd4f8.gt
+#> using FBM RDS: /tmp/RtmpIlIcOl/pop_a_2e4c1dbdd4f8.rds
+#> with FBM backing file: /tmp/RtmpIlIcOl/pop_a_2e4c1dbdd4f8.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpIW8k2I/pop_a_2e4f74912460.gt')
+#> gt_load('/tmp/RtmpIlIcOl/pop_a_2e4c1dbdd4f8.gt')
 bed_path_pop_b <- system.file("extdata/pop_b.bed", package = "tidypopgen")
 pop_b_gt <- gen_tibble(bed_path_pop_b, backingfile = tempfile("pop_b_"))
 #> 
-#> gen_tibble saved to /tmp/RtmpIW8k2I/pop_b_2e4f313fd151.gt
-#> using FBM RDS: /tmp/RtmpIW8k2I/pop_b_2e4f313fd151.rds
-#> with FBM backing file: /tmp/RtmpIW8k2I/pop_b_2e4f313fd151.bk
+#> gen_tibble saved to /tmp/RtmpIlIcOl/pop_b_2e4c1bd81c26.gt
+#> using FBM RDS: /tmp/RtmpIlIcOl/pop_b_2e4c1bd81c26.rds
+#> with FBM backing file: /tmp/RtmpIlIcOl/pop_b_2e4c1bd81c26.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpIW8k2I/pop_b_2e4f313fd151.gt')
+#> gt_load('/tmp/RtmpIlIcOl/pop_b_2e4c1bd81c26.gt')
 ```
 
 And inspect them:
@@ -883,12 +883,12 @@ merged_gt <- rbind(pop_a_gt, pop_b_gt,
 #> ( 5 were flipped to match the reference set)
 #> ( 2 are ambiguous, of which 2 were removed)
 #> 
-#> gen_tibble saved to /tmp/RtmpIW8k2I/gt_merged.gt
-#> using FBM RDS: /tmp/RtmpIW8k2I/gt_merged.rds
-#> with FBM backing file: /tmp/RtmpIW8k2I/gt_merged.bk
+#> gen_tibble saved to /tmp/RtmpIlIcOl/gt_merged.gt
+#> using FBM RDS: /tmp/RtmpIlIcOl/gt_merged.rds
+#> with FBM backing file: /tmp/RtmpIlIcOl/gt_merged.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpIW8k2I/gt_merged.gt')
+#> gt_load('/tmp/RtmpIlIcOl/gt_merged.gt')
 ```
 
 Let’s check the resulting `gen_tibble`:
@@ -966,12 +966,12 @@ Let us start with a dataset that has some missing genotypes:
 bed_file <- system.file("extdata", "example-missing.bed", package = "bigsnpr")
 missing_gt <- gen_tibble(bed_file, backingfile = tempfile("missing_"))
 #> 
-#> gen_tibble saved to /tmp/RtmpIW8k2I/missing_2e4f42ca7237.gt
-#> using FBM RDS: /tmp/RtmpIW8k2I/missing_2e4f42ca7237.rds
-#> with FBM backing file: /tmp/RtmpIW8k2I/missing_2e4f42ca7237.bk
+#> gen_tibble saved to /tmp/RtmpIlIcOl/missing_2e4c6e9905ff.gt
+#> using FBM RDS: /tmp/RtmpIlIcOl/missing_2e4c6e9905ff.rds
+#> with FBM backing file: /tmp/RtmpIlIcOl/missing_2e4c6e9905ff.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpIW8k2I/missing_2e4f42ca7237.gt')
+#> gt_load('/tmp/RtmpIlIcOl/missing_2e4c6e9905ff.gt')
 missing_gt
 #> # A gen_tibble: 500 loci
 #> # A tibble:     200 × 3
@@ -1170,16 +1170,16 @@ So, let us save our file:
 
 gt_file_name <- gt_save(example_gt)
 #> 
-#> gen_tibble saved to /tmp/RtmpIW8k2I/file2e4f134b9861.gt
-#> using FBM RDS: /tmp/RtmpIW8k2I/file2e4f134b9861.rds
-#> with FBM backing file: /tmp/RtmpIW8k2I/file2e4f134b9861.bk
+#> gen_tibble saved to /tmp/RtmpIlIcOl/file2e4c51794000.gt
+#> using FBM RDS: /tmp/RtmpIlIcOl/file2e4c51794000.rds
+#> with FBM backing file: /tmp/RtmpIlIcOl/file2e4c51794000.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpIW8k2I/file2e4f134b9861.gt')
+#> gt_load('/tmp/RtmpIlIcOl/file2e4c51794000.gt')
 gt_file_name
-#> [1] "/tmp/RtmpIW8k2I/file2e4f134b9861.gt" 
-#> [2] "/tmp/RtmpIW8k2I/file2e4f134b9861.rds"
-#> [3] "/tmp/RtmpIW8k2I/file2e4f134b9861.bk"
+#> [1] "/tmp/RtmpIlIcOl/file2e4c51794000.gt" 
+#> [2] "/tmp/RtmpIlIcOl/file2e4c51794000.rds"
+#> [3] "/tmp/RtmpIlIcOl/file2e4c51794000.bk"
 ```
 
 And if we ever need to retrieve the location of the `.bk` and `.rds`
@@ -1188,8 +1188,8 @@ files for a gen_tibble, we can use:
 ``` r
 
 gt_get_file_names(example_gt)
-#> [1] "/tmp/RtmpIW8k2I/file2e4f134b9861.rds"
-#> [2] "/tmp/RtmpIW8k2I/file2e4f134b9861.bk"
+#> [1] "/tmp/RtmpIlIcOl/file2e4c51794000.rds"
+#> [2] "/tmp/RtmpIlIcOl/file2e4c51794000.bk"
 ```
 
 In a later session, we could reload the data with:
@@ -1261,11 +1261,11 @@ new_example_gt <- gt_update_backingfile(new_example_gt,
 )
 #> 
 #> gen_backing files updated, now
-#> using FBM RDS: /tmp/RtmpIW8k2I/file2e4f6faacfc8.rds
-#> with FBM backing file: /tmp/RtmpIW8k2I/file2e4f6faacfc8.bk
+#> using FBM RDS: /tmp/RtmpIlIcOl/file2e4c4140049c.rds
+#> with FBM backing file: /tmp/RtmpIlIcOl/file2e4c4140049c.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpIW8k2I/file2e4f6faacfc8.gt')
+#> gt_load('/tmp/RtmpIlIcOl/file2e4c4140049c.gt')
 ```
 
 And now we can impute without any problems:
@@ -1348,11 +1348,11 @@ the `gen_tibble` object:
 reorder_test_gt <- gt_order_loci(test_gt)
 #> 
 #> gen_backing files updated, now
-#> using FBM RDS: /tmp/RtmpIW8k2I/file2e4f4a02f621_v2.rds
-#> with FBM backing file: /tmp/RtmpIW8k2I/file2e4f4a02f621_v2.bk
+#> using FBM RDS: /tmp/RtmpIlIcOl/file2e4c72082244_v2.rds
+#> with FBM backing file: /tmp/RtmpIlIcOl/file2e4c72082244_v2.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpIW8k2I/file2e4f4a02f621_v2.gt')
+#> gt_load('/tmp/RtmpIlIcOl/file2e4c72082244_v2.gt')
 ```
 
 And we can check that the loci are now ordered:
@@ -1376,11 +1376,11 @@ reorder_test_gt_again <- gt_order_loci(reorder_test_gt,
 )
 #> 
 #> gen_backing files updated, now
-#> using FBM RDS: /tmp/RtmpIW8k2I/file2e4f4a02f621_v3.rds
-#> with FBM backing file: /tmp/RtmpIW8k2I/file2e4f4a02f621_v3.bk
+#> using FBM RDS: /tmp/RtmpIlIcOl/file2e4c72082244_v3.rds
+#> with FBM backing file: /tmp/RtmpIlIcOl/file2e4c72082244_v3.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpIW8k2I/file2e4f4a02f621_v3.gt')
+#> gt_load('/tmp/RtmpIlIcOl/file2e4c72082244_v3.gt')
 ```
 
 And, again, we can check that the loci are ordered with respect to
