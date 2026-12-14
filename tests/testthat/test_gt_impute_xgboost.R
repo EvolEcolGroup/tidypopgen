@@ -185,7 +185,8 @@ test_that("xgboost runs on at most n_cores OpenMP threads by default", {
   # xgboost 3 runs its predictions on OpenMP's default number of threads:
   # during the call, the default is at most n_cores
   RhpcBLASctl::omp_set_num_threads(2)
-  skip_if(RhpcBLASctl::omp_get_max_threads() != 2, "no OpenMP")
+  # (RhpcBLASctl gives NA when built without OpenMP, as on macOS)
+  skip_if(!identical(RhpcBLASctl::omp_get_max_threads(), 2L), "no OpenMP")
   seen <- NULL
   fast_impute <- bigsnpr::snp_fastImpute
   local_mocked_bindings(
