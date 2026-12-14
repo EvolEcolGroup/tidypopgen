@@ -190,6 +190,8 @@
 
 ## Bug fixes
 
+* fix installation for WebAssembly (webR), broken since the faster VCF reader
+  linked libdeflate (the bgzipped files are then read with zlib)
 * `gen_tibble()`: fix genetic distances of `.bim`, `.map` and `.snp` files
   read one unit in the last place off (about 0.03% of an interpolated map);
   they now match those read by PLINK and selscan
