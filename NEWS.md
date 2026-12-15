@@ -195,6 +195,8 @@
 * `gen_tibble()`: fix genetic distances of `.bim`, `.map` and `.snp` files
   read one unit in the last place off (about 0.03% of an interpolated map);
   they now match those read by PLINK and selscan
+* `autoplot()` of `gt_admix` (`type = "cv"`): fix the line with several runs
+  per `k`, which now joins the mean of each `k`
 * `bootstrap_pairwise_pop_sfs()` and `bootstrap_nwise_pop_sfs()`: fix missing
   autosome-only filter so sex chromosomes and mtDNA are left out as in
   `bootstrap_pop_sfs()`
