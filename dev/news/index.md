@@ -376,6 +376,9 @@
   fix genetic distances of `.bim`, `.map` and `.snp` files read one unit
   in the last place off (about 0.03% of an interpolated map); they now
   match those read by PLINK and selscan
+- [`autoplot()`](https://ggplot2.tidyverse.org/reference/autoplot.html)
+  of `gt_admix` (`type = "cv"`): fix the line with several runs per `k`,
+  which now joins the mean of each `k`
 - [`bootstrap_pairwise_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/bootstrap_sfs.md)
   and
   [`bootstrap_nwise_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/bootstrap_sfs.md):

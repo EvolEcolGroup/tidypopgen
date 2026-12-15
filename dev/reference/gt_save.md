@@ -71,13 +71,13 @@ example_gt <- example_gt %>% filter(id != "a")
 # save filtered gen_tibble object
 gt_save(example_gt, file_name = paste0(tempfile(), "_example_filtered"))
 #> 
-#> gen_tibble saved to /tmp/Rtmpd3Xd99/file22cd393db4b6_example_filtered.gt
-#> using FBM RDS: /tmp/Rtmpd3Xd99/file22cd4454429c.rds
-#> with FBM backing file: /tmp/Rtmpd3Xd99/file22cd4454429c.bk
+#> gen_tibble saved to /tmp/RtmpXwmmWG/file22dd3138d5e2_example_filtered.gt
+#> using FBM RDS: /tmp/RtmpXwmmWG/file22dd574a3a8b.rds
+#> with FBM backing file: /tmp/RtmpXwmmWG/file22dd574a3a8b.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/Rtmpd3Xd99/file22cd393db4b6_example_filtered.gt')
-#> [1] "/tmp/Rtmpd3Xd99/file22cd393db4b6_example_filtered.gt"
-#> [2] "/tmp/Rtmpd3Xd99/file22cd4454429c.rds"                
-#> [3] "/tmp/Rtmpd3Xd99/file22cd4454429c.bk"                 
+#> gt_load('/tmp/RtmpXwmmWG/file22dd3138d5e2_example_filtered.gt')
+#> [1] "/tmp/RtmpXwmmWG/file22dd3138d5e2_example_filtered.gt"
+#> [2] "/tmp/RtmpXwmmWG/file22dd574a3a8b.rds"                
+#> [3] "/tmp/RtmpXwmmWG/file22dd574a3a8b.bk"                 
 ```

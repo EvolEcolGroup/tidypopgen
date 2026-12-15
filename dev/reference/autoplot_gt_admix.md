@@ -2,7 +2,9 @@
 
 For `gt_admix`, the following types of plots are available:
 
-- `cv`: the cross-validation error for each value of `k`
+- `cv`: the cross-validation error for each value of `k` (each run is
+  plotted as a point, with a line connecting the mean across runs for
+  each `k`)
 
 - `barplot` a standard barplot of the admixture proportions
 
