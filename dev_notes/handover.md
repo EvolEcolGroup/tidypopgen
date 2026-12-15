@@ -1,8 +1,8 @@
 # tidypopgen: handover
 
-Updated 2026-12-11 (manica01): `dev` is 1.1.0.9028 (with PRs #270-#277,
-#279-#284 merged; #284, ancestry-adjusted LD pruning and clumping, merged on
-11 Dec as `fbc4ecf1`); PR #278 (`sex_check_assign_fix`) is open. 1.1.0 is on
+Updated 2026-12-15 (laptopX1gen14): `dev` is 1.1.0.9029 (with PRs #270-#277,
+#279-#284 and #287 merged; #287, fixes of the r-universe macOS test and
+WebAssembly build, merged on 14 Dec as `ea914456`; r-universe builds all pass); PR #278 (`sex_check_assign_fix`) is open. 1.1.0 is on
 CRAN (27 Nov, tag `v1.1.0`; `main` is the release, #249). Note:
 `package_split.md`, `test_times_2026-11.md` and `article_timings/` remain
 only on `split_plan`. For the next session: read this and `summary.md`
@@ -14,12 +14,12 @@ listed in `README.md`.
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
 | `sex_check_assign_fix` | Extended `indiv_sex_check()` coherence diagnostics + new `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests) | `dev` | yes | open (#278) |
-| `fix_admix_cv_plot` | Local work in main checkout `~/git/tidypopgen` | `dev` | check | no |
+| `fix_admix_cv_plot` | `autoplot.gt_admix(type = "cv")` line across several runs per k (`e18c32d9`, laptopX1gen14 only) | `dev` at `0fb00230` | no | no |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
 
-(Merged on 11 Dec: `admix_prune` #284 (`fbc4ecf1`; remote branch deleted). Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
+(Merged on 14 Dec: `fix_macos_wasm` #287 (`ea914456`; remote branch deleted). Merged on 11 Dec: `admix_prune` #284 (`fbc4ecf1`; remote branch deleted). Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
 `pca_pseudohaploid_diag` #272, `speed_pcadapt_tail` #273, `speed_by_locus` #274,
 `speed_autosome_filter` #275, `speed_windows_tajima` #276,
 `sex_chromosomes_phase2` #277.

@@ -1,7 +1,7 @@
 # tidypopgen: summary
 
-Updated 2026-12-11 (manica01: `dev` is 1.1.0.9028 with PRs #270-#277 and
-#279-#284 merged; PR #278 open). One
+Updated 2026-12-15 (laptopX1gen14: `dev` is 1.1.0.9029 with PRs #270-#277,
+#279-#284 and #287 merged; PR #278 open). One
 section: the package's issue in dramanica/claude_jobs, with the single list
 of its tasks. Its first paragraph, status and next steps are copied into the
 issue (`scripts/sync_issue.py`).
@@ -10,7 +10,7 @@ issue (`scripts/sync_issue.py`).
 
 Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning, including ancestry-adjusted LD and pseudohaploids), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
 
-**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9028 after merging PRs #270–#277 and #279–#284, the last being #284 (11 Dec, `fbc4ecf1`): ancestry-adjusted `loci_ld_prune()` and `loci_ld_clump()` via `pca` and `n_pca`, with missing data and pseudohaploids, 15.6x faster and 12x lower RSS than `PCAone` on 8 P-cores of `manica01`, after two rounds of review fixes (Claude, then CodeRabbit and Evie). PR #278 (`sex_check_assign_fix`) is open. Handover: `dev_notes/handover.md`.
+**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9029 after merging PRs #270–#277, #279–#284 and #287; #284 (11 Dec, `fbc4ecf1`): ancestry-adjusted `loci_ld_prune()` and `loci_ld_clump()` via `pca` and `n_pca`, with missing data and pseudohaploids, 15.6x faster and 12x lower RSS than `PCAone` on 8 P-cores of `manica01`, after two rounds of review fixes (Claude, then CodeRabbit and Evie). #287 (14 Dec) fixed the r-universe macOS test and WebAssembly build; all r-universe builds pass. PR #278 (`sex_check_assign_fix`) is open. Handover: `dev_notes/handover.md`.
 
 Ancestry-adjusted LD pruning and clumping (10–11 Dec, PR #284, merged 11 Dec,
 `ld_pca.md`, `code_review_2026-12_admix_prune.md`): `loci_ld_prune()` and

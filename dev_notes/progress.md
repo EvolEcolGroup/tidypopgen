@@ -4,6 +4,12 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-15 (laptopX1gen14): r-universe macOS and WebAssembly failures fixed (#287)
+
+- **Done (Andrea reported failures on r-universe, run 48817891449, `dev` at `b8a594ea`):** PR #287 squash-merged into `dev` as `ea914456` (1.1.0.9029) after all CI passed. macOS (4 builds): `test_gt_impute_xgboost.R` OpenMP test failed because `RhpcBLASctl::omp_get_max_threads()` is `NA` without OpenMP and `skip_if(NA)` does not skip; guard now `skip_if(!identical(..., 2L))`. WebAssembly: installation failed since #281 (the cross-compile linked the host's x86_64 `libdeflate.a`); `src/Makevars` gives `-lz` when `$(CXX)` is `emcc`/`em++`, and `line_reader.h` replaces the four libdeflate calls by zlib under `__EMSCRIPTEN__`.
+- **Checks:** a copy built with `-D__EMSCRIPTEN__` and no libdeflate passed the gen_tibble, VCF and PLINK tests (1,451, BGZF included); r-universe rebuilt `ea914456` on 14 Dec: all 14 builds pass, Wasm included.
+- **Notes changed:** `handover.md`, `summary.md`.
+
 ## 2026-12-11 (manica01): clean-up after #284 and #285
 
 - **Done (Andrea: "clean up and check out dev, then wrap up"):** notes PR #285 merged (`25faf594`) after its CI passed; remote branches `admix_prune` and `notes_pr284_merged` deleted; local branches `grouping`, `pca_missing` and `pseudohaploid_all_loci` deleted (PRs #235, #231, #279 merged; no local commit beyond their PR heads); `~/git/tidypopgen` on `dev`, up to date (3 old stashes kept).
