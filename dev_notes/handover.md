@@ -14,7 +14,7 @@ listed in `README.md`.
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
 | `sex_check_assign_fix` | Extended `indiv_sex_check()` coherence diagnostics + new `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests) | `dev` | yes | open (#278) |
-| `fix_admix_cv_plot` | `autoplot.gt_admix(type = "cv")` line across several runs per k (`e18c32d9`, laptopX1gen14 only) | `dev` at `0fb00230` | no | no |
+| `fix_admix_cv_plot` | `autoplot.gt_admix(type = "cv")`: line through the mean of each k with several runs (1.1.0.9030) | `dev` at `ea914456` | yes | open (#289) |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
