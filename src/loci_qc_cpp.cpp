@@ -7,6 +7,8 @@
 // defined in hwe.cpp
 double SNPHWE2(int32_t obs_hets, int32_t obs_hom1, int32_t obs_hom2,
                uint32_t midp);
+double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
+                int32_t m0, int32_t m2, uint32_t midp);
 std::vector<uint64_t> genotype_count_lut(const FBMByteAcc& acc);
 
 /******************************************************************************/
@@ -132,6 +134,184 @@ List loci_qc_cpp(Environment BM,
   return List::create(_["maf"] = maf,
                       _["missingness"] = missingness,
                       _["hwe_p"] = hwe_p);
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Class-aware single-pass statistics for qc_report_loci().
+ *
+ * @details Computes sex-aware maf, missingness, hwe_p (SNPHWE2 on autosome/PAR,
+ *   Graffelman & Weir SNPHWE_X on X/Z, NA on Y/W/MT), and n_het_haploid
+ *   (heterozygous calls in hemizygous individuals: heterogametic X/Z,
+ *   heterogametic Y/W, and all MT) in a single pass per chromosome class.
+ *   Also returns n_hwe_groups per locus (number of groups with >= 1 eligible
+ *   individual tested for HWE) for exact Bonferroni correction in grouped QC.
+ */
+// [[Rcpp::export]]
+List loci_qc_classes_cpp(Environment BM,
+                         const IntegerVector& rowInd,
+                         const IntegerVector& colInd,
+                         const IntegerVector& groupIds,
+                         int ngroups,
+                         const IntegerVector& locusClass,
+                         const IntegerMatrix& indivMode,
+                         bool hwe,
+                         uint32_t midp,
+                         int ncores,
+                         int block_size = 100000) {
+  FBMByteAcc acc(BM, rowInd, colInd);
+
+  size_t n = acc.nrow();
+  size_t m = acc.ncol();
+  if (!acc.has_int_codes(2)) {
+    stop("loci_qc_classes_cpp requires genotypes coded as 0, 1, 2 or missing");
+  }
+  if (static_cast<size_t>(indivMode.nrow()) != n || indivMode.ncol() < 4) {
+    stop("indivMode must have nrow == length(rowInd) and 4 columns");
+  }
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  std::vector<std::vector<size_t>> class_loci =
+    partition_loci_by_class(locusClass, m, 4);
+
+  NumericVector maf(m, NA_REAL);
+  NumericVector missingness(m, R_NaN);
+  NumericVector hwe_p(m, NA_REAL);
+  IntegerVector n_het_haploid(m, 0);
+  IntegerVector n_hwe_groups(m, 0);
+
+  double* p_maf = maf.begin();
+  double* p_miss = missingness.begin();
+  double* p_hwe = hwe_p.begin();
+  int* p_hh = n_het_haploid.begin();
+  int* p_ng = n_hwe_groups.begin();
+
+  std::vector<uint64_t> lut = genotype_count_lut(acc);
+  size_t run_cap = max_run_length<4>(lut);
+  const std::vector<size_t>& all_rows = acc.rows();
+  const size_t n_grp = static_cast<size_t>(ngroups);
+
+  // Per-class single pass:
+  // sub-classes of active individuals (mode != 0) per class:
+  //   0 = normal diploid (+2)
+  //   1 = hemizygous 0/2 (-2)
+  //   2 = pseudohaploid 0/2 (-1)
+  //   3 = true haploid 0/1 (+1)
+  for (size_t c = 0; c < 4; c++) {
+    const std::vector<size_t>& loci = class_loci[c];
+    if (loci.empty()) continue;
+
+    // map active individuals into compact sub-classes for this chromosome class
+    std::vector<int> sub_modes; // distinct mode values among active rows
+    std::vector<size_t> active_rows, active_grp, active_sub;
+    std::vector<size_t> grp_elig(n_grp, 0);
+    size_t n_elig = 0;
+    active_rows.reserve(n);
+    active_grp.reserve(n);
+    active_sub.reserve(n);
+
+    for (size_t i = 0; i < n; i++) {
+      int mode = indivMode(i, c);
+      if (mode == 0) continue;
+      size_t sub = sub_modes.size();
+      for (size_t k = 0; k < sub_modes.size(); k++) {
+        if (sub_modes[k] == mode) {
+          sub = k;
+          break;
+        }
+      }
+      if (sub == sub_modes.size()) sub_modes.push_back(mode);
+      active_rows.push_back(all_rows[i]);
+      active_grp.push_back(group_ids[i]);
+      active_sub.push_back(sub);
+      grp_elig[group_ids[i]]++;
+      n_elig++;
+    }
+    if (n_elig == 0) continue;
+
+    size_t n_sub = sub_modes.size();
+    std::vector<size_t> count_ids(active_rows.size());
+    for (size_t k = 0; k < active_rows.size(); k++) {
+      count_ids[k] = active_grp[k] * n_sub + active_sub[k];
+    }
+
+    int tested_groups = 0;
+    for (size_t g = 0; g < n_grp; g++) {
+      if (grp_elig[g] > 0) tested_groups++;
+    }
+
+    GroupedRows grouped(active_rows, count_ids,
+                        std::vector<size_t>(active_rows.size(), 0), run_cap);
+    const bool do_hwe = hwe && (c == 0 || c == 1) && (tested_groups > 0);
+    const double inv_elig = 1.0 / static_cast<double>(n_elig);
+
+    lut_sums_indexed<4>(
+      acc, loci, grouped, lut, n_grp * n_sub, ncores, block_size,
+      [&](size_t j, const uint64_t* tot) {
+        double n_alt = 0.0, n_valid = 0.0;
+        uint64_t n_miss = 0;
+        uint64_t n_hh = 0;
+        double min_p = R_PosInf;
+
+        for (size_t g = 0; g < n_grp; g++) {
+          uint64_t f0 = 0, f1 = 0, f2 = 0;
+          uint64_t m0 = 0, m2 = 0;
+          for (size_t s = 0; s < n_sub; s++) {
+            const uint64_t* cnt = tot + 4 * (g * n_sub + s);
+            int mode = sub_modes[s];
+            if (mode > 0) {
+              // normal diploid (+2) or true haploid (+1)
+              n_alt += static_cast<double>(cnt[1] + 2 * cnt[2]);
+              n_valid += static_cast<double>(cnt[0] + cnt[1] + cnt[2]) * mode;
+              n_miss += cnt[3];
+              f0 += cnt[0];
+              f1 += cnt[1];
+              f2 += cnt[2];
+            } else if (mode == -1) {
+              // pseudohaploid 0/2
+              n_alt += static_cast<double>(cnt[1] + 2 * cnt[2]) * 0.5;
+              n_valid += static_cast<double>(cnt[0] + cnt[1] + cnt[2]);
+              n_miss += cnt[3];
+            } else {
+              // hemizygous 0/2 (mode <= -2): dosage 1 is het-haploid -> missing
+              n_alt += static_cast<double>(cnt[2]);
+              n_valid += static_cast<double>(cnt[0] + cnt[2]);
+              n_miss += cnt[3] + cnt[1];
+              n_hh += cnt[1];
+              m0 += cnt[0];
+              m2 += cnt[2];
+            }
+          }
+          if (do_hwe && grp_elig[g] > 0) {
+            double gp = (c == 0)
+              ? SNPHWE2(static_cast<int32_t>(f1),
+                        static_cast<int32_t>(f0),
+                        static_cast<int32_t>(f2), midp)
+              : SNPHWE_X(static_cast<int32_t>(f0),
+                         static_cast<int32_t>(f1),
+                         static_cast<int32_t>(f2),
+                         static_cast<int32_t>(m0),
+                         static_cast<int32_t>(m2), midp);
+            if (gp < min_p) min_p = gp;
+          }
+        }
+        double freq = (n_valid > 0.0) ? n_alt / n_valid : NA_REAL;
+        if (!ISNAN(freq) && freq > 0.5) freq = 1.0 - freq;
+        p_maf[j] = freq;
+        p_miss[j] = static_cast<double>(n_miss) * inv_elig;
+        p_hh[j] = static_cast<int>(n_hh);
+        if (do_hwe) {
+          p_hwe[j] = min_p;
+          p_ng[j] = tested_groups;
+        }
+      });
+  }
+
+  return List::create(_["maf"] = maf,
+                      _["missingness"] = missingness,
+                      _["hwe_p"] = hwe_p,
+                      _["n_het_haploid"] = n_het_haploid,
+                      _["n_hwe_groups"] = n_hwe_groups);
 }
 
 /******************************************************************************/

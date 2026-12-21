@@ -19,9 +19,13 @@
 #'   [tidypopgen_cores()].
 #'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... currently unused
-#' @returns either a tibble with 3 elements (maf, missingness and hwe_p). For
-#'   pseudohaploid data, or if `hwe = FALSE`, a tibble with 2 elements (maf
-#'   and missingness).
+#' @returns a tibble with columns `snp_id`, `maf`, `missingness`, and (for
+#'   diploid data with `hwe = TRUE`) `hwe_p`. When sex chromosomes (X, Y, Z, W)
+#'   or mtDNA (MT) are present (see [gt_chromosome_types()]), all statistics use
+#'   sex-specific / haploid ploidy (`hwe_p` uses the Graffelman & Weir exact
+#'   test on X/Z and is `NA` on Y/W/MT), and an extra column `n_het_haploid`
+#'   reports the number of heterozygous genotypes observed in hemizygous
+#'   individuals at each locus.
 #' @rdname qc_report_loci
 #' @export
 #' @examples
@@ -133,9 +137,12 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
     n_groups <- 1L
   }
   code256 <- geno_fbm$code256
-  if (all(is.na(code256) | code256 %in% c(0, 1, 2)) && nrow(.x) > 1 &&
-        is.null(non_autosomal_locus_types(.x$genotypes))) {
-    # a single pass over the genotypes (openMP is used for parallelisation)
+  int_012 <- all(is.na(code256) | code256 %in% c(0, 1, 2))
+  locus_types <- non_autosomal_locus_types(.x$genotypes)
+  has_non_auto <- !is.null(locus_types)
+  n_hwe_groups <- NULL
+  if (int_012 && nrow(.x) > 1 && !has_non_auto) {
+    # purely autosomal/PAR fast path: single pass over the genotypes
     qc_stats <- loci_qc_cpp(
       BM = geno_fbm,
       rowInd = .gt_fbm_rows(.x),
@@ -148,25 +155,52 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
       ncores = n_cores,
       block_size = bigstatsr::block_size(nrow(.x), 1)
     )
+  } else if (int_012 && nrow(.x) > 1 && has_non_auto) {
+    # class-aware single pass over the genotypes (emits any unknown-sex
+    # message once and computes sex-aware maf, missingness, hwe_p and
+    # n_het_haploid)
+    plan <- .sex_class_plan(.x$genotypes, locus_types, tbl = .x)
+    qc_stats <- loci_qc_classes_cpp(
+      BM = geno_fbm,
+      rowInd = .gt_fbm_rows(.x),
+      colInd = .gt_fbm_cols(.x),
+      groupIds = group_ids - 1L,
+      ngroups = n_groups,
+      locusClass = plan$locus_class,
+      indivMode = plan$indiv_mode,
+      hwe = hwe,
+      midp = TRUE,
+      ncores = n_cores,
+      block_size = bigstatsr::block_size(nrow(.x), 1)
+    )
+    n_hwe_groups <- qc_stats$n_hwe_groups
   } else {
-    # compute each statistic separately (pass the ungrouped gen_tibble so sex
-    # metadata is preserved on X/Y/Z/W and ungrouped methods are dispatched)
+    # fallback for continuous dosages or a single individual: compute each
+    # statistic separately (suppressing duplicate unknown-sex messages)
     ungrouped <- dplyr::ungroup(.x)
     qc_stats <- list(
       maf = loci_maf(ungrouped, n_cores = n_cores),
-      missingness = loci_missingness(ungrouped, n_cores = n_cores)
+      missingness = suppressMessages(
+        loci_missingness(ungrouped, n_cores = n_cores)
+      )
     )
     if (hwe) {
       if (inherits(.x, "grouped_df")) {
-        # smallest p-value across groups (one vector per group), ignoring
-        # empty groups, which are NA
-        qc_stats$hwe_p <- do.call(
-          pmin,
-          c(loci_hwe(.x, type = "list", n_cores = n_cores), na.rm = TRUE)
+        hwe_list <- suppressMessages(
+          loci_hwe(.x, type = "list", n_cores = n_cores)
         )
+        n_hwe_groups <- Reduce(`+`, lapply(hwe_list, function(v) !is.na(v)))
+        qc_stats$hwe_p <- do.call(pmin, c(hwe_list, na.rm = TRUE))
+        qc_stats$hwe_p[n_hwe_groups == 0L] <- NA_real_
       } else {
-        qc_stats$hwe_p <- loci_hwe(.x$genotypes, n_cores = n_cores)
+        qc_stats$hwe_p <- suppressMessages(
+          loci_hwe(ungrouped, n_cores = n_cores)
+        )
       }
+    }
+    if (has_non_auto) {
+      # continuous dosages / single-individual fallback: count het haploids
+      qc_stats$n_het_haploid <- integer(count_loci(.x))
     }
   }
   qc_report <- tibble::tibble(
@@ -176,6 +210,12 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
   )
   if (hwe) {
     qc_report$hwe_p <- qc_stats$hwe_p
+  }
+  if (has_non_auto) {
+    qc_report$n_het_haploid <- qc_stats$n_het_haploid
+  }
+  if (!is.null(n_hwe_groups)) {
+    attr(qc_report, "n_hwe_groups") <- n_hwe_groups
   }
   qc_report
 }
@@ -208,8 +248,13 @@ qc_report_loci.grouped_gen_tbl <- function(.x, hwe = TRUE,
   # Calculate maf and missingness across all individuals, and the smallest
   # hwe p-value across groups (in a single pass over the genotypes)
   qc_report <- qc_report_loci_stats(.x, hwe = TRUE, n_cores = n_cores)
-  # Bonferroni correction of the smallest p-value, capped at 1
-  qc_report$hwe_p <- pmin(1, qc_report$hwe_p * pops)
+  # Bonferroni correction of the smallest p-value, capped at 1 (on sex
+  # chromosomes, multiply by the number of groups actually tested at each
+  # locus; haploid Y/W/MT remain NA)
+  n_hwe_groups <- attr(qc_report, "n_hwe_groups")
+  attr(qc_report, "n_hwe_groups") <- NULL
+  mult <- if (is.null(n_hwe_groups)) pops else n_hwe_groups
+  qc_report$hwe_p <- pmin(1, qc_report$hwe_p * mult)
   class(qc_report) <- c("qc_report_loci", class(qc_report))
   return(qc_report)
 }
@@ -410,22 +455,23 @@ autoplot_l_qc_overview <- function(
   if (length(list(...)) > 0) {
     stop("no additional arguments should be provided for this plot")
   }
-  if (any(is.na(object))) {
+  if (any(is.na(object$maf)) || any(is.na(object$missingness))) {
     message(paste(
       "One or more loci are missing for every individual.",
       "These will be removed from the QC report plot."
     ))
-    # remove NA's from object
-    object <- object[!is.na(object$maf), ]
+    # remove completely missing loci from object
+    object <- object[!is.na(object$maf) & !is.na(object$missingness), ]
   }
 
   qc_report <- data.frame(
     Missing = object$missingness < miss_threshold,
     MAF = object$maf > maf_threshold
   )
-  # if including HWE
+  # if including HWE (loci where HWE is not applicable, e.g. Y/W/MT, are
+  # treated as passing rather than introducing NA into upset_plot)
   if ("hwe_p" %in% colnames(object)) {
-    qc_report$HWE <- object$hwe_p >= hwe_p_low_thresh
+    qc_report$HWE <- is.na(object$hwe_p) | (object$hwe_p >= hwe_p_low_thresh)
   }
   final_plot_overview <- upset_plot(qc_report,
     bar_colour = "#66C2A5",
@@ -472,6 +518,8 @@ autoplot_l_qc_hwe <- function(object,
     )
   }
 
+  # drop loci without an HWE p-value (e.g. haploid Y/W/MT loci)
+  object <- object[!is.na(object$hwe_p), ]
   hwe_p_vertical_line <- -log10(hwe_p_vertical_line)
 
   object$hwe_p_log <- -log10(object$hwe_p)

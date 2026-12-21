@@ -84,3 +84,106 @@ IntegerMatrix gt_ind_hetero(Environment BM,
 }
 
 /******************************************************************************/
+
+/**
+ * @brief Sex-aware per-individual missingness counts and eligible locus counts.
+ *
+ * @details Partitions loci by chromosome class (0 = autosome/PAR, 1 = X/Z,
+ *   2 = Y/W, 3 = MT). For each class c:
+ *   - indivMode(i, c) == 0: individual i is excluded on class c (contributes
+ *     neither to n_missing nor to n_eligible).
+ *   - indivMode(i, c) > 0 or -1: normal/pseudohaploid (NA counts as missing).
+ *   - indivMode(i, c) <= -2: hemizygous coded 0 / (-mode) (NA and heterozygous
+ *     calls 0 < x < -mode count as missing).
+ *   Reuses the 4-column unrolled OpenMP LUT kernel of gt_ind_counts.h.
+ * @return a 2 x n integer matrix: row 1 = n_missing, row 2 = n_eligible
+ */
+// [[Rcpp::export]]
+IntegerMatrix gt_ind_missingness_classes_cpp(Environment BM,
+                                             const IntegerVector& rowInd,
+                                             const IntegerVector& colInd,
+                                             const IntegerVector& locusClass,
+                                             const IntegerMatrix& indivMode,
+                                             int ncores,
+                                             double block_size) {
+  const std::size_t n = static_cast<std::size_t>(rowInd.size());
+  const std::size_t m = static_cast<std::size_t>(colInd.size());
+  if (static_cast<std::size_t>(indivMode.nrow()) != n || indivMode.ncol() < 4) {
+    Rcpp::stop("indivMode must have nrow == length(rowInd) and 4 columns");
+  }
+  if (m == 0) {
+    Rcpp::stop("There are no loci.");
+  }
+
+  NumericVector code256 = BM["code256"];
+  std::vector<std::vector<std::size_t>> class_loci =
+    partition_loci_by_class(locusClass, m, 4);
+
+  IntegerMatrix out(2, n); // row 0: n_missing, row 1: n_eligible
+  std::fill(out.begin(), out.end(), 0);
+
+  for (std::size_t c = 0; c < 4; c++) {
+    const std::vector<std::size_t>& loci = class_loci[c];
+    if (loci.empty()) continue;
+
+    // collect distinct modes in this class to build compact per-mode LUTs
+    std::vector<int> modes;
+    std::vector<std::size_t> row_class(n, 0);
+    bool any_active = false;
+    for (std::size_t i = 0; i < n; i++) {
+      int mode = indivMode(i, c);
+      if (mode != 0) {
+        out(1, i) += static_cast<int>(loci.size());
+        any_active = true;
+      }
+      // collapse all normal modes (> 0 or -1) into a single sentinel 1
+      int key = (mode == 0) ? 0 : ((mode <= -2) ? mode : 1);
+      std::size_t idx = modes.size();
+      for (std::size_t k = 0; k < modes.size(); k++) {
+        if (modes[k] == key) {
+          idx = k;
+          break;
+        }
+      }
+      if (idx == modes.size()) modes.push_back(key);
+      row_class[i] = idx * 256;
+    }
+    if (!any_active) continue;
+
+    std::vector<uint64_t> lut(256 * modes.size(), 0);
+    for (std::size_t k = 0; k < modes.size(); k++) {
+      int key = modes[k];
+      if (key == 0) continue; // excluded: increment (0, 0)
+      double hemi_ploidy = (key <= -2) ? static_cast<double>(-key) : 0.0;
+      for (int b = 0; b < 256; b++) {
+        double x = code256[b];
+        bool valid = x > -1;
+        bool is_miss = !valid || (hemi_ploidy > 0.0 && is_het_dosage(x, hemi_ploidy));
+        lut[256 * k + b] = gt_pack_het_na(false, is_miss);
+      }
+    }
+
+    // build 1-based FBM column indices for this class
+    IntegerVector col_c(loci.size());
+    for (std::size_t j = 0; j < loci.size(); j++) {
+      col_c[j] = colInd[loci[j]];
+    }
+    std::size_t n_loci_c = loci.size();
+    std::size_t block = 1;
+    if (block_size >= static_cast<double>(n_loci_c)) {
+      block = std::max<std::size_t>(n_loci_c, 1);
+    } else if (block_size > 1) {
+      block = static_cast<std::size_t>(block_size);
+    }
+    IntegerMatrix res_c = gt_ind_het_na_counts(
+      BM, rowInd, col_c, lut, row_class, ncores, block
+    );
+    for (std::size_t i = 0; i < n; i++) {
+      out(0, i) += res_c(1, i);
+    }
+  }
+
+  return out;
+}
+
+/******************************************************************************/

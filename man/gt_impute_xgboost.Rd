@@ -53,6 +53,13 @@ objects based on local XGBoost models.
 This function is a wrapper around \code{\link[bigsnpr:snp_fastImpute]{bigsnpr::snp_fastImpute()}}. The error
 rates from the xgboost, if appended, can be retrieved with
 \code{attr(x$genotypes, "imputed_errors")} where \code{x} is the \code{gen_tibble}.
+
+When sex chromosomes (X, Y, Z, W) or mtDNA (MT) are present (see
+\code{\link[=gt_chromosome_types]{gt_chromosome_types()}}), pseudo-autosomal regions are separated from
+non-PAR X/Z when fitting local models, homogametic Y/W and unknown-sex
+X/Y/Z/W cells are left \code{NA}, and any imputed heterozygotes on hemizygous
+cells (heterogametic X/Z and Y/W, and all MT) are resolved to the modal
+homozygote from sex-aware observed allele frequencies.
 }
 \examples{
 \dontshow{if (rlang::is_installed(c("xgboost", "RhpcBLASctl", "data.table"))) withAutoprint(\{ # examplesIf}

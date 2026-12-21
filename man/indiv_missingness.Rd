@@ -7,11 +7,19 @@
 \alias{indiv_missingness.vctrs_bigSNP}
 \title{Estimate individual missingness}
 \usage{
-indiv_missingness(.x, as_counts, block_size, n_cores = tidypopgen_cores(), ...)
+indiv_missingness(
+  .x,
+  as_counts,
+  sex_chromosomes,
+  block_size,
+  n_cores = tidypopgen_cores(),
+  ...
+)
 
 \method{indiv_missingness}{tbl_df}(
   .x,
   as_counts = FALSE,
+  sex_chromosomes = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
   n_cores = tidypopgen_cores(),
   ...
@@ -20,6 +28,7 @@ indiv_missingness(.x, as_counts, block_size, n_cores = tidypopgen_cores(), ...)
 \method{indiv_missingness}{grouped_gen_tbl}(
   .x,
   as_counts = FALSE,
+  sex_chromosomes = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
   n_cores = tidypopgen_cores(),
   ...
@@ -28,18 +37,22 @@ indiv_missingness(.x, as_counts, block_size, n_cores = tidypopgen_cores(), ...)
 \method{indiv_missingness}{vctrs_bigSNP}(
   .x,
   as_counts = FALSE,
+  sex_chromosomes = FALSE,
   block_size = bigstatsr::block_size(length(.x), 1),
   n_cores = tidypopgen_cores(),
   ...
 )
 }
 \arguments{
-\item{.x}{a vector of class \code{vctrs_bigSNP} (usually the \code{genotype} column of
-a \code{\link{gen_tibble}} object), or a \code{\link{gen_tibble}} (grouped or not).}
+\item{.x}{a vector of class \code{vctrs_bigSNP} (usually the \code{genotypes} column
+of a \code{\link{gen_tibble}} object), or a \code{\link{gen_tibble}} (grouped or not).}
 
-\item{as_counts}{boolean defining whether the count of NAs (rather than the
-rate) should be returned. It defaults to FALSE (i.e. rates are returned by
-default).}
+\item{as_counts}{boolean defining whether the count of missing genotypes
+(rather than the proportion) should be returned. Defaults to \code{FALSE}.}
+
+\item{sex_chromosomes}{boolean defining whether sex chromosomes (X, Y, Z, W)
+and mtDNA (MT) should be included using sex-specific eligibility rules
+(see Details). Defaults to \code{FALSE} (autosomal and PAR loci only).}
 
 \item{block_size}{number of loci in each block of the computation (user
 interrupts are checked between blocks). It is rounded down to a
@@ -52,14 +65,40 @@ multiple of 4 loci per thread, with at least 4 loci per thread.}
 \item{...}{currently unused.}
 }
 \value{
-a vector of missingness, one per individuals in the
-\code{\link{gen_tibble}}
+a vector of missingness, one value per individual in the
+\code{\link{gen_tibble}}.
 }
 \description{
-Estimate missingness for each individual (i.e. the frequency of missing
-genotypes in an individual).
+Estimate missingness for each individual (i.e. the proportion or count of
+missing genotypes in an individual).
 }
 \details{
+By default (\code{sex_chromosomes = FALSE}), only autosomal loci and
+pseudo-autosomal regions (PAR) are used, leaving out sex chromosomes (X, Y,
+Z, W) and mtDNA (MT) with a message (see \code{\link[=gt_chromosome_types]{gt_chromosome_types()}}). This
+matches \code{\link[=qc_report_indiv]{qc_report_indiv()}} and ensures individuals of different sexes are
+compared on the same set of diploid loci.
+
+When \code{sex_chromosomes = TRUE}, sex chromosomes and mtDNA are included using
+sex-specific eligibility:
+\itemize{
+\item Homogametic individuals (females in XY, males in ZW) are evaluated on
+autosomes, PAR, X/Z and MT, and excluded from Y/W (so absent Y/W calls do
+not inflate their missingness).
+\item Heterogametic individuals (males in XY, females in ZW) are evaluated on
+all chromosome classes; heterozygous genotypes on hemizygous chromosomes
+(X/Z, Y/W and MT) are counted as missing.
+\item Individuals with unknown \code{sex} (or when \code{indiv_missingness()} is called
+on a bare \code{genotypes} column without \code{sex}) are excluded from X, Y, Z and
+W (with a message) and evaluated on autosomes, PAR and MT only.
+\item On MT, heterozygous genotypes are counted as missing for all individuals.
+\item Individuals with zero eligible loci receive \code{NaN} when \code{as_counts = FALSE}
+and \code{0} when \code{as_counts = TRUE}.
+}
+
+With \code{sex_chromosomes = TRUE}, results are equivalent to PLINK's
+\code{--missing} combined with \code{--set-hh-missing} for known-sex individuals.
+
 On a grouped \code{\link{gen_tibble}}, missingness is computed for all the
 individuals in a single pass over the genotypes (it does not depend on the
 groups), and returned in the order of the rows. Within a grouped

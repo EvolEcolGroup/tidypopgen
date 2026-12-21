@@ -7,6 +7,13 @@
 #' rates from the xgboost, if appended, can be retrieved with
 #' `attr(x$genotypes, "imputed_errors")` where `x` is the `gen_tibble`.
 #'
+#' When sex chromosomes (X, Y, Z, W) or mtDNA (MT) are present (see
+#' [gt_chromosome_types()]), pseudo-autosomal regions are separated from
+#' non-PAR X/Z when fitting local models, homogametic Y/W and unknown-sex
+#' X/Y/Z/W cells are left `NA`, and any imputed heterozygotes on hemizygous
+#' cells (heterogametic X/Z and Y/W, and all MT) are resolved to the modal
+#' homozygote from sex-aware observed allele frequencies.
+#'
 #' @param x a [gen_tibble] with missing data
 #' @param alpha Type-I error for testing correlations. Default is `1e-4`.
 #' @param size Number of neighbour SNPs to be possibly included in the model
@@ -117,11 +124,29 @@ gt_impute_xgboost <- function(
     }
   }
 
+  # detect non-autosomal loci before imputing (O(levels) fast path for
+  # purely autosomal data)
+  locus_types <- non_autosomal_locus_types(x$genotypes)
+  plan <- if (!is.null(locus_types)) {
+    .sex_class_plan(x$genotypes, locus_types, tbl = x)
+  } else {
+    NULL
+  }
+
   # the chromosomes need to be in the order of the columns of the FBM, which
-  # is not necessarily the order of the loci table
+  # is not necessarily the order of the loci table; when PAR loci share a
+  # chromosome name with X/Z, give PAR a distinct integer code so local models
+  # do not mix PAR and non-PAR loci
   infos_chr <- integer(count_loci(x))
-  infos_chr[show_loci(x)$big_index] <-
-    cast_chromosome_to_int(show_loci(x)$chromosome)
+  chr_int <- cast_chromosome_to_int(show_loci(x)$chromosome)
+  if (!is.null(locus_types)) {
+    par_code <- match("PAR", chromosome_type_levels)
+    is_par <- locus_types == par_code
+    if (any(is_par)) {
+      chr_int[is_par] <- max(c(0L, chr_int), na.rm = TRUE) + 1L
+    }
+  }
+  infos_chr[show_loci(x)$big_index] <- chr_int
   infos <- bigsnpr::snp_fastImpute(
     attr(x$genotypes, "fbm"), # this needs subsetting
     infos.chr = infos_chr,
@@ -133,6 +158,16 @@ gt_impute_xgboost <- function(
     ncores = n_cores
   )
 
+  if (!is.null(plan)) {
+    clean_imputed_sex_loci_xgboost(
+      fbm = attr(x$genotypes, "fbm"),
+      fbm_rows = .gt_fbm_rows(x),
+      fbm_cols = .gt_fbm_cols(x),
+      locus_class = plan$locus_class,
+      indiv_mode = plan$indiv_mode
+    )
+  }
+
   attr(x$genotypes, "imputed") <- "xgboost"
   if (append_error) {
     attr(x$genotypes, "imputed_errors") <- infos[]
@@ -142,6 +177,98 @@ gt_impute_xgboost <- function(
   # and this can be found here : ...”
   gt_set_imputed(x, set = FALSE)
   x
+}
+
+# Post-clean non-autosomal imputed cells after bigsnpr::snp_fastImpute():
+# - reset excluded rows (mode == 0: homogametic Y/W, unknown sex X/Y/Z/W) back
+#   to byte 3 (NA);
+# - replace any imputed heterozygote (byte 5) on hemizygous rows (mode <= -2:
+#   heterogametic X/Z, Y/W, and all MT) with the modal homozygote (byte 4 or 6)
+#   from sex-aware observed allele counts.
+clean_imputed_sex_loci_xgboost <- function(fbm, fbm_rows, fbm_cols,
+                                           locus_class, indiv_mode) {
+  obs_fbm <- fbm$copy(code = bigsnpr::CODE_012)
+  raw_fbm <- fbm$copy(code = as.numeric(0:255))
+  na_byte <- as.raw(3L)
+
+  for (cls in c(1L, 2L, 3L)) {
+    loci_idx <- which(locus_class == cls)
+    if (length(loci_idx) == 0L) {
+      next
+    }
+    modes <- indiv_mode[, cls + 1L]
+    excl_idx <- which(modes == 0L)
+    hemi_idx <- which(modes <= -2L)
+    homo_dip_idx <- which(modes == 2L)
+    homo_pseudo_idx <- which(modes == -1L)
+
+    for (block in split_in_blocks(
+      loci_idx, bigstatsr::block_size(length(fbm_rows))
+    )) {
+      b_cols <- fbm_cols[block]
+      raw_mat <- raw_fbm[fbm_rows, b_cols, drop = FALSE]
+      changed <- FALSE
+      raw_bytes <- NULL
+
+      # 1. Reset excluded individuals' imputed bytes (>= 4) to NA
+      if (length(excl_idx) > 0L) {
+        ex_mask <- raw_mat[excl_idx, , drop = FALSE] >= 4L
+        if (any(ex_mask)) {
+          raw_bytes <- as.raw(raw_mat)
+          dim(raw_bytes) <- dim(raw_mat)
+          sub_b <- raw_bytes[excl_idx, , drop = FALSE]
+          sub_b[ex_mask] <- na_byte
+          raw_bytes[excl_idx, ] <- sub_b
+          changed <- TRUE
+        }
+      }
+
+      # 2. Replace imputed heterozygotes (byte 5) on hemizygous cells
+      if (length(hemi_idx) > 0L) {
+        het_mask <- raw_mat[hemi_idx, , drop = FALSE] == 5L
+        if (any(het_mask)) {
+          if (is.null(raw_bytes)) {
+            raw_bytes <- as.raw(raw_mat)
+            dim(raw_bytes) <- dim(raw_mat)
+          }
+          hit_cols <- which(colSums(het_mask) > 0L)
+          obs_sub <- obs_fbm[fbm_rows, b_cols[hit_cols], drop = FALSE]
+          n_ref <- numeric(length(hit_cols))
+          n_alt <- numeric(length(hit_cols))
+          if (length(homo_dip_idx) > 0L) {
+            g_hd <- obs_sub[homo_dip_idx, , drop = FALSE]
+            n_alt <- n_alt + colSums(g_hd, na.rm = TRUE)
+            n_ref <- n_ref + colSums(2 - g_hd, na.rm = TRUE)
+          }
+          if (length(homo_pseudo_idx) > 0L) {
+            g_hp <- obs_sub[homo_pseudo_idx, , drop = FALSE]
+            n_alt <- n_alt + colSums(g_hp, na.rm = TRUE) * 0.5
+            n_ref <- n_ref + colSums(2 - g_hp, na.rm = TRUE) * 0.5
+          }
+          g_he <- obs_sub[hemi_idx, , drop = FALSE]
+          n_alt <- n_alt + colSums(g_he == 2, na.rm = TRUE)
+          n_ref <- n_ref + colSums(g_he == 0, na.rm = TRUE)
+          for (k in seq_along(hit_cols)) {
+            j <- hit_cols[k]
+            h_rows <- hemi_idx[which(het_mask[, j])]
+            raw_bytes[h_rows, j] <- impute_haploid_bytes(
+              n_ref = n_ref[k],
+              n_alt = n_alt[k],
+              n_fill = length(h_rows),
+              method = "mode",
+              na_byte = na_byte
+            )
+          }
+          changed <- TRUE
+        }
+      }
+
+      if (changed) {
+        fbm[fbm_rows, b_cols] <- raw_bytes
+      }
+    }
+  }
+  invisible(NULL)
 }
 
 # Make OpenMP's default number of threads (omp_get_max_threads(), used by

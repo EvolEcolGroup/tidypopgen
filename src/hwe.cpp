@@ -313,3 +313,397 @@ NumericVector gt_grouped_hwe(Environment BM,
 }
 
 /******************************************************************************/
+
+/**
+ * @brief Exact HWE test for X/Z-linked biallelic markers (Graffelman & Weir
+ *   2016), with optional mid-p value.
+ *
+ * @details Tests HWE jointly across homogametic diploid genotypes (f0, f1, f2)
+ *   and heterogametic hemizygous allele counts (m0, m2), conditioning on
+ *   (nf, nm, nA). Under the null, the probability of (mA, f1) is proportional
+ *   to 2^f1 / (mA! mB! fAA! f1! fBB!). Computed by exact rational ratio
+ *   stepping along the ridge of the 2D distribution (no lgamma calls and no
+ *   heap allocations), stopping each direction once increments fall below
+ *   double precision. Reduces identically to SNPHWE2() when nm == 0.
+ *
+ *   Reference: Graffelman J, Weir BS (2016) Testing for Hardy-Weinberg
+ *   equilibrium at biallelic genetic markers on the X chromosome. Heredity
+ *   116:558-568. doi:10.1038/hdy.2016.20
+ */
+double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
+                int32_t m0, int32_t m2, uint32_t midp) {
+  int64_t nf = static_cast<int64_t>(f0) + f1 + f2;
+  int64_t nm = static_cast<int64_t>(m0) + m2;
+  if (nm == 0) {
+    return SNPHWE2(f1, f0, f2, midp);
+  }
+  if (nf == 0) {
+    return midp ? 0.5 : 1.0;
+  }
+  int64_t nA = 2LL * f0 + f1 + m0;
+  int64_t nB = 2LL * f2 + f1 + m2;
+  if (nA == 0 || nB == 0) {
+    return midp ? 0.5 : 1.0;
+  }
+  int64_t obs_mA = m0;
+  int64_t obs_f1 = f1;
+  // by symmetry, work with the rarer allele as A (nA <= nB)
+  if (nA > nB) {
+    std::swap(nA, nB);
+    obs_mA = m2;
+  }
+  const int64_t nt = nA + nB;
+  const int64_t mA_min = std::max<int64_t>(0, nA - 2LL * nf);
+  const int64_t mA_max = std::min<int64_t>(nm, nA);
+  // mode of the marginal hypergeometric distribution of mA
+  const int64_t mA_mode = std::max(
+    mA_min,
+    std::min(mA_max, static_cast<int64_t>(
+      (static_cast<double>(nA + 1) * static_cast<double>(nm + 1)) /
+      static_cast<double>(nt + 2)
+    ))
+  );
+
+  const double obs_val = EXACT_TEST_BIAS;
+  const double tie_eps = 1e-11;
+  const double lo_tie = (1.0 - tie_eps) * obs_val;
+  const double hi_tie = (1.0 + tie_eps) * obs_val;
+
+  double tailp = 0.0;
+  double centerp = 0.0;
+  double tie_p = 0.0;
+
+  auto accum = [&](double p) {
+    if (p <= hi_tie) {
+      tailp += p;
+      if (p >= lo_tie) {
+        tie_p += p;
+      }
+    } else {
+      centerp += p;
+    }
+  };
+
+  auto slice_mode_f1 = [&](int64_t mA) -> int64_t {
+    int64_t nfA = nA - mA;
+    int64_t nfB = 2LL * nf - nfA;
+    int64_t f1_min = nfA & 1LL;
+    int64_t f1_max = std::min(nfA, nfB);
+    int64_t m = static_cast<int64_t>(
+      (static_cast<double>(nfA) * static_cast<double>(nfB)) /
+      (2.0 * static_cast<double>(nf))
+    );
+    if ((m & 1LL) != f1_min) m--;
+    if (m < f1_min) m = f1_min;
+    if (m > f1_max) m = f1_max;
+    while (m + 2 <= f1_max) {
+      int64_t fAA = (nfA - m) >> 1;
+      int64_t fBB = nf - fAA - m;
+      if (4.0 * fAA * fBB > static_cast<double>(m + 2) * (m + 1)) {
+        m += 2;
+      } else {
+        break;
+      }
+    }
+    while (m - 2 >= f1_min) {
+      int64_t fAA = (nfA - m) >> 1;
+      int64_t fBB = nf - fAA - m;
+      if (static_cast<double>(m) * (m - 1) > 4.0 * (fAA + 1) * (fBB + 1)) {
+        m -= 2;
+      } else {
+        break;
+      }
+    }
+    return m;
+  };
+
+  auto step_f1_up = [&](int64_t nfA, int64_t& cur_f1, double& p) {
+    int64_t fAA = (nfA - cur_f1) >> 1;
+    int64_t fBB = nf - fAA - cur_f1;
+    p *= (4.0 * static_cast<double>(fAA) * static_cast<double>(fBB)) /
+         (static_cast<double>(cur_f1 + 2) * static_cast<double>(cur_f1 + 1));
+    cur_f1 += 2;
+  };
+
+  auto step_f1_down = [&](int64_t nfA, int64_t& cur_f1, double& p) {
+    int64_t fAA = (nfA - cur_f1) >> 1;
+    int64_t fBB = nf - fAA - cur_f1;
+    p *= (static_cast<double>(cur_f1) * static_cast<double>(cur_f1 - 1)) /
+         (4.0 * static_cast<double>(fAA + 1) * static_cast<double>(fBB + 1));
+    cur_f1 -= 2;
+  };
+
+  // Sum an entire mA slice starting from its mode (f1_mode, p_mode).
+  // Returns false if centerp overflows to INFINITY (p-value == 0).
+  auto sum_slice_from_mode = [&](int64_t mA, int64_t f1_mode,
+                                 double p_mode) -> bool {
+    if (!std::isfinite(p_mode)) return false;
+    accum(p_mode);
+    if (!std::isfinite(centerp)) return false;
+    int64_t nfA = nA - mA;
+    int64_t nfB = 2LL * nf - nfA;
+    int64_t f1_min = nfA & 1LL;
+    int64_t f1_max = std::min(nfA, nfB);
+
+    // step downward from mode
+    int64_t cur_f1 = f1_mode;
+    double p = p_mode;
+    while (cur_f1 - 2 >= f1_min) {
+      step_f1_down(nfA, cur_f1, p);
+      double prev = tailp + centerp;
+      accum(p);
+      if (p <= hi_tie && (tailp + centerp) <= prev) break;
+    }
+    // step upward from mode
+    cur_f1 = f1_mode;
+    p = p_mode;
+    while (cur_f1 + 2 <= f1_max) {
+      step_f1_up(nfA, cur_f1, p);
+      double prev = tailp + centerp;
+      accum(p);
+      if (p <= hi_tie && (tailp + centerp) <= prev) break;
+    }
+    return std::isfinite(centerp);
+  };
+
+  // First, walk from (obs_mA, obs_f1) to the mode of slice obs_mA so we
+  // obtain the exact ridge probability p_obs_mode (strictly increasing path)
+  const int64_t obs_nfA = nA - obs_mA;
+  const int64_t obs_mode_f1 = slice_mode_f1(obs_mA);
+  int64_t cur_f1 = obs_f1;
+  double p_obs_mode = obs_val;
+  while (cur_f1 < obs_mode_f1) {
+    step_f1_up(obs_nfA, cur_f1, p_obs_mode);
+    if (!std::isfinite(p_obs_mode)) return 0.0;
+  }
+  while (cur_f1 > obs_mode_f1) {
+    step_f1_down(obs_nfA, cur_f1, p_obs_mode);
+    if (!std::isfinite(p_obs_mode)) return 0.0;
+  }
+  if (!sum_slice_from_mode(obs_mA, obs_mode_f1, p_obs_mode)) {
+    return 0.0;
+  }
+
+  // Move ridge anchor from (mA, f1) to (mA + 1, target_f1)
+  auto advance_mA_up = [&](int64_t& mA, int64_t& rf1, double& rp) -> bool {
+    int64_t mB = nm - mA;
+    int64_t nfA = nA - mA;
+    int64_t fAA = (nfA - rf1) >> 1;
+    int64_t fBB = nf - fAA - rf1;
+    if (rf1 >= 1) {
+      rp *= (static_cast<double>(mB) * static_cast<double>(rf1)) /
+            (2.0 * static_cast<double>(mA + 1) * static_cast<double>(fBB + 1));
+      mA += 1;
+      rf1 -= 1;
+    } else {
+      rp *= (2.0 * static_cast<double>(mB) * static_cast<double>(fAA)) /
+            (static_cast<double>(mA + 1) * static_cast<double>(rf1 + 1));
+      mA += 1;
+      rf1 += 1;
+    }
+    if (!std::isfinite(rp)) return false;
+    int64_t target = slice_mode_f1(mA);
+    int64_t new_nfA = nA - mA;
+    while (rf1 < target) {
+      step_f1_up(new_nfA, rf1, rp);
+      if (!std::isfinite(rp)) return false;
+    }
+    while (rf1 > target) {
+      step_f1_down(new_nfA, rf1, rp);
+      if (!std::isfinite(rp)) return false;
+    }
+    return true;
+  };
+
+  // Move ridge anchor from (mA, f1) to (mA - 1, target_f1)
+  auto advance_mA_down = [&](int64_t& mA, int64_t& rf1, double& rp) -> bool {
+    int64_t mB = nm - mA;
+    int64_t nfA = nA - mA;
+    int64_t fAA = (nfA - rf1) >> 1;
+    int64_t fBB = nf - fAA - rf1;
+    if (rf1 >= 1) {
+      rp *= (static_cast<double>(mA) * static_cast<double>(rf1)) /
+            (2.0 * static_cast<double>(mB + 1) * static_cast<double>(fAA + 1));
+      mA -= 1;
+      rf1 -= 1;
+    } else {
+      rp *= (2.0 * static_cast<double>(mA) * static_cast<double>(fBB)) /
+            (static_cast<double>(mB + 1) * static_cast<double>(rf1 + 1));
+      mA -= 1;
+      rf1 += 1;
+    }
+    if (!std::isfinite(rp)) return false;
+    int64_t target = slice_mode_f1(mA);
+    int64_t new_nfA = nA - mA;
+    while (rf1 < target) {
+      step_f1_up(new_nfA, rf1, rp);
+      if (!std::isfinite(rp)) return false;
+    }
+    while (rf1 > target) {
+      step_f1_down(new_nfA, rf1, rp);
+      if (!std::isfinite(rp)) return false;
+    }
+    return true;
+  };
+
+  // Sweep upward: mA = obs_mA + 1 .. mA_max
+  {
+    int64_t mA = obs_mA;
+    int64_t rf1 = obs_mode_f1;
+    double rp = p_obs_mode;
+    while (mA < mA_max) {
+      if (!advance_mA_up(mA, rf1, rp)) return 0.0;
+      double prev = tailp + centerp;
+      if (!sum_slice_from_mode(mA, rf1, rp)) return 0.0;
+      if (mA > mA_mode && rp <= hi_tie && (tailp + centerp) <= prev) break;
+    }
+  }
+
+  // Sweep downward: mA = obs_mA - 1 .. mA_min
+  {
+    int64_t mA = obs_mA;
+    int64_t rf1 = obs_mode_f1;
+    double rp = p_obs_mode;
+    while (mA > mA_min) {
+      if (!advance_mA_down(mA, rf1, rp)) return 0.0;
+      double prev = tailp + centerp;
+      if (!sum_slice_from_mode(mA, rf1, rp)) return 0.0;
+      if (mA < mA_mode && rp <= hi_tie && (tailp + centerp) <= prev) break;
+    }
+  }
+
+  double total = tailp + centerp;
+  if (total <= 0.0 || !std::isfinite(total)) return 0.0;
+  double pval = midp ? (tailp - 0.5 * tie_p) / total : tailp / total;
+  if (pval < 0.0) pval = 0.0;
+  if (pval > 1.0) pval = 1.0;
+  return pval;
+}
+
+/******************************************************************************/
+
+/**
+ * @brief Class-aware HWE exact test p-values at each locus, for each group.
+ *
+ * @details Partitions loci by chromosome class (0 = autosome/PAR, 1 = X/Z,
+ *   2 = Y/W, 3 = MT):
+ *   - Class 0 (autosome/PAR): diploid exact test SNPHWE2() across all
+ *     individuals in each group.
+ *   - Class 1 (X/Z): Graffelman & Weir (2016) exact test SNPHWE_X() using
+ *     homogametic diploid genotypes (indivMode > 0) and heterogametic
+ *     hemizygous homozygotes (indivMode <= -2; hets treated as missing),
+ *     excluding unknown-sex individuals (indivMode == 0). Groups with 0
+ *     eligible individuals receive NA.
+ *   - Classes 2 (Y/W) and 3 (MT): NA (haploid non-recombining loci).
+ */
+// [[Rcpp::export]]
+NumericVector gt_grouped_hwe_classes_cpp(Environment BM,
+                                         const IntegerVector& rowInd,
+                                         const IntegerVector& colInd,
+                                         const IntegerVector& groupIds,
+                                         size_t ngroups,
+                                         const IntegerVector& locusClass,
+                                         const IntegerMatrix& indivMode,
+                                         uint32_t midp,
+                                         int ncores = 1,
+                                         int block_size = 100000,
+                                         bool by_locus = false) {
+  FBMByteAcc acc(BM, rowInd, colInd);
+
+  size_t n = acc.nrow();
+  size_t m = acc.ncol();
+  if (static_cast<size_t>(indivMode.nrow()) != n || indivMode.ncol() < 4) {
+    stop("indivMode must have nrow == length(rowInd) and 4 columns");
+  }
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+
+  std::vector<std::vector<size_t>> class_loci =
+    partition_loci_by_class(locusClass, m, 4);
+
+  NumericVector hwe_p = by_locus ? NumericVector(m * ngroups, NA_REAL) :
+    NumericVector(NumericMatrix(m, ngroups));
+  if (!by_locus) {
+    std::fill(hwe_p.begin(), hwe_p.end(), NA_REAL);
+  }
+  double* out = hwe_p.begin();
+  size_t step_locus = by_locus ? ngroups : 1;
+  size_t step_group = by_locus ? 1 : m;
+
+  std::vector<uint64_t> lut = genotype_count_lut(acc);
+  size_t run_cap = max_run_length<4>(lut);
+  const std::vector<size_t>& all_rows = acc.rows();
+
+  // Class 0: autosomes and PAR (standard diploid SNPHWE2)
+  if (!class_loci[0].empty()) {
+    std::vector<size_t> grp_elig(ngroups, 0);
+    std::vector<size_t> active_rows, active_groups;
+    active_rows.reserve(n);
+    active_groups.reserve(n);
+    for (size_t i = 0; i < n; i++) {
+      if (indivMode(i, 0) != 0) {
+        active_rows.push_back(all_rows[i]);
+        active_groups.push_back(group_ids[i]);
+        grp_elig[group_ids[i]]++;
+      }
+    }
+    if (!active_rows.empty()) {
+      GroupedRows grouped(active_rows, active_groups,
+                          std::vector<size_t>(active_rows.size(), 0), run_cap);
+      lut_sums_indexed<4>(
+        acc, class_loci[0], grouped, lut, ngroups, ncores, block_size,
+        [&](size_t j, const uint64_t* tot) {
+          for (size_t g = 0; g < ngroups; g++) {
+            if (grp_elig[g] == 0) continue;
+            const uint64_t* cnt = tot + 4 * g;
+            out[j * step_locus + g * step_group] =
+              SNPHWE2(static_cast<int32_t>(cnt[1]),
+                      static_cast<int32_t>(cnt[0]),
+                      static_cast<int32_t>(cnt[2]), midp);
+          }
+        });
+    }
+  }
+
+  // Class 1: X/Z (Graffelman & Weir exact test: sub 0 = homogametic diploid,
+  // sub 1 = heterogametic hemizygous)
+  if (!class_loci[1].empty()) {
+    std::vector<size_t> grp_elig(ngroups, 0);
+    std::vector<size_t> active_rows, active_counts;
+    active_rows.reserve(n);
+    active_counts.reserve(n);
+    for (size_t i = 0; i < n; i++) {
+      int mode = indivMode(i, 1);
+      if (mode == 0) continue;
+      size_t sub = (mode > 0) ? 0 : 1; // 0 = homogametic, 1 = heterogametic
+      active_rows.push_back(all_rows[i]);
+      active_counts.push_back(group_ids[i] * 2 + sub);
+      grp_elig[group_ids[i]]++;
+    }
+    if (!active_rows.empty()) {
+      GroupedRows grouped(active_rows, active_counts,
+                          std::vector<size_t>(active_rows.size(), 0), run_cap);
+      lut_sums_indexed<4>(
+        acc, class_loci[1], grouped, lut, ngroups * 2, ncores, block_size,
+        [&](size_t j, const uint64_t* tot) {
+          for (size_t g = 0; g < ngroups; g++) {
+            if (grp_elig[g] == 0) continue;
+            const uint64_t* hom = tot + 4 * (g * 2);
+            const uint64_t* hem = tot + 4 * (g * 2 + 1);
+            out[j * step_locus + g * step_group] = SNPHWE_X(
+              static_cast<int32_t>(hom[0]),
+              static_cast<int32_t>(hom[1]),
+              static_cast<int32_t>(hom[2]),
+              static_cast<int32_t>(hem[0]),
+              static_cast<int32_t>(hem[2]),
+              midp
+            );
+          }
+        });
+    }
+  }
+
+  // Classes 2 (Y/W) and 3 (MT) remain NA_REAL
+  return hwe_p;
+}
+
+/******************************************************************************/

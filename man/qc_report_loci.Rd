@@ -25,9 +25,13 @@ It is never computed for pseudohaploid data.}
 \item{...}{currently unused}
 }
 \value{
-either a tibble with 3 elements (maf, missingness and hwe_p). For
-pseudohaploid data, or if \code{hwe = FALSE}, a tibble with 2 elements (maf
-and missingness).
+a tibble with columns \code{snp_id}, \code{maf}, \code{missingness}, and (for
+diploid data with \code{hwe = TRUE}) \code{hwe_p}. When sex chromosomes (X, Y, Z, W)
+or mtDNA (MT) are present (see \code{\link[=gt_chromosome_types]{gt_chromosome_types()}}), all statistics use
+sex-specific / haploid ploidy (\code{hwe_p} uses the Graffelman & Weir exact
+test on X/Z and is \code{NA} on Y/W/MT), and an extra column \code{n_het_haploid}
+reports the number of heterozygous genotypes observed in hemizygous
+individuals at each locus.
 }
 \description{
 Return QC information to assess loci (MAF, missingness and HWE test). For

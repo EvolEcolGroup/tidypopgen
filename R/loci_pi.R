@@ -26,6 +26,14 @@
 #' Nei and Roychoudhury (1974) and is applicable to diploid, polyploid
 #' mixed-ploidy, and pseudohaploid `gen_tibble` objects alike.
 #'
+#' On sex chromosomes (X, Y, Z, W) and the mitochondrial genome (MT; see
+#' [gt_chromosome_types()]), allele counts use sex-specific / haploid ploidy:
+#' homogametic individuals contribute their full ploidy on X/Z and are excluded
+#' on Y/W, heterogametic individuals contribute one allele on X/Z and Y/W
+#' (with heterozygous haploid calls treated as missing), and all individuals
+#' contribute one allele on MT. Individuals with unknown `sex` are excluded on
+#' X, Y, Z and W (with a message).
+#'
 #' Pi is computed from the allele counts however small the sample, so it is
 #' defined whenever there are at least two valid allele copies at a locus
 #' (\eqn{n \ge 2}), and `NA` otherwise (e.g. at a locus where the only
@@ -116,7 +124,10 @@ loci_pi.tbl_df <- function(
   if (.col != "genotypes") {
     stop("loci_pi only works with the genotypes column")
   }
-  loci_pi(.x$genotypes, n_cores = n_cores, block_size = block_size)
+  loci_pi_vec(
+    .x$genotypes,
+    n_cores = n_cores, block_size = block_size, tbl = .x
+  )
 }
 
 
@@ -127,6 +138,19 @@ loci_pi.vctrs_bigSNP <- function(
   .col = "genotypes",
   n_cores = tidypopgen_cores(),
   block_size = bigstatsr::block_size(length(.x), 1),
+  ...
+) {
+  loci_pi_vec(
+    .x,
+    n_cores = n_cores, block_size = block_size, tbl = NULL, ...
+  )
+}
+
+loci_pi_vec <- function(
+  .x,
+  n_cores = tidypopgen_cores(),
+  block_size = bigstatsr::block_size(length(.x), 1),
+  tbl = NULL,
   ...
 ) {
   # the number of cores (0 for all the available cores)
@@ -143,23 +167,34 @@ loci_pi.vctrs_bigSNP <- function(
   if (length(rows_to_keep) == 0) {
     return(rep(NA_real_, length(attr(.x, "loci")$big_index)))
   }
-  # all individuals form a single group; the cpp code reads the FBM
-  # directly, in blocks of block_size loci, using openMP for
-  # parallelisation. It computes pi from the allele counts, also for a
-  # single individual (NA at loci with fewer than two valid allele copies).
-  # Pseudohaploid samples retain 0/2 dosage storage despite contributing one
-  # allele, which the kernel accounts for (with is_pseudohaploid).
-  pi <- gt_grouped_pi(
-    BM = geno_fbm,
-    rowInd = rows_to_keep,
-    colInd = attr(.x, "loci")$big_index,
-    groupIds = integer(length(rows_to_keep)),
-    ngroups = 1L,
-    ploidy = indiv_ploidy(.x),
-    is_pseudohaploid = is_pseudohaploid(.x),
-    ncores = n_cores,
-    block_size = block_size
-  )
+  locus_types <- non_autosomal_locus_types(.x)
+  if (is.null(locus_types)) {
+    # purely autosomal/PAR fast path: zero extra allocations or sex lookups
+    pi <- gt_grouped_pi(
+      BM = geno_fbm,
+      rowInd = rows_to_keep,
+      colInd = attr(.x, "loci")$big_index,
+      groupIds = integer(length(rows_to_keep)),
+      ngroups = 1L,
+      ploidy = indiv_ploidy(.x),
+      is_pseudohaploid = is_pseudohaploid(.x),
+      ncores = n_cores,
+      block_size = block_size
+    )
+  } else {
+    plan <- .sex_class_plan(.x, locus_types, tbl = tbl)
+    pi <- gt_grouped_pi_classes_cpp(
+      BM = geno_fbm,
+      rowInd = rows_to_keep,
+      colInd = attr(.x, "loci")$big_index,
+      groupIds = integer(length(rows_to_keep)),
+      ngroups = 1L,
+      locusClass = plan$locus_class,
+      indivMode = plan$indiv_mode,
+      ncores = n_cores,
+      block_size = block_size
+    )
+  }
   # a vector rather than a one-column matrix (in place: pi is not shared)
   dim(pi) <- NULL
   pi
@@ -201,18 +236,36 @@ loci_pi.grouped_gen_tbl <- function(
   # For the tidy output, the kernel returns pi in the order of its rows
   # (by_locus, see format_grouped_output())
   by_locus <- type == "tidy"
-  pi_mat <- gt_grouped_pi(
-    BM = geno_fbm,
-    rowInd = rows_to_keep,
-    colInd = .gt_fbm_cols(.x),
-    groupIds = dplyr::group_indices(.x) - 1L,
-    ngroups = dplyr::n_groups(.x),
-    ploidy = indiv_ploidy(.x),
-    is_pseudohaploid = is_pseudohaploid(.x),
-    ncores = n_cores,
-    block_size = block_size,
-    by_locus = by_locus
-  )
+  locus_types <- non_autosomal_locus_types(.x$genotypes)
+  if (is.null(locus_types)) {
+    # purely autosomal/PAR fast path: zero extra allocations or sex lookups
+    pi_mat <- gt_grouped_pi(
+      BM = geno_fbm,
+      rowInd = rows_to_keep,
+      colInd = .gt_fbm_cols(.x),
+      groupIds = dplyr::group_indices(.x) - 1L,
+      ngroups = dplyr::n_groups(.x),
+      ploidy = indiv_ploidy(.x),
+      is_pseudohaploid = is_pseudohaploid(.x),
+      ncores = n_cores,
+      block_size = block_size,
+      by_locus = by_locus
+    )
+  } else {
+    plan <- .sex_class_plan(.x$genotypes, locus_types, tbl = .x)
+    pi_mat <- gt_grouped_pi_classes_cpp(
+      BM = geno_fbm,
+      rowInd = rows_to_keep,
+      colInd = .gt_fbm_cols(.x),
+      groupIds = dplyr::group_indices(.x) - 1L,
+      ngroups = dplyr::n_groups(.x),
+      locusClass = plan$locus_class,
+      indivMode = plan$indiv_mode,
+      ncores = n_cores,
+      block_size = block_size,
+      by_locus = by_locus
+    )
+  }
 
   groups <- .group_info(.x)
   pi_mat <- format_grouped_output(

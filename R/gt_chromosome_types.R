@@ -27,33 +27,34 @@
 #'   among the autosomes (e.g. `types = c(X = "autosome")`).
 #'
 #'   Functions that pool loci and assume that they are on diploid autosomes
-#'   only use the autosomal loci and the pseudo-autosomal regions, as PLINK
-#'   does (e.g. for KING), and say how many loci they left out: the
-#'   individual statistics [indiv_het_obs()], [indiv_inbreeding()] and
-#'   [qc_report_indiv()]; the pairwise statistics [pairwise_king()],
-#'   [pairwise_ibs()], [pairwise_dist()], [pairwise_allele_sharing()] and
-#'   [pairwise_grm()]; [gt_pca()] (and the deprecated `gt_pca_*SVD()`) and
-#'   [gt_pcadapt()]; [gt_extract_f2()], [gt_admixture()] and [gt_snmf()];
-#'   [windows_indiv_roh()]; and the population statistics ([pop_fst()],
-#'   [pop_fis()], [pop_het_obs()], [pop_het_exp()], [pop_gene_div()],
-#'   [pop_global_stats()], [pairwise_pop_fst()], [nwise_pop_pbs()],
-#'   [pop_tajimas_d()], the site frequency spectra [pop_sfs()],
-#'   [pairwise_pop_sfs()], [nwise_pop_sfs()], [bootstrap_pop_sfs()], and their
-#'   `windows_*()` and `jackknife_*()` versions), whose results by locus or by
-#'   window then cover the autosomal loci only. [gt_pseudohaploid()] also
-#'   tests autosomal loci. [loci_alt_freq()], [loci_maf()] and
-#'   [loci_missingness()] use sex-specific ploidy on X, Y, Z and W (ignoring
-#'   individuals with unknown sex, with a message; see [indiv_sex_check()]) and
-#'   haploid ploidy on MT (see their help pages). When sex chromosomes (X, Y, Z
-#'   or W) are present and `sex` is missing or incomplete,
-#'   `gt_set_chromosome_types()` and [gen_tibble()] (unless `quiet = TRUE`) emit
-#'   an informative message. The other functions that return one
-#'   value per locus (`loci_*()`, [qc_report_loci()]), LD clumping and
-#'   pruning, and imputation use all loci without treating the sex chromosomes
-#'   of males as haploid. To include a sex chromosome or the mitochondrial
-#'   genome in the analyses that use autosomes only, or to treat them as
-#'   autosomes in frequency and missingness calculations, declare them as
-#'   autosomes.
+#'   only use the autosomal loci and the pseudo-autosomal regions, and say how
+#'   many loci they left out: the individual statistics [indiv_het_obs()],
+#'   [indiv_inbreeding()], [indiv_missingness()] (by default; pass
+#'   `sex_chromosomes = TRUE` to include sex chromosomes and mtDNA with
+#'   sex-specific eligibility), and [qc_report_indiv()]; the pairwise
+#'   statistics [pairwise_king()], [pairwise_ibs()], [pairwise_dist()],
+#'   [pairwise_allele_sharing()] and [pairwise_grm()]; [gt_pca()] (and the
+#'   deprecated `gt_pca_*SVD()`) and [gt_pcadapt()]; [gt_extract_f2()],
+#'   [gt_admixture()] and [gt_snmf()]; [windows_indiv_roh()]; and the
+#'   population statistics ([pop_fst()], [pop_fis()], [pop_het_obs()],
+#'   [pop_het_exp()], [pop_gene_div()], [pop_global_stats()],
+#'   [pairwise_pop_fst()], [nwise_pop_pbs()], [pop_tajimas_d()], the site
+#'   frequency spectra [pop_sfs()], [pairwise_pop_sfs()], [nwise_pop_sfs()],
+#'   [bootstrap_pop_sfs()], and their `windows_*()` and `jackknife_*()`
+#'   versions), whose results by locus or by window then cover the autosomal
+#'   loci only. [gt_pseudohaploid()] also tests autosomal loci.
+#'   [loci_alt_freq()], [loci_maf()], [loci_missingness()], [loci_pi()],
+#'   [loci_hwe()] (Graffelman & Weir exact test on X/Z; `NA` on Y/W/MT),
+#'   [qc_report_loci()], [gt_impute_simple()] and [gt_impute_xgboost()] use
+#'   sex-specific ploidy on X, Y, Z and W (ignoring individuals with unknown
+#'   sex, with a message; see [indiv_sex_check()]) and haploid ploidy on MT
+#'   (see their help pages). When sex chromosomes (X, Y, Z or W) are present
+#'   and `sex` is missing or incomplete, `gt_set_chromosome_types()` and
+#'   [gen_tibble()] (unless `quiet = TRUE`) emit an informative message. LD
+#'   clumping and pruning currently treat all chromosomes alike. To include a
+#'   sex chromosome or the mitochondrial genome in the analyses that use
+#'   autosomes only, or to treat them as autosomes in frequency, missingness,
+#'   diversity and HWE calculations, declare them as autosomes.
 #'
 #'   PLINK codes chromosomes with numbers: with n autosomes, X is n+1, Y is
 #'   n+2, the pseudo-autosomal region of X ("XY") is n+3, and MT is n+4 (23

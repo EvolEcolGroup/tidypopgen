@@ -1,7 +1,31 @@
 #' Estimate individual missingness
 #'
-#' Estimate missingness for each individual (i.e. the frequency of missing
-#' genotypes in an individual).
+#' Estimate missingness for each individual (i.e. the proportion or count of
+#' missing genotypes in an individual).
+#'
+#' By default (`sex_chromosomes = FALSE`), only autosomal loci and
+#' pseudo-autosomal regions (PAR) are used, leaving out sex chromosomes (X, Y,
+#' Z, W) and mtDNA (MT) with a message (see [gt_chromosome_types()]). This
+#' matches [qc_report_indiv()] and ensures individuals of different sexes are
+#' compared on the same set of diploid loci.
+#'
+#' When `sex_chromosomes = TRUE`, sex chromosomes and mtDNA are included using
+#' sex-specific eligibility:
+#' * Homogametic individuals (females in XY, males in ZW) are evaluated on
+#'   autosomes, PAR, X/Z and MT, and excluded from Y/W (so absent Y/W calls do
+#'   not inflate their missingness).
+#' * Heterogametic individuals (males in XY, females in ZW) are evaluated on
+#'   all chromosome classes; heterozygous genotypes on hemizygous chromosomes
+#'   (X/Z, Y/W and MT) are counted as missing.
+#' * Individuals with unknown `sex` (or when `indiv_missingness()` is called
+#'   on a bare `genotypes` column without `sex`) are excluded from X, Y, Z and
+#'   W (with a message) and evaluated on autosomes, PAR and MT only.
+#' * On MT, heterozygous genotypes are counted as missing for all individuals.
+#' * Individuals with zero eligible loci receive `NaN` when `as_counts = FALSE`
+#'   and `0` when `as_counts = TRUE`.
+#'
+#' With `sex_chromosomes = TRUE`, results are equivalent to PLINK's
+#' `--missing` combined with `--set-hh-missing` for known-sex individuals.
 #'
 #' On a grouped [`gen_tibble`], missingness is computed for all the
 #' individuals in a single pass over the genotypes (it does not depend on the
@@ -13,11 +37,13 @@
 #' `grouped_gt$missingness <- indiv_missingness(grouped_gt)`), or before
 #' grouping.
 #'
-#' @param .x a vector of class `vctrs_bigSNP` (usually the `genotype` column of
-#'   a [`gen_tibble`] object), or a [`gen_tibble`] (grouped or not).
-#' @param as_counts boolean defining whether the count of NAs (rather than the
-#'   rate) should be returned. It defaults to FALSE (i.e. rates are returned by
-#'   default).
+#' @param .x a vector of class `vctrs_bigSNP` (usually the `genotypes` column
+#'   of a [`gen_tibble`] object), or a [`gen_tibble`] (grouped or not).
+#' @param as_counts boolean defining whether the count of missing genotypes
+#'   (rather than the proportion) should be returned. Defaults to `FALSE`.
+#' @param sex_chromosomes boolean defining whether sex chromosomes (X, Y, Z, W)
+#'   and mtDNA (MT) should be included using sex-specific eligibility rules
+#'   (see Details). Defaults to `FALSE` (autosomal and PAR loci only).
 #' @param block_size number of loci in each block of the computation (user
 #'   interrupts are checked between blocks). It is rounded down to a
 #'   multiple of 4 loci per thread, with at least 4 loci per thread.
@@ -25,8 +51,8 @@
 #'   [tidypopgen_cores()].
 #'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param ... currently unused.
-#' @returns a vector of missingness, one per individuals in the
-#'   [`gen_tibble`]
+#' @returns a vector of missingness, one value per individual in the
+#'   [`gen_tibble`].
 #' @rdname indiv_missingness
 #' @export
 #' @examples
@@ -37,7 +63,7 @@
 #' # For missingness as counts:
 #' example_gt %>% indiv_missingness(as_counts = TRUE)
 #'
-indiv_missingness <- function(.x, as_counts, block_size,
+indiv_missingness <- function(.x, as_counts, sex_chromosomes, block_size,
                               n_cores = tidypopgen_cores(), ...) {
   UseMethod("indiv_missingness", .x)
 }
@@ -47,6 +73,7 @@ indiv_missingness <- function(.x, as_counts, block_size,
 indiv_missingness.tbl_df <- function(
   .x,
   as_counts = FALSE,
+  sex_chromosomes = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1), # nolint
   n_cores = tidypopgen_cores(),
   ...
@@ -54,12 +81,19 @@ indiv_missingness.tbl_df <- function(
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   stopifnot_has_genotypes(.x)
-  # extract the column and hand it over to its method
-  indiv_missingness(
+  check_sex_chromosomes_arg(sex_chromosomes)
+  if (!sex_chromosomes) {
+    # only the autosomal loci (and pseudo-autosomal regions) are used
+    # (see gt_chromosome_types())
+    .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
+  }
+  indiv_missingness_vec(
     .x$genotypes,
     as_counts = as_counts,
+    sex_chromosomes = sex_chromosomes,
     block_size = block_size,
     n_cores = n_cores,
+    tbl = .x,
     ...
   )
 }
@@ -69,6 +103,7 @@ indiv_missingness.tbl_df <- function(
 indiv_missingness.grouped_gen_tbl <- function(
   .x,
   as_counts = FALSE,
+  sex_chromosomes = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1), # nolint
   n_cores = tidypopgen_cores(),
   ...
@@ -76,14 +111,22 @@ indiv_missingness.grouped_gen_tbl <- function(
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   stopifnot_has_genotypes(.x)
+  check_sex_chromosomes_arg(sex_chromosomes)
+  if (!sex_chromosomes) {
+    # only the autosomal loci (and pseudo-autosomal regions) are used
+    # (see gt_chromosome_types())
+    .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
+  }
   # missingness does not depend on the groups: compute it for all the
   # individuals in a single pass over the genotypes (the whole column), in
   # the order of the rows
-  indiv_missingness(
+  indiv_missingness_vec(
     .x$genotypes,
     as_counts = as_counts,
+    sex_chromosomes = sex_chromosomes,
     block_size = block_size,
     n_cores = n_cores,
+    tbl = .x,
     ...
   )
 }
@@ -106,8 +149,33 @@ indiv_missingness.data.frame <- function(.x, ...) {
 indiv_missingness.vctrs_bigSNP <- function(
   .x,
   as_counts = FALSE,
+  sex_chromosomes = FALSE,
   block_size = bigstatsr::block_size(length(.x), 1), # nolint
   n_cores = tidypopgen_cores(),
+  ...
+) {
+  check_sex_chromosomes_arg(sex_chromosomes)
+  if (!sex_chromosomes) {
+    .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
+  }
+  indiv_missingness_vec(
+    .x,
+    as_counts = as_counts,
+    sex_chromosomes = sex_chromosomes,
+    block_size = block_size,
+    n_cores = n_cores,
+    tbl = NULL,
+    ...
+  )
+}
+
+indiv_missingness_vec <- function(
+  .x,
+  as_counts = FALSE,
+  sex_chromosomes = FALSE,
+  block_size = bigstatsr::block_size(length(.x), 1), # nolint
+  n_cores = tidypopgen_cores(),
+  tbl = NULL,
   ...
 ) {
   # the number of cores (0 for all the available cores)
@@ -117,6 +185,26 @@ indiv_missingness.vctrs_bigSNP <- function(
   X <- attr(.x, "fbm") # nolint
   # rows (individuals) that we want to use
   rows_to_keep <- vctrs::vec_data(.x)
+
+  if (sex_chromosomes) {
+    locus_types <- non_autosomal_locus_types(.x)
+    if (!is.null(locus_types)) {
+      plan <- .sex_class_plan(.x, locus_types, tbl = tbl)
+      res <- gt_ind_missingness_classes_cpp(
+        BM = X,
+        rowInd = rows_to_keep,
+        colInd = attr(.x, "loci")$big_index,
+        locusClass = plan$locus_class,
+        indivMode = plan$indiv_mode,
+        ncores = n_cores,
+        block_size = block_size
+      )
+      if (as_counts) {
+        return(res[1L, ])
+      }
+      return(res[1L, ] / res[2L, ])
+    }
+  }
 
   # count heterozygotes and nas of each individual over all the loci in one
   # call: the cpp code reads the FBM directly, using openMP for
@@ -138,4 +226,12 @@ indiv_missingness.vctrs_bigSNP <- function(
     row_na <- row_na / count_loci(.x)
   }
   row_na
+}
+
+check_sex_chromosomes_arg <- function(sex_chromosomes) {
+  if (!is.logical(sex_chromosomes) || length(sex_chromosomes) != 1L ||
+        is.na(sex_chromosomes)) {
+    stop("'sex_chromosomes' should be TRUE or FALSE", call. = FALSE)
+  }
+  invisible(TRUE)
 }

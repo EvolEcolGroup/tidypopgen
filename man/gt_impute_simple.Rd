@@ -47,6 +47,14 @@ contain all the loci in the FBM: the loci that have been removed (e.g. with
 the loci in the \code{gen_tibble}. If only a few of the loci in the FBM are kept,
 resaving the FBM with \code{\link[=gt_update_backingfile]{gt_update_backingfile()}} first avoids the time spent
 imputing loci that are not used.
+
+When sex chromosomes (X, Y, Z, W) or mtDNA (MT) are present (see
+\code{\link[=gt_chromosome_types]{gt_chromosome_types()}}), imputation is sex-aware: hemizygous cells
+(heterogametic individuals on X/Z and Y/W, and all individuals on MT) are
+imputed strictly to homozygotes (0 or 2) from sex-aware observed allele
+frequencies, homogametic individuals on X/Z use sex-aware diploid
+frequencies, and homogametic individuals on Y/W as well as individuals with
+unknown \code{sex} on X/Y/Z/W are left \code{NA}.
 }
 \examples{
 \dontshow{if (all(rlang::is_installed(c("RhpcBLASctl", "data.table")))) withAutoprint(\{ # examplesIf}
