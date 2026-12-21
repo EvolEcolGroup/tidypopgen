@@ -372,6 +372,14 @@ test_that("gt_assign_sex enforces on_mismatch modes and XXY discordance", {
   expect_identical(as.character(res_na$sex)[c(3, 8, 9, 10)],
     c(NA, "male", NA, NA)
   )
+
+  # ZW system reports "Z/W discordance" rather than "X/Y discordance"
+  gt_zw_disc <- make_sex_test_gt(sex = NULL, add_xxy = TRUE) |>
+    gt_set_chromosome_types(types = c(X = "Z", Y = "W"))
+  expect_error(
+    gt_assign_sex(gt_zw_disc, quiet = TRUE),
+    "1 Z/W discordance \\(xxy\\)"
+  )
 })
 
 test_that("gt_assign_sex preserves grouping and supports fix_incoherent", {

@@ -153,7 +153,7 @@ gt_assign_sex <- function(
 
   # apply coherence gate when on_mismatch = "error"
   if (on_mismatch == "error" && (any(is_mismatch) || any(xy_discordant))) {
-    stop_on_sex_mismatch(check$id, is_mismatch, xy_discordant)
+    stop_on_sex_mismatch(check$id, is_mismatch, xy_discordant, sys$system)
   }
 
   # build updated sex factor (levels = c("female", "male"))
@@ -222,8 +222,9 @@ detect_xy_discordant <- function(check, sex_system, max_female_xf, min_male_xf,
   !no_data & !is.na(x_call) & !is.na(y_call) & (x_call != y_call)
 }
 
-# throw an informative error summarising mismatches and X/Y discordances
-stop_on_sex_mismatch <- function(ids, is_mismatch, xy_discordant) {
+# throw an informative error summarising mismatches and X/Y or Z/W discordances
+stop_on_sex_mismatch <- function(ids, is_mismatch, xy_discordant,
+                                 sex_system = "XY") {
   parts <- character(0)
   if (any(is_mismatch)) {
     m_ids <- ids[is_mismatch]
@@ -238,10 +239,11 @@ stop_on_sex_mismatch <- function(ids, is_mismatch, xy_discordant) {
   }
   if (any(xy_discordant)) {
     d_ids <- ids[xy_discordant]
+    chr_pair <- if (identical(sex_system, "ZW")) "Z/W" else "X/Y"
     parts <- c(
       parts,
       paste0(
-        length(d_ids), " X/Y discordance",
+        length(d_ids), " ", chr_pair, " discordance",
         if (length(d_ids) == 1L) "" else "s",
         " (", format_id_preview(d_ids), ")"
       )
