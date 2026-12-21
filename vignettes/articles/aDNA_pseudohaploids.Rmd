@@ -71,11 +71,13 @@ are pseudohaplodified. The ploidy of each individual is then stored as 1
 
 Before we proceed with any analysis, we can therefore use the function
 `gt_pseudohaploid` to assign the ploidy of each individual in our
-`gen_tibble` object (based on whether the first `test_n_loci` are all
-homozygote):
+`gen_tibble` object: individuals without any heterozygous genotype are
+pseudohaploids. All the autosomal loci are tested (`test_n_loci` tests only
+the first loci, which is faster but less reliable for individuals with few
+genotypes):
 
 ``` r
-ancient <- gt_pseudohaploid(ancient, test_n_loci = 100000)
+ancient <- gt_pseudohaploid(ancient)
 ```
 
 Once the ploidy has been assigned, pseudohaploid data is handled automatically

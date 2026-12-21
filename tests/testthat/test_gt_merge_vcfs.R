@@ -643,6 +643,39 @@ test_that("gt_merge_vcfs gives the same result with and without its cache", {
   merge_both_ways(c(vcf_1, vcf_2), variants = "union")
 })
 
+test_that("gt_merge_vcfs counts the swapped alleles of many samples", {
+  # the genotypes of more than 16 samples are decoded 16 at a time; REF and
+  # ALT are swapped in file b, so its REF alleles are counted when its
+  # genotypes are read again (without the cache)
+  withr::local_options(tidypopgen.merge_cache = FALSE)
+  loci_a <- data.frame(
+    chrom = "1", pos = c(100, 200), id = ".", ref = c("A", "G"),
+    alt = c("C", "T")
+  )
+  loci_b <- data.frame(
+    chrom = "1", pos = c(100, 200), id = ".", ref = c("C", "T"),
+    alt = c("A", "G")
+  )
+  set.seed(1)
+  genotypes <- c("0/0", "0/1", "1|0", "1/1")
+  geno_a <- matrix(sample(genotypes, 2 * 20, replace = TRUE), nrow = 2)
+  geno_b <- matrix(sample(genotypes, 2 * 40, replace = TRUE), nrow = 2)
+  geno_b[2, 25] <- "./."
+  vcf_a <- write_merge_vcf(paste0("a", 1:20), loci_a, geno_a)
+  vcf_b <- write_merge_vcf(paste0("b", 1:40), loci_b, geno_b)
+  merged <- gt_merge_vcfs(c(vcf_a, vcf_b),
+    ref_mismatch = "swap", backingfile = tempfile(), quiet = TRUE
+  )
+  # the number of copies of allele in each genotype
+  dosage <- function(g, allele) {
+    d <- (substr(g, 1, 1) == allele) + (substr(g, 3, 3) == allele)
+    d[g == "./."] <- NA
+    d
+  }
+  expected <- rbind(t(dosage(geno_a, "1")), t(dosage(geno_b, "0")))
+  expect_equal(unname(show_genotypes(merged)), unname(expected))
+})
+
 test_that("the C++ merge helpers check their inputs", {
   # (these inputs are always consistent when they come from gt_merge_vcfs()
   # or gt_concat_vcfs())

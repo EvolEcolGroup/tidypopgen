@@ -44,9 +44,39 @@
 #' r^2 96% (`dev_notes/ld_pseudohaploid.md`). With diploid individuals only,
 #' r^2 is PLINK's.
 #'
-#' r^2 is computed on genotypes packed as bits (64 individuals per word), as
-#' in PLINK; each chromosome is packed at once, which takes 3 bits per
-#' genotype.
+#' **Population structure and admixture** (`pca`): population structure
+#' correlates unlinked loci whose allele frequencies differ across populations
+#' or ancestry (the two-locus Wahlund effect; Nei and Li 1973), causing
+#' standard clumping to clump unlinked markers. With `pca` (a [`gt_pca`]
+#' object from [gt_pca()], or a numeric
+#' matrix of scores or ancestry proportions such as a `Q` matrix from
+#' [get_q_matrix()]), each locus is regressed by least squares on an intercept
+#' and the first `n_pca` columns over its genotyped individuals, and r^2 is the
+#' squared correlation of the residuals over the individuals genotyped at both
+#' loci (Mangin et al. 2012; Li et al. 2023; Bercovich et al. 2025; `PCAone`
+#' matches on complete data, whereas it mean-imputes missing genotypes).
+#' `pca` is typically a PCA of all the loci to be clumped, after quality
+#' control and before clumping (e.g. [gt_pca()] on the same `gen_tibble`), as
+#' in `PCAone` (Li et al. 2023), with `n_pca` chosen from plots of the scores.
+#' Include only components capturing population structure (not relatives,
+#' local LD blocks or inversions; Price et al. 2008) via `n_pca`; `pca` need
+#' not use the same loci as `.x`, and collinear columns (e.g. the last column
+#' of `Q`) are dropped automatically. With pseudohaploid individuals, their
+#' squared residuals are weighted by `1 / 2` in the variance denominator
+#' (with r^2 capped at `1`). Collinear scores among the individuals
+#' genotyped at a locus are dropped from its regression, and loci genotyped
+#' in too few individuals to fit it follow `insufficient`. The adjustment is
+#' the same as for pruning: see the Details of [loci_ld_prune()] for why
+#' pseudohaploid squared residuals are weighted, when collinear scores are
+#' dropped, and which loci cannot be estimated.
+#'
+#' **Memory:** as in PLINK, r^2 is computed on genotypes packed as bits (64
+#' individuals per word), which takes 3 bits per genotype. Clumping packs
+#' one chromosome at a time, or small chromosomes on all the cores at once
+#' up to 64 MB (e.g. about 1.1 GB for a chromosome of 100,000 loci of 30,000
+#' individuals). With `pca`, a cache of the residuals of loci with missing
+#' genotypes takes up to 64 MB more (or 8 bytes per individual per core, if
+#' that is more).
 #'
 #' @param .x a [`gen_tibble`] object
 #' @param .col the column to be used when a tibble (or grouped tibble is passed
@@ -69,8 +99,8 @@
 #' @param use_positions boolean, if TRUE (the default), `size` is in kb, if
 #'   FALSE size is the number of SNPs.
 #' @param exclude Vector of SNP indices to exclude anyway. For example, can be
-#'   used to exclude long-range LD regions (see Price2008). Another use can be
-#'   for thresholding with respect to p-values associated with `S`. The
+#'   used to exclude long-range LD regions (see Price et al. 2008). Another use
+#'   can be for thresholding with respect to p-values associated with `S`. The
 #'   indices are those of the loci of `.x` (whole numbers between 1 and the
 #'   number of loci); a logical vector with one value per locus (`TRUE` for
 #'   the loci to exclude) also works. Other values are an error.
@@ -79,7 +109,16 @@
 #'   undefined).
 #' @param insufficient what to do with pairs of loci genotyped together in
 #'   fewer than `min_shared` individuals: `"keep"` (the default) both loci,
-#'   or `"remove"` the less important one, as if they were linked.
+#'   or `"remove"` the less important one, as if they were linked. With
+#'   `pca`, a locus genotyped in too few individuals to fit its regression is
+#'   kept with `"keep"`, and removed with `"remove"` (unless alone on its
+#'   chromosome, which is always kept).
+#' @param pca optional [`gt_pca`] object (from [gt_pca()]) or numeric matrix
+#'   with one row per individual (e.g. PC scores, or a `Q` matrix from
+#'   [get_q_matrix()]) to adjust r^2 for population structure (see Details).
+#'   Default is `NULL` (unadjusted r^2).
+#' @param n_pca number of leading columns of `pca` to use; `NULL` (the
+#'   default) uses all columns.
 #' @param n_cores number of cores to be used.
 #'   `0` uses all the available cores (see [tidypopgen_cores()]).
 #' @param return_id boolean on whether the id of SNPs to keep should be
@@ -89,10 +128,36 @@
 #' @return a boolean vector indicating whether the SNP should be kept (if
 #'   'return_id = FALSE', the default), else a vector of SNP indices to be kept
 #'   (if 'return_id = TRUE')
+#' @references Privé F., Aschard H., Ziyatdinov A. and Blum M.G.B. (2018)
+#'   Efficient analysis of large-scale genome-wide data with two R packages:
+#'   bigstatsr and bigsnpr. Bioinformatics 34: 2781-2787.
+#'   \doi{10.1093/bioinformatics/bty185}
+#'
+#'   Nei M. and Li W.-H. (1973) Linkage disequilibrium in subdivided
+#'   populations. Genetics 75: 213-219. \doi{10.1093/genetics/75.1.213}
+#'
+#'   Price A.L., Weale M.E., Patterson N. et al. (2008) Long-range LD can
+#'   confound genome scans in admixed populations. American Journal of Human
+#'   Genetics 83: 132-135. \doi{10.1016/j.ajhg.2008.06.005}
+#'
+#'   Mangin B., Siberchicot A., Nicolas S., Doligez A., This P. and
+#'   Cierco-Ayrolles C. (2012) Novel measures of linkage disequilibrium that
+#'   correct the bias due to population structure and relatedness. Heredity
+#'   108: 285-291. \doi{10.1038/hdy.2011.73}
+#'
+#'   Li Z., Meisner J. and Albrechtsen A. (2023) Fast and accurate out-of-core
+#'   PCA framework for large scale biobank data. Genome Research 33: 1599-1608.
+#'   \doi{10.1101/gr.277525.122}
+#'
+#'   Bercovich U., Rasmussen M.S., Li Z., Wiuf C. and Albrechtsen A. (2025)
+#'   Measuring linkage disequilibrium and improvement of pruning and clumping
+#'   in structured populations. Genetics 229: iyaf009.
+#'   \doi{10.1093/genetics/iyaf009}
 #' @rdname loci_ld_clump
 #' @export
 #' @seealso [bigsnpr::snp_clumping()], whose algorithm this function
-#'   follows; [loci_ld_prune()] for pruning as in PLINK.
+#'   follows; [loci_ld_prune()] for pruning as in PLINK; [gt_pca()] and
+#'   [get_q_matrix()] for `pca`.
 #' @examplesIf all(rlang::is_installed(c("RhpcBLASctl", "data.table")))
 #' \dontshow{
 #' data.table::setDTthreads(2)
@@ -106,6 +171,9 @@
 #' example_gt %>% loci_ld_clump()
 #' # To return a vector of SNP indices to be kept
 #' example_gt %>% loci_ld_clump(return_id = TRUE)
+#' # Ancestry-adjusted clumping accounting for the top 2 principal components
+#' pca <- gt_pca(example_gt, k = 3, n_cores = 1)
+#' example_gt %>% loci_ld_clump(pca = pca, n_pca = 2, n_cores = 1)
 #'
 loci_ld_clump <- function(.x, .col = "genotypes", ...) {
   UseMethod("loci_ld_clump", .x)
@@ -123,7 +191,8 @@ loci_ld_clump.tbl_df <- function(.x, .col = "genotypes", ...) {
   if (.col != "genotypes") {
     stop("loci_ld_clump only works with the genotypes column")
   }
-  loci_ld_clump(.x$genotypes, ...)
+  ld_check_pca_ids(.x, ...)
+  loci_ld_clump(ld_genotypes_with_ids(.x), ...)
 }
 
 
@@ -139,6 +208,8 @@ loci_ld_clump.vctrs_bigSNP <- function(
   use_positions = TRUE,
   min_shared = 2,
   insufficient = c("keep", "remove"),
+  pca = NULL,
+  n_pca = NULL,
   n_cores = tidypopgen_cores(),
   return_id = FALSE,
   ...
@@ -152,6 +223,8 @@ loci_ld_clump.vctrs_bigSNP <- function(
   pseudo <- ld_pseudohaploid(.x)
   insufficient <- match.arg(insufficient)
   stopifnot_min_shared(min_shared)
+  if (!is.null(pca)) local_blas_threads(n_cores)
+  c_basis <- ld_pca_basis(.x, pca = pca, n_pca = n_pca)
   # check the number of cores (the kernel does not use the BLAS, so two
   # levels of parallelism are not a concern)
   .old_opt <- options(bigstatsr.check.parallel.blas = FALSE)
@@ -215,20 +288,40 @@ loci_ld_clump.vctrs_bigSNP <- function(
   )
   # clump each chromosome; the window is in bp, or in loci used (the loci of
   # a chromosome are consecutive among the loci used)
-  keep <- ld_clump_cpp(
-    BM = attr(.x, "fbm"),
-    rowInd = vctrs::vec_data(.x),
-    colInd = loci$big_index[used_id],
-    chrom_size = chrom_runs$times,
-    ordInd = ord,
-    pos = if (use_positions) loci$position[used_id] else seq_along(used_id),
-    size = if (use_positions) size * 1000 else size,
-    thr = thr_r2,
-    min_shared = min_shared,
-    remove_insufficient = insufficient == "remove",
-    pseudohaploid = pseudo,
-    ncores = n_cores
-  )
+  pos_vec <- if (use_positions) loci$position[used_id] else seq_along(used_id)
+  win_size <- if (use_positions) size * 1000 else size
+  keep <- if (is.null(c_basis)) {
+    ld_clump_cpp(
+      BM = attr(.x, "fbm"),
+      rowInd = vctrs::vec_data(.x),
+      colInd = loci$big_index[used_id],
+      chrom_size = chrom_runs$times,
+      ordInd = ord,
+      pos = pos_vec,
+      size = win_size,
+      thr = thr_r2,
+      min_shared = min_shared,
+      remove_insufficient = insufficient == "remove",
+      pseudohaploid = pseudo,
+      ncores = n_cores
+    )
+  } else {
+    ld_clump_pca_cpp(
+      BM = attr(.x, "fbm"),
+      rowInd = vctrs::vec_data(.x),
+      colInd = loci$big_index[used_id],
+      chrom_size = chrom_runs$times,
+      ordInd = ord,
+      pos = pos_vec,
+      size = win_size,
+      thr = thr_r2,
+      min_shared = min_shared,
+      remove_insufficient = insufficient == "remove",
+      C = c_basis,
+      ph_ind = ld_pseudohaploid_ind(.x, pseudo),
+      ncores = n_cores
+    )
+  }
   to_keep_id <- used_id[keep == 1L]
 
   if (return_id) {

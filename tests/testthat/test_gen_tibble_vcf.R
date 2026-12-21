@@ -1358,6 +1358,61 @@ test_that("the cpp parser reads bgzipped VCFs in parallel", {
   )
 })
 
+test_that("the cpp parser reads lines split across small BGZF blocks", {
+  # write the bytes x as a BGZF file of blocks of block_size bytes (and an
+  # empty block at the end, as bgzip does): each block is the gzip member
+  # written by gzfile() (a 10-byte header, the compressed data, its CRC32 and
+  # size), with the header of BGZF (which holds the size of the block)
+  write_bgzf <- function(x, block_size) {
+    path <- tempfile(fileext = ".vcf.gz")
+    con <- file(path, "wb")
+    on.exit(close(con))
+    starts <- seq(1, length(x), by = block_size)
+    for (s in c(starts, NA)) {
+      piece <- if (is.na(s)) raw(0) else x[s:min(s + block_size - 1, length(x))]
+      gz_path <- tempfile()
+      gz_con <- gzfile(gz_path, "wb")
+      writeBin(piece, gz_con)
+      close(gz_con)
+      member <- readBin(gz_path, what = "raw", n = file.size(gz_path))
+      body <- member[-(1:10)]
+      block_size_1 <- 18 + length(body) - 1
+      header <- as.raw(c(
+        31, 139, 8, 4, 0, 0, 0, 0, 0, 255, 6, 0, 66, 67, 2, 0,
+        block_size_1 %% 256, block_size_1 %/% 256
+      ))
+      writeBin(c(header, body), con)
+    }
+    path
+  }
+  loci <- data.frame(
+    chrom = "1", pos = c(100, 200, 300, 400), id = paste0("rs", 1:4),
+    ref = "A", alt = "T"
+  )
+  genotypes <- rbind(
+    c("0/1", "0/0", "1/1"), c("./.", "1/1", "0/1"),
+    c("1/1", "0", "0/1"), c("0/0", "0/1", "1/0")
+  )
+  vcf_path <- write_merge_vcf(c("a", "b", "c"), loci, genotypes)
+  expected <- gen_tibble(vcf_path, backingfile = tempfile(), quiet = TRUE)
+  # with LF and CRLF line endings, and blocks so small that newlines (and
+  # carriage returns) start and end blocks
+  for (eol in c("\n", "\r\n")) {
+    vcf_bytes <- charToRaw(paste0(
+      paste(readLines(vcf_path), collapse = eol), eol
+    ))
+    for (block_size in c(1, 2, 3, 7, 64)) {
+      for (n_cores in c(1, 2)) {
+        x <- gen_tibble(write_bgzf(vcf_bytes, block_size),
+          n_cores = n_cores, backingfile = tempfile(), quiet = TRUE
+        )
+        expect_identical(show_loci(x), show_loci(expected))
+        expect_identical(show_genotypes(x), show_genotypes(expected))
+      }
+    }
+  }
+})
+
 test_that("the cpp parser rejects invalid genotypes and positions", {
   loci <- data.frame(
     chrom = "1", pos = c(100, 200), id = c("s1", "s2"),

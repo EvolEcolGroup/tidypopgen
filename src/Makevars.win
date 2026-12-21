@@ -6,7 +6,8 @@
 # process (Eigen::setNbThreads()), and results depend on the cores
 PKG_CPPFLAGS = -DEIGEN_DONT_PARALLELIZE
 PKG_CXXFLAGS = $(SHLIB_OPENMP_CXXFLAGS)
-PKG_LIBS = -lz $(SHLIB_OPENMP_CXXFLAGS) $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
+LIBDEFLATE_LIB = "`\"${R_HOME}/bin${R_ARCH_BIN}/Rscript.exe\" -e 'cat(normalizePath(system.file("lib", Sys.info()[["machine"]], "libdeflate.a", package = "libdeflate", mustWork = TRUE), winslash = "/"))'`"
+PKG_LIBS = $(LIBDEFLATE_LIB) -lz $(SHLIB_OPENMP_CXXFLAGS) $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
 
 
 # Original flags from usethis

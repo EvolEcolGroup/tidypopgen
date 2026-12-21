@@ -13,6 +13,12 @@
 * new `gt_fix_sex_genotypes()` sets sporadic incoherent sex-chromosome and
   mtDNA genotypes to `NA` in a new backing file (never mutating the original),
   guarded by `max_incoherent_rate`
+* `loci_ld_prune()` and `loci_ld_clump()` gain `pca` and `n_pca` to adjust r^2
+  for population structure and admixture (with missing data and pseudohaploids)
+* `gt_pseudohaploid()` tests all the autosomal loci by default, rather than
+  the first 10,000 (`test_n_loci` still tests fewer), on `n_cores` cores
+* `gt_pseudohaploid()` says how many individuals it keeps as diploid because
+  they have no genotype on the tested loci
 * `loci_alt_freq()`, `loci_maf()` and `loci_missingness()` (ungrouped and
   grouped) now use sex-specific ploidy on X, Y, Z and W (ignoring individuals
   with unknown sex, with a message) and haploid ploidy on MT
@@ -30,6 +36,10 @@
 * `pop_global_stats()`, `pop_het_obs()`, `pop_het_exp()` and `pop_fis()` are
   faster and use less memory, especially with `by_locus = TRUE` and
   `include_global = TRUE` on datasets with millions of loci
+* the cpp VCF reader (`gen_tibble()`, `gt_merge_vcfs()`, `gt_concat_vcfs()`)
+  is faster: `gen_tibble()` reads a bgzipped panel with GT only more than
+  twice as fast, on one core or many, decompresses BGZF blocks with
+  `libdeflate`, and scales chunks with sample count for very large cohorts
 * `gt_pcadapt()` speeds up the robust Mahalanobis distance reweighting,
   genomic control, and OGK scale passes on large datasets with millions of
   loci
@@ -191,6 +201,13 @@
 
 ## Bug fixes
 
+* fix installation for WebAssembly (webR), broken since the faster VCF reader
+  linked libdeflate (the bgzipped files are then read with zlib)
+* `gen_tibble()`: fix genetic distances of `.bim`, `.map` and `.snp` files
+  read one unit in the last place off (about 0.03% of an interpolated map);
+  they now match those read by PLINK and selscan
+* `autoplot()` of `gt_admix` (`type = "cv"`): fix the line with several runs
+  per `k`, which now joins the mean of each `k`
 * `bootstrap_pairwise_pop_sfs()` and `bootstrap_nwise_pop_sfs()`: fix missing
   autosome-only filter so sex chromosomes and mtDNA are left out as in
   `bootstrap_pop_sfs()`

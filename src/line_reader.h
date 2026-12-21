@@ -13,7 +13,64 @@
 #include <cctype>
 #include <cstring>
 #include <cstdio>
+#include <cstdint>
 #include <zlib.h>
+#ifndef __EMSCRIPTEN__
+#include <libdeflate.h>
+#else
+// WebAssembly (webR): the libdeflate package gives no libdeflate.a built for
+// wasm (a cross-compile finds only the host's), so src/Makevars does not link
+// it, and the four libdeflate functions used here are replaced by zlib ones
+// (slower, but BGZF files are rarely read in a browser)
+struct libdeflate_decompressor {
+  z_stream strm;
+};
+enum libdeflate_result {
+  LIBDEFLATE_SUCCESS = 0,
+  LIBDEFLATE_BAD_DATA = 1
+};
+// a decompressor of raw deflate data (no zlib or gzip wrapper)
+static inline libdeflate_decompressor* libdeflate_alloc_decompressor() {
+  libdeflate_decompressor* d = new libdeflate_decompressor();
+  if (inflateInit2(&d->strm, -15) != Z_OK) {
+    delete d;
+    return NULL;
+  }
+  return d;
+}
+static inline void libdeflate_free_decompressor(libdeflate_decompressor* d) {
+  inflateEnd(&d->strm);
+  delete d;
+}
+// decompress one whole deflate stream, reporting the bytes it read and wrote
+static inline libdeflate_result libdeflate_deflate_decompress_ex(
+    libdeflate_decompressor* d, const void* in, size_t in_nbytes, void* out,
+    size_t out_nbytes_avail, size_t* actual_in_nbytes_ret,
+    size_t* actual_out_nbytes_ret) {
+  z_stream &s = d->strm;
+  if (inflateReset(&s) != Z_OK) {
+    return LIBDEFLATE_BAD_DATA;
+  }
+  s.next_in = (Bytef*) in;
+  s.avail_in = (uInt) in_nbytes;
+  s.next_out = (Bytef*) out;
+  s.avail_out = (uInt) out_nbytes_avail;
+  // (Z_STREAM_END: the end of the deflate stream was reached)
+  if (inflate(&s, Z_FINISH) != Z_STREAM_END) {
+    return LIBDEFLATE_BAD_DATA;
+  }
+  *actual_in_nbytes_ret = in_nbytes - s.avail_in;
+  *actual_out_nbytes_ret = out_nbytes_avail - s.avail_out;
+  return LIBDEFLATE_SUCCESS;
+}
+static inline uint32_t libdeflate_crc32(uint32_t crc, const void* buf,
+                                        size_t len) {
+  return (uint32_t) crc32((uLong) crc, (const Bytef*) buf, (uInt) len);
+}
+#endif
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 using Rcpp::stop;
 
@@ -146,7 +203,7 @@ public:
         if (gz == NULL) {
           stop("Error opening gzipped file");
         }
-        gzbuffer(gz, 1 << 17);
+        gzbuffer(gz, 1 << 20);
       }
     } else {
       fp = std::fopen(filename.c_str(), "rb");
@@ -161,6 +218,21 @@ public:
     }
     if (fp != NULL) {
       std::fclose(fp);
+    }
+    for (size_t t = 0; t < decompressors.size(); t++) {
+      if (decompressors[t] != NULL) {
+        libdeflate_free_decompressor(decompressors[t]);
+      }
+    }
+  }
+  LineReader(const LineReader&) = delete;
+  LineReader& operator=(const LineReader&) = delete;
+
+  // read chunks of at least n bytes from now on (e.g. enough for several
+  // records per thread when a VCF has many samples)
+  void set_min_chunk_bytes(size_t n) {
+    if (n > chunk_bytes) {
+      chunk_bytes = n;
     }
   }
 
@@ -177,6 +249,8 @@ public:
     }
     size_t n_data = n_carry;
     n_carry = 0;
+    // (the incomplete line carried over has no newline)
+    newlines.clear();
     // read until the buffer holds at least one whole line (growing the
     // buffer if a line is longer than it) or the end of the file
     size_t last_newline = 0;
@@ -194,12 +268,32 @@ public:
         }
         n_data += n_read;
       }
-      // the last newline in the buffer
-      for (size_t i = n_data; i > 0; i--) {
-        if (buffer[i - 1] == '\n') {
-          last_newline = i - 1;
+      // for non-BGZF files, grow buffer on demand toward chunk_bytes only once
+      // the current buffer is full (so a small plain VCF with many samples
+      // does not allocate up to 256 MB before reading)
+      if (!is_bgzf && !at_eof && (n_data == buffer.size()) &&
+          (buffer.size() < chunk_bytes)) {
+        size_t next_size = buffer.size() * 2;
+        if (next_size > chunk_bytes) {
+          next_size = chunk_bytes;
+        }
+        buffer.resize(next_size);
+        continue;
+      }
+      // the last newline in the buffer (with BGZF, the newlines were found
+      // while decompressing the blocks)
+      if (is_bgzf) {
+        if (!newlines.empty()) {
+          last_newline = newlines.back();
           found_newline = true;
-          break;
+        }
+      } else {
+        for (size_t i = n_data; i > 0; i--) {
+          if (buffer[i - 1] == '\n') {
+            last_newline = i - 1;
+            found_newline = true;
+            break;
+          }
         }
       }
       if (found_newline || at_eof) {
@@ -223,27 +317,34 @@ public:
       }
       buffer[n_data] = '\n';
       chunk_end = n_data + 1;
+      if (is_bgzf) {
+        newlines.push_back(n_data);
+      }
     } else {
       chunk_end = last_newline + 1;
       // keep the incomplete line for the next chunk
       carry_start = chunk_end;
       n_carry = n_data - chunk_end;
     }
-    // split the lines, ending each with '\0'
+    // split the lines, ending each with '\0' (with BGZF, at the newlines
+    // found while decompressing the blocks, all before chunk_end; otherwise
+    // looking for them here)
     char* p = &buffer[0];
-    char* end = &buffer[0] + chunk_end;
-    while (p < end) {
-      char* newline = static_cast<char*>(std::memchr(p, '\n', end - p));
-      *newline = '\0';
-      size_t len = newline - p;
-      // remove the carriage return of CRLF line endings
-      if ((len > 0) && (p[len - 1] == '\r')) {
-        len--;
-        p[len] = '\0';
+    if (is_bgzf) {
+      line_start.reserve(newlines.size());
+      line_len.reserve(newlines.size());
+      for (size_t k = 0; k < newlines.size(); k++) {
+        char* newline = &buffer[0] + newlines[k];
+        add_line(p, newline, line_start, line_len);
+        p = newline + 1;
       }
-      line_start.push_back(p);
-      line_len.push_back(len);
-      p = newline + 1;
+    } else {
+      char* end = &buffer[0] + chunk_end;
+      while (p < end) {
+        char* newline = static_cast<char*>(std::memchr(p, '\n', end - p));
+        add_line(p, newline, line_start, line_len);
+        p = newline + 1;
+      }
     }
     return true;
   }
@@ -258,13 +359,41 @@ private:
   size_t carry_start;
   size_t n_carry;
   bool at_eof;
-  // BGZF blocks of the current batch (compressed), and the offset of the
-  // uncompressed data of each in the batch
+  // BGZF blocks of the current batch (compressed, each with kBlockPad bytes
+  // of zero padding appended), and the offset of the uncompressed data of each
+  // in the batch
+  static const size_t kBlockPad = 64;
   std::vector<std::vector<unsigned char> > blocks;
   std::vector<size_t> block_offset;
+  // one libdeflate decompressor per thread, allocated on first use
+  std::vector<libdeflate_decompressor*> decompressors;
+  // (BGZF only) the offsets of the newlines in each block of the current
+  // batch (found by the thread that decompressed it, while the block is in
+  // its cache; offsets are < 65536), and the positions in the buffer of the
+  // newlines of the chunk being read (in order)
+  std::vector<std::vector<uint16_t> > block_newlines;
+  std::vector<size_t> newlines;
+
+  // add the line from p to its newline to the lines of a chunk, ending it
+  // with '\0' (in place of the newline, and of a carriage return before it)
+  static void add_line(char* p, char* newline, std::vector<char*> &line_start,
+                       std::vector<size_t> &line_len) {
+    *newline = '\0';
+    size_t len = newline - p;
+    // remove the carriage return of CRLF line endings
+    if ((len > 0) && (p[len - 1] == '\r')) {
+      len--;
+      p[len] = '\0';
+    }
+    line_start.push_back(p);
+    line_len.push_back(len);
+  }
 
   // read the next BGZF block into block (returning false at the end of the
-  // file), checking its header
+  // file), checking its header. kBlockPad zero bytes are kept after the block
+  // so that libdeflate stays on its fast decompression loop to the end of the
+  // deflate stream (its slow tail loop covers the last ~24 input bytes, which
+  // in dense VCF genotype blocks can hold a quarter of a 64 KB block)
   bool read_bgzf_block(std::vector<unsigned char> &block) {
     unsigned char header[18];
     size_t n_read = std::fread(header, 1, 18, fp);
@@ -281,28 +410,22 @@ private:
     if (block_size < 26) {
       stop("the gzipped file is not a valid BGZF file (as made by bgzip)");
     }
-    block.resize(block_size);
+    block.resize(block_size + kBlockPad);
     std::memcpy(&block[0], header, 18);
     if (std::fread(&block[18], 1, block_size - 18, fp) != block_size - 18) {
       stop("the BGZF file is truncated");
     }
+    std::memset(&block[block_size], 0, kBlockPad);
     return true;
   }
 
   // read BGZF blocks with at least min_bytes of uncompressed data (or until
-  // the end of the file), and decompress them in parallel, appending them to
-  // the buffer at n_data; returns the number of bytes appended.
-  // A possible speed-up, not used for now to avoid a dependency: libdeflate
-  // (https://github.com/ebiggers/libdeflate; R packages can link to the
-  // static library built by the CRAN package libdeflate, located with
-  // system.file() in a configure script) inflates BGZF blocks about 2.2
-  // times as fast as zlib, and computes their CRC32 about 3.5 times as fast
-  // (measured on a 3.4 GB VCF, in November 2026): reading a bgzipped VCF of
-  // 2.3 million variants and 56 samples would take about 3 s less on one
-  // core (16.8 s), and about 1 s less on four (12.4 s). libdeflate only
-  // decompresses whole buffers of known size, which suits BGZF blocks (their
-  // size is in their header, and the uncompressed size in their footer), but
-  // not other gzipped files, which would still be read with zlib.
+  // the end of the file), and decompress them in parallel with libdeflate
+  // (from the CRAN package libdeflate), appending them to the buffer at
+  // n_data; returns the number of bytes appended. Each block is passed to
+  // libdeflate with its 8-byte footer and kBlockPad zero bytes so libdeflate
+  // stays on its fast loop to the end of the deflate stream; the consumed
+  // input size, uncompressed size and CRC32 are all checked.
   size_t read_bgzf(size_t n_data, size_t min_bytes) {
     size_t n_blocks = 0;
     size_t total = 0;
@@ -319,7 +442,8 @@ private:
       // 64 KB; a larger size, from a corrupted block, would make us allocate
       // up to 4 GB before failing to decompress it)
       const std::vector<unsigned char> &block = blocks[n_blocks];
-      size_t block_output_size = read_le(&block[block.size() - 4], 4);
+      const size_t block_size = block.size() - kBlockPad;
+      size_t block_output_size = read_le(&block[block_size - 4], 4);
       if (block_output_size > 65536) {
         stop("error decompressing the BGZF file (it may be corrupted)");
       }
@@ -327,50 +451,104 @@ private:
       block_offset.push_back(total);
       n_blocks++;
     }
+    if (n_blocks == 0) {
+      return 0;
+    }
     if (buffer.size() < n_data + total) {
       buffer.resize(n_data + total);
     }
-    // decompress the blocks (raw deflate data between the 18-byte header
-    // and the 8-byte footer, CRC32 and size), checking their CRC32
-    std::vector<char> block_ok(n_blocks, 1);
-    char* out = &buffer[n_data];
-#pragma omp parallel num_threads(n_threads)
-    {
-      z_stream zs;
-      std::memset(&zs, 0, sizeof(zs));
-      bool zs_ok = (inflateInit2(&zs, -15) == Z_OK);
-#pragma omp for schedule(dynamic, 4)
-      for (long i = 0; i < (long) n_blocks; i++) {
-        std::vector<unsigned char> &block = blocks[i];
-        size_t out_size = block_offset[i + 1] - block_offset[i];
-        Bytef* this_out = reinterpret_cast<Bytef*>(out + block_offset[i]);
-        if (out_size > 0) {
-          if (!zs_ok || (inflateReset(&zs) != Z_OK)) {
-            block_ok[i] = 0;
-            continue;
-          }
-          zs.next_in = &block[18];
-          zs.avail_in = block.size() - 26;
-          zs.next_out = this_out;
-          zs.avail_out = out_size;
-          if ((inflate(&zs, Z_FINISH) != Z_STREAM_END) ||
-              (zs.avail_out != 0)) {
-            block_ok[i] = 0;
-            continue;
-          }
-        }
-        uLong crc = crc32(0L, this_out, out_size);
-        if (crc != read_le(&block[block.size() - 8], 4)) {
-          block_ok[i] = 0;
+    int n_dec = 1;
+#ifdef _OPENMP
+    if ((n_threads > 1) && (n_blocks > 1)) {
+      n_dec = n_threads;
+    }
+#endif
+    if (decompressors.size() < (size_t) n_dec) {
+      decompressors.resize(n_dec, NULL);
+    }
+    for (int t = 0; t < n_dec; t++) {
+      if (decompressors[t] == NULL) {
+        decompressors[t] = libdeflate_alloc_decompressor();
+        if (decompressors[t] == NULL) {
+          stop("cannot allocate a libdeflate decompressor");
         }
       }
-      if (zs_ok) {
-        inflateEnd(&zs);
+    }
+    // decompress the blocks (raw deflate data between the 18-byte header
+    // and the 8-byte footer, CRC32 and size), checking their CRC32, and
+    // find the newlines of each (which a serial pass over the whole chunk
+    // would do afterwards, from memory rather than from the cache)
+    std::vector<char> block_ok(n_blocks, 1);
+    if (block_newlines.size() < n_blocks) {
+      block_newlines.resize(n_blocks);
+    }
+    char* out = (total > 0) ? (&buffer[0] + n_data) : NULL;
+    auto inflate_one = [&](libdeflate_decompressor* d, size_t i) {
+      const std::vector<unsigned char> &block = blocks[i];
+      const size_t block_size = block.size() - kBlockPad;
+      const size_t out_size = block_offset[i + 1] - block_offset[i];
+      unsigned char* this_out = (out_size > 0) ?
+        reinterpret_cast<unsigned char*>(out + block_offset[i]) : NULL;
+      if (out_size > 0) {
+        size_t n_in = 0;
+        size_t n_out = 0;
+        if ((libdeflate_deflate_decompress_ex(
+              d, block.data() + 18, block.size() - 18,
+              this_out, out_size, &n_in, &n_out) != LIBDEFLATE_SUCCESS) ||
+            (n_in > block_size - 26) || (n_out != out_size)) {
+          block_ok[i] = 0;
+          return;
+        }
+      }
+      uint32_t crc = (out_size > 0) ? libdeflate_crc32(0, this_out, out_size) : 0;
+      if (crc != read_le(&block[block_size - 8], 4)) {
+        block_ok[i] = 0;
+        return;
+      }
+      // the offsets of the newlines of the block (< 65536)
+      std::vector<uint16_t> &nl = block_newlines[i];
+      nl.clear();
+      if (out_size == 0) {
+        return;
+      }
+      const char* block_start = out + block_offset[i];
+      const char* block_end = block_start + out_size;
+      const char* q = block_start;
+      while ((q < block_end) &&
+             ((q = static_cast<const char*>(
+               std::memchr(q, '\n', block_end - q))) != NULL)) {
+        nl.push_back((uint16_t) (q - block_start));
+        q++;
+      }
+    };
+#ifdef _OPENMP
+    if (n_dec > 1) {
+#pragma omp parallel num_threads(n_dec)
+      {
+        libdeflate_decompressor* d = decompressors[omp_get_thread_num()];
+#pragma omp for schedule(dynamic, 4)
+        for (long i = 0; i < (long) n_blocks; i++) {
+          inflate_one(d, (size_t) i);
+        }
+      }
+    } else
+#endif
+    {
+      for (size_t i = 0; i < n_blocks; i++) {
+        inflate_one(decompressors[0], i);
       }
     }
     for (size_t i = 0; i < n_blocks; i++) {
       if (!block_ok[i]) {
         stop("error decompressing the BGZF file (it may be corrupted)");
+      }
+    }
+    // the positions of the newlines in the buffer, in order
+    for (size_t i = 0; i < n_blocks; i++) {
+      const std::vector<uint16_t> &nl = block_newlines[i];
+      const size_t block_start = n_data + block_offset[i];
+      for (size_t k = 0; k < nl.size(); k++) {
+        newlines.push_back(block_start + nl[k]);
       }
     }
     return total;

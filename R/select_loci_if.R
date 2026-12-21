@@ -56,8 +56,16 @@ select_loci_if <- function(.data, .sel_logical) {
   # defuse the boolean argument
   sel_defused <- rlang::enquo(.sel_logical)
 
+  # Pass `.data$id` on the evaluation copy of `genotypes` so functions taking
+  # per-individual objects (such as `pca` in `loci_ld_prune()`) can verify
+  # individual order inside `select_loci_if()` without altering `.data`.
+  eval_data <- .data
+  if ("id" %in% names(eval_data) && "genotypes" %in% names(eval_data)) {
+    attr(eval_data$genotypes, "indiv_id") <- eval_data$id
+  }
+
   # and now evaluate it, allowing it to see the data
-  loci_sel <- rlang::eval_tidy(sel_defused, data = .data)
+  loci_sel <- rlang::eval_tidy(sel_defused, data = eval_data)
   if (!inherits(loci_sel, "logical")) {
     stop(".sel_logical should be a logical boolean vector")
   }

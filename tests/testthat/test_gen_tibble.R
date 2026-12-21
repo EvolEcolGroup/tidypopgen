@@ -222,6 +222,58 @@ test_that("loci_from_bim reads loci names and alleles as characters", {
   expect_equal(loci$genetic_dist, c(0, 0.5))
 })
 
+test_that("genetic distances are read as strtod() converts them", {
+  # both distances lie almost halfway between two doubles: strtod() returns
+  # the nearest (written here in hexadecimal, which R converts exactly),
+  # where R's own conversion and fread() can return the other one
+  exact <- as.numeric(c("0x1.5bafd3daa70ddp+4", "0x1.a72e5c270f91dp+4"))
+  # bim file (with CRLF line endings)
+  bim_file <- tempfile(fileext = ".bim")
+  writeLines(c(
+    "1\trs1\t21.7304266492\t100\tT\tA\r",
+    "1\trs2\t26.4488183523\t200\tG\tC\r"
+  ), bim_file)
+  expect_identical(loci_from_bim(bim_file)$genetic_dist, exact)
+  expect_identical(
+    loci_from_bim(bim_file, names_as_int = TRUE)$genetic_dist, exact
+  )
+  # whole numbers are kept as they are
+  writeLines(c("1\trs1\t0\t100\tT\tA", "1\trs2\t1\t200\tG\tC"), bim_file)
+  expect_identical(loci_from_bim(bim_file)$genetic_dist, c(0, 1))
+  # map file of a ped file (with a blank line, skipped by read.table())
+  map_file <- tempfile(fileext = ".map")
+  writeLines(
+    c("1 rs1 21.7304266492 100", "", "1 rs2 26.4488183523 200"),
+    map_file
+  )
+  expect_identical(read_ped_map(map_file)$V3, exact)
+  # packedancestry snp file (fields aligned with leading spaces)
+  snp_file <- tempfile(fileext = ".snp")
+  writeLines(c(
+    "     rs1   1   21.7304266492   100 T A",
+    "     rs2   1   26.4488183523   200 G C"
+  ), snp_file)
+  expect_identical(
+    read_loci_file(snp_file, character_cols = c(1, 5, 6))$V3, exact
+  )
+  # a column whose values do not match those read by R gives a warning, and
+  # keeps the values read by R
+  expect_warning(
+    res <- read_exact_doubles(map_file, 3, c(21.7, 26.4)),
+    "could not read the column 3"
+  )
+  expect_identical(res, c(21.7, 26.4))
+  # missing values stay missing
+  writeLines(c("1 rs1 NA 100", "1 rs2 26.4488183523 200"), map_file)
+  expect_identical(read_ped_map(map_file)$V3, c(NA, exact[2]))
+  # a line with fewer fields than the column gives NA, and the column must
+  # be a positive integer
+  writeLines(c("1 rs1 0.5 100", "1 rs2"), map_file)
+  expect_identical(read_column_doubles_cpp(map_file, 3L), c(0.5, NA))
+  expect_error(read_column_doubles_cpp(map_file, 0L), "positive integer")
+  unlink(c(bim_file, map_file, snp_file))
+})
+
 test_that("gen_tibble reads bed and rds files with integer loci names", {
   bed_file <- system.file("extdata", "pop_a.bed", package = "tidypopgen")
   gt_names <- gen_tibble(bed_file, backingfile = tempfile(), quiet = TRUE)
