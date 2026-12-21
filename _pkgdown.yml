@@ -21,6 +21,8 @@ reference:
         - gt_add_sf
         - gt_pseudohaploid
         - gt_chromosome_types
+        - gt_assign_sex
+        - gt_fix_sex_genotypes
   - title: "Show"
     desc: "Functions to view loci and genotype information stored in a `gen_tibble`."
     contents:

@@ -2,6 +2,18 @@
 
 ## New features and changes
 
+* `indiv_sex_check()` now reports per-individual sex-chromosome coherence
+  diagnostics (`n_x_called`, `n_x_het`, `n_y_called`, `n_y_het`, `y_call_rate`,
+  `n_mt_het`, and `coherence`), supports `ycount = "auto"` and Y/W-only
+  datasets, and flags X/Z loci with >5% heterozygosity in heterogametic
+  individuals via attribute `"suspicious_x_loci"`
+* new `gt_assign_sex()` infers and assigns the `sex` column from X/Z and Y/W
+  genotypes with a configurable mismatch gate (`on_mismatch`) and optional
+  cleanup of sporadic incoherent calls (`fix_incoherent = TRUE`)
+* new `gt_fix_sex_genotypes()` sets sporadic incoherent sex-chromosome and
+  mtDNA genotypes to `NA` in a new backing file (never mutating the original),
+  guarded by `max_incoherent_rate`, with haploid-safe `reimpute_method` for
+  imputed `gen_tibble`s
 * `loci_ld_prune()` and `loci_ld_clump()` gain `pca` and `n_pca` to adjust r^2
   for population structure and admixture (with missing data and pseudohaploids)
 * `gt_pseudohaploid()` tests all the autosomal loci by default, rather than
