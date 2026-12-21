@@ -108,6 +108,7 @@ ORCID
 Oceanian
 OpenBLAS
 packedancestrymap
+PARs
 PBS
 PCAs
 PED
@@ -158,6 +159,8 @@ Wam
 Weale
 Wiuf
 XGBoost
+XO
+XXY
 XY
 ycount
 Yi
@@ -197,6 +200,7 @@ centimorgans
 cheatsheet
 chr
 chrom
+cleanup
 cline
 coancestries
 coancestry
@@ -296,6 +300,7 @@ org
 outgroup
 outgroups
 packedancestry
+paralogs
 partialSVD
 pbs
 pca
@@ -354,6 +359,7 @@ u
 unflip
 unphased
 unsets
+unsplit
 uqrmaie
 vaillantii
 vcf
