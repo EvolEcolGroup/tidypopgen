@@ -284,6 +284,7 @@ gt_fix_sex_genotypes_impl <- function(
     attr(new_gt$genotypes, "imputed_errors") <- NULL
     files <- gt_get_file_names(new_gt)
     saveRDS(new_fbm, files[1])
+    attr(new_gt$genotypes, "fbm_md5sum") <- tools::md5sum(files[1])
     gt_save_light(
       new_gt,
       file_name = bigstatsr::sub_bk(files[2], ".gt"),
