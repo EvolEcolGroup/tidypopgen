@@ -19,6 +19,7 @@ windows_indiv_roh(.x, ...)
   max_gap_kb = 1000,
   max_het = Inf,
   subtract_1_from_lengths = FALSE,
+  sex_chromosomes = FALSE,
   n_cores = tidypopgen_cores(),
   ...
 )
@@ -65,6 +66,13 @@ before the heterozygous genotype that would exceed it}
 distance between its first and last positions; by default it is that
 distance + 1, as in PLINK 1.9 (PLINK \verb{--homozyg subtract-1-from-lengths},
 which gives the lengths of PLINK 1.07)}
+
+\item{sex_chromosomes}{logical, whether to include X (in XY) or Z (in ZW)
+chromosomes for homogametic individuals (females on X, males on Z)
+alongside autosomes. Default is \code{FALSE}, which uses autosomal and PAR
+loci when autosomes are present (a pure X/Z subset always runs on
+homogametic individuals). Haploid chromosomes (Y, W and MT) are always
+excluded.}
 
 \item{n_cores}{the number of cores to use (individuals are analysed in
 parallel).
@@ -136,13 +144,18 @@ missing genotypes; missing genotypes in a run are not limited.
 
 Genotypes are classified by their dosage (1 is heterozygous, 0 and 2 are
 homozygous), so only diploid data can be used: polyploid and
-pseudohaploid data give an error. Only autosomal loci (and
-pseudo-autosomal regions) are analysed: loci on X, Y and MT are left out
-(with a message), as PLINK skips haploid chromosomes (e.g. Y and MT) and
-male X chromosomes (see \code{\link[=gt_chromosome_types]{gt_chromosome_types()}}; declare a chromosome as
-an autosome with \code{\link[=gt_set_chromosome_types]{gt_set_chromosome_types()}} to keep it). PLINK has no
-runs of heterozygosity; \code{\link[=gt_roh_window]{gt_roh_window()}} (based on \code{detectRUNS}) can
-still find them. The loci must be sorted by chromosome and position (see
+pseudohaploid data give an error. By default (\code{sex_chromosomes = FALSE}),
+only autosomal loci (and pseudo-autosomal regions) are analysed when
+autosomes are present, leaving out X, Y, Z, W and MT with a message (see
+\code{\link[=gt_chromosome_types]{gt_chromosome_types()}}). When \code{sex_chromosomes = TRUE} (or when \code{.x}
+contains only X or Z loci), runs on X/Z chromosomes are searched for
+homogametic individuals only (females on X, males on Z), while
+heterogametic and unknown-sex individuals are skipped on X/Z and haploid
+chromosomes (Y, W, MT) are always left out; \code{\link[=gt_roh_froh]{gt_roh_froh()}} and
+\code{\link[=gt_roh_loci]{gt_roh_loci()}} automatically adjust their per-individual genome lengths
+and eligible individual counts accordingly. PLINK has no runs of
+heterozygosity; \code{\link[=gt_roh_window]{gt_roh_window()}} (based on \code{detectRUNS}) can still find
+them. The loci must be sorted by chromosome and position (see
 \code{\link[=gt_order_loci]{gt_order_loci()}}).
 
 Runs can be plotted with \code{\link[=autoplot.indiv_roh]{autoplot.indiv_roh()}}, which draws the plots

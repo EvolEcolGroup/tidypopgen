@@ -54,6 +54,17 @@ struct LdSource {
   // genotyped, bit 1 genotype >= 1, bit 2 genotype == 2 (none for missing
   // genotypes)
   uint8_t planes_of_byte[256];
+  // hemizygous LUT (0 -> 0, 1 -> missing, 2 -> 1, NA -> missing) for
+  // heterogametic X/Z (PLINK --ld-xchr 1), Y/W and MT
+  uint8_t hemi_planes_of_byte[256];
+  // het-masked diploid LUT (0 -> 0, 1 -> missing, 2 -> 2, NA -> missing) for
+  // pseudohaploid heterogametic X/Z
+  uint8_t hemi_pseudo_planes_of_byte[256];
+  // optional per-locus class (empty => all autosome/PAR, zero overhead)
+  std::vector<uint8_t> locus_class;
+  // optional per-(class, individual) mode (4 * n bytes: 0 = excluded,
+  // 1 = diploid/normal, 2 = hemizygous 0/1, 3 = hemizygous 0/2)
+  std::vector<uint8_t> indiv_class_mode;
   // r^2 for pseudohaploid data (see ld_r2_body())
   bool pseudo = false;
 };
@@ -63,15 +74,23 @@ struct LdSource {
  *
  * @details Each genotype is decoded through the code256 of the FBM (see
  *   fbm_geno_classes()), and missing genotypes have no bit set in any plane.
+ *   When `locus_class` and `indiv_mode` are provided, non-autosomal loci
+ *   (class 1 = X/Z, 2 = Y/W, 3 = MT) apply per-individual sex/haploid coding
+ *   while autosomal/PAR loci (class 0) keep the unbranched autosomal path.
  *
  * @param BM the FBM.code256 of the genotypes
  * @param rowInd the (1-based) rows of the individuals
  * @param colInd the (1-based) columns of the loci
  * @param pseudo whether r^2 is computed for pseudohaploid data
+ * @param locus_class_opt optional 0-based class per locus (length colInd)
+ * @param indiv_mode_opt optional (n x 4) integer matrix from .sex_class_plan()
  * @return the source of the genotypes, with checked 0-based rows and columns
  */
-inline LdSource ld_source(Environment BM, const IntegerVector& rowInd,
-                          const IntegerVector& colInd, bool pseudo) {
+inline LdSource ld_source(
+    Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd,
+    bool pseudo,
+    Rcpp::Nullable<IntegerVector> locus_class_opt = R_NilValue,
+    Rcpp::Nullable<IntegerMatrix> indiv_mode_opt = R_NilValue) {
   XPtr<FBM> xpBM = BM["address"];
   LdSource src;
   src.pseudo = pseudo;
@@ -89,6 +108,42 @@ inline LdSource ld_source(Environment BM, const IntegerVector& rowInd,
     const uint8_t g = geno_of_byte[b];
     src.planes_of_byte[b] = (g == FBM_GENO_MISSING) ? 0 :
       static_cast<uint8_t>(1 | ((g >= 1) << 1) | ((g == 2) << 2));
+    // hemizygous 0/1 coding: 0 -> 0 (0b001), 1 -> NA (0), 2 -> 1 (0b011)
+    src.hemi_planes_of_byte[b] = (g == 0) ? 1 : ((g == 2) ? 3 : 0);
+    // hemizygous 0/2 coding for pseudohaploid X/Z: 0 -> 0, 1 -> NA, 2 -> 2
+    src.hemi_pseudo_planes_of_byte[b] = (g == 0) ? 1 : ((g == 2) ? 7 : 0);
+  }
+  if (locus_class_opt.isNotNull() && indiv_mode_opt.isNotNull()) {
+    IntegerVector lc(locus_class_opt);
+    IntegerMatrix im(indiv_mode_opt);
+    const std::size_t m = src.cols.size();
+    if (static_cast<std::size_t>(lc.size()) != m) {
+      Rcpp::stop("locus_class must have one value per locus.");
+    }
+    if (static_cast<std::size_t>(im.nrow()) != src.n || im.ncol() < 4) {
+      Rcpp::stop("indiv_mode must have one row per individual and 4 columns.");
+    }
+    src.locus_class.resize(m);
+    for (std::size_t l = 0; l < m; l++) {
+      const int c = lc[l];
+      if (c < 0 || c > 3) Rcpp::stop("locus_class values must be in 0..3.");
+      src.locus_class[l] = static_cast<uint8_t>(c);
+    }
+    src.indiv_class_mode.assign(4 * src.n, 0);
+    for (std::size_t c = 0; c < 4; c++) {
+      for (std::size_t i = 0; i < src.n; i++) {
+        const int mode = im(i, c);
+        uint8_t code = 0;
+        if (mode == 0) {
+          code = 0;
+        } else if (mode > 0 || mode == -1) {
+          code = 1;
+        } else {
+          code = (pseudo && c == 1) ? 3 : 2;
+        }
+        src.indiv_class_mode[c * src.n + i] = code;
+      }
+    }
   }
   return src;
 }
@@ -120,23 +175,56 @@ PW_ALWAYS_INLINE void ld_pack_locus(const LdSource& src, std::size_t l,
   // the three planes are built in registers from the table of plane bits, and
   // written once
   int64_t n_valid = 0, n_ge1 = 0, n_eq2 = 0;
-  for (std::size_t w = 0; w < nw; w++) {
-    const std::size_t i0 = w * 64;
-    const std::size_t i1 = std::min(n, i0 + 64);
-    uint64_t v = 0, a = 0, e = 0;
-    for (std::size_t i = i0; i < i1; i++) {
-      const uint64_t pb = planes_of_byte[p_col[rows[i]]];
-      const unsigned shift = static_cast<unsigned>(i - i0);
-      v |= (pb & 1) << shift;
-      a |= ((pb >> 1) & 1) << shift;
-      e |= (pb >> 2) << shift;
-      n_valid += pb & 1;
-      n_ge1 += (pb >> 1) & 1;
-      n_eq2 += pb >> 2;
+  const uint8_t cls = src.locus_class.empty() ? 0 : src.locus_class[l];
+  if (cls == 0) {
+    for (std::size_t w = 0; w < nw; w++) {
+      const std::size_t i0 = w * 64;
+      const std::size_t i1 = std::min(n, i0 + 64);
+      uint64_t v = 0, a = 0, e = 0;
+      for (std::size_t i = i0; i < i1; i++) {
+        const uint64_t pb = planes_of_byte[p_col[rows[i]]];
+        const unsigned shift = static_cast<unsigned>(i - i0);
+        v |= (pb & 1) << shift;
+        a |= ((pb >> 1) & 1) << shift;
+        e |= (pb >> 2) << shift;
+        n_valid += pb & 1;
+        n_ge1 += (pb >> 1) & 1;
+        n_eq2 += pb >> 2;
+      }
+      valid[w] = v;
+      ge1[w] = a;
+      eq2[w] = e;
     }
-    valid[w] = v;
-    ge1[w] = a;
-    eq2[w] = e;
+  } else {
+    const uint8_t* mode = src.indiv_class_mode.data() + cls * n;
+    const uint8_t* hemi_lut = src.hemi_planes_of_byte;
+    const uint8_t* hemi_ps_lut = src.hemi_pseudo_planes_of_byte;
+    for (std::size_t w = 0; w < nw; w++) {
+      const std::size_t i0 = w * 64;
+      const std::size_t i1 = std::min(n, i0 + 64);
+      uint64_t v = 0, a = 0, e = 0;
+      for (std::size_t i = i0; i < i1; i++) {
+        const uint8_t mi = mode[i];
+        uint64_t pb = 0;
+        if (mi == 1) {
+          pb = planes_of_byte[p_col[rows[i]]];
+        } else if (mi == 2) {
+          pb = hemi_lut[p_col[rows[i]]];
+        } else if (mi == 3) {
+          pb = hemi_ps_lut[p_col[rows[i]]];
+        }
+        const unsigned shift = static_cast<unsigned>(i - i0);
+        v |= (pb & 1) << shift;
+        a |= ((pb >> 1) & 1) << shift;
+        e |= (pb >> 2) << shift;
+        n_valid += pb & 1;
+        n_ge1 += (pb >> 1) & 1;
+        n_eq2 += pb >> 2;
+      }
+      valid[w] = v;
+      ge1[w] = a;
+      eq2[w] = e;
+    }
   }
   // over the genotyped individuals: g = (g >= 1) + (g == 2), and
   // g^2 = (g >= 1) + 3 (g == 2)

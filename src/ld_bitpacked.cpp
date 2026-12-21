@@ -42,6 +42,9 @@ struct LdPlanesT {
   std::vector<int64_t> n_valid, sum, ssq;
   // r^2 for pseudohaploid data (see ld_r2_body())
   bool pseudo = false;
+  // non-empty only when pseudo && non-autosomal loci present: 1 for haploid
+  // Y/W/MT loci (which use exact sample variance, not 2-chromosome pseudo var)
+  std::vector<uint8_t> is_haploid;
   std::size_t slot(std::size_t k) const {
     return Ring ? (k & mask) : k;
   }
@@ -67,20 +70,26 @@ static LdPlanes ld_pack(const LdSource& src, std::size_t l0, std::size_t m,
   lp.n_valid.assign(m, 0);
   lp.sum.assign(m, 0);
   lp.ssq.assign(m, 0);
+  const bool track_hap = src.pseudo && !src.locus_class.empty();
+  if (track_hap) lp.is_haploid.assign(m, 0);
   const std::size_t nw = lp.nw;
   #pragma omp parallel for num_threads(ncores) schedule(dynamic, 256)
   for (std::size_t l = 0; l < m; l++) {
     ld_pack_locus(src, l0 + l, nw, lp.planes.data() + l * 3 * nw,
                   lp.n_valid[l], lp.sum[l], lp.ssq[l]);
+    if (track_hap) lp.is_haploid[l] = (src.locus_class[l0 + l] >= 2) ? 1 : 0;
   }
   return lp;
 }
 
 // all the loci of colInd (see ld_source())
-static LdPlanes ld_pack(Environment BM, const IntegerVector& rowInd,
-                        const IntegerVector& colInd, int ncores,
-                        bool pseudo) {
-  const LdSource src = ld_source(BM, rowInd, colInd, pseudo);
+static LdPlanes ld_pack(
+    Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd,
+    int ncores, bool pseudo,
+    Rcpp::Nullable<IntegerVector> locus_class = R_NilValue,
+    Rcpp::Nullable<IntegerMatrix> indiv_mode = R_NilValue) {
+  const LdSource src = ld_source(BM, rowInd, colInd, pseudo, locus_class,
+                                 indiv_mode);
   return ld_pack(src, 0, src.cols.size(), ncores);
 }
 
@@ -169,9 +178,11 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdPlanesT<Ring>& lp, std::size_t ka,
                             std::size_t kb, int64_t n) {
   const std::size_t sa = lp.slot(ka), sb = lp.slot(kb);
   const bool complete = lp.n_valid[sa] == n && lp.n_valid[sb] == n;
+  const bool use_pseudo = lp.pseudo &&
+    (lp.is_haploid.empty() || (!lp.is_haploid[sa] && !lp.is_haploid[sb]));
   return ld_r2_body(lp.locus(ka), lp.locus(kb), lp.nw, complete,
                     lp.n_valid[sa], lp.sum[sa], lp.ssq[sa], lp.sum[sb],
-                    lp.ssq[sb], lp.pseudo);
+                    lp.ssq[sb], use_pseudo);
 }
 
 /******************************************************************************/
@@ -185,11 +196,14 @@ List ld_r2_pairs_cpp(Environment BM,
                      const IntegerVector& rowInd,
                      const IntegerVector& colInd,
                      const IntegerMatrix& pairs,
-                     bool pseudohaploid = false) {
+                     bool pseudohaploid = false,
+                     Rcpp::Nullable<IntegerVector> locus_class = R_NilValue,
+                     Rcpp::Nullable<IntegerMatrix> indiv_mode = R_NilValue) {
   if (pairs.nrow() != 2) {
     Rcpp::stop("pairs should be a 2-row matrix.");
   }
-  LdPlanes lp = ld_pack(BM, rowInd, colInd, 1, pseudohaploid);
+  LdPlanes lp = ld_pack(BM, rowInd, colInd, 1, pseudohaploid, locus_class,
+                        indiv_mode);
   const int64_t n = rowInd.size();
   const int m = colInd.size();
   const int n_pairs = pairs.ncol();
@@ -240,18 +254,21 @@ static bool ld_clump_decide_popcnt(int j0, int* ind_to_check, int nb_check,
  *   genotyped at both loci.
  */
 // [[Rcpp::export]]
-IntegerVector ld_clump_cpp(Environment BM,
-                           const IntegerVector& rowInd,
-                           const IntegerVector& colInd,
-                           const IntegerVector& chrom_size,
-                           const IntegerVector& ordInd,
-                           SEXP pos,
-                           double size,
-                           double thr,
-                           int min_shared,
-                           bool remove_insufficient,
-                           int ncores,
-                           bool pseudohaploid = false) {
+IntegerVector ld_clump_cpp(
+    Environment BM,
+    const IntegerVector& rowInd,
+    const IntegerVector& colInd,
+    const IntegerVector& chrom_size,
+    const IntegerVector& ordInd,
+    SEXP pos,
+    double size,
+    double thr,
+    int min_shared,
+    bool remove_insufficient,
+    int ncores,
+    bool pseudohaploid = false,
+    Rcpp::Nullable<IntegerVector> locus_class = R_NilValue,
+    Rcpp::Nullable<IntegerMatrix> indiv_mode = R_NilValue) {
   const int m = colInd.size();
   if (TYPEOF(pos) != INTSXP && TYPEOF(pos) != REALSXP) {
     Rcpp::stop("pos should be a numeric vector.");
@@ -295,7 +312,8 @@ IntegerVector ld_clump_cpp(Environment BM,
 #ifndef _OPENMP
   ncores = 1;
 #endif
-  const LdSource src = ld_source(BM, rowInd, colInd, pseudohaploid);
+  const LdSource src = ld_source(BM, rowInd, colInd, pseudohaploid,
+                                 locus_class, indiv_mode);
   const int64_t n = rowInd.size();
   const std::size_t nw = (src.n + 63) / 64;
   LdPos lpos;
@@ -386,6 +404,9 @@ IntegerVector ld_clump_cpp(Environment BM,
       small_lp[th].n_valid.resize(max_small);
       small_lp[th].sum.resize(max_small);
       small_lp[th].ssq.resize(max_small);
+      if (src.pseudo && !src.locus_class.empty()) {
+        small_lp[th].is_haploid.resize(max_small);
+      }
       small_pos[th].resize(max_small);
       if (to_check[th].size() < max_small) to_check[th].resize(max_small);
     }
@@ -412,6 +433,9 @@ IntegerVector ld_clump_cpp(Environment BM,
         for (int l = 0; l < mc; l++) {
           ld_pack_locus(src, l0 + l, nw, lp.planes.data() + l * 3 * nw,
                         lp.n_valid[l], lp.sum[l], lp.ssq[l]);
+          if (!lp.is_haploid.empty()) {
+            lp.is_haploid[l] = (src.locus_class[l0 + l] >= 2) ? 1 : 0;
+          }
           cpos[l] = lpos[l0 + l];
         }
         const int* c_rank = rank.data() + l0;
@@ -508,6 +532,9 @@ PW_ALWAYS_INLINE int ld_prune_ring_impl(const LdSource& src, std::size_t l0,
     const std::size_t s = l & ring.mask;
     ld_pack_locus(src, l0 + l, nw, ring.planes.data() + s * 3 * nw,
                   ring.n_valid[s], ring.sum[s], ring.ssq[s]);
+    if (!ring.is_haploid.empty()) {
+      ring.is_haploid[s] = (src.locus_class[l0 + l] >= 2) ? 1 : 0;
+    }
     return true;
   };
   auto stop = [&]() {
@@ -571,21 +598,24 @@ static int ld_prune_ring_popcnt(const LdSource& src, std::size_t l0,
  *   pairwise mode), with r^2 over the individuals genotyped at both loci.
  */
 // [[Rcpp::export]]
-IntegerVector ld_prune_cpp(Environment BM,
-                           const IntegerVector& rowInd,
-                           const IntegerVector& colInd,
-                           const IntegerVector& chrom_start,
-                           const IntegerVector& chrom_size,
-                           SEXP pos,
-                           int window_size,
-                           bool window_kb,
-                           int step,
-                           double thr,
-                           const NumericVector& maf,
-                           int min_shared,
-                           bool remove_insufficient,
-                           int ncores,
-                           bool pseudohaploid = false) {
+IntegerVector ld_prune_cpp(
+    Environment BM,
+    const IntegerVector& rowInd,
+    const IntegerVector& colInd,
+    const IntegerVector& chrom_start,
+    const IntegerVector& chrom_size,
+    SEXP pos,
+    int window_size,
+    bool window_kb,
+    int step,
+    double thr,
+    const NumericVector& maf,
+    int min_shared,
+    bool remove_insufficient,
+    int ncores,
+    bool pseudohaploid = false,
+    Rcpp::Nullable<IntegerVector> locus_class = R_NilValue,
+    Rcpp::Nullable<IntegerMatrix> indiv_mode = R_NilValue) {
   const std::size_t m = colInd.size();
   if (TYPEOF(pos) != INTSXP && TYPEOF(pos) != REALSXP) {
     Rcpp::stop("pos should be a numeric vector.");
@@ -622,7 +652,8 @@ IntegerVector ld_prune_cpp(Environment BM,
 #ifndef _OPENMP
   ncores = 1;
 #endif
-  const LdSource src = ld_source(BM, rowInd, colInd, pseudohaploid);
+  const LdSource src = ld_source(BM, rowInd, colInd, pseudohaploid,
+                                 locus_class, indiv_mode);
   const int64_t n = rowInd.size();
   LdPos lpos;
   if (TYPEOF(pos) == INTSXP) {
@@ -681,6 +712,9 @@ IntegerVector ld_prune_cpp(Environment BM,
       rings[th].n_valid.resize(max_slots);
       rings[th].sum.resize(max_slots);
       rings[th].ssq.resize(max_slots);
+      if (src.pseudo && !src.locus_class.empty()) {
+        rings[th].is_haploid.resize(max_slots);
+      }
       lives[th].resize(max_slots + 1);
       starts[th].resize(max_slots + 1);
     }

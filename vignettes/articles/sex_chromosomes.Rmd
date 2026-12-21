@@ -247,6 +247,23 @@ sex_gt |>
   )
 ```
 
+## LD pruning, clumping, and runs of homozygosity
+
+`loci_ld_prune()` and `loci_ld_clump()` (both unadjusted and `pca`-adjusted)
+automatically apply sex-specific / haploid coding on non-autosomal loci:
+hemizygous genotypes on X/Z, Y/W and mtDNA are coded 0/1 with heterozygous
+calls treated as missing, individuals with unknown `sex` are excluded on sex
+chromosomes, and homogametic individuals are excluded on Y/W. Passing
+`loci_ld_prune(genotypes, ...)` inside `select_loci_if()` uses the tibble's
+`sex` column automatically as well.
+
+`windows_indiv_roh()` defaults to autosomes and PAR (`sex_chromosomes = FALSE`);
+setting `sex_chromosomes = TRUE` (or passing a pure X/Z subset) searches X/Z
+chromosomes in homogametic individuals only while skipping heterogametic and
+unknown-sex individuals on X/Z and dropping haploid Y/W/MT loci. `gt_roh_froh()`,
+`gt_roh_loci()` and `gt_roh_islands()` automatically adjust their denominators
+for the eligible individuals on X/Z.
+
 ## Writing sex chromosomes
 
 `gt_as_vcf()` writes the genotypes of males on X and Y (of females on Z and

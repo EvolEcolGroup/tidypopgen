@@ -70,6 +70,17 @@
 #' pseudohaploid squared residuals are weighted, when collinear scores are
 #' dropped, and which loci cannot be estimated.
 #'
+#' **Sex chromosomes and mtDNA:** when non-autosomal loci are present (see
+#' [gt_chromosome_types()]), genotypes are encoded with sex-specific / haploid
+#' ploidy (for both unadjusted and `pca`-adjusted LD, as well as the default
+#' MAF ranking): on X/Z, homogametic individuals keep diploid 0/1/2 allele
+#' counts, heterogametic individuals are coded 0/1 (with heterozygous calls
+#' treated as missing; equivalent to PLINK 1.9's `--ld-xchr 1`), and
+#' individuals with unknown `sex` are excluded (with a message); on Y/W, only
+#' heterogametic individuals are used (coded 0/1); on MT, all individuals are
+#' coded 0/1 (with heterozygous calls treated as missing). Autosomal and PAR
+#' loci are unaffected.
+#'
 #' **Memory:** as in PLINK, r^2 is computed on genotypes packed as bits (64
 #' individuals per word), which takes 3 bits per genotype. Clumping packs
 #' one chromosome at a time, or small chromosomes on all the cores at once
@@ -192,7 +203,7 @@ loci_ld_clump.tbl_df <- function(.x, .col = "genotypes", ...) {
     stop("loci_ld_clump only works with the genotypes column")
   }
   ld_check_pca_ids(.x, ...)
-  loci_ld_clump(ld_genotypes_with_ids(.x), ...)
+  loci_ld_clump_vec(ld_genotypes_with_ids(.x), tbl = .x, ...)
 }
 
 
@@ -212,6 +223,40 @@ loci_ld_clump.vctrs_bigSNP <- function(
   n_pca = NULL,
   n_cores = tidypopgen_cores(),
   return_id = FALSE,
+  ...
+) {
+  loci_ld_clump_vec(
+    .x = .x,
+    S = S,
+    thr_r2 = thr_r2,
+    size = size,
+    exclude = exclude,
+    use_positions = use_positions,
+    min_shared = min_shared,
+    insufficient = insufficient,
+    pca = pca,
+    n_pca = n_pca,
+    n_cores = n_cores,
+    return_id = return_id,
+    tbl = NULL,
+    ...
+  )
+}
+
+loci_ld_clump_vec <- function(
+  .x,
+  S = NULL, # nolint
+  thr_r2 = 0.2,
+  size = 100 / thr_r2,
+  exclude = NULL,
+  use_positions = TRUE,
+  min_shared = 2,
+  insufficient = c("keep", "remove"),
+  pca = NULL,
+  n_pca = NULL,
+  n_cores = tidypopgen_cores(),
+  return_id = FALSE,
+  tbl = NULL,
   ...
 ) {
   # the number of cores (0 for all the available cores)
@@ -261,10 +306,23 @@ loci_ld_clump.vctrs_bigSNP <- function(
       )
     }
   }
+  # sex-aware plan when non-autosomal loci are present (NULL on autosomes)
+  locus_types <- non_autosomal_locus_types(.x)
+  plan <- if (is.null(locus_types)) {
+    NULL
+  } else {
+    .sex_class_plan(.x, locus_types, tbl = tbl)
+  }
   # the statistic to prioritise loci: by default, the minor allele
   # frequencies (of the genotyped individuals)
   if (is.null(S)) {
-    S <- loci_maf(.x, n_cores = n_cores) # nolint
+    S <- if (is.null(plan)) { # nolint
+      loci_maf(.x, n_cores = n_cores)
+    } else if (is.null(tbl)) {
+      suppressMessages(loci_maf(.x, n_cores = n_cores))
+    } else {
+      suppressMessages(loci_maf(tbl, n_cores = n_cores))
+    }
   } else if (length(S) == ncol(attr(.x, "fbm"))) {
     # (one value per column of the backing matrix)
     S <- S[loci$big_index] # nolint
@@ -290,6 +348,8 @@ loci_ld_clump.vctrs_bigSNP <- function(
   # a chromosome are consecutive among the loci used)
   pos_vec <- if (use_positions) loci$position[used_id] else seq_along(used_id)
   win_size <- if (use_positions) size * 1000 else size
+  lc_used <- if (is.null(plan)) NULL else plan$locus_class[used_id]
+  im_used <- if (is.null(plan)) NULL else plan$indiv_mode
   keep <- if (is.null(c_basis)) {
     ld_clump_cpp(
       BM = attr(.x, "fbm"),
@@ -303,7 +363,9 @@ loci_ld_clump.vctrs_bigSNP <- function(
       min_shared = min_shared,
       remove_insufficient = insufficient == "remove",
       pseudohaploid = pseudo,
-      ncores = n_cores
+      ncores = n_cores,
+      locus_class = lc_used,
+      indiv_mode = im_used
     )
   } else {
     ld_clump_pca_cpp(
@@ -319,7 +381,9 @@ loci_ld_clump.vctrs_bigSNP <- function(
       remove_insufficient = insufficient == "remove",
       C = c_basis,
       ph_ind = ld_pseudohaploid_ind(.x, pseudo),
-      ncores = n_cores
+      ncores = n_cores,
+      locus_class = lc_used,
+      indiv_mode = im_used
     )
   }
   to_keep_id <- used_id[keep == 1L]

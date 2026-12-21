@@ -9,7 +9,11 @@
 #' The length of the genome is, by default, the sum of the lengths of the
 #' chromosomes, each being its largest position (as in `detectRUNS`); it can
 #' be given instead with `genome_length` (e.g. the length of the autosomes of
-#' the reference genome, or the length covered by the loci).
+#' the reference genome, or the length covered by the loci). When `roh`
+#' includes X or Z chromosomes (from `windows_indiv_roh(sex_chromosomes = TRUE)`
+#' or a pure X/Z subset), `gt_roh_froh()` uses sex-specific genome lengths
+#' (including X/Z only for homogametic individuals) and reports `NA` on X/Z
+#' chromosomes for heterogametic and unknown-sex individuals.
 #'
 #' @param roh an `indiv_roh` object, as returned by [windows_indiv_roh()]
 #' @param min_length_mb the smallest length of the runs to use, in Mb (default
@@ -47,9 +51,19 @@ gt_roh_froh <- function(roh, min_length_mb = 0,
     stop("min_length_mb should be a numeric vector")
   }
   chromosome_length <- attr(roh, "chromosome_length")
+  xz_chroms <- attr(roh, "xz_chromosomes")
+  xz_eligible <- attr(roh, "xz_eligible")
+  has_xz <- !is.null(xz_chroms) && !is.null(xz_eligible)
   if (by == "genome") {
     if (is.null(genome_length)) {
-      genome_length <- sum(as.numeric(chromosome_length$length_bp))
+      if (has_xz) {
+        is_xz_chr <- as.character(chromosome_length$chromosome) %in% xz_chroms
+        len_auto <- sum(as.numeric(chromosome_length$length_bp[!is_xz_chr]))
+        len_all <- sum(as.numeric(chromosome_length$length_bp))
+        genome_length <- ifelse(xz_eligible, len_all, len_auto)
+      } else {
+        genome_length <- sum(as.numeric(chromosome_length$length_bp))
+      }
     } else if (!is.numeric(genome_length) || length(genome_length) != 1 ||
                  is.na(genome_length) || genome_length <= 0) {
       stop("genome_length should be a positive number")
@@ -70,6 +84,11 @@ gt_roh_froh <- function(roh, min_length_mb = 0,
       out <- individuals
       out$length_bp <- as.numeric(total)
       out$froh <- out$length_bp / genome_length
+      if (has_xz && length(genome_length) == nrow(out)) {
+        ineligible <- genome_length == 0
+        out$length_bp[ineligible] <- NA_real_
+        out$froh[ineligible] <- NA_real_
+      }
     } else {
       # the total length of the runs of each individual on each chromosome
       chromosomes <- chromosome_length$chromosome
@@ -90,6 +109,12 @@ gt_roh_froh <- function(roh, min_length_mb = 0,
       out$length_bp <- as.numeric(total)
       out$froh <- out$length_bp /
         rep(as.numeric(chromosome_length$length_bp), each = nrow(individuals))
+      if (has_xz) {
+        inelig <- (as.character(out$chromosome) %in% xz_chroms) &
+          !xz_eligible[rows]
+        out$length_bp[inelig] <- NA_real_
+        out$froh[inelig] <- NA_real_
+      }
       out <- out[order(match(out$id, individuals$id)), ]
     }
     if (length(min_length_mb) > 1) {
@@ -164,6 +189,14 @@ gt_roh_loci <- function(roh, loci, by_group = TRUE) {
     run_group <- rep(1L, nrow(roh))
   }
   n_groups <- max(c(indiv_group, 1L))
+  xz_chroms <- attr(roh, "xz_chromosomes")
+  xz_eligible <- attr(roh, "xz_eligible")
+  has_xz <- !is.null(xz_chroms) && !is.null(xz_eligible)
+  is_xz_locus <- if (has_xz) {
+    as.character(loci$chromosome) %in% xz_chroms
+  } else {
+    NULL
+  }
   res <- lapply(seq_len(n_groups), function(g) {
     in_group <- run_group == g
     # each run adds 1 from its first locus to its last (a difference
@@ -172,14 +205,22 @@ gt_roh_loci <- function(roh, loci, by_group = TRUE) {
       tabulate(roh$first_locus[in_group], nbins = n_loci + 1) -
         tabulate(roh$last_locus[in_group] + 1L, nbins = n_loci + 1)
     )[seq_len(n_loci)]
-    n_indiv <- sum(indiv_group == g)
+    n_indiv_all <- sum(indiv_group == g)
+    if (has_xz) {
+      n_indiv_xz <- sum((indiv_group == g) & xz_eligible)
+      n_indiv <- ifelse(is_xz_locus, n_indiv_xz, n_indiv_all)
+      prop_roh <- ifelse(n_indiv > 0L, n_roh / n_indiv, NA_real_)
+    } else {
+      n_indiv <- n_indiv_all
+      prop_roh <- n_roh / n_indiv
+    }
     out <- tibble::tibble(
       name = loci$name,
       chromosome = loci$chromosome,
       position = loci$position,
       n_roh = as.integer(n_roh),
-      n_indiv = n_indiv,
-      prop_roh = n_roh / n_indiv
+      n_indiv = as.integer(n_indiv),
+      prop_roh = prop_roh
     )
     if (!is.null(keys)) {
       out <- dplyr::bind_cols(keys[rep(g, n_loci), ], out)

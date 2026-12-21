@@ -42,6 +42,12 @@
 #'   distance between its first and last positions; by default it is that
 #'   distance + 1, as in PLINK 1.9 (PLINK `--homozyg subtract-1-from-lengths`,
 #'   which gives the lengths of PLINK 1.07)
+#' @param sex_chromosomes logical, whether to include X (in XY) or Z (in ZW)
+#'   chromosomes for homogametic individuals (females on X, males on Z)
+#'   alongside autosomes. Default is `FALSE`, which uses autosomal and PAR
+#'   loci when autosomes are present (a pure X/Z subset always runs on
+#'   homogametic individuals). Haploid chromosomes (Y, W and MT) are always
+#'   excluded.
 #' @param n_cores the number of cores to use (individuals are analysed in
 #'   parallel).
 #'   `0` uses all the available cores (see [tidypopgen_cores()]).
@@ -64,13 +70,18 @@
 #'
 #'   Genotypes are classified by their dosage (1 is heterozygous, 0 and 2 are
 #'   homozygous), so only diploid data can be used: polyploid and
-#'   pseudohaploid data give an error. Only autosomal loci (and
-#'   pseudo-autosomal regions) are analysed: loci on X, Y and MT are left out
-#'   (with a message), as PLINK skips haploid chromosomes (e.g. Y and MT) and
-#'   male X chromosomes (see [gt_chromosome_types()]; declare a chromosome as
-#'   an autosome with [gt_set_chromosome_types()] to keep it). PLINK has no
-#'   runs of heterozygosity; [gt_roh_window()] (based on `detectRUNS`) can
-#'   still find them. The loci must be sorted by chromosome and position (see
+#'   pseudohaploid data give an error. By default (`sex_chromosomes = FALSE`),
+#'   only autosomal loci (and pseudo-autosomal regions) are analysed when
+#'   autosomes are present, leaving out X, Y, Z, W and MT with a message (see
+#'   [gt_chromosome_types()]). When `sex_chromosomes = TRUE` (or when `.x`
+#'   contains only X or Z loci), runs on X/Z chromosomes are searched for
+#'   homogametic individuals only (females on X, males on Z), while
+#'   heterogametic and unknown-sex individuals are skipped on X/Z and haploid
+#'   chromosomes (Y, W, MT) are always left out; [gt_roh_froh()] and
+#'   [gt_roh_loci()] automatically adjust their per-individual genome lengths
+#'   and eligible individual counts accordingly. PLINK has no runs of
+#'   heterozygosity; [gt_roh_window()] (based on `detectRUNS`) can still find
+#'   them. The loci must be sorted by chromosome and position (see
 #'   [gt_order_loci()]).
 #'
 #'   Runs can be plotted with [autoplot.indiv_roh()], which draws the plots
@@ -150,17 +161,16 @@ windows_indiv_roh.gen_tbl <- function(
   max_gap_kb = 1000,
   max_het = Inf,
   subtract_1_from_lengths = FALSE,
+  sex_chromosomes = FALSE,
   n_cores = tidypopgen_cores(),
   ...
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(
-    .x,
-    loci_cols = c("big_index", "chromosome", "position")
-  )
+  if (!is.logical(sex_chromosomes) || length(sex_chromosomes) != 1L ||
+        is.na(sex_chromosomes)) {
+    stop("`sex_chromosomes` must be TRUE or FALSE")
+  }
   # the arguments of the old version (based on detectRUNS) are not used
   # anymore, as the parameters are now those of PLINK
   old_args <- intersect(
@@ -187,6 +197,11 @@ windows_indiv_roh.gen_tbl <- function(
   # polyploids (e.g. dosage 3 in a tetraploid) would count as homozygous, and
   # pseudohaploid individuals (always 0 or 2) would be in runs everywhere
   stopifnot_diploid(.x)
+
+  # resolve autosomal fast path vs homogametic X/Z inclusion
+  roh_sel <- roh_select_loci(.x, sex_chromosomes = sex_chromosomes)
+  .x <- roh_sel$x
+  xz_chrom_info <- roh_sel$xz_info
   is_count <- function(x, min = 0) {
     is.numeric(x) && length(x) == 1 && !is.na(x) && x >= min
   }
@@ -244,25 +259,107 @@ windows_indiv_roh.gen_tbl <- function(
   # kb are converted to bp as in PLINK (integers for the length and the gap,
   # with a small tolerance for the density)
   plink_epsilon <- 2^-30
-  runs <- roh_sliding_cpp(
-    BM = .gt_get_fbm(.x),
-    rowInd = .gt_fbm_rows(.x),
-    colInd = .gt_fbm_cols(.x),
-    chrom = chromosome_groups$codes,
-    position = loci$position,
-    window_size = as.integer(window_snp),
-    max_het_window = as.integer(min(window_het, .Machine$integer.max)),
-    max_miss_window = as.integer(min(window_missing, .Machine$integer.max)),
-    threshold = window_threshold,
-    max_gap = floor(max_gap_kb * 1000 + plink_epsilon),
-    min_snp = min_snp,
-    min_bases = floor(min_kb * 1000 + plink_epsilon),
-    max_bases_per_snp = max_kb_per_snp * 1000 + plink_epsilon,
-    max_het = max_het,
-    old_lengths = isTRUE(subtract_1_from_lengths),
-    ncores = n_cores,
-    block_size = 10000L
-  )
+  if (is.null(xz_chrom_info)) {
+    runs <- roh_sliding_cpp(
+      BM = .gt_get_fbm(.x),
+      rowInd = .gt_fbm_rows(.x),
+      colInd = .gt_fbm_cols(.x),
+      chrom = chromosome_groups$codes,
+      position = loci$position,
+      window_size = as.integer(window_snp),
+      max_het_window = as.integer(min(window_het, .Machine$integer.max)),
+      max_miss_window = as.integer(min(window_missing, .Machine$integer.max)),
+      threshold = window_threshold,
+      max_gap = floor(max_gap_kb * 1000 + plink_epsilon),
+      min_snp = min_snp,
+      min_bases = floor(min_kb * 1000 + plink_epsilon),
+      max_bases_per_snp = max_kb_per_snp * 1000 + plink_epsilon,
+      max_het = max_het,
+      old_lengths = isTRUE(subtract_1_from_lengths),
+      ncores = n_cores,
+      block_size = 10000L
+    )
+    xz_chromosomes <- NULL
+    xz_eligible <- NULL
+  } else {
+    xz_codes <- unique(chromosome_groups$codes[xz_chrom_info$is_xz_locus])
+    auto_idx <- which(!(chromosome_groups$codes %in% xz_codes))
+    xz_idx <- which(chromosome_groups$codes %in% xz_codes)
+    xz_eligible <- xz_chrom_info$xz_eligible
+    hom_idx <- which(xz_eligible)
+    all_rows <- .gt_fbm_rows(.x)
+    all_cols <- .gt_fbm_cols(.x)
+    run_parts <- list()
+    if (length(auto_idx) > 0L) {
+      r_auto <- roh_sliding_cpp(
+        BM = .gt_get_fbm(.x),
+        rowInd = all_rows,
+        colInd = all_cols[auto_idx],
+        chrom = chromosome_groups$codes[auto_idx],
+        position = loci$position[auto_idx],
+        window_size = as.integer(window_snp),
+        max_het_window = as.integer(min(window_het, .Machine$integer.max)),
+        max_miss_window = as.integer(min(window_missing, .Machine$integer.max)),
+        threshold = window_threshold,
+        max_gap = floor(max_gap_kb * 1000 + plink_epsilon),
+        min_snp = min_snp,
+        min_bases = floor(min_kb * 1000 + plink_epsilon),
+        max_bases_per_snp = max_kb_per_snp * 1000 + plink_epsilon,
+        max_het = max_het,
+        old_lengths = isTRUE(subtract_1_from_lengths),
+        ncores = n_cores,
+        block_size = 10000L
+      )
+      r_auto$start <- auto_idx[r_auto$start]
+      r_auto$end <- auto_idx[r_auto$end]
+      run_parts[[length(run_parts) + 1L]] <- r_auto
+    }
+    if (length(xz_idx) > 0L && length(hom_idx) > 0L) {
+      r_xz <- roh_sliding_cpp(
+        BM = .gt_get_fbm(.x),
+        rowInd = all_rows[hom_idx],
+        colInd = all_cols[xz_idx],
+        chrom = chromosome_groups$codes[xz_idx],
+        position = loci$position[xz_idx],
+        window_size = as.integer(window_snp),
+        max_het_window = as.integer(min(window_het, .Machine$integer.max)),
+        max_miss_window = as.integer(min(window_missing, .Machine$integer.max)),
+        threshold = window_threshold,
+        max_gap = floor(max_gap_kb * 1000 + plink_epsilon),
+        min_snp = min_snp,
+        min_bases = floor(min_kb * 1000 + plink_epsilon),
+        max_bases_per_snp = max_kb_per_snp * 1000 + plink_epsilon,
+        max_het = max_het,
+        old_lengths = isTRUE(subtract_1_from_lengths),
+        ncores = n_cores,
+        block_size = 10000L
+      )
+      r_xz$indiv <- hom_idx[r_xz$indiv]
+      r_xz$start <- xz_idx[r_xz$start]
+      r_xz$end <- xz_idx[r_xz$end]
+      run_parts[[length(run_parts) + 1L]] <- r_xz
+    }
+    runs <- if (length(run_parts) == 0L) {
+      list(
+        indiv = integer(0), chrom = integer(0), start = integer(0),
+        end = integer(0), n_snp = integer(0), n_het = integer(0),
+        n_miss = integer(0)
+      )
+    } else if (length(run_parts) == 1L) {
+      run_parts[[1L]]
+    } else {
+      Map(c, run_parts[[1L]], run_parts[[2L]])
+    }
+    xz_chromosomes <- if (int_chromosomes) {
+      as.character(if (is.null(chromosome_groups$values)) {
+        xz_codes
+      } else {
+        chromosome_groups$values[xz_codes]
+      })
+    } else {
+      levels(chromosome)[xz_codes]
+    }
+  }
 
   # order the runs by individual, then by chromosome (in the order of its
   # levels) and position
@@ -316,11 +413,91 @@ windows_indiv_roh.gen_tbl <- function(
     chromosome = chrom_runs$key,
     length_bp = loci$position[cumsum(chrom_runs$times)]
   )
-  structure(res,
+  out <- structure(res,
     individuals = individuals,
     chromosome_length = chromosome_length,
     n_loci = nrow(loci),
     class = c("indiv_roh", class(res))
+  )
+  if (!is.null(xz_chromosomes)) {
+    attr(out, "xz_chromosomes") <- xz_chromosomes
+    attr(out, "xz_eligible") <- xz_eligible
+  }
+  out
+}
+
+# Select loci and homogametic X/Z eligibility for windows_indiv_roh().
+# Keeps the exact autosomal fast path when sex_chromosomes = FALSE and
+# autosomes are present.
+roh_select_loci <- function(.x, sex_chromosomes) {
+  loci_cols <- c("big_index", "chromosome", "position")
+  locus_types <- non_autosomal_locus_types(.x$genotypes)
+  if (is.null(locus_types)) {
+    return(list(x = .set_autosomes_only(.x), xz_info = NULL))
+  }
+  present <- tabulate(locus_types, nbins = length(chromosome_type_levels)) > 0L
+  has_auto <- present[1L] || present[6L]
+  has_xz <- present[2L] || present[4L]
+  if (!sex_chromosomes && has_auto) {
+    return(list(
+      x = .gt_autosomes_only(.x, loci_cols = loci_cols),
+      xz_info = NULL
+    ))
+  }
+  if (!has_xz) {
+    if (has_auto) {
+      return(list(
+        x = .gt_autosomes_only(.x, loci_cols = loci_cols),
+        xz_info = NULL
+      ))
+    }
+    stop(
+      "there are no autosomal or X/Z loci (runs of homozygosity require ",
+      "diploid loci): declare chromosome types with gt_set_chromosome_types()"
+    )
+  }
+  sex_system <- gt_sex_system(which(present))
+  xz_code <- match(if (sex_system == "ZW") "Z" else "X", chromosome_type_levels)
+  keep_codes <- c(match(autosomal_types, chromosome_type_levels), xz_code)
+  keep_mask <- locus_types %in% keep_codes
+  if (!all(keep_mask)) {
+    drop_types <- sort(unique(locus_types[!keep_mask]))
+    message(
+      "Leaving out ", sum(!keep_mask), " haploid loci on ",
+      paste(chromosome_type_levels[drop_types], collapse = ", "),
+      " (runs of homozygosity require diploid loci)"
+    )
+    loci <- attr(.x$genotypes, "loci")
+    new_loci <- loci[keep_mask, intersect(loci_cols, names(loci)), drop = FALSE]
+    geno <- .x[["genotypes"]]
+    attr(geno, "loci") <- new_loci
+    attrs <- attributes(.x)
+    .x <- unclass(.x)
+    .x[["genotypes"]] <- geno
+    attributes(.x) <- attrs
+    locus_types <- locus_types[keep_mask]
+  }
+  sex <- .gt_sex(.x)
+  n_indiv <- nrow(.x)
+  n_unknown <- sum(is.na(sex))
+  if (n_indiv > 0L && n_unknown > 0L) {
+    .sex_unknown_message(
+      n_unknown = n_unknown,
+      n_indiv = n_indiv,
+      has_sex_col = "sex" %in% names(.x),
+      is_column_only = FALSE,
+      has_x = TRUE,
+      has_y = FALSE,
+      sex_system = sex_system
+    )
+  }
+  homogametic <- if (sex_system == "ZW") 1L else 2L
+  list(
+    x = .x,
+    xz_info = list(
+      is_xz_locus = locus_types == xz_code,
+      xz_eligible = sex %in% homogametic
+    )
   )
 }
 

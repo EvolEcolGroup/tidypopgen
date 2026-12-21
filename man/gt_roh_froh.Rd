@@ -39,7 +39,11 @@ also reflect older inbreeding.
 The length of the genome is, by default, the sum of the lengths of the
 chromosomes, each being its largest position (as in \code{detectRUNS}); it can
 be given instead with \code{genome_length} (e.g. the length of the autosomes of
-the reference genome, or the length covered by the loci).
+the reference genome, or the length covered by the loci). When \code{roh}
+includes X or Z chromosomes (from \code{windows_indiv_roh(sex_chromosomes = TRUE)}
+or a pure X/Z subset), \code{gt_roh_froh()} uses sex-specific genome lengths
+(including X/Z only for homogametic individuals) and reports \code{NA} on X/Z
+chromosomes for heterogametic and unknown-sex individuals.
 }
 \examples{
 bed_file <- system.file("extdata", "roh", "roh_sim.bed",

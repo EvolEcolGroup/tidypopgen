@@ -86,13 +86,22 @@
 #' With `pca`, a cache of the residuals of loci with missing genotypes takes
 #' up to 64 MB more (or 8 bytes per individual per core, if that is more).
 #'
+#' **Sex chromosomes and mtDNA:** when non-autosomal loci are present (see
+#' [gt_chromosome_types()]), genotypes are encoded with sex-specific / haploid
+#' ploidy (for both unadjusted and `pca`-adjusted LD, as well as the MAF
+#' ranking): on X/Z, homogametic individuals keep diploid 0/1/2 allele counts,
+#' heterogametic individuals are coded 0/1 (with heterozygous calls treated as
+#' missing; equivalent to PLINK 1.9's `--ld-xchr 1`), and individuals with
+#' unknown `sex` are excluded (with a message); on Y/W, only heterogametic
+#' individuals are used (coded 0/1); on MT, all individuals are coded 0/1
+#' (with heterozygous calls treated as missing). Autosomal and PAR loci are
+#' unaffected.
+#'
 #' Differences from PLINK: all individuals are used (PLINK uses only
-#' founders); all chromosomes are treated as autosomes (PLINK treats the
-#' sex chromosomes of males as haploid); and loci on chromosome "0"
-#' (unplaced) are pruned as those of any other chromosome, whereas PLINK
-#' ignores them and lists them in neither its *.prune.in* nor its
-#' *.prune.out* file (so that `--extract` with *.prune.in* drops them, but
-#' `--exclude` with *.prune.out* keeps them).
+#' founders); and loci on chromosome "0" (unplaced) are pruned as those of any
+#' other chromosome, whereas PLINK ignores them and lists them in neither its
+#' *.prune.in* nor its *.prune.out* file (so that `--extract` with *.prune.in*
+#' drops them, but `--exclude` with *.prune.out* keeps them).
 #'
 #' @param .x a [`gen_tibble`] object
 #' @param .col the column to be used when a tibble (or grouped tibble is passed
@@ -200,7 +209,7 @@ loci_ld_prune.tbl_df <- function(.x, .col = "genotypes", ...) {
     stop("loci_ld_prune only works with the genotypes column")
   }
   ld_check_pca_ids(.x, ...)
-  loci_ld_prune(ld_genotypes_with_ids(.x), ...)
+  loci_ld_prune_vec(ld_genotypes_with_ids(.x), tbl = .x, ...)
 }
 
 #' @export
@@ -218,6 +227,38 @@ loci_ld_prune.vctrs_bigSNP <- function(
   n_pca = NULL,
   n_cores = tidypopgen_cores(),
   return_id = FALSE,
+  ...
+) {
+  loci_ld_prune_vec(
+    .x = .x,
+    window_size = window_size,
+    step_size = step_size,
+    thr_r2 = thr_r2,
+    window_in_kb = window_in_kb,
+    min_shared = min_shared,
+    insufficient = insufficient,
+    pca = pca,
+    n_pca = n_pca,
+    n_cores = n_cores,
+    return_id = return_id,
+    tbl = NULL,
+    ...
+  )
+}
+
+loci_ld_prune_vec <- function(
+  .x,
+  window_size,
+  step_size,
+  thr_r2,
+  window_in_kb = FALSE,
+  min_shared = 2,
+  insufficient = c("keep", "remove"),
+  pca = NULL,
+  n_pca = NULL,
+  n_cores = tidypopgen_cores(),
+  return_id = FALSE,
+  tbl = NULL,
   ...
 ) {
   # the number of cores (0 for all the available cores)
@@ -274,8 +315,21 @@ loci_ld_prune.vctrs_bigSNP <- function(
   is_loci_table_ordered(.x, error_on_false = TRUE)
 
   loci <- show_loci(.x)
+  # sex-aware plan when non-autosomal loci are present (NULL on autosomes)
+  locus_types <- non_autosomal_locus_types(.x)
+  plan <- if (is.null(locus_types)) {
+    NULL
+  } else {
+    .sex_class_plan(.x, locus_types, tbl = tbl)
+  }
   # the minor allele frequencies, of the genotyped individuals
-  maf <- loci_maf(.x, n_cores = n_cores)
+  maf <- if (is.null(plan)) {
+    loci_maf(.x, n_cores = n_cores)
+  } else if (is.null(tbl)) {
+    suppressMessages(loci_maf(.x, n_cores = n_cores))
+  } else {
+    suppressMessages(loci_maf(tbl, n_cores = n_cores))
+  }
   # the chromosomes, as runs of adjacent loci (checked above), each in
   # increasing position; loci with a missing chromosome are in none, so they
   # are not kept
@@ -299,7 +353,9 @@ loci_ld_prune.vctrs_bigSNP <- function(
       min_shared = min_shared,
       remove_insufficient = insufficient == "remove",
       pseudohaploid = pseudo,
-      ncores = n_cores
+      ncores = n_cores,
+      locus_class = if (is.null(plan)) NULL else plan$locus_class,
+      indiv_mode = if (is.null(plan)) NULL else plan$indiv_mode
     )
   } else {
     ld_prune_pca_cpp(
@@ -318,7 +374,9 @@ loci_ld_prune.vctrs_bigSNP <- function(
       remove_insufficient = insufficient == "remove",
       C = c_basis,
       ph_ind = ld_pseudohaploid_ind(.x, pseudo),
-      ncores = n_cores
+      ncores = n_cores,
+      locus_class = if (is.null(plan)) NULL else plan$locus_class,
+      indiv_mode = if (is.null(plan)) NULL else plan$indiv_mode
     )
   }
 
