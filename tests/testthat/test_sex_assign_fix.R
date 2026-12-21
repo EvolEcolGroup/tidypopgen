@@ -576,17 +576,17 @@ test_that("gt_fix_sex_genotypes enforces guard, clean path, PAR, ZW, groups", {
   # 6. Phased gen_tibble preserves phase on untouched cells and erases both
   # 0|1 and 1|0 hets on male X
   haps <- rbind(
-    # female ind1: 0|1 on a1, 1|0 on x1, 0|1 on x2
-    c(0L, 1L, 0L),
-    c(1L, 0L, 1L),
-    # male ind2: 1|0 on a1 (untouched), 0|0 on x1, 1|0 on x2 (erased!)
-    c(1L, 0L, 1L),
-    c(0L, 0L, 0L)
+    # female ind1: 0|1 on a1, 1|0 on x1, 0|1 on x2, 1|1 on x3
+    c(0L, 1L, 0L, 1L),
+    c(1L, 0L, 1L, 1L),
+    # male ind2: 1|0 on a1 (untouched), 0|0 on x1, 1|0 on x2 and 0|1 on x3
+    c(1L, 0L, 1L, 0L),
+    c(0L, 0L, 0L, 1L)
   )
   ph_loci <- data.frame(
-    name = c("a1", "x1", "x2"),
-    chromosome = c("1", "X", "X"),
-    position = c(100L, 200L, 300L),
+    name = c("a1", "x1", "x2", "x3"),
+    chromosome = c("1", "X", "X", "X"),
+    position = c(100L, 200L, 300L, 400L),
     genetic_dist = 0,
     allele_ref = "A",
     allele_alt = "G"
@@ -599,15 +599,17 @@ test_that("gt_fix_sex_genotypes enforces guard, clean path, PAR, ZW, groups", {
     backingfile = tempfile("phased_sex_"),
     quiet = TRUE
   )
+  # both 1|0 and 0|1 hets are counted in indiv_sex_check()
+  expect_identical(indiv_sex_check(ph_gt)$n_x_het, c(2L, 2L))
   ph_fixed <- gt_fix_sex_genotypes(
     ph_gt,
     backingfile = tempfile("phased_fixed_"),
-    max_incoherent_rate = 0.6,
+    max_incoherent_rate = 0.7,
     quiet = TRUE
   )
   expect_true(is_phased(ph_fixed))
   exp_haps <- haps
-  exp_haps[3:4, 3] <- NA_integer_
+  exp_haps[3:4, c(3L, 4L)] <- NA_integer_
   expect_identical(unname(show_haplotypes(ph_fixed)), exp_haps)
   # original phased gen_tibble untouched
   expect_identical(unname(show_haplotypes(ph_gt)), haps)
