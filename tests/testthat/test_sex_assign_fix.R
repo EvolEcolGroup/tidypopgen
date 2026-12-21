@@ -882,15 +882,27 @@ test_that("gt_fix_sex_genotypes handles imputed data via reimpute_method", {
   expect_true(all(is.na(g_mean0[1:4, y_cols])))
 
   set.seed(123)
+  # also verify n_fill >= 2 at the same locus under reimpute_method = "random"
+  gt_imp_multi <- make_sex_test_gt(
+    sex = c(rep("female", 4), rep("male", 4)),
+    add_sporadic = TRUE
+  )
+  multi_loci <- show_loci(gt_imp_multi)
+  x1_multi_col <- multi_loci$big_index[multi_loci$name == "x1"]
+  fbm_multi <- .gt_get_fbm(gt_imp_multi)
+  fbm_multi[6L, x1_multi_col] <- as.raw(1L)
+  gt_imp_multi <- gt_impute_simple(gt_imp_multi, method = "mode", n_cores = 1L)
+  gt_set_imputed(gt_imp_multi, TRUE)
   fixed_rand <- gt_fix_sex_genotypes(
-    gt_imp,
+    gt_imp_multi,
     backingfile = tempfile("imp_rand_"),
     reimpute_method = "random",
     quiet = TRUE
   )
   g_rand <- show_genotypes(fixed_rand)
-  expect_true(g_rand[5L, which(loci_tbl$name == "x1")] %in% c(0, 2))
-  expect_true(g_rand[6L, which(loci_tbl$name == "y1")] %in% c(0, 2))
+  x1_multi_idx <- which(multi_loci$name == "x1")
+  expect_true(all(g_rand[c(5L, 6L), x1_multi_idx] %in% c(0, 2)))
+  expect_true(g_rand[6L, which(multi_loci$name == "y1")] %in% c(0, 2))
   expect_true(all(is.na(g_rand[1:4, y_cols])))
 
   # 3. reimpute_method = "none" clears imputation metadata and leaves NA

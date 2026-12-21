@@ -487,8 +487,9 @@ impute_haploid_bytes <- function(n_ref, n_alt, n_fill, method, na_byte) {
     byte <- if (p_alt >= 0.5) as.raw(6L) else as.raw(4L)
     return(rep(byte, n_fill))
   }
-  # method == "random": sample homozygous {0, 2} with probabilities (1 - p, p)
-  ifelse(stats::runif(n_fill) < p_alt, as.raw(6L), as.raw(4L))
+  # method == "random": sample homozygous {0, 2} with probabilities (1 - p, p);
+  # avoid ifelse() directly on raw values, which fails in R when n_fill >= 2
+  as.raw(ifelse(stats::runif(n_fill) < p_alt, 6L, 4L))
 }
 
 # pass 2: erase (and optionally re-impute haploid) incoherent genotypes
