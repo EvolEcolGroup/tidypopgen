@@ -52,5 +52,5 @@ example_gt <- load_example_gt("gen_tbl")
 
 # Write a geno file
 gt_as_geno_lea(example_gt, file = paste0(tempfile(), "_example.geno"))
-#> [1] "/tmp/RtmpUl1rBA/file236364bbd52d_example.geno"
+#> [1] "/tmp/RtmpIth2jx/file201d1f0b91d4_example.geno"
 ```

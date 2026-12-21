@@ -164,29 +164,30 @@ individuals with the wrong sex:
 
 sex_gt$sex[c(1, 20)] <- c("male", "female")
 indiv_sex_check(sex_gt)
-#> # A tibble: 20 × 5
-#>    id    sex    snp_sex status        f
-#>    <chr> <fct>  <fct>   <chr>     <dbl>
-#>  1 ind1  male   female  PROBLEM -0.0251
-#>  2 ind2  female NA      PROBLEM  0.224 
-#>  3 ind3  female female  OK       0.113 
-#>  4 ind4  female female  OK       0.0580
-#>  5 ind5  female female  OK      -0.0805
-#>  6 ind6  female female  OK      -0.108 
-#>  7 ind7  female female  OK       0.0580
-#>  8 ind8  female female  OK       0.0580
-#>  9 ind9  female female  OK      -0.0251
-#> 10 ind10 female female  OK      -0.0251
-#> 11 ind11 male   male    OK       1     
-#> 12 ind12 male   male    OK       1     
-#> 13 ind13 male   male    OK       1     
-#> 14 ind14 male   male    OK       1     
-#> 15 ind15 male   male    OK       1     
-#> 16 ind16 male   male    OK       1     
-#> 17 ind17 male   male    OK       1     
-#> 18 ind18 male   male    OK       1     
-#> 19 ind19 male   male    OK       1     
-#> 20 ind20 female male    PROBLEM  1
+#> # A tibble: 20 × 12
+#>    id    sex    snp_sex status        f n_x_called n_x_het n_y_called n_y_het
+#>    <chr> <fct>  <fct>   <chr>     <dbl>      <int>   <int>      <int>   <int>
+#>  1 ind1  male   female  PROBLEM -0.0251        100      37          0       0
+#>  2 ind2  female NA      PROBLEM  0.224         100      28          0       0
+#>  3 ind3  female female  OK       0.113         100      32          0       0
+#>  4 ind4  female female  OK       0.0580        100      34          0       0
+#>  5 ind5  female female  OK      -0.0805        100      39          0       0
+#>  6 ind6  female female  OK      -0.108         100      40          0       0
+#>  7 ind7  female female  OK       0.0580        100      34          0       0
+#>  8 ind8  female female  OK       0.0580        100      34          0       0
+#>  9 ind9  female female  OK      -0.0251        100      37          0       0
+#> 10 ind10 female female  OK      -0.0251        100      37          0       0
+#> 11 ind11 male   male    OK       1             100       0         10       0
+#> 12 ind12 male   male    OK       1             100       0         10       0
+#> 13 ind13 male   male    OK       1             100       0         10       0
+#> 14 ind14 male   male    OK       1             100       0         10       0
+#> 15 ind15 male   male    OK       1             100       0         10       0
+#> 16 ind16 male   male    OK       1             100       0         10       0
+#> 17 ind17 male   male    OK       1             100       0         10       0
+#> 18 ind18 male   male    OK       1             100       0         10       0
+#> 19 ind19 male   male    OK       1             100       0         10       0
+#> 20 ind20 female male    PROBLEM  1             100       0         10       0
+#> # ℹ 3 more variables: y_call_rate <dbl>, n_mt_het <int>, coherence <chr>
 ```
 
 The two individuals are flagged as “PROBLEM”, and so is `ind2`: with
@@ -199,12 +200,14 @@ should have none).
 
 indiv_sex_check(sex_gt, ycount = TRUE, min_male_ycount = 5) %>%
   dplyr::filter(status == "PROBLEM")
-#> # A tibble: 3 × 6
-#>   id    sex    snp_sex status        f y_count
-#>   <chr> <fct>  <fct>   <chr>     <dbl>   <int>
-#> 1 ind1  male   female  PROBLEM -0.0251       0
-#> 2 ind2  female NA      PROBLEM  0.224        0
-#> 3 ind20 female male    PROBLEM  1           10
+#> # A tibble: 3 × 13
+#>   id    sex    snp_sex status        f y_count n_x_called n_x_het n_y_called
+#>   <chr> <fct>  <fct>   <chr>     <dbl>   <int>      <int>   <int>      <int>
+#> 1 ind1  male   female  PROBLEM -0.0251       0        100      37          0
+#> 2 ind2  female NA      PROBLEM  0.224        0        100      28          0
+#> 3 ind20 female male    PROBLEM  1           10        100       0         10
+#> # ℹ 4 more variables: n_y_het <int>, y_call_rate <dbl>, n_mt_het <int>,
+#> #   coherence <chr>
 ```
 
 ## Analyses use autosomes only

@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9030</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9031</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -233,29 +233,30 @@ the wrong sex:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sex_gt</span><span class="op">$</span><span class="va">sex</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">20</span><span class="op">)</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"male"</span>, <span class="st">"female"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/indiv_sex_check.html">indiv_sex_check</a></span><span class="op">(</span><span class="va">sex_gt</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 20 × 5</span></span></span>
-<span><span class="co">#&gt;    id    sex    snp_sex status        f</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> ind1  male   female  PROBLEM -<span style="color: #BB0000;">0.025</span><span style="color: #BB0000; text-decoration: underline;">1</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> ind2  female <span style="color: #BB0000;">NA</span>      PROBLEM  0.224 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> ind3  female female  OK       0.113 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> ind4  female female  OK       0.058<span style="text-decoration: underline;">0</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> ind5  female female  OK      -<span style="color: #BB0000;">0.080</span><span style="color: #BB0000; text-decoration: underline;">5</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> ind6  female female  OK      -<span style="color: #BB0000;">0.108</span> </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> ind7  female female  OK       0.058<span style="text-decoration: underline;">0</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> ind8  female female  OK       0.058<span style="text-decoration: underline;">0</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> ind9  female female  OK      -<span style="color: #BB0000;">0.025</span><span style="color: #BB0000; text-decoration: underline;">1</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> ind10 female female  OK      -<span style="color: #BB0000;">0.025</span><span style="color: #BB0000; text-decoration: underline;">1</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">11</span> ind11 male   male    OK       1     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">12</span> ind12 male   male    OK       1     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">13</span> ind13 male   male    OK       1     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">14</span> ind14 male   male    OK       1     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">15</span> ind15 male   male    OK       1     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">16</span> ind16 male   male    OK       1     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">17</span> ind17 male   male    OK       1     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">18</span> ind18 male   male    OK       1     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">19</span> ind19 male   male    OK       1     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">20</span> ind20 female male    PROBLEM  1</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 20 × 12</span></span></span>
+<span><span class="co">#&gt;    id    sex    snp_sex status        f n_x_called n_x_het n_y_called n_y_het</span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> ind1  male   female  PROBLEM -<span style="color: #BB0000;">0.025</span><span style="color: #BB0000; text-decoration: underline;">1</span>        100      37          0       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> ind2  female <span style="color: #BB0000;">NA</span>      PROBLEM  0.224         100      28          0       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> ind3  female female  OK       0.113         100      32          0       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> ind4  female female  OK       0.058<span style="text-decoration: underline;">0</span>        100      34          0       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> ind5  female female  OK      -<span style="color: #BB0000;">0.080</span><span style="color: #BB0000; text-decoration: underline;">5</span>        100      39          0       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> ind6  female female  OK      -<span style="color: #BB0000;">0.108</span>         100      40          0       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> ind7  female female  OK       0.058<span style="text-decoration: underline;">0</span>        100      34          0       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> ind8  female female  OK       0.058<span style="text-decoration: underline;">0</span>        100      34          0       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> ind9  female female  OK      -<span style="color: #BB0000;">0.025</span><span style="color: #BB0000; text-decoration: underline;">1</span>        100      37          0       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> ind10 female female  OK      -<span style="color: #BB0000;">0.025</span><span style="color: #BB0000; text-decoration: underline;">1</span>        100      37          0       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">11</span> ind11 male   male    OK       1             100       0         10       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">12</span> ind12 male   male    OK       1             100       0         10       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">13</span> ind13 male   male    OK       1             100       0         10       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">14</span> ind14 male   male    OK       1             100       0         10       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">15</span> ind15 male   male    OK       1             100       0         10       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">16</span> ind16 male   male    OK       1             100       0         10       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">17</span> ind17 male   male    OK       1             100       0         10       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">18</span> ind18 male   male    OK       1             100       0         10       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">19</span> ind19 male   male    OK       1             100       0         10       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">20</span> ind20 female male    PROBLEM  1             100       0         10       0</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># ℹ 3 more variables: y_call_rate &lt;dbl&gt;, n_mt_het &lt;int&gt;, coherence &lt;chr&gt;</span></span></span></code></pre></div>
 <p>The two individuals are flagged as “PROBLEM”, and so is
 <code>ind2</code>: with only 100 loci on X, its F falls between the
 largest F of a female (0.2) and the smallest F of a male (0.8), so its
@@ -264,12 +265,14 @@ on Y is also used (females should have none).</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/indiv_sex_check.html">indiv_sex_check</a></span><span class="op">(</span><span class="va">sex_gt</span>, ycount <span class="op">=</span> <span class="cn">TRUE</span>, min_male_ycount <span class="op">=</span> <span class="fl">5</span><span class="op">)</span> <span class="op"><a href="../reference/pipe.html">%&gt;%</a></span></span>
 <span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">status</span> <span class="op">==</span> <span class="st">"PROBLEM"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 3 × 6</span></span></span>
-<span><span class="co">#&gt;   id    sex    snp_sex status        f y_count</span></span>
-<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> ind1  male   female  PROBLEM -<span style="color: #BB0000;">0.025</span><span style="color: #BB0000; text-decoration: underline;">1</span>       0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> ind2  female <span style="color: #BB0000;">NA</span>      PROBLEM  0.224        0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> ind20 female male    PROBLEM  1           10</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 3 × 13</span></span></span>
+<span><span class="co">#&gt;   id    sex    snp_sex status        f y_count n_x_called n_x_het n_y_called</span></span>
+<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> ind1  male   female  PROBLEM -<span style="color: #BB0000;">0.025</span><span style="color: #BB0000; text-decoration: underline;">1</span>       0        100      37          0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> ind2  female <span style="color: #BB0000;">NA</span>      PROBLEM  0.224        0        100      28          0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> ind20 female male    PROBLEM  1           10        100       0         10</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># ℹ 4 more variables: n_y_het &lt;int&gt;, y_call_rate &lt;dbl&gt;, n_mt_het &lt;int&gt;,</span></span></span>
+<span><span class="co">#&gt; <span style="color: #949494;">#   coherence &lt;chr&gt;</span></span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="analyses-use-autosomes-only">Analyses use autosomes only<a class="anchor" aria-label="anchor" href="#analyses-use-autosomes-only"></a>

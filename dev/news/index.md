@@ -4,6 +4,23 @@
 
 ### New features and changes
 
+- [`indiv_sex_check()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_sex_check.md)
+  now reports per-individual sex-chromosome coherence diagnostics
+  (`n_x_called`, `n_x_het`, `n_y_called`, `n_y_het`, `y_call_rate`,
+  `n_mt_het`, and `coherence`), supports `ycount = "auto"` and Y/W-only
+  datasets, and flags X/Z loci with \>5% heterozygosity in heterogametic
+  individuals via attribute `"suspicious_x_loci"`
+- new
+  [`gt_assign_sex()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_assign_sex.md)
+  infers and assigns the `sex` column from X/Z and Y/W genotypes with a
+  configurable mismatch gate (`on_mismatch`) and optional cleanup of
+  sporadic incoherent calls (`fix_incoherent = TRUE`)
+- new
+  [`gt_fix_sex_genotypes()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_fix_sex_genotypes.md)
+  sets sporadic incoherent sex-chromosome and mtDNA genotypes to `NA` in
+  a new backing file (never mutating the original), guarded by
+  `max_incoherent_rate`, with haploid-safe `reimpute_method` for imputed
+  `gen_tibble`s
 - [`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
   and
   [`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md)

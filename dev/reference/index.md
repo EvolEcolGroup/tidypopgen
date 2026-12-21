@@ -58,6 +58,13 @@ Functions for creating, saving, and loading `gen_tibble` objects.
   [`loci_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)
   : Types of chromosomes: autosomes, sex chromosomes and mtDNA
 
+- [`gt_assign_sex()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_assign_sex.md)
+  : Assign genetic sex to individuals from their sex chromosomes
+
+- [`gt_fix_sex_genotypes()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_fix_sex_genotypes.md)
+  : Set sporadic incoherent sex-chromosome and mtDNA genotypes to
+  missing
+
 ## Show
 
 Functions to view loci and genotype information stored in a
