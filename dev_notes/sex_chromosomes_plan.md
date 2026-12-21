@@ -340,8 +340,34 @@ Implemented on `sex_check_assign_fix` and squash-merged into `dev` as
     Y/W-only datasets (no X/Z loci) still use both `max_female_y_rate` and
     `min_male_y_rate`.
 
+## Cleanup, Phase 2b and Phase 3 (21 Dec 2026, stacked PRs #290–#294)
+
+Implemented as five stacked PRs on `laptopX1gen14`, each verified with unit tests, 0 lints, vignette knit, and balanced `-O2` (`O0 = 0`) + `perf stat -e cpu_core/instructions/u` benchmarks confirming zero autosomal slowdown:
+
+1. **PR #290 (`sex_chromosomes_cleanup` → `dev`, `1.1.0.9032`):**
+   - `gt_as_plink()`: reuse `.gt_sex()` so `"M"`/`"F"`, mixed-case `"Male"`/`"Female"`, and PLINK numeric `1`/`2` export properly instead of `0`.
+   - `gt_as_vcf()`: use `phased_bytes_table(phased_code_blocks(...))` so extended phased codes export as haploid on X/Y/Z/W/MT instead of `"."`.
+   - `gt_set_chromosome_types()`: custom `par` data frames now apply to `Z` in ZW systems as well as `X`.
+   - Updated `vignettes/articles/sex_chromosomes.Rmd` and `vignettes/a99_plink_cheatsheet.Rmd` for PRs #277 and #278.
+2. **PR #291 (`sex_chromosomes_phase2b` → `sex_chromosomes_cleanup`, `1.1.0.9033`):**
+   - `loci_hwe()`: Graffelman & Weir (2016) exact test on X/Z (`SNPHWE_X()`, zero `lgamma`, verified to `5.6e-15` max error vs brute-force R oracle), `NA` on Y/W/MT, unknown sex excluded with message.
+   - `qc_report_loci()`: single-pass `loci_qc_classes_cpp()` with sex-aware MAF, missingness, Graffelman & Weir HWE, per-locus tested-group Bonferroni, `n_het_haploid` column, and `autoplot()` handling of `NA` `hwe_p`.
+   - `loci_pi()`: sex-aware `gt_grouped_pi_classes_cpp()`.
+   - `indiv_missingness()`: excludes sex chromosomes/MT by default (`sex_chromosomes = FALSE`), with `sex_chromosomes = TRUE` calling `gt_ind_missingness_classes_cpp()` (equivalent to PLINK `--missing --set-hh-missing`).
+   - `gt_impute_simple()` & `gt_impute_xgboost()`: sex-aware imputation (no het imputations on hemizygous X/Z, Y/W, MT; homogametic Y/W and unknown-sex X/Y/Z/W left `NA`; PAR separated from non-PAR X/Z in XGBoost).
+   - `-O2` autosomal 400 × 500k `perf stat` insn ratios: `1.0002x` (`loci_hwe`), `0.9999x` (`qc_report_loci`), `1.0002x` (`loci_pi`), `1.0003x` (`indiv_missingness`), all `same = TRUE`.
+3. **PR #292 (`sex_chromosomes_phase3a` → `sex_chromosomes_phase2b`, `1.1.0.9034`):**
+   - Added `alt_valid_counts_by_class_blocks()` in `src/fbm_byte_acc.h`.
+   - Sex-aware allele-count pop stats on single-class X/Z, Y/W and MT subsets: Hudson `pairwise_pop_fst()`, `nwise_pop_pbs()`, `pop_tajimas_d()`, `pop_sfs()`, `pop_sfs_preview()`, `pairwise_pop_sfs()`, `nwise_pop_sfs()`, and their `jackknife_*()` and `bootstrap_*()` variants; `windows_pairwise_pop_fst()`, `windows_nwise_pop_pbs()`, and `windows_pop_tajimas_d()` gain `sex_chromosomes = FALSE` to scan all chromosomes in one call. Mixed autosome + sex datasets still default to autosomes + PAR; `Nei87`/`WC84` error cleanly on sex chromosomes/MT.
+   - `-O2` autosomal 400 × 500k `perf stat` insn ratios: `1.0003x` (`fst`), `1.0002x` (`win_fst`), `1.0000x` (`td`), `0.9999x` (`win_td`), `1.0000x` (`sfs`), all `same = TRUE`.
+4. **PR #293 (`sex_chromosomes_phase3b` → `sex_chromosomes_phase3a`, `1.1.0.9035`):**
+   - `indiv_sex_check()` and `gt_assign_sex()` now accept pseudohaploid (aDNA) and mixed diploid + pseudohaploid datasets via Y/W-to-autosome call-rate ratios (`auto_call_rate`, `y_auto_ratio`, `max_female_y_ratio = 0.05`, `min_male_y_ratio = 0.3`) or `y_call_rate` when autosomes are absent; `f` is `NaN` for pseudohaploids, with zero extra scan/columns on purely diploid datasets.
+   - `-O2` diploid 400 × 125k `perf stat` insn ratio: `1.0002x`, `same = TRUE`; pseudohaploid (0.20x coverage): `0.789s`, 100% accuracy.
+5. **PR #294 (`sex_chromosomes_phase3c` → `sex_chromosomes_phase3b`, `1.1.0.9036`):**
+   - Sex-aware `loci_ld_prune()` and `loci_ld_clump()` (unadjusted and `pca`-adjusted, plus `select_loci_if()` forwarding `sex`): `LdSource` / `ld_pack_locus()` encode hemizygous X/Z, Y/W and MT as 0/1 with het -> missing (matching PLINK `--ld-xchr 1`), exclude unknown sex on sex chromosomes and homogametic individuals on Y/W, and use exact haploid sample variance on Y/W/MT in pseudohaploid datasets.
+   - `windows_indiv_roh()` gains `sex_chromosomes = FALSE` (and supports pure X/Z subsets) for homogametic X/Z runs while dropping Y/W/MT; `gt_roh_froh()`, `gt_roh_loci()` and `gt_roh_islands()` adjust per-individual genome lengths and eligible individual counts on X/Z.
+   - `-O2` autosomal 400 × 200k `perf stat` insn ratios: `0.9974x` (`prune`), `0.9991x` (`prune_pca`), `1.0005x` (`clump`), `1.0000x` (`roh`), all `same = TRUE`.
+
 ## Open questions
 
-- Phase 2: remaining statistics to make sex-aware (`qc_report_loci()` with
-  het-haploid count + Graffelman & Weir exact HWE on X, `loci_pi()`, Fst on
-  X).
+- None for Phases 1–3; all sex-chromosome integration PRs (#290–#294) are open for review and sequential merge into `dev`.
