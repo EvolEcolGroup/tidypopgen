@@ -738,6 +738,14 @@ test_that("custom par regions apply to Z chromosomes in ZW systems", {
   # .gt_autosomes_only() keeps both autosome and the Z PAR locus
   auto_only <- suppressMessages(.gt_autosomes_only(gt_zw))
   expect_identical(show_loci(auto_only)$name, c("s1", "s2"))
+  # unused "X" factor level does not break Z PAR detection
+  gt_zw_unused_x <- gt_zw
+  show_loci(gt_zw_unused_x)$chromosome <- factor(
+    as.character(show_loci(gt_zw)$chromosome),
+    levels = c("1", "X", "Z", "W")
+  )
+  auto_unused_x <- suppressMessages(.gt_autosomes_only(gt_zw_unused_x))
+  expect_identical(show_loci(auto_unused_x)$name, c("s1", "s2"))
   # human build names (chromosome = NA) apply only to X, never to Z
   gt_zw_b37 <- gt_set_chromosome_types(gt_zw, par = "b37")
   expect_identical(

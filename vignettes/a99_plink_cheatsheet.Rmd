@@ -117,8 +117,8 @@ To explore why clumping is preferable to pruning, see <https://privefl.github.io
 | --autosome             | `select_loci_if(loci_chromosome_types(genotypes) == "autosome")` |
 | --check-sex            | `indiv_sex_check(data)`                                   |
 | --check-sex ycount     | `indiv_sex_check(data, ycount = TRUE)`                    |
-| --impute-sex           | `gt_assign_sex(data)`                                     |
-| --set-hh-missing       | `gt_fix_sex_genotypes(data)`                              |
+| --impute-sex           | `gt_assign_sex(data, on_mismatch = "overwrite")`          |
+| --set-hh-missing --set-mixed-mt-missing | `gt_fix_sex_genotypes(data)` (writes a new backing file) |
 
 As in PLINK, hemizygous genotypes (e.g. the X of a male) are stored as
 homozygotes. `loci_alt_freq()`, `loci_maf()` and `loci_missingness()` use

@@ -49,9 +49,10 @@ e.g. \code{pop1.F}); otherwise, the population is used as the family.ID. Parents
 sex and phenotype are taken from the columns \code{paternal_ID}, \code{maternal_ID},
 \code{sex} and \code{phenotype}, if present, as created by \code{\link[=gen_tibble]{gen_tibble()}} when
 reading PLINK files (bed, ped or bigSNP rds): \code{sex} accepts the same
-encodings as \code{\link[=indiv_sex_check]{indiv_sex_check()}} ("male"/"female", "M"/"F" in any case, or
-PLINK's numeric codes 1/2/0) and is written as 1 for males, 2 for females
-and 0 (unknown) otherwise; phenotype as 1 for
+encodings as \code{\link[=indiv_sex_check]{indiv_sex_check()}} ("male"/"female", "M"/"F" in any case,
+PLINK's numeric codes 1/2/0, and \code{NA}, \code{""}, \code{"0"}, \code{"U"}, \code{"unknown"} for
+unknown), written as 1 for males, 2 for females and 0 for unknown
+(unrecognised values raise an error); phenotype as 1 for
 "control" and 2 for "case", and other values (e.g. a quantitative
 phenotype) as they are; missing parents are written as 0, and missing
 phenotypes as -9. Genotypes are read and written directly from the file

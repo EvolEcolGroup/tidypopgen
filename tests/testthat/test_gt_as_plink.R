@@ -1060,4 +1060,12 @@ test_that("gt_as_plink exports M/F, mixed-case and numeric sex encodings", {
     )
     expect_identical(fam$V5, c("1", "2", "0"))
   }
+  # invalid sex raises an error before deleting an existing file
+  existing_bed <- gt_as_plink(test_gt, file = paste0(tempfile(), ".bed"))
+  gt_bad <- test_gt |> dplyr::mutate(sex = c("M", "X", "F"))
+  expect_error(
+    gt_as_plink(gt_bad, file = existing_bed, overwrite = TRUE),
+    "the 'sex' column should give"
+  )
+  expect_true(file.exists(existing_bed))
 })

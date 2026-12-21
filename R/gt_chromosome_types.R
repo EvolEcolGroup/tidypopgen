@@ -735,8 +735,10 @@ non_autosomal_locus_types <- function(.x) {
   if (!is.null(par) && any(other_types %in% c(x_code, z_code))) {
     has_x <- any(other_types == x_code)
     has_z <- any(other_types == z_code)
-    # XY and ZW cannot coexist; pick the sex chromosome type present
-    if (has_z && !has_x) {
+    # XY and ZW cannot coexist among actual loci; if both appear (e.g. an
+    # unused factor level), check whether any X locus is actually present
+    x_present <- has_x && any(chr_codes %in% other_codes[other_types == x_code])
+    if (has_z && !x_present) {
       par_target_code <- z_code
     }
     xz_mask <- other_types == par_target_code
