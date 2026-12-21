@@ -1044,3 +1044,20 @@ test_that("gt_as_plink gives PLINK's integer codes to X, Y, XY and MT", {
     c(43L, 41L, 1L, 39L, 40L, 42L)
   )
 })
+
+test_that("gt_as_plink exports M/F, mixed-case and numeric sex encodings", {
+  for (sex_vals in list(
+    c("M", "F", NA),
+    c("Male", "Female", "U"),
+    c(1L, 2L, 0L)
+  )) {
+    gt_sex <- test_gt |> dplyr::mutate(sex = sex_vals)
+    bed_path <- gt_as_plink(gt_sex, file = paste0(tempfile(), ".bed"))
+    fam <- utils::read.table(
+      sub("\\.bed$", ".fam", bed_path),
+      header = FALSE,
+      colClasses = "character"
+    )
+    expect_identical(fam$V5, c("1", "2", "0"))
+  }
+})

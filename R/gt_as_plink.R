@@ -11,8 +11,10 @@
 #' e.g. `pop1.F`); otherwise, the population is used as the family.ID. Parents,
 #' sex and phenotype are taken from the columns `paternal_ID`, `maternal_ID`,
 #' `sex` and `phenotype`, if present, as created by [gen_tibble()] when
-#' reading PLINK files (bed, ped or bigSNP rds): sex is written as 1 for
-#' "male", 2 for "female" and 0 (unknown) otherwise; phenotype as 1 for
+#' reading PLINK files (bed, ped or bigSNP rds): `sex` accepts the same
+#' encodings as [indiv_sex_check()] ("male"/"female", "M"/"F" in any case, or
+#' PLINK's numeric codes 1/2/0) and is written as 1 for males, 2 for females
+#' and 0 (unknown) otherwise; phenotype as 1 for
 #' "control" and 2 for "case", and other values (e.g. a quantitative
 #' phenotype) as they are; missing parents are written as 0, and missing
 #' phenotypes as -9. Genotypes are read and written directly from the file
@@ -372,13 +374,10 @@ plink_indiv_meta <- function(x) {
     sex = pull_na(x, "sex"),
     phenotype = pull_na(x, "phenotype")
   )
-  # recode some variables
-  indiv_meta$sex <- dplyr::recode_values(
-    as.character(indiv_meta$sex),
-    "female" ~ "2",
-    "male" ~ "1",
-    default = "0"
-  )
+  # recode sex using .gt_sex() so "M"/"F", any case of "male"/"female", and
+  # PLINK's 1/2/0 codes are exported consistently with the rest of tidypopgen
+  sex_codes <- .gt_sex(x)
+  indiv_meta$sex <- ifelse(is.na(sex_codes), "0", as.character(sex_codes))
   indiv_meta$pat[is.na(indiv_meta$pat)] <- 0
   indiv_meta$mat[is.na(indiv_meta$mat)] <- 0
   indiv_meta$phenotype <- dplyr::recode_values(
