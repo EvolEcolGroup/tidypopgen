@@ -150,6 +150,13 @@ labels and restore the clean `sex` column:
 sex_gt <- gt_assign_sex(sex_gt, on_mismatch = "overwrite")
 ```
 
+For pseudohaploid (aDNA) datasets — and mixtures of modern diploid and ancient
+pseudohaploid samples — `indiv_sex_check()` and `gt_assign_sex()` work out of
+the box whenever Y (or W) loci are present: pseudohaploid genotypes are
+homozygous by construction so `f` is `NaN`, and sex is inferred from the
+Y/W-to-autosome call-rate ratio (`y_auto_ratio`, handling low-coverage samples
+cleanly) or from `y_call_rate` when autosomes are absent.
+
 When a dataset contains sporadic biologically impossible genotypes (such as a
 heterozygous call on male X or mtDNA, or a stray Y call in a female),
 `gt_fix_sex_genotypes()` writes a new backing file with those calls set to `NA`

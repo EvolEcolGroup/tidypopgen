@@ -40,9 +40,11 @@
 #'   When `.x` has imputed genotypes, sex inference always uses observed
 #'   genotypes (`CODE_012`) without altering [gt_uses_imputed()].
 #'
-#'   Works for both XY (male heterogametic) and ZW (female heterogametic)
-#'   systems, and preserves `gen_tbl` and `grouped_gen_tbl` classes, groups
-#'   and attributes.
+#'   Works for both diploid and pseudohaploid (aDNA) datasets (and their
+#'   mixtures; pseudohaploid individuals are inferred from Y/W call-rate ratios
+#'   when Y/W loci are present, see [indiv_sex_check()]), for both XY (male
+#'   heterogametic) and ZW (female heterogametic) systems, and preserves
+#'   `gen_tbl` and `grouped_gen_tbl` classes, groups and attributes.
 #' @param .x a [`gen_tibble`].
 #' @param on_mismatch action when recorded sex contradicts genetic sex or when
 #'   X/Z and Y/W signals are discordant: `"error"` (default), `"keep"`,
@@ -60,6 +62,10 @@
 #'   (0.05 by default).
 #' @param min_male_y_rate the smallest Y/W call rate of the heterogametic sex
 #'   (0.5 by default).
+#' @param max_female_y_ratio the largest Y/W-to-autosome call-rate ratio of a
+#'   homogametic pseudohaploid individual (0.05 by default).
+#' @param min_male_y_ratio the smallest Y/W-to-autosome call-rate ratio of a
+#'   heterogametic pseudohaploid individual (0.3 by default).
 #' @param max_incoherent_rate maximum allowed rate of incoherent genotypes on
 #'   X/Z or Y/W (0.05 by default); also forwarded to [gt_fix_sex_genotypes()]
 #'   when `fix_incoherent = TRUE`.
@@ -105,6 +111,8 @@ gt_assign_sex <- function(
   min_male_xf = 0.8,
   max_female_y_rate = 0.05,
   min_male_y_rate = 0.5,
+  max_female_y_ratio = 0.05,
+  min_male_y_ratio = 0.3,
   max_incoherent_rate = 0.05,
   reimpute_method = c("mode", "mean0", "random", "none"),
   quiet = FALSE,
@@ -112,7 +120,7 @@ gt_assign_sex <- function(
 ) {
   rlang::check_dots_empty()
   stopifnot_gen_tibble(.x)
-  stopifnot_diploid(.x)
+  stopifnot_dip_pseudo(.x)
   on_mismatch <- match.arg(on_mismatch)
   reimpute_method <- match.arg(reimpute_method)
   if (!is.logical(fix_incoherent) || length(fix_incoherent) != 1L ||
@@ -132,6 +140,8 @@ gt_assign_sex <- function(
     ycount = "auto",
     max_female_y_rate = max_female_y_rate,
     min_male_y_rate = min_male_y_rate,
+    max_female_y_ratio = max_female_y_ratio,
+    min_male_y_ratio = min_male_y_ratio,
     max_incoherent_rate = max_incoherent_rate,
     quiet = TRUE
   )

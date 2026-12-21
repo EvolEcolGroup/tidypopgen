@@ -82,6 +82,22 @@
 #'   [gt_uses_imputed()], so imputed genotypes (such as imputed calls on Y/W)
 #'   never contaminate sex inference or coherence counts.
 #'
+#'   **Pseudohaploid (aDNA) individuals**: pseudohaploid genotypes are coded as
+#'   homozygotes (`0` or `2`), so X/Z heterozygosity `f` is uninformative and is
+#'   returned as `NaN` (pseudohaploid founders contribute one allele copy to X/Z
+#'   allele frequencies in mixed datasets). When Y/W loci are present,
+#'   pseudohaploid sex is inferred from the Y/W-to-autosome call-rate ratio
+#'   (`y_auto_ratio = y_call_rate / auto_call_rate`) whenever autosomal loci are
+#'   present — accounting for low sequencing coverage where haploid Y/W call
+#'   rate scales linearly with autosomal call rate (`y_auto_ratio >=
+#'   min_male_y_ratio` for the heterogametic sex, and `y_auto_ratio <=
+#'   max_female_y_ratio` with at least one expected Y/W call for the
+#'   homogametic sex) — or from `y_call_rate` when no autosomal loci are
+#'   present. Both pure-pseudohaploid and mixed diploid + pseudohaploid
+#'   datasets are supported; in mixed datasets, diploid individuals continue to
+#'   use X/Z `F` (and Y/W according to `ycount`) while pseudohaploid
+#'   individuals use Y/W call-rate ratios.
+#'
 #'   In ZW systems (e.g. birds), females are the heterogametic sex: Z and W
 #'   take the place of X and Y, and a high F on Z or high call rate on W
 #'   means a female (the thresholds named after males then apply to females,
@@ -120,6 +136,10 @@
 #'   (0.05 by default) used for `coherence` and `ycount = "auto"`.
 #' @param min_male_y_rate the smallest Y/W call rate of the heterogametic sex
 #'   (0.5 by default) used for `coherence` and `ycount = "auto"`.
+#' @param max_female_y_ratio the largest Y/W-to-autosome call-rate ratio of a
+#'   homogametic pseudohaploid individual (0.05 by default).
+#' @param min_male_y_ratio the smallest Y/W-to-autosome call-rate ratio of a
+#'   heterogametic pseudohaploid individual (0.3 by default).
 #' @param max_incoherent_rate maximum allowed rate of incoherent genotypes on
 #'   X/Z (heterozygote rate in the heterogametic sex) or Y/W (call rate in
 #'   the homogametic sex, heterozygote rate in the heterogametic sex) for an
@@ -137,10 +157,12 @@
 #'   without usable genotypes on X/Z); `y_count` (only when `ycount = TRUE`),
 #'   the number of non-missing genotypes on Y/W; plus coherence diagnostics
 #'   `n_x_called`, `n_x_het`, (when Y/W loci are present) `n_y_called`,
-#'   `n_y_het`, `y_call_rate`, (when MT loci are present) `n_mt_het`, and
-#'   `coherence`. If any X/Z loci exceed 5% heterozygosity (with at least 2
-#'   heterozygous calls) in heterogametic individuals, a tibble of those loci
-#'   is attached as attribute `"suspicious_x_loci"`.
+#'   `n_y_het`, `y_call_rate`, (when pseudohaploid individuals, autosomes and
+#'   Y/W loci are all present) `auto_call_rate` and `y_auto_ratio`, (when MT
+#'   loci are present) `n_mt_het`, and `coherence`. If any X/Z loci exceed 5%
+#'   heterozygosity (with at least 2 heterozygous calls) in heterogametic
+#'   individuals, a tibble of those loci is attached as attribute
+#'   `"suspicious_x_loci"`.
 #' @seealso [gt_assign_sex()], [gt_fix_sex_genotypes()],
 #'   [gt_set_chromosome_types()]
 #' @export
@@ -174,17 +196,21 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
                             min_male_ycount = 0,
                             max_female_y_rate = 0.05,
                             min_male_y_rate = 0.5,
+                            max_female_y_ratio = 0.05,
+                            min_male_y_ratio = 0.3,
                             max_incoherent_rate = 0.05,
                             quiet = FALSE, ...) {
   rlang::check_dots_empty()
   stopifnot_gen_tibble(.x)
-  stopifnot_diploid(.x)
+  stopifnot_dip_pseudo(.x)
   validate_sex_check_args(
     max_female_xf = max_female_xf,
     min_male_xf = min_male_xf,
     ycount = ycount,
     max_female_y_rate = max_female_y_rate,
     min_male_y_rate = min_male_y_rate,
+    max_female_y_ratio = max_female_y_ratio,
+    min_male_y_ratio = min_male_y_ratio,
     max_incoherent_rate = max_incoherent_rate,
     quiet = quiet
   )
@@ -193,9 +219,20 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
   }
   # the sex of individuals is checked over all of them, whatever their groups
   .x <- dplyr::ungroup(.x)
+  # identify pseudohaploid individuals (ploidy 1 in a pseudohaploid gen_tibble)
+  is_pseudo <- is_pseudohaploid(.x) & (indiv_ploidy(.x) == 1)
+  has_pseudo <- any(is_pseudo)
+  all_pseudo <- nrow(.x) > 0L && all(is_pseudo)
+
   # identify the sex system (XY or ZW) and indices of X/Z, Y/W and MT loci
-  sys <- sex_system_info(loci_type_index(.x$genotypes))
-  check_sex_chr_availability(sys, ycount)
+  locus_types <- loci_type_index(.x$genotypes)
+  sys <- sex_system_info(locus_types)
+  check_sex_chr_availability(
+    sys, ycount,
+    has_pseudo = has_pseudo,
+    all_pseudo = all_pseudo,
+    quiet = quiet
+  )
 
   # recorded sex (1 for males, 2 for females, NA if unknown)
   recorded_sex <- .gt_sex(.x)
@@ -205,10 +242,11 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
     .x = .x,
     x_loci = sys$x_loci,
     recorded_sex = recorded_sex,
-    heterogametic = sys$heterogametic
+    heterogametic = sys$heterogametic,
+    is_pseudo = is_pseudo
   )
-  # without any polymorphic X locus, error if X is required or Y is absent
-  if (x_scan$n_x_used == 0L &&
+  # without any polymorphic X locus, error if diploids require X or Y is absent
+  if (!all_pseudo && x_scan$n_x_used == 0L &&
         (identical(ycount, FALSE) || length(sys$y_loci) == 0L)) {
     stop(
       "the sex check requires at least one polymorphic locus on the X (or ",
@@ -226,20 +264,43 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
   has_y <- length(sys$y_loci) > 0L
   has_mt <- length(sys$mt_loci) > 0L
 
-  # infer genetic sex from X F and Y call rate (for coherence and ycount="auto")
+  # autosomal call rate for pseudohaploid Y/W-to-autosome ratio (zero overhead
+  # when there are no pseudohaploid individuals)
+  auto_scan <- NULL
+  has_auto <- FALSE
+  if (has_pseudo && has_y) {
+    auto_loci <- which(
+      locus_types %in% match(autosomal_types, chromosome_type_levels)
+    )
+    if (length(auto_loci) > 0L) {
+      has_auto <- TRUE
+      auto_scan <- scan_auto_call_rate(.x, auto_loci, ymt_scan$y_call_rate)
+    }
+  }
+
+  # infer genetic sex from X F and Y call rate / ratio
   inferred <- infer_genetic_sex(
     f = x_scan$f,
     has_x = has_x,
     has_x_loci = length(sys$x_loci) > 0L,
+    n_x_called = x_scan$n_x_called,
     y_call_rate = ymt_scan$y_call_rate,
     n_y_called = ymt_scan$n_y_called,
+    n_y_loci = length(sys$y_loci),
     has_y = has_y,
+    is_pseudo = is_pseudo,
+    has_auto = has_auto,
+    auto_call_rate = if (has_auto) auto_scan$auto_call_rate else NULL,
+    n_auto_called = if (has_auto) auto_scan$n_auto_called else NULL,
+    y_auto_ratio = if (has_auto) auto_scan$y_auto_ratio else NULL,
     heterogametic = sys$heterogametic,
     homogametic = sys$homogametic,
     max_female_xf = max_female_xf,
     min_male_xf = min_male_xf,
     max_female_y_rate = max_female_y_rate,
-    min_male_y_rate = min_male_y_rate
+    min_male_y_rate = min_male_y_rate,
+    max_female_y_ratio = max_female_y_ratio,
+    min_male_y_ratio = min_male_y_ratio
   )
 
   # estimate snp_sex according to ycount mode (preserving PLINK 1.9 parity)
@@ -249,6 +310,7 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
     f = x_scan$f,
     n_y_called = ymt_scan$n_y_called,
     has_x_loci = length(sys$x_loci) > 0L,
+    is_pseudo = is_pseudo,
     heterogametic = sys$heterogametic,
     homogametic = sys$homogametic,
     max_female_xf = max_female_xf,
@@ -298,6 +360,10 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
     res$n_y_het <- ymt_scan$n_y_het
     res$y_call_rate <- ymt_scan$y_call_rate
   }
+  if (has_auto) {
+    res$auto_call_rate <- auto_scan$auto_call_rate
+    res$y_auto_ratio <- auto_scan$y_auto_ratio
+  }
   if (has_mt) {
     res$n_mt_het <- ymt_scan$n_mt_het
   }
@@ -334,6 +400,7 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
 # validate thresholds and flags passed to indiv_sex_check()
 validate_sex_check_args <- function(max_female_xf, min_male_xf, ycount,
                                     max_female_y_rate, min_male_y_rate,
+                                    max_female_y_ratio, min_male_y_ratio,
                                     max_incoherent_rate, quiet) {
   valid_ycount <- (is.logical(ycount) && length(ycount) == 1L &&
                      !is.na(ycount)) || identical(ycount, "auto")
@@ -360,6 +427,13 @@ validate_sex_check_args <- function(max_female_xf, min_male_xf, ycount,
   check_scalar_num(min_male_y_rate, "min_male_y_rate", 0, 1)
   if (max_female_y_rate >= min_male_y_rate) {
     stop("'max_female_y_rate' must be strictly less than 'min_male_y_rate'",
+      call. = FALSE
+    )
+  }
+  check_scalar_num(max_female_y_ratio, "max_female_y_ratio", 0, Inf)
+  check_scalar_num(min_male_y_ratio, "min_male_y_ratio", 0, Inf)
+  if (max_female_y_ratio >= min_male_y_ratio) {
+    stop("'max_female_y_ratio' must be strictly less than 'min_male_y_ratio'",
       call. = FALSE
     )
   }
@@ -400,7 +474,18 @@ sex_system_info <- function(locus_types) {
 }
 
 # check that the requested sex chromosomes exist for the chosen ycount mode
-check_sex_chr_availability <- function(sys, ycount) {
+check_sex_chr_availability <- function(sys, ycount, has_pseudo = FALSE,
+                                       all_pseudo = FALSE, quiet = FALSE) {
+  if (all_pseudo) {
+    if (length(sys$y_loci) == 0L) {
+      stop(
+        "sex inference for pseudohaploid individuals requires loci on the Y ",
+        "(or W) chromosome: name it Y (or W), or declare it with ",
+        "gt_set_chromosome_types()"
+      )
+    }
+    return(invisible(NULL))
+  }
   if (identical(ycount, FALSE)) {
     if (length(sys$x_loci) == 0L) {
       stop(
@@ -419,11 +504,18 @@ check_sex_chr_availability <- function(sys, ycount) {
       warning("there are no loci on the Y (or W) chromosome")
     }
   }
+  if (has_pseudo && length(sys$y_loci) == 0L && !quiet) {
+    message(
+      "Pseudohaploid individuals cannot be sexed without ", sys$y_type,
+      " chromosome loci; their `snp_sex` is set to NA."
+    )
+  }
   invisible(NULL)
 }
 
 # block-wise scan of X/Z loci for PLINK 1.9 F and all-X coherence counts
-scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic) {
+scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic,
+                        is_pseudo = rep(FALSE, nrow(.x))) {
   fbm <- .gt_get_fbm(.x)
   # always scan observed genotypes (CODE_012) on imputed gen_tibbles so
   # imputed calls never contaminate F or heterozygote counts
@@ -451,9 +543,11 @@ scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic) {
       founder <- founder & is.na(.x[[parent]])
     }
   }
-  # founders of the heterogametic sex count one allele, the others two
-  hemizygous_founder <- founder & (recorded_sex %in% heterogametic)
-  diploid_founder <- founder & !(recorded_sex %in% heterogametic)
+  # founders of the heterogametic sex or pseudohaploids count one allele,
+  # the others two
+  hemizygous_founder <- founder &
+    ((recorded_sex %in% heterogametic) | is_pseudo)
+  diploid_founder <- founder & !hemizygous_founder
 
   # accumulators over polymorphic X loci for PLINK 1.9 F
   n_genotyped <- numeric(n_indiv)
@@ -466,8 +560,8 @@ scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic) {
     n_x_called <- n_x_called + as.integer(rowSums(called_all))
     n_x_het <- n_x_het + as.integer(rowSums(geno == 1, na.rm = TRUE))
 
-    # allele frequencies as PLINK 1.9 on X: hemizygous founders count one
-    # allele (a heterozygous genotype is missing), the others two
+    # allele frequencies as PLINK 1.9 on X: hemizygous / pseudohaploid founders
+    # count one allele (a heterozygous genotype is missing), the others two
     hemi <- geno[hemizygous_founder, , drop = FALSE]
     hemi[hemi == 1] <- NA
     dip <- geno[diploid_founder, , drop = FALSE]
@@ -498,11 +592,45 @@ scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic) {
     f <- (n_genotyped - exp_hom - n_het_poly) / (n_genotyped - exp_hom)
     f[n_genotyped == 0] <- NaN
   }
+  # X/Z heterozygosity F is uninformative for pseudohaploid individuals
+  f[is_pseudo] <- NaN
   list(
     f = f,
     n_x_called = n_x_called,
     n_x_het = n_x_het,
     n_x_used = as.integer(n_x_used)
+  )
+}
+
+# fast C++ autosomal call-rate scan for pseudohaploid Y/W-to-autosome ratios
+scan_auto_call_rate <- function(.x, auto_loci, y_call_rate) {
+  fbm <- .gt_get_fbm(.x)
+  if (gt_has_imputed(.x)) {
+    fbm <- fbm$copy(code = bigsnpr::CODE_012)
+  }
+  rows <- .gt_fbm_rows(.x)
+  cols <- show_loci(.x)$big_index[auto_loci]
+  n_indiv <- length(rows)
+  n_auto_na <- gt_ind_hetero(
+    BM = fbm,
+    rowInd = rows,
+    colInd = cols,
+    ploidy = rep(2, n_indiv),
+    ncores = tidypopgen_cores(),
+    block_size = bigstatsr::block_size(n_indiv, 1)
+  )[2L, ]
+  n_auto_loci <- length(auto_loci)
+  n_auto_called <- as.integer(n_auto_loci - n_auto_na)
+  auto_call_rate <- n_auto_called / n_auto_loci
+  y_auto_ratio <- ifelse(
+    auto_call_rate > 0,
+    y_call_rate / auto_call_rate,
+    NA_real_
+  )
+  list(
+    n_auto_called = n_auto_called,
+    auto_call_rate = auto_call_rate,
+    y_auto_ratio = y_auto_ratio
   )
 }
 
@@ -547,11 +675,14 @@ scan_y_mt_loci <- function(.x, y_loci, mt_loci) {
   )
 }
 
-# infer genetic sex from X F and Y call rate (handling X-only, Y-only and both)
-infer_genetic_sex <- function(f, has_x, has_x_loci, y_call_rate,
-                              n_y_called, has_y, heterogametic, homogametic,
+# infer genetic sex from X F and Y call rate / ratio (diploids & pseudohaploids)
+infer_genetic_sex <- function(f, has_x, has_x_loci, n_x_called, y_call_rate,
+                              n_y_called, n_y_loci, has_y, is_pseudo,
+                              has_auto, auto_call_rate, n_auto_called,
+                              y_auto_ratio, heterogametic, homogametic,
                               max_female_xf, min_male_xf, max_female_y_rate,
-                              min_male_y_rate) {
+                              min_male_y_rate, max_female_y_ratio,
+                              min_male_y_ratio) {
   n_indiv <- length(f)
   x_sex <- rep(NA_integer_, n_indiv)
   if (has_x) {
@@ -596,6 +727,48 @@ infer_genetic_sex <- function(f, has_x, has_x_loci, y_call_rate,
     # for the homogametic sex
     genetic_sex <- y_sex
   }
+
+  # override pseudohaploid individuals: X F is uninformative (NaN), so infer
+  # sex from Y/W-to-autosome call-rate ratio (when autosomes exist) or Y/W call
+  # rate
+  if (any(is_pseudo)) {
+    p_idx <- which(is_pseudo)
+    xy_discordant[p_idx] <- FALSE
+    if (!has_y) {
+      genetic_sex[p_idx] <- NA_integer_
+      no_data[p_idx] <- n_x_called[p_idx] == 0L
+    } else if (has_auto) {
+      p_no_data <- (n_auto_called[p_idx] == 0L) & (n_y_called[p_idx] == 0L) &
+        (n_x_called[p_idx] == 0L)
+      p_sex <- rep(NA_integer_, length(p_idx))
+      has_a <- auto_call_rate[p_idx] > 0
+      # positive heterogametic signal (ratio when autosomes called, else rate)
+      is_het <- (has_a & !is.na(y_auto_ratio[p_idx]) &
+                   (y_auto_ratio[p_idx] >= min_male_y_ratio)) |
+        (!has_a & (y_call_rate[p_idx] >= min_male_y_rate))
+      # homogametic signal requires autosomal coverage sufficient to expect at
+      # least 1 Y/W call in a heterogametic individual
+      is_hom <- has_a & !is_het & !is.na(y_auto_ratio[p_idx]) &
+        (y_auto_ratio[p_idx] <= max_female_y_ratio) &
+        ((n_y_loci * auto_call_rate[p_idx]) >= 1)
+      p_sex[is_het] <- heterogametic
+      p_sex[is_hom] <- homogametic
+      no_data[p_idx] <- p_no_data
+      genetic_sex[p_idx] <- p_sex
+    } else {
+      p_no_data <- if (has_x_loci) {
+        (n_x_called[p_idx] == 0L) & (n_y_called[p_idx] == 0L)
+      } else {
+        rep(FALSE, length(p_idx))
+      }
+      p_sex <- rep(NA_integer_, length(p_idx))
+      p_sex[y_call_rate[p_idx] >= min_male_y_rate] <- heterogametic
+      p_sex[!p_no_data & is.na(p_sex) &
+              (y_call_rate[p_idx] <= max_female_y_rate)] <- homogametic
+      no_data[p_idx] <- p_no_data
+      genetic_sex[p_idx] <- p_sex
+    }
+  }
   list(
     x_sex = x_sex,
     y_sex = y_sex,
@@ -607,22 +780,39 @@ infer_genetic_sex <- function(f, has_x, has_x_loci, y_call_rate,
 
 # resolve snp_sex for the requested ycount mode (keeping PLINK 1.9 parity)
 resolve_snp_sex <- function(ycount, inferred, f, n_y_called, has_x_loci,
-                            heterogametic, homogametic, max_female_xf,
-                            min_male_xf, max_female_ycount, min_male_ycount) {
+                            is_pseudo, heterogametic, homogametic,
+                            max_female_xf, min_male_xf, max_female_ycount,
+                            min_male_ycount) {
   if (identical(ycount, FALSE)) {
-    return(inferred$x_sex)
+    snp_sex <- inferred$x_sex
+    if (any(is_pseudo)) {
+      snp_sex[is_pseudo] <- inferred$genetic_sex[is_pseudo]
+    }
+    return(snp_sex)
   }
   if (identical(ycount, "auto") || !has_x_loci) {
     return(inferred$genetic_sex)
   }
   # ycount = TRUE with X/Z loci present: exact PLINK 1.9 --check-sex ycount
-  # rules (monomorphic X gives f = NaN -> snp_sex = NA without bypassing counts)
+  # rules for diploids
   snp_sex <- rep(NA_integer_, length(f))
   is_hetero <- !is.na(f) & (f > min_male_xf) & (n_y_called >= min_male_ycount)
   is_homo <- !is.na(f) & !is_hetero & (f < max_female_xf) &
     (n_y_called <= max_female_ycount)
   snp_sex[is_hetero] <- heterogametic
   snp_sex[is_homo] <- homogametic
+  if (any(is_pseudo)) {
+    p_idx <- which(is_pseudo)
+    if (max_female_ycount < min_male_ycount) {
+      p_het <- n_y_called[p_idx] >= min_male_ycount
+      p_hom <- !inferred$no_data[p_idx] & !p_het &
+        (n_y_called[p_idx] <= max_female_ycount)
+      snp_sex[p_idx[p_het]] <- heterogametic
+      snp_sex[p_idx[p_hom]] <- homogametic
+    } else {
+      snp_sex[p_idx] <- inferred$genetic_sex[p_idx]
+    }
+  }
   snp_sex
 }
 

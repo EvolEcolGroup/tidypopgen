@@ -12,6 +12,10 @@
 
 ## New features and changes
 
+* `indiv_sex_check()` and `gt_assign_sex()` now support pseudohaploid (aDNA)
+  and mixed diploid + pseudohaploid datasets using Y/W-to-autosome call-rate
+  ratios (`auto_call_rate`, `y_auto_ratio`, `max_female_y_ratio`,
+  `min_male_y_ratio`) or Y/W call rates when autosomes are absent
 * allele-count population statistics — `pairwise_pop_fst()` and
   `nwise_pop_pbs()` (with Hudson Fst), `pop_tajimas_d()`, `pop_sfs()`,
   `pop_sfs_preview()`, `pairwise_pop_sfs()`, `nwise_pop_sfs()`, and their
