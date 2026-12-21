@@ -141,8 +141,8 @@ inferred (coherent across X and Y if both are present), and incoherent
 call rates on X and Y do not exceed \code{max_incoherent_rate} (see
 \code{\link[=gt_assign_sex]{gt_assign_sex()}}).
 \item \code{"mismatch"}: recorded sex is known and contradicts unambiguous
-genetic sex, or has an incoherent call rate above
-\code{max_incoherent_rate} on X or Y.
+genetic sex, or matches unambiguous genetic sex with an incoherent call
+rate above \code{max_incoherent_rate} on X or Y.
 \item \code{"ambiguous"}: intermediate X F (\verb{max_female_xf <= f <= min_male_xf}),
 intermediate Y call rate (\verb{max_female_y_rate < y_call_rate < min_male_y_rate}), X and Y signals contradicting each other (e.g.
 XXY, XO, contamination or unsplit PAR), or unassigned sex with
@@ -157,6 +157,11 @@ locus is heterozygous in more than 5\% of called heterogametic individuals
 \code{"suspicious_x_loci"} attribute on the returned tibble and a message is
 emitted (unless \code{quiet = TRUE}) flagging possible unsplit PARs or
 paralogs.
+
+If \code{.x} has been imputed (see \code{\link[=gt_has_imputed]{gt_has_imputed()}}), \code{indiv_sex_check()}
+always reads observed genotypes (\code{CODE_012}) without changing
+\code{\link[=gt_uses_imputed]{gt_uses_imputed()}}, so imputed genotypes (such as imputed calls on Y/W)
+never contaminate sex inference or coherence counts.
 
 In ZW systems (e.g. birds), females are the heterogametic sex: Z and W
 take the place of X and Y, and a high F on Z or high call rate on W

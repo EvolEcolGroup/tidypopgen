@@ -37,6 +37,9 @@
 #'   borderline individual near `min_male_y_rate` may classify as `"ambiguous"`
 #'   if [indiv_sex_check()] is re-run on the cleaned object.
 #'
+#'   When `.x` has imputed genotypes, sex inference always uses observed
+#'   genotypes (`CODE_012`) without altering [gt_uses_imputed()].
+#'
 #'   Works for both XY (male heterogametic) and ZW (female heterogametic)
 #'   systems, and preserves `gen_tbl` and `grouped_gen_tbl` classes, groups
 #'   and attributes.

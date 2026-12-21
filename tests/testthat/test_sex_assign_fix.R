@@ -963,10 +963,20 @@ test_that("gt_fix_sex_genotypes handles imputed data via reimpute_method", {
   )
   expect_true(is.na(show_genotypes(gt_na_mt_fixed)[1L, mt1_idx]))
 
-  # 4. gt_assign_sex() forwards reimpute_method when fix_incoherent = TRUE
+  # 4. indiv_sex_check() and gt_assign_sex() always read observed genotypes
+  # even when gt_uses_imputed() is TRUE (without altering active imputation),
+  # and gt_assign_sex() forwards reimpute_method when fix_incoherent = TRUE
+  chk_imp_active <- indiv_sex_check(gt_imp, ycount = "auto", quiet = TRUE)
+  expect_true(gt_uses_imputed(gt_imp))
+  expect_identical(
+    as.character(chk_imp_active$snp_sex),
+    c(rep("female", 4), rep("male", 4))
+  )
+  expect_identical(chk_imp_active$n_y_called[1:4], c(1L, 0L, 0L, 0L))
+
   gt_imp_unassigned <- gt_imp
   gt_imp_unassigned$sex[c(3L, 8L)] <- NA
-  gt_set_imputed(gt_imp_unassigned, FALSE)
+  expect_true(gt_uses_imputed(gt_imp_unassigned))
   assigned_imp <- gt_assign_sex(
     gt_imp_unassigned,
     fix_incoherent = TRUE,
@@ -975,4 +985,9 @@ test_that("gt_fix_sex_genotypes handles imputed data via reimpute_method", {
     quiet = TRUE
   )
   expect_false(gt_has_imputed(assigned_imp))
+  expect_identical(
+    as.character(assigned_imp$sex),
+    c(rep("female", 4), rep("male", 4))
+  )
+  expect_true(gt_uses_imputed(gt_imp_unassigned))
 })

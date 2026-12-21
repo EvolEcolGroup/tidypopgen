@@ -60,8 +60,8 @@
 #'     call rates on X and Y do not exceed `max_incoherent_rate` (see
 #'     [gt_assign_sex()]).
 #'   * `"mismatch"`: recorded sex is known and contradicts unambiguous
-#'     genetic sex, or has an incoherent call rate above
-#'     `max_incoherent_rate` on X or Y.
+#'     genetic sex, or matches unambiguous genetic sex with an incoherent call
+#'     rate above `max_incoherent_rate` on X or Y.
 #'   * `"ambiguous"`: intermediate X F (`max_female_xf <= f <= min_male_xf`),
 #'     intermediate Y call rate (`max_female_y_rate < y_call_rate <
 #'     min_male_y_rate`), X and Y signals contradicting each other (e.g.
@@ -76,6 +76,11 @@
 #'   `"suspicious_x_loci"` attribute on the returned tibble and a message is
 #'   emitted (unless `quiet = TRUE`) flagging possible unsplit PARs or
 #'   paralogs.
+#'
+#'   If `.x` has been imputed (see [gt_has_imputed()]), `indiv_sex_check()`
+#'   always reads observed genotypes (`CODE_012`) without changing
+#'   [gt_uses_imputed()], so imputed genotypes (such as imputed calls on Y/W)
+#'   never contaminate sex inference or coherence counts.
 #'
 #'   In ZW systems (e.g. birds), females are the heterogametic sex: Z and W
 #'   take the place of X and Y, and a high F on Z or high call rate on W
@@ -420,6 +425,11 @@ check_sex_chr_availability <- function(sys, ycount) {
 # block-wise scan of X/Z loci for PLINK 1.9 F and all-X coherence counts
 scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic) {
   fbm <- .gt_get_fbm(.x)
+  # always scan observed genotypes (CODE_012) on imputed gen_tibbles so
+  # imputed calls never contaminate F or heterozygote counts
+  if (gt_has_imputed(.x)) {
+    fbm <- fbm$copy(code = bigsnpr::CODE_012)
+  }
   rows <- .gt_fbm_rows(.x)
   cols <- show_loci(.x)$big_index
   n_indiv <- length(rows)
@@ -499,6 +509,11 @@ scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic) {
 # block-wise scan of Y/W and MT loci for call counts and heterozygote counts
 scan_y_mt_loci <- function(.x, y_loci, mt_loci) {
   fbm <- .gt_get_fbm(.x)
+  # always scan observed genotypes (CODE_012) on imputed gen_tibbles so
+  # imputed Y/W calls on homogametic individuals never contaminate call rates
+  if (gt_has_imputed(.x)) {
+    fbm <- fbm$copy(code = bigsnpr::CODE_012)
+  }
   rows <- .gt_fbm_rows(.x)
   cols <- show_loci(.x)$big_index
   n_indiv <- length(rows)
@@ -667,6 +682,9 @@ find_suspicious_x_loci <- function(.x, x_loci, hetero_mask, n_x_het) {
     return(NULL)
   }
   fbm <- .gt_get_fbm(.x)
+  if (gt_has_imputed(.x)) {
+    fbm <- fbm$copy(code = bigsnpr::CODE_012)
+  }
   rows <- .gt_fbm_rows(.x)[hetero_idx]
   cols <- show_loci(.x)$big_index
 

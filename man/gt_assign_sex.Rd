@@ -103,6 +103,9 @@ Because \code{sex} is assigned from pre-cleanup genotypes before erasure, a
 borderline individual near \code{min_male_y_rate} may classify as \code{"ambiguous"}
 if \code{\link[=indiv_sex_check]{indiv_sex_check()}} is re-run on the cleaned object.
 
+When \code{.x} has imputed genotypes, sex inference always uses observed
+genotypes (\code{CODE_012}) without altering \code{\link[=gt_uses_imputed]{gt_uses_imputed()}}.
+
 Works for both XY (male heterogametic) and ZW (female heterogametic)
 systems, and preserves \code{gen_tbl} and \code{grouped_gen_tbl} classes, groups
 and attributes.
