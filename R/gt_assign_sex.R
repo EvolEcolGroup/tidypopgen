@@ -54,6 +54,9 @@
 #' @param max_incoherent_rate maximum allowed rate of incoherent genotypes on
 #'   X/Z or Y/W (0.05 by default); also forwarded to [gt_fix_sex_genotypes()]
 #'   when `fix_incoherent = TRUE`.
+#' @param reimpute_method method forwarded to [gt_fix_sex_genotypes()] when
+#'   `fix_incoherent = TRUE` and `.x` has imputed genotypes: `"mode"`
+#'   (default), `"mean0"`, `"random"`, or `"none"`.
 #' @param quiet boolean; if `TRUE`, suppresses summary and diagnostic
 #'   messages.
 #' @param ... currently unused.
@@ -94,6 +97,7 @@ gt_assign_sex <- function(
   max_female_y_rate = 0.05,
   min_male_y_rate = 0.5,
   max_incoherent_rate = 0.05,
+  reimpute_method = c("mode", "mean0", "random", "none"),
   quiet = FALSE,
   ...
 ) {
@@ -101,6 +105,7 @@ gt_assign_sex <- function(
   stopifnot_gen_tibble(.x)
   stopifnot_diploid(.x)
   on_mismatch <- match.arg(on_mismatch)
+  reimpute_method <- match.arg(reimpute_method)
   if (!is.logical(fix_incoherent) || length(fix_incoherent) != 1L ||
         is.na(fix_incoherent)) {
     stop("'fix_incoherent' should be TRUE or FALSE", call. = FALSE)
@@ -164,6 +169,7 @@ gt_assign_sex <- function(
       .x = .x,
       backingfile = backingfile,
       max_incoherent_rate = max_incoherent_rate,
+      reimpute_method = reimpute_method,
       quiet = quiet
     )
   }

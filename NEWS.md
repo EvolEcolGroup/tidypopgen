@@ -12,7 +12,8 @@
   cleanup of sporadic incoherent calls (`fix_incoherent = TRUE`)
 * new `gt_fix_sex_genotypes()` sets sporadic incoherent sex-chromosome and
   mtDNA genotypes to `NA` in a new backing file (never mutating the original),
-  guarded by `max_incoherent_rate`
+  guarded by `max_incoherent_rate`, with haploid-safe `reimpute_method` for
+  imputed `gen_tibble`s
 * `loci_ld_prune()` and `loci_ld_clump()` gain `pca` and `n_pca` to adjust r^2
   for population structure and admixture (with missing data and pseudohaploids)
 * `gt_pseudohaploid()` tests all the autosomal loci by default, rather than

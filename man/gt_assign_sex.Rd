@@ -14,6 +14,7 @@ gt_assign_sex(
   max_female_y_rate = 0.05,
   min_male_y_rate = 0.5,
   max_incoherent_rate = 0.05,
+  reimpute_method = c("mode", "mean0", "random", "none"),
   quiet = FALSE,
   ...
 )
@@ -47,6 +48,10 @@ default).}
 \item{max_incoherent_rate}{maximum allowed rate of incoherent genotypes on
 X/Z or Y/W (0.05 by default); also forwarded to \code{\link[=gt_fix_sex_genotypes]{gt_fix_sex_genotypes()}}
 when \code{fix_incoherent = TRUE}.}
+
+\item{reimpute_method}{method forwarded to \code{\link[=gt_fix_sex_genotypes]{gt_fix_sex_genotypes()}} when
+\code{fix_incoherent = TRUE} and \code{.x} has imputed genotypes: \code{"mode"}
+(default), \code{"mean0"}, \code{"random"}, or \code{"none"}.}
 
 \item{quiet}{boolean; if \code{TRUE}, suppresses summary and diagnostic
 messages.}

@@ -8,6 +8,7 @@ gt_fix_sex_genotypes(
   .x,
   backingfile = NULL,
   max_incoherent_rate = 0.05,
+  reimpute_method = c("mode", "mean0", "random", "none"),
   quiet = FALSE,
   ...
 )
@@ -24,6 +25,12 @@ modified.}
 genotype rate on X/Z or Y/W (0.05 by default); exceeding this stops with
 an error before writing any files.}
 
+\item{reimpute_method}{method used to re-impute erased or incoherent
+haploid cells when \code{.x} has imputed genotypes (\code{\link[=gt_has_imputed]{gt_has_imputed()}} is
+\code{TRUE}): \code{"mode"} (default), \code{"mean0"}, \code{"random"}, or \code{"none"} (drop
+imputation metadata and leave erased cells as \code{NA}). Ignored when \code{.x}
+has no imputed genotypes.}
+
 \item{quiet}{boolean; if \code{TRUE}, suppresses summary and diagnostic
 messages.}
 
@@ -31,9 +38,11 @@ messages.}
 }
 \value{
 a \code{\link{gen_tibble}} backed by a new file-backed matrix with
-incoherent sex-chromosome and mtDNA genotypes set to \code{NA} (or \code{.x}
-unchanged if no incoherent genotypes are found and \code{backingfile} is
-\code{NULL}). The original backing file of \code{.x} is never modified.
+incoherent sex-chromosome and mtDNA genotypes set to \code{NA} (or re-imputed
+to homozygotes on haploid loci when \code{.x} is imputed and
+\code{reimpute_method != "none"}), or \code{.x} unchanged if no incoherent
+genotypes are found and \code{backingfile} is \code{NULL}. The original backing
+file of \code{.x} is never modified.
 }
 \description{
 Create a new backing file in which genotypes that are biologically
@@ -74,6 +83,24 @@ If any X/Z locus is heterozygous in more than 5\% of called heterogametic
 individuals (with at least 2 heterozygous calls), a message is emitted
 (unless \code{quiet = TRUE}) noting possible unsplit PARs or paralogs.
 
+If \code{.x} has been imputed (i.e. \code{\link[=gt_has_imputed]{gt_has_imputed()}} is \code{TRUE}), incoherent
+counts and the \code{max_incoherent_rate} safety guard are always evaluated on
+observed genotypes (\code{CODE_012}). When incoherent observed genotypes or
+biologically impossible imputed sex-chromosome/mtDNA genotypes are found,
+\code{reimpute_method} controls how the new backing file handles imputation:
+\itemize{
+\item \code{"mode"} (default), \code{"mean0"}, or \code{"random"}: preserves all existing
+autosomal and PAR imputations and re-imputes erased or incoherent
+haploid cells (heterogametic X/Z, heterogametic Y/W, and MT) strictly
+to homozygotes (\code{0} or \code{2}) from observed locus allele frequencies
+(following \code{\link[=gt_impute_simple]{gt_impute_simple()}}'s semantics, without ever imputing a
+heterozygote on a haploid locus). Homogametic Y/W cells remain \code{NA},
+since homogametic individuals do not carry Y/W.
+\item \code{"none"}: erases incoherent observed genotypes to \code{NA}, clears the
+imputation metadata on the returned object, and resets \code{code256} to
+\code{CODE_012}.
+}
+
 If zero incoherent genotypes are found and \code{backingfile} is \code{NULL}, \code{.x}
 is returned unchanged without copying the backing file. If \code{backingfile}
 is explicitly provided, the unchanged genotypes are written to that new
@@ -109,6 +136,6 @@ fixed_gt <- gt_fix_sex_genotypes(example_gt, max_incoherent_rate = 0.4)
 show_genotypes(fixed_gt)
 }
 \seealso{
-\code{\link[=indiv_sex_check]{indiv_sex_check()}}, \code{\link[=gt_assign_sex]{gt_assign_sex()}},
+\code{\link[=indiv_sex_check]{indiv_sex_check()}}, \code{\link[=gt_assign_sex]{gt_assign_sex()}}, \code{\link[=gt_impute_simple]{gt_impute_simple()}},
 \code{\link[=gt_set_chromosome_types]{gt_set_chromosome_types()}}, \code{\link[=gt_update_backingfile]{gt_update_backingfile()}}
 }

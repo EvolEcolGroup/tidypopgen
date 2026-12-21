@@ -759,3 +759,118 @@ test_that("sex check/assign/fix edge cases and backingfile guard work", {
   expect_true(is.na(show_genotypes(pseudo_fixed)[1, 4]))
   expect_identical(show_genotypes(pseudo_fixed)[2, 4], 2)
 })
+
+test_that("gt_fix_sex_genotypes handles imputed data via reimpute_method", {
+  gt <- make_sex_test_gt(
+    sex = c(rep("female", 4), rep("male", 4)),
+    add_sporadic = TRUE
+  )
+  # introduce one missing autosomal call (to verify autosomal imputation is
+  # kept) and force one pre-existing imputed het byte (5) on male X
+  loci_tbl <- show_loci(gt)
+  a2_col <- loci_tbl$big_index[loci_tbl$name == "a2"]
+  x2_col <- loci_tbl$big_index[loci_tbl$name == "x2"]
+  fbm <- .gt_get_fbm(gt)
+  fbm[1L, a2_col] <- as.raw(3L)
+
+  gt_imp <- gt_impute_simple(gt, method = "mode", n_cores = 1L)
+  .gt_get_fbm(gt_imp)[5L, x2_col] <- as.raw(5L)
+  gt_set_imputed(gt_imp, TRUE)
+  auto_imp_val <- show_genotypes(gt_imp)[1L, which(loci_tbl$name == "a2")]
+  expect_false(is.na(auto_imp_val))
+  expect_identical(show_genotypes(gt_imp)[5L, which(loci_tbl$name == "x2")], 1)
+
+  orig_bk <- gt_get_file_names(gt_imp)[2]
+  orig_md5 <- unname(tools::md5sum(orig_bk))
+
+  # 1. Default reimpute_method = "mode": preserves autosomal imputations,
+  # re-imputes erased male X/Y and MT hets to homozygotes (0 or 2, never 1),
+  # leaves female Y as NA, and keeps gt_uses_imputed() = TRUE
+  fixed_mode <- gt_fix_sex_genotypes(
+    gt_imp,
+    backingfile = tempfile("imp_mode_"),
+    reimpute_method = "mode",
+    quiet = TRUE
+  )
+  expect_identical(unname(tools::md5sum(orig_bk)), orig_md5)
+  expect_true(gt_has_imputed(fixed_mode))
+  expect_true(gt_uses_imputed(fixed_mode))
+  g_mode <- show_genotypes(fixed_mode)
+  # autosomal imputation untouched
+  expect_identical(g_mode[1L, which(loci_tbl$name == "a2")], auto_imp_val)
+  # erased and pre-existing imputed haploid hets re-imputed to 0 or 2 (never 1)
+  expect_true(g_mode[5L, which(loci_tbl$name == "x1")] %in% c(0, 2))
+  expect_true(g_mode[5L, which(loci_tbl$name == "x2")] %in% c(0, 2))
+  expect_true(g_mode[6L, which(loci_tbl$name == "y1")] %in% c(0, 2))
+  expect_true(g_mode[2L, which(loci_tbl$name == "mt1")] %in% c(0, 2))
+  expect_true(g_mode[7L, which(loci_tbl$name == "mt2")] %in% c(0, 2))
+  # female Y stays NA (both previously observed and previously imputed cells)
+  y_cols <- which(loci_tbl$chromosome == "Y")
+  expect_true(all(is.na(g_mode[1:4, y_cols])))
+  # switching back to observed calls shows the erased cells are NA
+  gt_set_imputed(fixed_mode, FALSE)
+  g_obs <- show_genotypes(fixed_mode)
+  expect_true(is.na(g_obs[5L, which(loci_tbl$name == "x1")]))
+  expect_true(is.na(g_obs[6L, which(loci_tbl$name == "y1")]))
+  expect_true(is.na(g_obs[1L, which(loci_tbl$name == "y1")]))
+  expect_true(is.na(g_obs[2L, which(loci_tbl$name == "mt1")]))
+  # reloading from .gt preserves imputed state and genotypes
+  reloaded <- gt_load(
+    bigstatsr::sub_bk(gt_get_file_names(fixed_mode)[2], ".gt")
+  )
+  expect_true(gt_has_imputed(reloaded))
+  expect_true(gt_uses_imputed(reloaded))
+  expect_identical(show_genotypes(reloaded), g_mode)
+
+  # 2. reimpute_method = "mean0" and "random" also produce valid homozygotes
+  fixed_mean0 <- gt_fix_sex_genotypes(
+    gt_imp,
+    backingfile = tempfile("imp_mean0_"),
+    reimpute_method = "mean0",
+    quiet = TRUE
+  )
+  g_mean0 <- show_genotypes(fixed_mean0)
+  expect_true(g_mean0[5L, which(loci_tbl$name == "x1")] %in% c(0, 2))
+  expect_true(all(is.na(g_mean0[1:4, y_cols])))
+
+  set.seed(123)
+  fixed_rand <- gt_fix_sex_genotypes(
+    gt_imp,
+    backingfile = tempfile("imp_rand_"),
+    reimpute_method = "random",
+    quiet = TRUE
+  )
+  g_rand <- show_genotypes(fixed_rand)
+  expect_true(g_rand[5L, which(loci_tbl$name == "x1")] %in% c(0, 2))
+  expect_true(g_rand[6L, which(loci_tbl$name == "y1")] %in% c(0, 2))
+  expect_true(all(is.na(g_rand[1:4, y_cols])))
+
+  # 3. reimpute_method = "none" clears imputation metadata and leaves NA
+  fixed_none <- gt_fix_sex_genotypes(
+    gt_imp,
+    backingfile = tempfile("imp_none_"),
+    reimpute_method = "none",
+    quiet = TRUE
+  )
+  expect_false(gt_has_imputed(fixed_none))
+  g_none <- show_genotypes(fixed_none)
+  expect_true(is.na(g_none[5L, which(loci_tbl$name == "x1")]))
+  expect_true(is.na(g_none[1L, which(loci_tbl$name == "a2")]))
+  reloaded_none <- gt_load(
+    bigstatsr::sub_bk(gt_get_file_names(fixed_none)[2], ".gt")
+  )
+  expect_false(gt_has_imputed(reloaded_none))
+
+  # 4. gt_assign_sex() forwards reimpute_method when fix_incoherent = TRUE
+  gt_imp_unassigned <- gt_imp
+  gt_imp_unassigned$sex[c(3L, 8L)] <- NA
+  gt_set_imputed(gt_imp_unassigned, FALSE)
+  assigned_imp <- gt_assign_sex(
+    gt_imp_unassigned,
+    fix_incoherent = TRUE,
+    backingfile = tempfile("assign_imp_"),
+    reimpute_method = "none",
+    quiet = TRUE
+  )
+  expect_false(gt_has_imputed(assigned_imp))
+})
