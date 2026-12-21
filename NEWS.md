@@ -1,5 +1,15 @@
 # tidypopgen (development version)
 
+## Bug fixes
+
+* `gt_as_plink()`: fix export of `sex` column encoded as `"M"`/`"F"`, mixed-case
+  `"Male"`/`"Female"`, or PLINK numeric codes `1`/`2` (previously written as
+  unknown `0`)
+* `gt_as_vcf()`: fix haploid genotype export on sex chromosomes and mtDNA for
+  extended phased codes (blocks beyond bytes 0–4 were written as missing)
+* `gt_set_chromosome_types()`: fix custom `par` data frames to apply to `Z`
+  chromosomes in ZW systems as well as `X`
+
 ## New features and changes
 
 * `indiv_sex_check()` now reports per-individual sex-chromosome coherence
