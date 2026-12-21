@@ -409,6 +409,31 @@ test_that("gt_assign_sex preserves grouping and supports fix_incoherent", {
   expect_s3_class(assigned_by_sex, "grouped_gen_tbl")
   expect_identical(dplyr::group_vars(assigned_by_sex), "sex")
   expect_identical(nrow(dplyr::group_data(assigned_by_sex)), 2L)
+
+  # suspicious X message is emitted once (not duplicated) with
+  # inspect-with-indiv_sex_check wording whether fix_incoherent is FALSE or TRUE
+  gt_susp <- make_sex_test_gt(sex = NULL, add_suspicious_x = TRUE)
+  msgs_no_fix <- testthat::capture_messages(
+    gt_assign_sex(gt_susp, max_incoherent_rate = 0.1)
+  )
+  susp_hits_no_fix <- grepl(">5% heterozygous genotypes", msgs_no_fix)
+  expect_identical(sum(susp_hits_no_fix), 1L)
+  expect_true(grepl("inspect with indiv_sex_check\\(\\)",
+    msgs_no_fix[susp_hits_no_fix]
+  ))
+  expect_false(any(grepl("attr\\(res", msgs_no_fix)))
+
+  msgs_fix <- testthat::capture_messages(
+    gt_assign_sex(
+      gt_susp,
+      fix_incoherent = TRUE,
+      backingfile = tempfile("assign_susp_fix_"),
+      max_incoherent_rate = 0.1
+    )
+  )
+  susp_hits_fix <- grepl(">5% heterozygous genotypes", msgs_fix)
+  expect_identical(sum(susp_hits_fix), 1L)
+  expect_true(any(grepl("Set 6 incoherent genotypes to NA", msgs_fix)))
 })
 
 test_that("gt_fix_sex_genotypes erases exact incoherent cells immutably", {

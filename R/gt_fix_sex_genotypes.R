@@ -117,6 +117,26 @@ gt_fix_sex_genotypes <- function(
   ...
 ) {
   rlang::check_dots_empty()
+  gt_fix_sex_genotypes_impl(
+    .x = .x,
+    backingfile = backingfile,
+    max_incoherent_rate = max_incoherent_rate,
+    reimpute_method = reimpute_method,
+    quiet = quiet,
+    warn_suspicious = TRUE
+  )
+}
+
+# internal implementation allowing gt_assign_sex() to suppress duplicate
+# suspicious-X messages while still emitting the erasure summary
+gt_fix_sex_genotypes_impl <- function(
+  .x,
+  backingfile = NULL,
+  max_incoherent_rate = 0.05,
+  reimpute_method = c("mode", "mean0", "random", "none"),
+  quiet = FALSE,
+  warn_suspicious = TRUE
+) {
   stopifnot_gen_tibble(.x)
   stopifnot_dip_pseudo(.x)
   reimpute_method <- match.arg(reimpute_method)
@@ -170,7 +190,7 @@ gt_fix_sex_genotypes <- function(
   )
 
   # report suspicious X/Z loci (possible unsplit PAR or paralogs)
-  if (length(scan$susp_x_idx) > 0L && !quiet) {
+  if (warn_suspicious && length(scan$susp_x_idx) > 0L && !quiet) {
     n_susp <- length(scan$susp_x_idx)
     loc_word <- if (n_susp == 1L) "locus" else "loci"
     message(

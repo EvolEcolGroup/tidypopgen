@@ -114,7 +114,8 @@ gt_assign_sex <- function(
     stop("'quiet' should be TRUE or FALSE", call. = FALSE)
   }
 
-  # run full sex check with X/Z and Y/W coherence enabled
+  # run full sex check with X/Z and Y/W coherence enabled (quiet = TRUE so we
+  # emit any suspicious-X hint once with inspect-with-indiv_sex_check wording)
   check <- indiv_sex_check(
     .x = .x,
     max_female_xf = max_female_xf,
@@ -123,14 +124,26 @@ gt_assign_sex <- function(
     max_female_y_rate = max_female_y_rate,
     min_male_y_rate = min_male_y_rate,
     max_incoherent_rate = max_incoherent_rate,
-    quiet = quiet
+    quiet = TRUE
   )
 
   # detect individuals whose X/Z and Y/W signals contradict each other
-  sex_system <- gt_sex_system(loci_type_index(.x$genotypes))
+  sys <- sex_system_info(loci_type_index(.x$genotypes))
+  susp <- attr(check, "suspicious_x_loci")
+  if (!quiet && !is.null(susp)) {
+    n_susp <- nrow(susp)
+    loc_word <- if (n_susp == 1L) "locus" else "loci"
+    message(
+      n_susp, " ", loc_word, " on ", sys$x_type, " ",
+      if (n_susp == 1L) "has" else "have",
+      " >5% heterozygous genotypes in ", sys$hetero_label,
+      " individuals (possible unsplit PAR or paralogs); inspect with ",
+      "indiv_sex_check()"
+    )
+  }
   xy_discordant <- detect_xy_discordant(
     check = check,
-    sex_system = sex_system,
+    sex_system = sys$system,
     max_female_xf = max_female_xf,
     min_male_xf = min_male_xf,
     max_female_y_rate = max_female_y_rate,
@@ -165,12 +178,13 @@ gt_assign_sex <- function(
 
   # optionally erase sporadic incoherent genotypes into a new backing file
   if (fix_incoherent) {
-    .x <- gt_fix_sex_genotypes(
+    .x <- gt_fix_sex_genotypes_impl(
       .x = .x,
       backingfile = backingfile,
       max_incoherent_rate = max_incoherent_rate,
       reimpute_method = reimpute_method,
-      quiet = quiet
+      quiet = quiet,
+      warn_suspicious = FALSE
     )
   }
   .x
