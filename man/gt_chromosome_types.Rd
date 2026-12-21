@@ -32,12 +32,12 @@ its values their types, one of "autosome", "X", "Y", "Z", "W", "PAR" and
 declare the numeric codes of X, Y, XY and MT (see details), or "human".
 The types given in \code{types} take precedence.}
 
-\item{par}{the pseudo-autosomal regions of the X chromosome: either a build
-of the human genome ("b36", "b37", "b38", or their names "hg18", "hg19",
-"hg38"), whose boundaries apply to the chromosome of type "X", or a data
-frame with columns \code{chromosome}, \code{start} and \code{end} (positions, both
-included) giving the regions of each chromosome of type "X" that are
-pseudo-autosomal.}
+\item{par}{the pseudo-autosomal regions of the X (or Z) chromosome: either a
+build of the human genome ("b36", "b37", "b38", or their names "hg18",
+"hg19", "hg38"), whose boundaries apply to the chromosome of type "X", or
+a data frame with columns \code{chromosome}, \code{start} and \code{end} (positions, both
+included) giving the regions of each chromosome of type "X" or "Z" that
+are pseudo-autosomal.}
 
 \item{.col}{the column to be used when a tibble (or grouped tibble is passed
 directly to the function). This defaults to "genotypes" and can only take
