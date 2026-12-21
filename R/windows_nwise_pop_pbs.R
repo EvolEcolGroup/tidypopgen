@@ -28,6 +28,10 @@
 #' @param complete Should the function be evaluated on complete windows only? If
 #'   FALSE, the default, then partial computations will be allowed at the end of
 #'   the chromosome.
+#' @param sex_chromosomes logical, whether to include sex chromosomes (X, Y, Z,
+#'   W) and MT alongside autosomes in the scan (only supported with
+#'   `fst_method = "Hudson"`). Default is `FALSE` (see
+#'   [windows_pairwise_pop_fst()]).
 #' @returns either a data frame with the following columns:
 #' - `chromosome`: the chromosome for the window
 #' - `start`: the starting locus of the window
@@ -76,14 +80,12 @@ windows_nwise_pop_pbs.gen_tbl <- function(
   size_unit = c("snp", "bp"),
   min_loci = 1,
   complete = FALSE,
+  sex_chromosomes = FALSE,
   n_cores = tidypopgen_cores(),
   ...
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x, loci_cols = .block_autosome_cols(size_unit))
   rlang::check_dots_empty()
   # Check if the input is a grouped gen_tibble
   if (!inherits(.x, "gen_tbl") || !inherits(.x, "grouped_df")) {
@@ -98,7 +100,8 @@ windows_nwise_pop_pbs.gen_tbl <- function(
   }
   fst_method <- match.arg(fst_method)
 
-  # create the pairwise Fst by locus, saving numerator and denominator
+  # compute windowed pairwise Fst (handles autosomal filtering and sex-aware
+  # Hudson ploidy once)
   fst_values <- windows_pairwise_pop_fst(.x,
     method = fst_method,
     window_size = window_size,
@@ -106,6 +109,7 @@ windows_nwise_pop_pbs.gen_tbl <- function(
     size_unit = size_unit,
     min_loci = min_loci,
     complete = complete,
+    sex_chromosomes = sex_chromosomes,
     n_cores = n_cores
   )
 

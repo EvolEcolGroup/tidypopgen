@@ -31,6 +31,14 @@
 #' are ignored. Tajima's D is `NA` when there are no segregating sites, or
 #' when the mean sample size is smaller than 2.
 #'
+#' When the dataset includes both autosomes and sex chromosomes / MT, only
+#' autosomal (and PAR) loci are used so different effective-population-size
+#' classes are not pooled. To compute Tajima's D on a single non-autosomal
+#' class (X, Z, Y, W or MT), subset to that class first (e.g.
+#' `select_loci_if(loci_chromosome_types(genotypes) == "X")`): allele counts
+#' and sample sizes then use sex-specific / haploid ploidy (see
+#' [gt_chromosome_types()]).
+#'
 #' @references Tajima F (1989) Statistical method for testing the neutral
 #'   mutation hypothesis by DNA polymorphism. Genetics 123:585-595.
 #'
@@ -79,13 +87,17 @@ pop_tajimas_d.tbl_df <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
+  rlang::check_dots_empty()
   # TODO this is a hack to deal with the class being dropped when going
   # through group_map
   stopifnot_has_genotypes(.x)
-  pop_tajimas_d(.x$genotypes, n_cores = n_cores, block_size = block_size)
+  sel <- .gt_allele_count_loci(.x, loci_cols = "big_index")
+  .pop_tajimas_d_single(
+    sel$x$genotypes,
+    plan = sel$plan,
+    n_cores = n_cores,
+    block_size = block_size
+  )
 }
 
 
@@ -99,21 +111,28 @@ pop_tajimas_d.vctrs_bigSNP <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   rlang::check_dots_empty()
+  sel <- .gt_allele_count_loci(.x, loci_cols = "big_index")
+  .pop_tajimas_d_single(
+    sel$x,
+    plan = sel$plan,
+    n_cores = n_cores,
+    block_size = block_size
+  )
+}
 
+.pop_tajimas_d_single <- function(.x, plan, n_cores, block_size) {
   # as long as we have more than one individual
   if (length(.x) > 1) {
     # sum the quantities needed for tajimas d across all loci (this deals
-    # with polyploids and pseudohaploids), treating all individuals as a
-    # single group
+    # with polyploids, pseudohaploids and sex chromosomes), treating all
+    # individuals as a single group
     term_sums <- .tajimas_d_sums(.x,
       group_ids = rep(0L, length(.x)),
       n_groups = 1L,
       n_cores = n_cores,
-      block_size = block_size
+      block_size = block_size,
+      plan = plan
     )
     tajimas_d <- tajimas_d_from_term_sums(.tajimas_d_group_sums(term_sums, 1))
   } else {
@@ -134,17 +153,17 @@ pop_tajimas_d.grouped_gen_tbl <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   rlang::check_dots_empty()
+  sel <- .gt_allele_count_loci(.x, loci_cols = "big_index")
+  .x <- sel$x
   # sum the quantities needed for tajimas d across all loci for each group
-  # (this deals with polyploids and pseudohaploids)
+  # (this deals with polyploids, pseudohaploids and sex chromosomes)
   term_sums <- .tajimas_d_sums(.x$genotypes,
     group_ids = dplyr::group_indices(.x) - 1L,
     n_groups = dplyr::n_groups(.x),
     n_cores = n_cores,
-    block_size = block_size
+    block_size = block_size,
+    plan = sel$plan
   )
   # compute tajimas d for each group
   tajimas_d <- lapply(seq_len(dplyr::n_groups(.x)), function(i_grp) {
@@ -300,21 +319,38 @@ harmonic_sum <- function(n, power = 1) {
                             locus_last = integer(0),
                             n_windows = 1L,
                             n_cores = tidypopgen_cores(),
-                            block_size = bigstatsr::block_size(length(.x), 1)) {
-  tajimas_d_window_sums_cpp(
+                            block_size = bigstatsr::block_size(length(.x), 1),
+                            plan = NULL) {
+  if (is.null(plan)) {
+    return(tajimas_d_window_sums_cpp(
+      BM = attr(.x, "fbm"),
+      rowInd = vctrs::vec_data(.x),
+      colInd = attr(.x, "loci")$big_index,
+      groupIds = group_ids,
+      ngroups = n_groups,
+      ploidy = indiv_ploidy(.x),
+      is_pseudohaploid = is_pseudohaploid(.x),
+      locus_first = locus_first,
+      locus_last = locus_last,
+      n_windows = n_windows,
+      ncores = n_cores,
+      # the kernel keeps pi and n for a block of loci and all groups, so we
+      # cap the size of the blocks
+      block_size = as.integer(min(block_size, 4096))
+    ))
+  }
+  tajimas_d_window_sums_classes_cpp(
     BM = attr(.x, "fbm"),
     rowInd = vctrs::vec_data(.x),
     colInd = attr(.x, "loci")$big_index,
     groupIds = group_ids,
     ngroups = n_groups,
-    ploidy = indiv_ploidy(.x),
-    is_pseudohaploid = is_pseudohaploid(.x),
+    locusClass = plan$locus_class,
+    indivMode = plan$indiv_mode,
     locus_first = locus_first,
     locus_last = locus_last,
     n_windows = n_windows,
     ncores = n_cores,
-    # the kernel keeps pi and n for a block of loci and all groups, so we
-    # cap the size of the blocks
     block_size = as.integer(min(block_size, 4096))
   )
 }

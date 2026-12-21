@@ -492,6 +492,131 @@ List sfs_config_counts_cpp(Environment BM,
 
 /******************************************************************************/
 
+// Class-aware SFS configuration counts (for single-class X/Z, Y/W or MT
+// subsets), reusing alt_valid_counts_by_class_blocks().
+// [[Rcpp::export]]
+List sfs_config_counts_classes_cpp(Environment BM,
+                                   const IntegerVector& rowInd,
+                                   const IntegerVector& colInd,
+                                   const IntegerVector& groupIds,
+                                   int ngroups,
+                                   const IntegerVector& locusClass,
+                                   const IntegerMatrix& indivMode,
+                                   const IntegerVector& max_n_group,
+                                   const List& spectra,
+                                   const IntegerVector& min_n,
+                                   const IntegerVector& polarise,
+                                   const IntegerVector& block_ids,
+                                   int n_blocks,
+                                   int ncores,
+                                   int block_size) {
+  FBMByteAcc acc(BM, rowInd, colInd);
+  const size_t n = acc.nrow();
+  const size_t m = acc.ncol();
+  if (static_cast<size_t>(indivMode.nrow()) != n || indivMode.ncol() < 4) {
+    stop("indivMode must have nrow == length(rowInd) and 4 columns");
+  }
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  if (block_size < 1) stop("block_size should be a positive integer");
+  if (min_n.size() != ngroups || max_n_group.size() != ngroups) {
+    stop("min_n and max_n_group should have one value per group");
+  }
+  bool has_polarise = polarise.size() > 0;
+  if (has_polarise && static_cast<size_t>(polarise.size()) != m) {
+    stop("polarise should be empty or have one value per locus");
+  }
+  for (R_xlen_t j = 0; j < polarise.size(); j++) {
+    if (polarise[j] < -1 || polarise[j] > 1) {
+      stop("polarise should only contain -1, 0 and 1");
+    }
+  }
+  const int* p_polarise = polarise.begin();
+  if (n_blocks < 1) stop("n_blocks should be a positive integer");
+  bool has_blocks = block_ids.size() > 0;
+  if (has_blocks && static_cast<size_t>(block_ids.size()) != m) {
+    stop("block_ids should be empty or have one value per locus");
+  }
+  for (R_xlen_t j = 0; j < block_ids.size(); j++) {
+    if (block_ids[j] < 0 || block_ids[j] >= n_blocks) {
+      stop("block_ids should be between 0 and n_blocks - 1");
+    }
+  }
+  const int* p_block = block_ids.begin();
+  if (!acc.has_int_codes(255)) {
+    stop("the site frequency spectrum needs integer genotype calls; it "
+         "cannot be computed from dosages");
+  }
+
+  size_t n_spectra = spectra.size();
+  std::vector<SfsConfigCounter> counters;
+  counters.reserve(n_spectra);
+  for (size_t s = 0; s < n_spectra; s++) {
+    IntegerVector this_spectrum = spectra[s];
+    if (this_spectrum.size() < 1) stop("each spectrum needs at least a group");
+    std::vector<int> pops(this_spectrum.size()), max_n(pops.size()),
+      this_min_n(pops.size());
+    for (size_t i = 0; i < pops.size(); i++) {
+      int g = this_spectrum[i];
+      if (g < 0 || g >= ngroups) {
+        stop("spectra should contain groups between 0 and ngroups - 1");
+      }
+      pops[i] = g;
+      max_n[i] = max_n_group[g];
+      this_min_n[i] = min_n[g];
+    }
+    counters.push_back(SfsConfigCounter(pops, max_n, this_min_n,
+                                        static_cast<size_t>(n_blocks)));
+  }
+
+  size_t bs = std::min(static_cast<size_t>(block_size),
+                       std::max(m, static_cast<size_t>(1)));
+  std::vector<int> b_n(bs * ngroups), b_k(bs * ngroups), b_blk(bs);
+  std::vector<char> b_drop(bs, 0);
+
+  alt_valid_counts_by_class_blocks(
+    acc, locusClass, indivMode, group_ids, ngroups, ncores, bs,
+    [&](const size_t* orig_j, size_t nb, const double* b_alt,
+        const double* b_valid) {
+      for (size_t jj = 0; jj < nb; jj++) {
+        size_t j = orig_j[jj];
+        int pol = has_polarise ? p_polarise[j] : 0;
+        b_drop[jj] = (pol == -1);
+        if (has_blocks) b_blk[jj] = p_block[j];
+        for (int g = 0; g < ngroups; g++) {
+          size_t slot = jj * static_cast<size_t>(ngroups) + g;
+          double alt = b_alt[slot];
+          double valid = b_valid[slot];
+          int ni = static_cast<int>(valid);
+          int ki = static_cast<int>(alt);
+          if (alt != static_cast<double>(ki) ||
+              valid != static_cast<double>(ni)) {
+            stop("non-integer allele counts (e.g. heterozygous genotypes in "
+                 "pseudohaploid individuals)");
+          }
+          if (pol == 1) ki = ni - ki;
+          b_n[slot] = ni;
+          b_k[slot] = ki;
+        }
+      }
+#pragma omp parallel for num_threads(ncores) schedule(dynamic, 1) \
+      if (n_spectra > 1)
+      for (size_t s = 0; s < n_spectra; s++) {
+        counters[s].add_block(b_n.data(), b_k.data(),
+                              has_polarise ? b_drop.data() : NULL,
+                              has_blocks ? b_blk.data() : NULL,
+                              static_cast<size_t>(ngroups), nb);
+      }
+    });
+
+  List res(n_spectra);
+  for (size_t s = 0; s < n_spectra; s++) {
+    res[s] = counters[s].result();
+  }
+  return res;
+}
+
+/******************************************************************************/
+
 // Projection of the configurations of each spectrum (dadi's
 // Spectrum._from_count_dict()).
 //

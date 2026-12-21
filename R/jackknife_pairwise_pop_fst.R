@@ -10,7 +10,9 @@
 #'   it contains. Fst is computed as the ratio of the sum of the per locus
 #'   numerators and denominators, so leaving out a block is achieved by
 #'   subtracting its sums, without having to rescan the genotypes. See
-#'   [jackknife_stats_generic()] for details.
+#'   [jackknife_stats_generic()] for details. On sex chromosomes and MT, only
+#'   `method = "Hudson"` is supported, on a subset containing a single
+#'   non-autosomal class (see [pairwise_pop_fst()]).
 #'
 #' @references Busing FMTA, Meijer E, Van Der Leeden R (1999) Delete-m
 #'   jackknife for unequal m. Statistics and Computing 9:3-8.
@@ -73,15 +75,17 @@ jackknife_pairwise_pop_fst.gen_tbl <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x, loci_cols = .block_autosome_cols(size_unit))
   rlang::check_dots_empty()
   # Check if the input is a gen_tibble
   stopifnot_gen_tibble(.x)
   method <- match.arg(method)
   type <- match.arg(type)
   size_unit <- match.arg(size_unit)
+  # autosomal fast path, or sex-aware Hudson on a pure X/Z/Y/W/MT subset
+  sel <- .gt_allele_count_loci(.x, loci_cols = .block_autosome_cols(size_unit))
+  .x <- sel$x
+  plan <- sel$plan
+  .check_fst_sex_method(plan, method)
 
   # assign each locus to a block
   block_id <- .jackknife_block_ids(
@@ -93,7 +97,8 @@ jackknife_pairwise_pop_fst.gen_tbl <- function(
   fst_blocks <- .jackknife_fst_blocks(.x,
     method = method,
     block_id = block_id,
-    n_cores = n_cores
+    n_cores = n_cores,
+    plan = plan
   )
   # compute the jackknife estimates
   res <- .jackknife_weighted(

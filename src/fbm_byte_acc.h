@@ -1084,6 +1084,220 @@ void alt_valid_counts_by_class(const FBMByteAcc& acc,
 /******************************************************************************/
 
 /**
+ * @brief Block-wise variant of alt_valid_counts_by_class() for kernels that
+ *   aggregate across loci in bounded memory (Hudson Fst, Tajima's D, SFS).
+ *
+ * @details Partitions loci by class and processes each class in blocks of at
+ *   most block_size loci. For each block, computes b_alt[k * ngroups + g] and
+ *   b_valid[k * ngroups + g] in parallel, then invokes
+ *   block_done(orig_j_ptr, nb, b_alt.data(), b_valid.data()) outside the
+ *   OpenMP region (where orig_j_ptr[k] is the original 0-based locus index).
+ */
+template <class BlockDone>
+void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
+                                      const IntegerVector& locusClass,
+                                      const IntegerMatrix& indivMode,
+                                      const std::vector<size_t>& group_ids,
+                                      size_t ngroups,
+                                      int ncores,
+                                      size_t block_size,
+                                      BlockDone block_done) {
+  const size_t n = acc.nrow();
+  const size_t m = acc.ncol();
+  const size_t nclasses = static_cast<size_t>(indivMode.ncol());
+  if (static_cast<size_t>(indivMode.nrow()) != n) {
+    stop("indivMode must have one row per individual (rowInd)");
+  }
+  if (block_size < 1) block_size = 1;
+  std::vector<std::vector<size_t>> class_loci =
+    partition_loci_by_class(locusClass, m, nclasses);
+  const std::vector<size_t>& all_rows = acc.rows();
+  const bool int_codes = acc.has_int_codes(255);
+
+  const size_t bs = std::min(block_size, std::max(m, static_cast<size_t>(1)));
+  std::vector<double> b_alt(bs * ngroups), b_valid(bs * ngroups);
+
+  for (size_t c = 0; c < nclasses; c++) {
+    const std::vector<size_t>& loci = class_loci[c];
+    const size_t k_m = loci.size();
+    if (k_m == 0) continue;
+
+    std::vector<size_t> sub_rows, sub_groups;
+    std::vector<int> sub_mode;
+    sub_rows.reserve(n);
+    sub_groups.reserve(n);
+    sub_mode.reserve(n);
+    bool use_luts = int_codes;
+    for (size_t i = 0; i < n; i++) {
+      int mode = indivMode(i, c);
+      if (mode == NA_INTEGER) stop("indivMode must not contain NA");
+      if (mode == 0) continue;
+      sub_rows.push_back(all_rows[i]);
+      sub_groups.push_back(group_ids[i]);
+      sub_mode.push_back(mode);
+      if (mode > 255 || mode < -255) use_luts = false;
+    }
+
+    const size_t sub_n = sub_rows.size();
+    if (sub_n == 0) {
+      for (size_t i0 = 0; i0 < k_m; i0 += bs) {
+        size_t i1 = std::min(k_m, i0 + bs);
+        size_t nb = i1 - i0;
+        std::fill(b_alt.begin(), b_alt.begin() + nb * ngroups, 0.0);
+        std::fill(b_valid.begin(), b_valid.begin() + nb * ngroups, 0.0);
+        block_done(loci.data() + i0, nb, b_alt.data(), b_valid.data());
+        Rcpp::checkUserInterrupt();
+      }
+      continue;
+    }
+
+    if (use_luts) {
+      std::vector<size_t> first;
+      std::vector<size_t> lut_ids = class_ids(sub_n, [&](size_t i, size_t k) {
+        return sub_mode[i] == sub_mode[k];
+      }, first);
+      std::vector<uint64_t> luts = build_luts(acc, first.size(),
+                                              [&](size_t cls, double x) {
+        int mode = sub_mode[first[cls]];
+        if (mode > 0) {
+          uint64_t alt2 = static_cast<uint64_t>(2 * x);
+          uint64_t n_copies = static_cast<uint64_t>(mode);
+          return alt2 | (n_copies << 32);
+        } else if (mode == -1) {
+          uint64_t alt2 = static_cast<uint64_t>(x);
+          return alt2 | (uint64_t(1) << 32);
+        } else {
+          double stored_max = static_cast<double>(-mode);
+          if (x == 0) return uint64_t(1) << 32;
+          if (x == stored_max) return uint64_t(2) | (uint64_t(1) << 32);
+          return uint64_t(0);
+        }
+      });
+      GroupedRows grouped(sub_rows, sub_groups, lut_ids,
+                          max_run_length<2>(luts));
+      const LutSums<2> sums(acc, grouped, luts, ngroups);
+      const size_t* idx_ptr = loci.data();
+      for (size_t i0 = 0; i0 < k_m; i0 += bs) {
+        size_t i1 = std::min(k_m, i0 + bs);
+        size_t nb = i1 - i0;
+        size_t n_quads = nb / 4;
+        size_t i_rest = i0 + 4 * n_quads;
+#pragma omp parallel num_threads(ncores)
+{
+        const size_t stride = ngroups * 2;
+        std::vector<uint64_t> tot(4 * stride);
+#pragma omp for
+        for (size_t q = 0; q < n_quads; q++) {
+          size_t idx = i0 + 4 * q;
+          sums.loci4(idx_ptr[idx], idx_ptr[idx + 1],
+                     idx_ptr[idx + 2], idx_ptr[idx + 3], tot.data());
+          for (size_t r = 0; r < 4; r++) {
+            size_t slot = (idx - i0 + r) * ngroups;
+            const uint64_t* t = tot.data() + r * stride;
+            for (size_t g = 0; g < ngroups; g++) {
+              b_alt[slot + g] = t[2 * g] / 2.0;
+              b_valid[slot + g] = static_cast<double>(t[2 * g + 1]);
+            }
+          }
+        }
+#pragma omp for
+        for (size_t idx = i_rest; idx < i1; idx++) {
+          sums.locus(idx_ptr[idx], tot.data());
+          size_t slot = (idx - i0) * ngroups;
+          for (size_t g = 0; g < ngroups; g++) {
+            b_alt[slot + g] = tot[2 * g] / 2.0;
+            b_valid[slot + g] = static_cast<double>(tot[2 * g + 1]);
+          }
+        }
+}
+        block_done(idx_ptr + i0, nb, b_alt.data(), b_valid.data());
+        Rcpp::checkUserInterrupt();
+      }
+    } else {
+      std::vector<double> sub_weight(sub_n), sub_copies(sub_n);
+      std::vector<int> sub_key(sub_n);
+      for (size_t i = 0; i < sub_n; i++) {
+        int mode = sub_mode[i];
+        if (mode > 0) {
+          sub_weight[i] = 1.0;
+          sub_copies[i] = static_cast<double>(mode);
+          sub_key[i] = 0;
+        } else if (mode == -1) {
+          sub_weight[i] = 0.5;
+          sub_copies[i] = 1.0;
+          sub_key[i] = 0;
+        } else {
+          sub_weight[i] = 1.0 / static_cast<double>(-mode);
+          sub_copies[i] = 1.0;
+          sub_key[i] = mode;
+        }
+      }
+      std::vector<size_t> first;
+      std::vector<size_t> lut_ids = class_ids(sub_n, [&](size_t i, size_t k) {
+        return sub_key[i] == sub_key[k];
+      }, first);
+      std::vector<double> code_tables(256 * first.size());
+      for (size_t cls = 0; cls < first.size(); cls++) {
+        int key = sub_key[first[cls]];
+        double hemi_ploidy = (key <= -2) ? static_cast<double>(-key) : 0.0;
+        for (int b = 0; b < 256; b++) {
+          double x = acc.code(b);
+          if (hemi_ploidy > 0.0 && x > -1 && is_het_dosage(x, hemi_ploidy)) {
+            code_tables[256 * cls + b] = NA_REAL;
+          } else {
+            code_tables[256 * cls + b] = x;
+          }
+        }
+      }
+      GroupedRows grouped(sub_rows, sub_groups, lut_ids,
+                          std::numeric_limits<size_t>::max());
+      std::vector<double> weight_sorted(sub_n), copies_sorted(sub_n);
+      for (size_t k = 0; k < sub_n; k++) {
+        weight_sorted[k] = sub_weight[grouped.order[k]];
+        copies_sorted[k] = sub_copies[grouped.order[k]];
+      }
+      const size_t* idx_ptr = loci.data();
+      const size_t* rows = grouped.rows.data();
+      const std::vector<RowRun>& runs = grouped.runs;
+      for (size_t i0 = 0; i0 < k_m; i0 += bs) {
+        size_t i1 = std::min(k_m, i0 + bs);
+        size_t nb = i1 - i0;
+#pragma omp parallel num_threads(ncores)
+{
+        std::vector<double> tot(ngroups * 2);
+#pragma omp for
+        for (size_t idx = i0; idx < i1; idx++) {
+          const unsigned char* col = acc.col(idx_ptr[idx]);
+          std::fill(tot.begin(), tot.end(), 0.0);
+          for (size_t r = 0; r < runs.size(); r++) {
+            const RowRun& run = runs[r];
+            double* t = tot.data() + run.group * 2;
+            const double* code256 = code_tables.data() + run.lut * 256;
+            for (size_t i = run.start; i < run.end; i++) {
+              double x = code256[col[rows[i]]];
+              if (x > -1) {
+                t[0] += x * weight_sorted[i];
+                t[1] += copies_sorted[i];
+              }
+            }
+          }
+          size_t slot = (idx - i0) * ngroups;
+          for (size_t g = 0; g < ngroups; g++) {
+            b_alt[slot + g] = tot[2 * g];
+            b_valid[slot + g] = tot[2 * g + 1];
+          }
+        }
+}
+        block_done(idx_ptr + i0, nb, b_alt.data(), b_valid.data());
+        Rcpp::checkUserInterrupt();
+      }
+    }
+  }
+}
+
+/******************************************************************************/
+
+/**
  * @brief Summaries of the genotypes of diploid (and pseudohaploid)
  *   individuals by group, for each locus.
  *

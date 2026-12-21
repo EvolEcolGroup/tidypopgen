@@ -36,7 +36,9 @@
 #'   z score tests whether genome-wide Tajima's D differs from 0, which most
 #'   demographic histories other than a constant population size will cause.
 #'   Blocks should be larger than the extent of linkage disequilibrium, or
-#'   the standard error will be underestimated.
+#'   the standard error will be underestimated. On a subset containing a single
+#'   non-autosomal class (X, Z, Y, W or MT), allele counts and sample sizes use
+#'   sex-specific / haploid ploidy (see [pop_tajimas_d()]).
 #'
 #' @references Busing FMTA, Meijer E, Van Der Leeden R (1999) Delete-m
 #'   jackknife for unequal m. Statistics and Computing 9:3-8.
@@ -112,14 +114,14 @@ jackknife_pop_tajimas_d.gen_tbl <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x, loci_cols = .block_autosome_cols(size_unit))
   rlang::check_dots_empty()
   # Check if the input is a gen_tibble
   stopifnot_gen_tibble(.x)
   type <- match.arg(type)
   size_unit <- match.arg(size_unit)
+  # autosomal fast path, or sex-aware Tajima's D on a pure X/Z/Y/W/MT subset
+  sel <- .gt_allele_count_loci(.x, loci_cols = .block_autosome_cols(size_unit))
+  .x <- sel$x
 
   # assign each locus to a block
   block_id <- .jackknife_block_ids(
@@ -134,7 +136,8 @@ jackknife_pop_tajimas_d.gen_tbl <- function(
     locus_first = block_id - 1L,
     locus_last = block_id - 1L,
     n_windows = max(block_id),
-    n_cores = n_cores
+    n_cores = n_cores,
+    plan = sel$plan
   )
 
   # compute the weighted block jackknife directly from the per-block sums

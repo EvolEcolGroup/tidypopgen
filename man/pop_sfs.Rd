@@ -158,10 +158,15 @@ column (or the \code{mask} attribute), but keep their values.
 Each spectrum only uses the loci that have enough called allele copies in
 its own populations. Diploid, polyploid, mixed-ploidy and pseudohaploid
 data are supported: each individual contributes as many allele copies as
-its ploidy (one for pseudohaploids). The spectrum is computed from the
-genotypes currently in use: if the \code{gen_tibble} uses imputed genotypes (see
-\code{\link[=gt_set_imputed]{gt_set_imputed()}}), these are treated as called genotypes, so you will
-usually want to use \code{gt_set_imputed(x, FALSE)} first.
+its ploidy (one for pseudohaploids). When both autosomes and sex
+chromosomes / MT are present, only autosomal (and PAR) loci are used so
+different effective-population-size classes are not pooled; on a subset
+containing a single non-autosomal class (X, Z, Y, W or MT), allele copies
+use sex-specific / haploid ploidy (see \code{\link[=gt_chromosome_types]{gt_chromosome_types()}}). The
+spectrum is computed from the genotypes currently in use: if the
+\code{gen_tibble} uses imputed genotypes (see \code{\link[=gt_set_imputed]{gt_set_imputed()}}), these are
+treated as called genotypes, so you will usually want to use
+\code{gt_set_imputed(x, FALSE)} first.
 
 Note that \code{easySFS} samples a single SNP per \code{CHROM} (i.e. per RAD locus)
 by default; to do the same, thin the loci (e.g. with \code{\link[=select_loci]{select_loci()}})

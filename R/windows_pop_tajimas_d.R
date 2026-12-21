@@ -36,6 +36,12 @@
 #' @param complete Should the function be evaluated on complete windows only? If
 #'   FALSE, the default, then partial computations will be allowed at the end of
 #'   the chromosome.
+#' @param sex_chromosomes logical, whether to include sex chromosomes (X, Y, Z,
+#'   W) and MT alongside autosomes in the scan, using sex-specific / haploid
+#'   ploidy. Default is `FALSE`, which uses autosomal and PAR loci when
+#'   autosomes are present (a dataset containing only a single non-autosomal
+#'   class such as X, Y, Z, W or MT is always computed with sex-aware ploidy;
+#'   see [pop_tajimas_d()] and [gt_chromosome_types()]).
 #' @returns if data is not grouped, a data frame with the following columns:
 #' - `chromosome`: the chromosome for the window
 #' - `start`: the starting locus of the window
@@ -96,21 +102,27 @@ windows_pop_tajimas_d.gen_tbl <- function(
   size_unit = c("snp", "bp"),
   min_loci = 1,
   complete = FALSE,
+  sex_chromosomes = FALSE,
   n_cores = tidypopgen_cores(),
   ...
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x, loci_cols = .block_autosome_cols(size_unit))
   rlang::check_dots_empty()
   # Check if the input is a gen_tibble
   stopifnot_gen_tibble(.x)
   type <- match.arg(type)
+  size_unit <- match.arg(size_unit)
+  # autosomal fast path, or sex-aware scan across sex chromosomes / MT
+  sel <- .gt_allele_count_loci(
+    .x,
+    loci_cols = .block_autosome_cols(size_unit),
+    sex_chromosomes = sex_chromosomes,
+    allow_sex_arg = TRUE
+  )
+  .x <- sel$x
 
   # define the windows once (as in windows_stats_generic())
-  size_unit <- match.arg(size_unit)
   loci_table <- show_loci(.x)
   .check_window_args(
     loci_table,
@@ -137,7 +149,8 @@ windows_pop_tajimas_d.gen_tbl <- function(
     locus_first = win$locus_first,
     locus_last = win$locus_last,
     n_windows = n_win,
-    n_cores = n_cores
+    n_cores = n_cores,
+    plan = sel$plan
   )
 
   # compute Tajima's D for all windows and groups in C++ (with a precomputed

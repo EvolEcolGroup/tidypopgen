@@ -15,6 +15,7 @@ windows_pop_tajimas_d(.x, ...)
   size_unit = c("snp", "bp"),
   min_loci = 1,
   complete = FALSE,
+  sex_chromosomes = FALSE,
   n_cores = tidypopgen_cores(),
   ...
 )
@@ -50,6 +51,13 @@ statistic will be NA.}
 \item{complete}{Should the function be evaluated on complete windows only? If
 FALSE, the default, then partial computations will be allowed at the end of
 the chromosome.}
+
+\item{sex_chromosomes}{logical, whether to include sex chromosomes (X, Y, Z,
+W) and MT alongside autosomes in the scan, using sex-specific / haploid
+ploidy. Default is \code{FALSE}, which uses autosomal and PAR loci when
+autosomes are present (a dataset containing only a single non-autosomal
+class such as X, Y, Z, W or MT is always computed with sex-aware ploidy;
+see \code{\link[=pop_tajimas_d]{pop_tajimas_d()}} and \code{\link[=gt_chromosome_types]{gt_chromosome_types()}}).}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.

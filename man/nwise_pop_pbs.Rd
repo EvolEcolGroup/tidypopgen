@@ -28,7 +28,8 @@ unused.}
 Default is "tidy".}
 
 \item{fst_method}{the method to use for calculating Fst, one of 'Hudson',
-'Nei87', and 'WC84'. See \code{\link[=pairwise_pop_fst]{pairwise_pop_fst()}} for details.}
+'Nei87', and 'WC84'. See \code{\link[=pairwise_pop_fst]{pairwise_pop_fst()}} for details (including
+sex-chromosome and MT support with \code{'Hudson'}).}
 
 \item{return_fst}{A logical value indicating whether to return the Fst values
 along with the PBS values. Default is \code{FALSE}.}
