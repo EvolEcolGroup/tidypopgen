@@ -84,12 +84,12 @@
 #' @param chr_set the number of autosomes, as in PLINK's `--chr-set`, to
 #'   declare the numeric codes of X, Y, XY and MT (see details), or "human".
 #'   The types given in `types` take precedence.
-#' @param par the pseudo-autosomal regions of the X chromosome: either a build
-#'   of the human genome ("b36", "b37", "b38", or their names "hg18", "hg19",
-#'   "hg38"), whose boundaries apply to the chromosome of type "X", or a data
-#'   frame with columns `chromosome`, `start` and `end` (positions, both
-#'   included) giving the regions of each chromosome of type "X" that are
-#'   pseudo-autosomal.
+#' @param par the pseudo-autosomal regions of the X (or Z) chromosome: either a
+#'   build of the human genome ("b36", "b37", "b38", or their names "hg18",
+#'   "hg19", "hg38"), whose boundaries apply to the chromosome of type "X", or
+#'   a data frame with columns `chromosome`, `start` and `end` (positions, both
+#'   included) giving the regions of each chromosome of type "X" or "Z" that
+#'   are pseudo-autosomal.
 #' @returns `gt_set_chromosome_types()` returns the `gen_tibble` with the
 #'   declared types; `gt_chromosome_types()` returns a tibble with columns
 #'   `chromosome`, `type` and `n_loci` (the number of loci), with one row for
@@ -508,20 +508,26 @@ loci_type_index <- function(.x) {
     }
     locus_chr_names <- function(i) chr$names[chr$index[i]]
   }
-  # loci of the X chromosome in a pseudo-autosomal region
+  # loci of the X (or Z, for explicit par data frames) chromosome in a
+  # pseudo-autosomal region
   par <- chr_types$par
   x_code <- match("X", chromosome_type_levels)
-  if (!is.null(par) && any(chr_type_codes == x_code)) {
-    on_x <- which(types == x_code)
-    x_chr <- locus_chr_names(on_x)
+  z_code <- match("Z", chromosome_type_levels)
+  if (!is.null(par) && any(chr_type_codes %in% c(x_code, z_code))) {
+    on_xz <- which(types %in% c(x_code, z_code))
+    xz_chr <- locus_chr_names(on_xz)
+    xz_is_x <- types[on_xz] == x_code
     for (i in seq_len(nrow(par))) {
-      # a region applies to its chromosome, or to any chromosome of type X
-      in_region <- loci$position[on_x] >= par$start[i] &
-        loci$position[on_x] <= par$end[i]
+      # a region with a chromosome name applies to that X or Z chromosome; a
+      # human build (chromosome = NA) applies only to chromosomes of type X
+      in_region <- loci$position[on_xz] >= par$start[i] &
+        loci$position[on_xz] <= par$end[i]
       if (!is.na(par$chromosome[i])) {
-        in_region <- in_region & (x_chr == par$chromosome[i])
+        in_region <- in_region & (xz_chr == par$chromosome[i])
+      } else {
+        in_region <- in_region & xz_is_x
       }
-      types[on_x[which(in_region)]] <- match("PAR", chromosome_type_levels)
+      types[on_xz[which(in_region)]] <- match("PAR", chromosome_type_levels)
     }
   }
   types
@@ -716,25 +722,38 @@ non_autosomal_locus_types <- function(.x) {
     other_names <- chr$names[other_codes]
   }
 
-  # pseudo-autosomal regions (only relevant when a chromosome of type X is
+  # pseudo-autosomal regions (relevant when a chromosome of type X or Z is
   # among the non-autosomal chromosomes)
   x_code <- match("X", chromosome_type_levels)
+  z_code <- match("Z", chromosome_type_levels)
   par <- chr_types$par
   par_start <- numeric(0)
   par_end <- numeric(0)
   par_chr_code <- integer(0)
   position <- NULL
-  if (!is.null(par) && any(other_types == x_code)) {
-    x_mask <- other_types == x_code
-    x_codes <- other_codes[x_mask]
-    x_names <- other_names[x_mask]
+  par_target_code <- x_code
+  if (!is.null(par) && any(other_types %in% c(x_code, z_code))) {
+    has_x <- any(other_types == x_code)
+    has_z <- any(other_types == z_code)
+    # XY and ZW cannot coexist among actual loci; if both appear (e.g. an
+    # unused factor level), check whether any X locus is actually present
+    x_present <- has_x && any(chr_codes %in% other_codes[other_types == x_code])
+    if (has_z && !x_present) {
+      par_target_code <- z_code
+    }
+    xz_mask <- other_types == par_target_code
+    xz_codes <- other_codes[xz_mask]
+    xz_names <- other_names[xz_mask]
     for (i in seq_len(nrow(par))) {
       if (is.na(par$chromosome[i])) {
-        par_start <- c(par_start, par$start[i])
-        par_end <- c(par_end, par$end[i])
-        par_chr_code <- c(par_chr_code, NA_integer_)
+        # human build boundaries apply only to X
+        if (par_target_code == x_code) {
+          par_start <- c(par_start, par$start[i])
+          par_end <- c(par_end, par$end[i])
+          par_chr_code <- c(par_chr_code, NA_integer_)
+        }
       } else {
-        matched <- x_codes[x_names == par$chromosome[i]]
+        matched <- xz_codes[xz_names == par$chromosome[i]]
         if (length(matched) > 0L) {
           par_start <- c(par_start, rep(par$start[i], length(matched)))
           par_end <- c(par_end, rep(par$end[i], length(matched)))
@@ -758,7 +777,7 @@ non_autosomal_locus_types <- function(.x) {
     chr = chr_codes,
     other_codes = other_codes,
     other_types = other_types,
-    x_code = x_code,
+    x_code = par_target_code,
     position_sexp = position,
     par_start = par_start,
     par_end = par_end,

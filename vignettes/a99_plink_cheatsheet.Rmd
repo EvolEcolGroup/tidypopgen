@@ -117,11 +117,16 @@ To explore why clumping is preferable to pruning, see <https://privefl.github.io
 | --autosome             | `select_loci_if(loci_chromosome_types(genotypes) == "autosome")` |
 | --check-sex            | `indiv_sex_check(data)`                                   |
 | --check-sex ycount     | `indiv_sex_check(data, ycount = TRUE)`                    |
+| --impute-sex           | `gt_assign_sex(data, on_mismatch = "overwrite")`          |
+| --set-hh-missing --set-mixed-mt-missing | `gt_fix_sex_genotypes(data)` (writes a new backing file) |
 
 As in PLINK, hemizygous genotypes (e.g. the X of a male) are stored as
-homozygotes, and analyses that assume diploid autosomes (e.g. `gt_pca()`,
-`pairwise_king()`, `indiv_het_obs()`, `pop_fst()`) only use autosomal loci,
-saying how many they left out. See the article on sex chromosomes and mtDNA.
+homozygotes. `loci_alt_freq()`, `loci_maf()` and `loci_missingness()` use
+sex-specific ploidy on X, Y, Z and W (and haploid ploidy on MT), ignoring
+individuals with unknown sex, while analyses that assume diploid autosomes
+(e.g. `gt_pca()`, `pairwise_king()`, `indiv_het_obs()`, `pop_fst()`) use
+autosomal and PAR loci only, saying how many they left out. See the article on
+sex chromosomes and mtDNA.
 
 ## Merging datasets:
 
