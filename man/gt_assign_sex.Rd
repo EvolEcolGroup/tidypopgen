@@ -72,8 +72,14 @@ recorded \code{sex} column, and create or update the \code{sex} column of the
 \details{
 \code{gt_assign_sex()} runs \code{\link[=indiv_sex_check]{indiv_sex_check()}} with \code{ycount = "auto"}
 so that both X/Z and Y/W loci are used whenever present (and Y/W-only
-datasets are supported). It then applies a coherence gate controlled by
-\code{on_mismatch} before updating \code{.x$sex}:
+datasets are supported). When X/Z loci are present alongside Y/W loci,
+individuals with no usable X/Z F (missing X/Z genotypes or
+all-monomorphic X/Z loci) are only assigned when Y/W provides strong
+positive evidence (\code{y_call_rate >= min_male_y_rate}); low or zero Y/W
+calls without usable X/Z F remain unassigned (\code{"ambiguous"} or
+\code{"no_data"}). In genuinely Y/W-only datasets (no X/Z loci), both
+\code{max_female_y_rate} and \code{min_male_y_rate} are used. It then applies a
+coherence gate controlled by \code{on_mismatch} before updating \code{.x$sex}:
 \itemize{
 \item \code{"error"} (default): stops if any individual has a \code{"mismatch"}
 (recorded sex contradicts unambiguous genetic sex, or exceeds

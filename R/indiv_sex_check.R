@@ -28,9 +28,18 @@
 #'   least `min_male_ycount` for a male, and at most `max_female_ycount` for
 #'   a female, matching PLINK 1.9's `--check-sex ycount`. With
 #'   `ycount = "auto"`, both X F and the Y call rate (`max_female_y_rate` and
-#'   `min_male_y_rate`) are used whenever Y loci are present, and Y-only
-#'   datasets (without X loci) infer sex from `y_call_rate` alone (`f` is
-#'   `NaN`). Only loci of type `"X"` and `"Y"` are used: loci in the
+#'   `min_male_y_rate`) are used whenever Y loci are present. When X loci are
+#'   present alongside Y loci and an individual has no usable X F (`f` is
+#'   `NaN`, either because its X genotypes are all missing or because all X
+#'   loci in the dataset are monomorphic), strong positive Y evidence
+#'   (`y_call_rate >= min_male_y_rate`) still infers a male, zero Y calls
+#'   gives `"no_data"`, and low or intermediate Y calls
+#'   (`0 < y_call_rate < min_male_y_rate`) give `"ambiguous"` (`snp_sex = NA`)
+#'   rather than inferring a female from Y absence alone. By contrast, in
+#'   genuinely Y-only datasets (with no X loci at all), sex is inferred from
+#'   `y_call_rate` alone (`f` is `NaN`), so `y_call_rate <= max_female_y_rate`
+#'   (including `0`) infers a female and `y_call_rate >= min_male_y_rate`
+#'   infers a male. Only loci of type `"X"` and `"Y"` are used: loci in the
 #'   pseudo-autosomal regions should be declared as such (see
 #'   [gt_set_chromosome_types()]), as with PLINK's `--split-x`.
 #'
@@ -215,7 +224,6 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
   # infer genetic sex from X F and Y call rate (for coherence and ycount="auto")
   inferred <- infer_genetic_sex(
     f = x_scan$f,
-    n_x_called = x_scan$n_x_called,
     has_x = has_x,
     has_x_loci = length(sys$x_loci) > 0L,
     y_call_rate = ymt_scan$y_call_rate,
@@ -525,7 +533,7 @@ scan_y_mt_loci <- function(.x, y_loci, mt_loci) {
 }
 
 # infer genetic sex from X F and Y call rate (handling X-only, Y-only and both)
-infer_genetic_sex <- function(f, n_x_called, has_x, has_x_loci, y_call_rate,
+infer_genetic_sex <- function(f, has_x, has_x_loci, y_call_rate,
                               n_y_called, has_y, heterogametic, homogametic,
                               max_female_xf, min_male_xf, max_female_y_rate,
                               min_male_y_rate) {
@@ -557,14 +565,21 @@ infer_genetic_sex <- function(f, n_x_called, has_x, has_x_loci, y_call_rate,
   } else if (has_x) {
     no_data <- is.na(f)
     genetic_sex <- x_sex
+  } else if (has_x_loci) {
+    # X/Z loci exist but none is polymorphic (f is NaN for everyone): match
+    # the missing-f rule of X+Y datasets — zero Y/W calls is no_data, strong
+    # positive Y/W signal infers heterogametic sex, and low/intermediate Y/W
+    # calls stay ambiguous rather than inferring homogametic sex
+    no_data <- n_y_called == 0L
+    genetic_sex <- ifelse(
+      !no_data & (y_sex %in% heterogametic),
+      heterogametic,
+      NA_integer_
+    )
   } else {
-    # Y/W-only: absent Y calls are expected for the homogametic sex; if X/Z
-    # loci exist but none is polymorphic (has_x is FALSE), monomorphic X calls
-    # provide no sex signal, so zero Y calls means no usable data
-    if (has_x_loci) {
-      no_data <- n_y_called == 0L
-    }
-    genetic_sex <- ifelse(no_data, NA_integer_, y_sex)
+    # genuinely Y/W-only dataset (no X/Z loci): absent Y/W calls are expected
+    # for the homogametic sex
+    genetic_sex <- y_sex
   }
   list(
     x_sex = x_sex,

@@ -7,8 +7,14 @@
 #'
 #' @details `gt_assign_sex()` runs [indiv_sex_check()] with `ycount = "auto"`
 #'   so that both X/Z and Y/W loci are used whenever present (and Y/W-only
-#'   datasets are supported). It then applies a coherence gate controlled by
-#'   `on_mismatch` before updating `.x$sex`:
+#'   datasets are supported). When X/Z loci are present alongside Y/W loci,
+#'   individuals with no usable X/Z F (missing X/Z genotypes or
+#'   all-monomorphic X/Z loci) are only assigned when Y/W provides strong
+#'   positive evidence (`y_call_rate >= min_male_y_rate`); low or zero Y/W
+#'   calls without usable X/Z F remain unassigned (`"ambiguous"` or
+#'   `"no_data"`). In genuinely Y/W-only datasets (no X/Z loci), both
+#'   `max_female_y_rate` and `min_male_y_rate` are used. It then applies a
+#'   coherence gate controlled by `on_mismatch` before updating `.x$sex`:
 #'   * `"error"` (default): stops if any individual has a `"mismatch"`
 #'     (recorded sex contradicts unambiguous genetic sex, or exceeds
 #'     `max_incoherent_rate` on X/Z or Y/W) or X/Z-vs-Y/W discordance (e.g.

@@ -108,9 +108,18 @@ number of its non-missing genotypes on the Y chromosome must also be at
 least \code{min_male_ycount} for a male, and at most \code{max_female_ycount} for
 a female, matching PLINK 1.9's \verb{--check-sex ycount}. With
 \code{ycount = "auto"}, both X F and the Y call rate (\code{max_female_y_rate} and
-\code{min_male_y_rate}) are used whenever Y loci are present, and Y-only
-datasets (without X loci) infer sex from \code{y_call_rate} alone (\code{f} is
-\code{NaN}). Only loci of type \code{"X"} and \code{"Y"} are used: loci in the
+\code{min_male_y_rate}) are used whenever Y loci are present. When X loci are
+present alongside Y loci and an individual has no usable X F (\code{f} is
+\code{NaN}, either because its X genotypes are all missing or because all X
+loci in the dataset are monomorphic), strong positive Y evidence
+(\code{y_call_rate >= min_male_y_rate}) still infers a male, zero Y calls
+gives \code{"no_data"}, and low or intermediate Y calls
+(\verb{0 < y_call_rate < min_male_y_rate}) give \code{"ambiguous"} (\code{snp_sex = NA})
+rather than inferring a female from Y absence alone. By contrast, in
+genuinely Y-only datasets (with no X loci at all), sex is inferred from
+\code{y_call_rate} alone (\code{f} is \code{NaN}), so \code{y_call_rate <= max_female_y_rate}
+(including \code{0}) infers a female and \code{y_call_rate >= min_male_y_rate}
+infers a male. Only loci of type \code{"X"} and \code{"Y"} are used: loci in the
 pseudo-autosomal regions should be declared as such (see
 \code{\link[=gt_set_chromosome_types]{gt_set_chromosome_types()}}), as with PLINK's \code{--split-x}.
 

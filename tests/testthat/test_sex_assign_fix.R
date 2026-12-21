@@ -698,21 +698,33 @@ test_that("sex check/assign/fix edge cases and backingfile guard work", {
   chk_tn <- indiv_sex_check(gt, ycount = c(use_y = TRUE), quiet = TRUE)
   expect_identical(chk_tn, chk_t)
 
-  # 4. Monomorphic X + zero Y calls -> no_data; ycount = TRUE stays NA
+  # 4. Monomorphic X + Y: zero Y calls -> no_data, low sporadic Y calls ->
+  # ambiguous (not female), high Y calls -> heterogametic; ycount = TRUE -> NA
+  mono_loci <- data.frame(
+    name = c("x1", "x2", paste0("y", seq_len(20L))),
+    chromosome = c("X", "X", rep("Y", 20L)),
+    position = seq_len(22L) * 100L,
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
   mono_geno <- rbind(
-    c(0L, 0L, NA_integer_, NA_integer_),
-    c(0L, 0L, 2L, 0L)
+    c(0L, 0L, rep(NA_integer_, 20L)),
+    c(0L, 0L, 0L, rep(NA_integer_, 19L)),
+    c(0L, 0L, rep(2L, 20L))
   )
   mono_gt <- gen_tibble(
     mono_geno,
-    loci = loci,
-    indiv_meta = data.frame(id = c("i1", "i2")),
+    loci = mono_loci,
+    indiv_meta = data.frame(id = c("i1", "i2", "i3")),
     backingfile = tempfile("mono_x_"),
     quiet = TRUE
   )
   chk_mono <- indiv_sex_check(mono_gt, ycount = "auto", quiet = TRUE)
-  expect_identical(chk_mono$coherence[1], "no_data")
+  expect_identical(chk_mono$coherence, c("no_data", "ambiguous", "unassigned"))
   expect_true(is.na(chk_mono$snp_sex[1]))
+  expect_true(is.na(chk_mono$snp_sex[2]))
+  expect_identical(as.character(chk_mono$snp_sex[3]), "male")
   chk_mono_t <- indiv_sex_check(
     mono_gt,
     ycount = TRUE,
