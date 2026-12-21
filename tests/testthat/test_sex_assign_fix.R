@@ -774,7 +774,8 @@ test_that("gt_fix_sex_genotypes handles imputed data via reimpute_method", {
   fbm[1L, a2_col] <- as.raw(3L)
 
   gt_imp <- gt_impute_simple(gt, method = "mode", n_cores = 1L)
-  .gt_get_fbm(gt_imp)[5L, x2_col] <- as.raw(5L)
+  fbm_imp <- .gt_get_fbm(gt_imp)
+  fbm_imp[5L, x2_col] <- as.raw(5L)
   gt_set_imputed(gt_imp, TRUE)
   auto_imp_val <- show_genotypes(gt_imp)[1L, which(loci_tbl$name == "a2")]
   expect_false(is.na(auto_imp_val))
