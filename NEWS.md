@@ -12,6 +12,21 @@
 
 ## New features and changes
 
+* `loci_hwe()` now uses the Graffelman & Weir (2016) exact test on X and Z
+  chromosomes (excluding unknown sex, with a message) and returns `NA` on
+  haploid Y, W and MT loci
+* `qc_report_loci()` now runs in a single sex-aware C++ pass when sex
+  chromosomes or mtDNA are present, uses Graffelman & Weir HWE on X/Z, and
+  adds `n_het_haploid` per locus
+* `loci_pi()` now uses sex-specific ploidy on X, Y, Z and W and haploid ploidy
+  on MT
+* `indiv_missingness()` now excludes sex chromosomes and mtDNA by default
+  (matching `qc_report_indiv()`), with `sex_chromosomes = TRUE` to include them
+  using sex-specific denominators and counting heterozygous haploid calls as
+  missing
+* `gt_impute_simple()` and `gt_impute_xgboost()` now respect sex-specific
+  ploidy on X, Y, Z, W and MT (never imputing heterozygotes onto hemizygous
+  cells or calls onto homogametic Y/W or unknown-sex sex chromosomes)
 * `indiv_sex_check()` now reports per-individual sex-chromosome coherence
   diagnostics (`n_x_called`, `n_x_het`, `n_y_called`, `n_y_het`, `y_call_rate`,
   `n_mt_het`, and `coherence`), supports `ycount = "auto"` and Y/W-only
