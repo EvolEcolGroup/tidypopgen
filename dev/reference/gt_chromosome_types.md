@@ -54,12 +54,12 @@ loci_chromosome_types(.x, .col = "genotypes", ...)
 
 - par:
 
-  the pseudo-autosomal regions of the X chromosome: either a build of
-  the human genome ("b36", "b37", "b38", or their names "hg18", "hg19",
-  "hg38"), whose boundaries apply to the chromosome of type "X", or a
-  data frame with columns `chromosome`, `start` and `end` (positions,
-  both included) giving the regions of each chromosome of type "X" that
-  are pseudo-autosomal.
+  the pseudo-autosomal regions of the X (or Z) chromosome: either a
+  build of the human genome ("b36", "b37", "b38", or their names "hg18",
+  "hg19", "hg38"), whose boundaries apply to the chromosome of type "X",
+  or a data frame with columns `chromosome`, `start` and `end`
+  (positions, both included) giving the regions of each chromosome of
+  type "X" or "Z" that are pseudo-autosomal.
 
 - .col:
 

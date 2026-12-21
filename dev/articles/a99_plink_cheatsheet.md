@@ -150,15 +150,24 @@ relationships above the threshold.
 | –autosome | `select_loci_if(loci_chromosome_types(genotypes) == "autosome")` |
 | –check-sex | `indiv_sex_check(data)` |
 | –check-sex ycount | `indiv_sex_check(data, ycount = TRUE)` |
+| –impute-sex | `gt_assign_sex(data, on_mismatch = "overwrite")` |
+| –set-hh-missing –set-mixed-mt-missing | `gt_fix_sex_genotypes(data)` (writes a new backing file) |
 
 As in PLINK, hemizygous genotypes (e.g. the X of a male) are stored as
-homozygotes, and analyses that assume diploid autosomes
+homozygotes.
+[`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),
+[`loci_maf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
+and
+[`loci_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_missingness.md)
+use sex-specific ploidy on X, Y, Z and W (and haploid ploidy on MT),
+ignoring individuals with unknown sex, while analyses that assume
+diploid autosomes
 (e.g. [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md),
 [`pairwise_king()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_king.md),
 [`indiv_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_het_obs.md),
 [`pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_fst.md))
-only use autosomal loci, saying how many they left out. See the article
-on sex chromosomes and mtDNA.
+use autosomal and PAR loci only, saying how many they left out. See the
+article on sex chromosomes and mtDNA.
 
 ## Merging datasets:
 

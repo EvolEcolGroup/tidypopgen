@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9031</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9032</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -93,11 +93,12 @@ with these loci:</p>
 <ol style="list-style-type: decimal">
 <li>how it recognises sex chromosomes and mtDNA;</li>
 <li>how it stores the genotypes of hemizygous individuals;</li>
-<li>how to check the recorded sex of individuals;</li>
-<li>which analyses use autosomes only;</li>
+<li>how to check, assign, and clean individual sex and incoherent
+genotypes;</li>
+<li>how per-locus statistics and autosomal-only analyses handle sex
+chromosomes;</li>
 <li>how sex chromosomes are written to PLINK and VCF files.</li>
 </ol>
-<p><code>tidypopgen</code> follows PLINK’s conventions throughout.</p>
 <div class="section level2">
 <h2 id="the-data">The data<a class="anchor" aria-label="anchor" href="#the-data"></a>
 </h2>
@@ -222,17 +223,23 @@ mtDNA do not set the ploidy of individuals: a VCF that starts with the X
 chromosome still gives diploid males.</p>
 </div>
 <div class="section level2">
-<h2 id="checking-the-sex-of-individuals">Checking the sex of individuals<a class="anchor" aria-label="anchor" href="#checking-the-sex-of-individuals"></a>
+<h2 id="checking-assigning-and-cleaning-sex-genotypes">Checking, assigning, and cleaning sex genotypes<a class="anchor" aria-label="anchor" href="#checking-assigning-and-cleaning-sex-genotypes"></a>
 </h2>
-<p>Males have a single X, so all their genotypes on X are homozygous,
-and their inbreeding coefficient F on X is close to 1, whereas that of
-females is close to 0. <code><a href="../reference/indiv_sex_check.html">indiv_sex_check()</a></code> estimates the sex
-of each individual from its F, as PLINK’s <code>--check-sex</code>, and
-compares it with the recorded sex. Let us record two individuals with
-the wrong sex:</p>
+<p>Males have a single X chromosome, so their non-PAR X genotypes are
+homozygous and their X inbreeding coefficient F is close to 1, whereas
+females have two X chromosomes and an F close to 0.
+<code><a href="../reference/indiv_sex_check.html">indiv_sex_check()</a></code> estimates genetic sex from X (or Z) F and
+optionally Y (or W) genotypes (<code>ycount = "auto"</code> uses Y/W
+call rates whenever Y/W loci are present), compares it with the recorded
+<code>sex</code> column, and reports per-individual coherence
+diagnostics (<code>coherence</code>, <code>n_x_het</code>,
+<code>n_y_called</code>, <code>n_y_het</code>, <code>n_mt_het</code>)
+plus a <code>"suspicious_x_loci"</code> attribute flagging X/Z loci with
+elevated heterozygosity in heterogametic individuals (possible unsplit
+PARs or paralogs). Let us record two individuals with the wrong sex:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sex_gt</span><span class="op">$</span><span class="va">sex</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">20</span><span class="op">)</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"male"</span>, <span class="st">"female"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/indiv_sex_check.html">indiv_sex_check</a></span><span class="op">(</span><span class="va">sex_gt</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/indiv_sex_check.html">indiv_sex_check</a></span><span class="op">(</span><span class="va">sex_gt</span>, ycount <span class="op">=</span> <span class="st">"auto"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 20 × 12</span></span></span>
 <span><span class="co">#&gt;    id    sex    snp_sex status        f n_x_called n_x_het n_y_called n_y_het</span></span>
 <span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
@@ -257,13 +264,13 @@ the wrong sex:</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">19</span> ind19 male   male    OK       1             100       0         10       0</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">20</span> ind20 female male    PROBLEM  1             100       0         10       0</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># ℹ 3 more variables: y_call_rate &lt;dbl&gt;, n_mt_het &lt;int&gt;, coherence &lt;chr&gt;</span></span></span></code></pre></div>
-<p>The two individuals are flagged as “PROBLEM”, and so is
-<code>ind2</code>: with only 100 loci on X, its F falls between the
-largest F of a female (0.2) and the smallest F of a male (0.8), so its
-sex is unknown. With <code>ycount = TRUE</code>, the number of genotypes
-on Y is also used (females should have none).</p>
+<p>The two swapped individuals are flagged with
+<code>coherence == "mismatch"</code> (and
+<code>status == "PROBLEM"</code>). With <code>ycount = TRUE</code>,
+fixed Y-count thresholds can be used instead (equivalent to PLINK’s
+<code>--check-sex ycount</code>):</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/indiv_sex_check.html">indiv_sex_check</a></span><span class="op">(</span><span class="va">sex_gt</span>, ycount <span class="op">=</span> <span class="cn">TRUE</span>, min_male_ycount <span class="op">=</span> <span class="fl">5</span><span class="op">)</span> <span class="op"><a href="../reference/pipe.html">%&gt;%</a></span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/indiv_sex_check.html">indiv_sex_check</a></span><span class="op">(</span><span class="va">sex_gt</span>, ycount <span class="op">=</span> <span class="cn">TRUE</span>, min_male_ycount <span class="op">=</span> <span class="fl">5</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">status</span> <span class="op">==</span> <span class="st">"PROBLEM"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 3 × 13</span></span></span>
 <span><span class="co">#&gt;   id    sex    snp_sex status        f y_count n_x_called n_x_het n_y_called</span></span>
@@ -273,28 +280,55 @@ on Y is also used (females should have none).</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> ind20 female male    PROBLEM  1           10        100       0         10</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># ℹ 4 more variables: n_y_het &lt;int&gt;, y_call_rate &lt;dbl&gt;, n_mt_het &lt;int&gt;,</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;">#   coherence &lt;chr&gt;</span></span></span></code></pre></div>
+<p>To infer and populate the <code>sex</code> column directly (for
+example after reading a VCF that carries no sex metadata), use
+<code><a href="../reference/gt_assign_sex.html">gt_assign_sex()</a></code>. By default it stops on mismatches
+(<code>on_mismatch = "error"</code>); here we overwrite the two swapped
+labels and restore the clean <code>sex</code> column:</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">sex_gt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gt_assign_sex.html">gt_assign_sex</a></span><span class="op">(</span><span class="va">sex_gt</span>, on_mismatch <span class="op">=</span> <span class="st">"overwrite"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Assigned sex to 0 individuals (0 female, 0 male); 2 recorded changed; 0 remaining NA.</span></span></code></pre></div>
+<p>When a dataset contains sporadic biologically impossible genotypes
+(such as a heterozygous call on male X or mtDNA, or a stray Y call in a
+female), <code><a href="../reference/gt_fix_sex_genotypes.html">gt_fix_sex_genotypes()</a></code> writes a new backing file
+with those calls set to <code>NA</code> (without modifying the original
+backing file), guarded by <code>max_incoherent_rate</code> so genuine
+sex mismatches or unsplit PARs are never silently erased.</p>
 </div>
 <div class="section level2">
-<h2 id="analyses-use-autosomes-only">Analyses use autosomes only<a class="anchor" aria-label="anchor" href="#analyses-use-autosomes-only"></a>
+<h2 id="sex-aware-per-locus-statistics-and-autosomal-only-analyses">Sex-aware per-locus statistics and autosomal-only analyses<a class="anchor" aria-label="anchor" href="#sex-aware-per-locus-statistics-and-autosomal-only-analyses"></a>
 </h2>
-<p>Most analyses assume that loci are on diploid autosomes. On the X
-chromosome, males are homozygous, which looks like inbreeding and adds
-the sex of individuals to the structure of the data. As PLINK does
-(e.g. for KING), the functions that pool loci into statistics of
-individuals, pairs of individuals or populations, the PCA, and the
-inputs of ADMIXTURE, sNMF and ADMIXTOOLS 2 use autosomal loci only, and
-say how many loci they left out:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<p><code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code>, <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code>, and
+<code><a href="../reference/loci_missingness.html">loci_missingness()</a></code> (both ungrouped and grouped) use
+sex-specific ploidy automatically: homogametic individuals (females on
+X, males on Z) contribute two alleles, heterogametic individuals (males
+on X/Y, females on Z/W) and all individuals on mtDNA contribute one
+allele (with heterozygous haploid calls treated as missing), and
+homogametic individuals are excluded on Y/W. Individuals with unknown
+<code>sex</code> are excluded on X, Y, Z and W (with a message) so
+unknown sex never biases allele counts or missingness.</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/loci_alt_freq.html">loci_alt_freq</a></span><span class="op">(</span><span class="va">sex_gt</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">51</span>, <span class="fl">151</span>, <span class="fl">161</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt; [1] 0.55 0.80 0.50 0.65</span></span></code></pre></div>
+<p>Analyses that pool loci under diploid autosomal assumptions (e.g.
+<code><a href="../reference/indiv_het_obs.html">indiv_het_obs()</a></code>, <code><a href="../reference/indiv_inbreeding.html">indiv_inbreeding()</a></code>,
+<code><a href="../reference/qc_report_indiv.html">qc_report_indiv()</a></code>, <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>,
+<code><a href="../reference/gt_pca.html">gt_pca()</a></code>, <code><a href="../reference/windows_indiv_roh.html">windows_indiv_roh()</a></code>,
+<code><a href="../reference/pop_fst.html">pop_fst()</a></code>, <code><a href="../reference/pairwise_pop_fst.html">pairwise_pop_fst()</a></code>,
+<code><a href="../reference/pop_tajimas_d.html">pop_tajimas_d()</a></code>, SFS, ADMIXTURE, sNMF, and
+<code><a href="../reference/gt_extract_f2.html">gt_extract_f2()</a></code>) restrict to autosomal and PAR loci by
+default and report how many loci were left out:</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">het</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/indiv_het_obs.html">indiv_het_obs</a></span><span class="op">(</span><span class="va">sex_gt</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Using autosomal loci only: 115 loci on X, Y, MT are left out (see ?gt_chromosome_types)</span></span>
 <span><span class="va">pca</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gt_pca.html">gt_pca</a></span><span class="op">(</span><span class="va">sex_gt</span>, k <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Using autosomal loci only: 115 loci on X, Y, MT are left out (see ?gt_chromosome_types)</span></span></code></pre></div>
-<p>The documentation of <code><a href="../reference/gt_chromosome_types.html">gt_set_chromosome_types()</a></code> lists
-these functions. To include a sex chromosome or mtDNA in them, declare
-it as an autosome:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">sex_gt</span> <span class="op"><a href="../reference/pipe.html">%&gt;%</a></span></span>
-<span>  <span class="fu"><a href="../reference/gt_chromosome_types.html">gt_set_chromosome_types</a></span><span class="op">(</span>types <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>X <span class="op">=</span> <span class="st">"autosome"</span><span class="op">)</span><span class="op">)</span> <span class="op"><a href="../reference/pipe.html">%&gt;%</a></span></span>
+<p>The documentation of <code><a href="../reference/gt_chromosome_types.html">gt_set_chromosome_types()</a></code> lists all
+autosomal-only functions. To include a sex chromosome or mtDNA in them,
+declare it as an autosome:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">sex_gt</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/gt_chromosome_types.html">gt_set_chromosome_types</a></span><span class="op">(</span>types <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>X <span class="op">=</span> <span class="st">"autosome"</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="../reference/gt_pca.html">gt_pca</a></span><span class="op">(</span>k <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Using autosomal loci only: 15 loci on Y, MT are left out (see ?gt_chromosome_types)</span></span>
 <span><span class="co">#&gt;  === PCA of gen_tibble object ===</span></span>
@@ -302,7 +336,8 @@ it as an autosome:</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Genotypes: complete </span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Call ($call):gt_pca(x = ., k = 2)</span></span>
+<span><span class="co">#&gt; Call ($call):gt_pca(x = gt_set_chromosome_types(sex_gt, types = c(X = "autosome")), </span></span>
+<span><span class="co">#&gt;     k = 2)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Eigenvalues ($d):</span></span>
 <span><span class="co">#&gt;  20.943 18.069 </span></span>
@@ -312,11 +347,6 @@ it as an autosome:</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Loadings (Principal axes) ($v):</span></span>
 <span><span class="co">#&gt;  matrix with 150 rows (SNPs) and 2 columns (axes)</span></span></code></pre></div>
-<p>The functions that return one value per locus
-(e.g. <code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code> or <code><a href="../reference/loci_hwe.html">loci_hwe()</a></code>) use all
-loci, but do not yet treat males as haploid: on X, they count two
-alleles per male, and their HWE tests fail. Select the loci of the types
-you need before using them.</p>
 </div>
 <div class="section level2">
 <h2 id="writing-sex-chromosomes">Writing sex chromosomes<a class="anchor" aria-label="anchor" href="#writing-sex-chromosomes"></a>
@@ -326,16 +356,14 @@ females on Z and W), and of everyone on mtDNA, as haploid genotypes. A
 heterozygous genotype of a hemizygous individual (e.g. a genotyping
 error, or a male in the pseudo-autosomal region if it was not declared)
 is written as missing, as PLINK treats such genotypes as missing.</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">vcf_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gt_as_vcf.html">gt_as_vcf</a></span><span class="op">(</span><span class="va">sex_gt</span>, file <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".vcf"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; 37 heterozygous genotypes of hemizygous individuals (e.g. males on X) were written as missing</span></span>
 <span><span class="va">vcf_lines</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readLines.html" class="external-link">readLines</a></span><span class="op">(</span><span class="va">vcf_file</span><span class="op">)</span></span>
-<span><span class="co"># the first genotypes of a locus on X (individuals 1 and 20 are recorded with</span></span>
-<span><span class="co"># the wrong sex)</span></span>
+<span><span class="co"># genotypes of the first locus on X (females diploid, males haploid)</span></span>
 <span><span class="va">x_line</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/strsplit.html" class="external-link">strsplit</a></span><span class="op">(</span><span class="va">vcf_lines</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grep</a></span><span class="op">(</span><span class="st">"^X\t"</span>, <span class="va">vcf_lines</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span>, <span class="st">"\t"</span><span class="op">)</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span></span>
 <span><span class="va">x_line</span><span class="op">[</span><span class="fl">10</span><span class="op">:</span><span class="fl">29</span><span class="op">]</span></span>
-<span><span class="co">#&gt;  [1] "1"   "0/1" "1/1" "1/1" "1/1" "1/1" "0/1" "0/1" "1/1" "0/1" "1"   "1"  </span></span>
-<span><span class="co">#&gt; [13] "1"   "1"   "1"   "1"   "1"   "1"   "0"   "0/0"</span></span></code></pre></div>
+<span><span class="co">#&gt;  [1] "1/1" "0/1" "1/1" "1/1" "1/1" "1/1" "0/1" "0/1" "1/1" "0/1" "1"   "1"  </span></span>
+<span><span class="co">#&gt; [13] "1"   "1"   "1"   "1"   "1"   "1"   "0"   "0"</span></span></code></pre></div>
 <p><code><a href="../reference/gt_as_plink.html">gt_as_plink()</a></code> writes the names of the chromosomes, or,
 with <code>chromosomes_as_int = TRUE</code>, PLINK’s integer codes (23
 to 26 for X, Y, XY and MT in humans, or the codes of the number of

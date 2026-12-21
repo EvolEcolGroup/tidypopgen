@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9031</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9032</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -50,6 +50,16 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="tidypopgen-development-version">tidypopgen (development version)<a class="anchor" aria-label="anchor" href="#tidypopgen-development-version"></a></h2>
+<div class="section level3">
+<h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
+<ul><li>
+<code><a href="../reference/gt_as_plink.html">gt_as_plink()</a></code>: fix export of <code>sex</code> column encoded as <code>"M"</code>/<code>"F"</code>, mixed-case <code>"Male"</code>/<code>"Female"</code>, or PLINK numeric codes <code>1</code>/<code>2</code> (previously written as unknown <code>0</code>)</li>
+<li>
+<code><a href="../reference/gt_as_vcf.html">gt_as_vcf()</a></code>: fix haploid genotype export on sex chromosomes and mtDNA for extended phased codes (blocks beyond bytes 0–4 were written as missing)</li>
+<li>
+<code><a href="../reference/gt_chromosome_types.html">gt_set_chromosome_types()</a></code>: fix custom <code>par</code> data frames to apply to <code>Z</code> chromosomes in ZW systems as well as <code>X</code>
+</li>
+</ul></div>
 <div class="section level3">
 <h3 id="new-features-and-changes-development-version">New features and changes<a class="anchor" aria-label="anchor" href="#new-features-and-changes-development-version"></a></h3>
 <ul><li>
@@ -164,7 +174,7 @@
 <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>, <code><a href="../reference/pairwise_ibs.html">pairwise_ibs()</a></code>, <code><a href="../reference/pairwise_allele_sharing.html">pairwise_allele_sharing()</a></code>, <code><a href="../reference/indiv_inbreeding.html">indiv_inbreeding()</a></code> and <code><a href="../reference/gt_pca.html">gt_pca()</a></code> with missing genotypes are faster on hybrid Intel CPUs (12th generation Core and later): their efficient cores (E-cores) now use the scalar kernels rather than the AVX2 ones, and the threads share the work better between P- and E-cores</li>
 </ul></div>
 <div class="section level3">
-<h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
+<h3 id="bug-fixes-development-version-1">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version-1"></a></h3>
 <ul><li>fix installation for WebAssembly (webR), broken since the faster VCF reader linked libdeflate (the bgzipped files are then read with zlib)</li>
 <li>
 <code><a href="../reference/gen_tibble.html">gen_tibble()</a></code>: fix genetic distances of <code>.bim</code>, <code>.map</code> and <code>.snp</code> files read one unit in the last place off (about 0.03% of an interpolated map); they now match those read by PLINK and selscan</li>
@@ -182,7 +192,7 @@
 <code><a href="../reference/gt_pcadapt.html">gt_pcadapt()</a></code> computes the robust distances of the t-scores in parallel, with faster medians (identical to <code><a href="https://rdrr.io/pkg/bigutilsr/man/covrob_ogk.html" class="external-link">bigutilsr::dist_ogk()</a></code>): about 3 times faster on 20M loci on 4 cores</li>
 </ul></div>
 <div class="section level3">
-<h3 id="bug-fixes-development-version-1">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version-1"></a></h3>
+<h3 id="bug-fixes-development-version-2">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version-2"></a></h3>
 <ul><li>
 <code><a href="../reference/gt_pcadapt.html">gt_pcadapt()</a></code>: refuse polyploid and mixed-ploidy data (a dosage of 3 was read as missing, as in bigsnpr)</li>
 <li>

@@ -10,11 +10,11 @@ autosomes. This article shows how `tidypopgen` deals with these loci:
 
 1.  how it recognises sex chromosomes and mtDNA;
 2.  how it stores the genotypes of hemizygous individuals;
-3.  how to check the recorded sex of individuals;
-4.  which analyses use autosomes only;
+3.  how to check, assign, and clean individual sex and incoherent
+    genotypes;
+4.  how per-locus statistics and autosomal-only analyses handle sex
+    chromosomes;
 5.  how sex chromosomes are written to PLINK and VCF files.
-
-`tidypopgen` follows PLINK’s conventions throughout.
 
 ## The data
 
@@ -150,20 +150,25 @@ chromosomes recognised as sex chromosomes or mtDNA do not set the ploidy
 of individuals: a VCF that starts with the X chromosome still gives
 diploid males.
 
-## Checking the sex of individuals
+## Checking, assigning, and cleaning sex genotypes
 
-Males have a single X, so all their genotypes on X are homozygous, and
-their inbreeding coefficient F on X is close to 1, whereas that of
-females is close to 0.
+Males have a single X chromosome, so their non-PAR X genotypes are
+homozygous and their X inbreeding coefficient F is close to 1, whereas
+females have two X chromosomes and an F close to 0.
 [`indiv_sex_check()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_sex_check.md)
-estimates the sex of each individual from its F, as PLINK’s
-`--check-sex`, and compares it with the recorded sex. Let us record two
-individuals with the wrong sex:
+estimates genetic sex from X (or Z) F and optionally Y (or W) genotypes
+(`ycount = "auto"` uses Y/W call rates whenever Y/W loci are present),
+compares it with the recorded `sex` column, and reports per-individual
+coherence diagnostics (`coherence`, `n_x_het`, `n_y_called`, `n_y_het`,
+`n_mt_het`) plus a `"suspicious_x_loci"` attribute flagging X/Z loci
+with elevated heterozygosity in heterogametic individuals (possible
+unsplit PARs or paralogs). Let us record two individuals with the wrong
+sex:
 
 ``` r
 
 sex_gt$sex[c(1, 20)] <- c("male", "female")
-indiv_sex_check(sex_gt)
+indiv_sex_check(sex_gt, ycount = "auto")
 #> # A tibble: 20 × 12
 #>    id    sex    snp_sex status        f n_x_called n_x_het n_y_called n_y_het
 #>    <chr> <fct>  <fct>   <chr>     <dbl>      <int>   <int>      <int>   <int>
@@ -190,15 +195,14 @@ indiv_sex_check(sex_gt)
 #> # ℹ 3 more variables: y_call_rate <dbl>, n_mt_het <int>, coherence <chr>
 ```
 
-The two individuals are flagged as “PROBLEM”, and so is `ind2`: with
-only 100 loci on X, its F falls between the largest F of a female (0.2)
-and the smallest F of a male (0.8), so its sex is unknown. With
-`ycount = TRUE`, the number of genotypes on Y is also used (females
-should have none).
+The two swapped individuals are flagged with `coherence == "mismatch"`
+(and `status == "PROBLEM"`). With `ycount = TRUE`, fixed Y-count
+thresholds can be used instead (equivalent to PLINK’s
+`--check-sex ycount`):
 
 ``` r
 
-indiv_sex_check(sex_gt, ycount = TRUE, min_male_ycount = 5) %>%
+indiv_sex_check(sex_gt, ycount = TRUE, min_male_ycount = 5) |>
   dplyr::filter(status == "PROBLEM")
 #> # A tibble: 3 × 13
 #>   id    sex    snp_sex status        f y_count n_x_called n_x_het n_y_called
@@ -210,15 +214,61 @@ indiv_sex_check(sex_gt, ycount = TRUE, min_male_ycount = 5) %>%
 #> #   coherence <chr>
 ```
 
-## Analyses use autosomes only
+To infer and populate the `sex` column directly (for example after
+reading a VCF that carries no sex metadata), use
+[`gt_assign_sex()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_assign_sex.md).
+By default it stops on mismatches (`on_mismatch = "error"`); here we
+overwrite the two swapped labels and restore the clean `sex` column:
 
-Most analyses assume that loci are on diploid autosomes. On the X
-chromosome, males are homozygous, which looks like inbreeding and adds
-the sex of individuals to the structure of the data. As PLINK does
-(e.g. for KING), the functions that pool loci into statistics of
-individuals, pairs of individuals or populations, the PCA, and the
-inputs of ADMIXTURE, sNMF and ADMIXTOOLS 2 use autosomal loci only, and
-say how many loci they left out:
+``` r
+
+sex_gt <- gt_assign_sex(sex_gt, on_mismatch = "overwrite")
+#> Assigned sex to 0 individuals (0 female, 0 male); 2 recorded changed; 0 remaining NA.
+```
+
+When a dataset contains sporadic biologically impossible genotypes (such
+as a heterozygous call on male X or mtDNA, or a stray Y call in a
+female),
+[`gt_fix_sex_genotypes()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_fix_sex_genotypes.md)
+writes a new backing file with those calls set to `NA` (without
+modifying the original backing file), guarded by `max_incoherent_rate`
+so genuine sex mismatches or unsplit PARs are never silently erased.
+
+## Sex-aware per-locus statistics and autosomal-only analyses
+
+[`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),
+[`loci_maf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),
+and
+[`loci_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_missingness.md)
+(both ungrouped and grouped) use sex-specific ploidy automatically:
+homogametic individuals (females on X, males on Z) contribute two
+alleles, heterogametic individuals (males on X/Y, females on Z/W) and
+all individuals on mtDNA contribute one allele (with heterozygous
+haploid calls treated as missing), and homogametic individuals are
+excluded on Y/W. Individuals with unknown `sex` are excluded on X, Y, Z
+and W (with a message) so unknown sex never biases allele counts or
+missingness.
+
+``` r
+
+loci_alt_freq(sex_gt)[c(1, 51, 151, 161)]
+#> [1] 0.55 0.80 0.50 0.65
+```
+
+Analyses that pool loci under diploid autosomal assumptions (e.g.
+[`indiv_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_het_obs.md),
+[`indiv_inbreeding()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_inbreeding.md),
+[`qc_report_indiv()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/qc_report_indiv.md),
+[`pairwise_king()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_king.md),
+[`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md),
+[`windows_indiv_roh()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_indiv_roh.md),
+[`pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_fst.md),
+[`pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_fst.md),
+[`pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_tajimas_d.md),
+SFS, ADMIXTURE, sNMF, and
+[`gt_extract_f2()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_extract_f2.md))
+restrict to autosomal and PAR loci by default and report how many loci
+were left out:
 
 ``` r
 
@@ -230,13 +280,13 @@ pca <- gt_pca(sex_gt, k = 2)
 
 The documentation of
 [`gt_set_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)
-lists these functions. To include a sex chromosome or mtDNA in them,
-declare it as an autosome:
+lists all autosomal-only functions. To include a sex chromosome or mtDNA
+in them, declare it as an autosome:
 
 ``` r
 
-sex_gt %>%
-  gt_set_chromosome_types(types = c(X = "autosome")) %>%
+sex_gt |>
+  gt_set_chromosome_types(types = c(X = "autosome")) |>
   gt_pca(k = 2)
 #> Using autosomal loci only: 15 loci on Y, MT are left out (see ?gt_chromosome_types)
 #>  === PCA of gen_tibble object ===
@@ -244,7 +294,8 @@ sex_gt %>%
 #> 
 #> Genotypes: complete 
 #> 
-#> Call ($call):gt_pca(x = ., k = 2)
+#> Call ($call):gt_pca(x = gt_set_chromosome_types(sex_gt, types = c(X = "autosome")), 
+#>     k = 2)
 #> 
 #> Eigenvalues ($d):
 #>  20.943 18.069 
@@ -255,14 +306,6 @@ sex_gt %>%
 #> Loadings (Principal axes) ($v):
 #>  matrix with 150 rows (SNPs) and 2 columns (axes)
 ```
-
-The functions that return one value per locus
-(e.g. [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
-or
-[`loci_hwe()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_hwe.md))
-use all loci, but do not yet treat males as haploid: on X, they count
-two alleles per male, and their HWE tests fail. Select the loci of the
-types you need before using them.
 
 ## Writing sex chromosomes
 
@@ -276,14 +319,12 @@ as PLINK treats such genotypes as missing.
 ``` r
 
 vcf_file <- gt_as_vcf(sex_gt, file = tempfile(fileext = ".vcf"))
-#> 37 heterozygous genotypes of hemizygous individuals (e.g. males on X) were written as missing
 vcf_lines <- readLines(vcf_file)
-# the first genotypes of a locus on X (individuals 1 and 20 are recorded with
-# the wrong sex)
+# genotypes of the first locus on X (females diploid, males haploid)
 x_line <- strsplit(vcf_lines[grep("^X\t", vcf_lines)[1]], "\t")[[1]]
 x_line[10:29]
-#>  [1] "1"   "0/1" "1/1" "1/1" "1/1" "1/1" "0/1" "0/1" "1/1" "0/1" "1"   "1"  
-#> [13] "1"   "1"   "1"   "1"   "1"   "1"   "0"   "0/0"
+#>  [1] "1/1" "0/1" "1/1" "1/1" "1/1" "1/1" "0/1" "0/1" "1/1" "0/1" "1"   "1"  
+#> [13] "1"   "1"   "1"   "1"   "1"   "1"   "0"   "0"
 ```
 
 [`gt_as_plink()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_as_plink.md)

@@ -65,14 +65,18 @@ the family.ID. Parents, sex and phenotype are taken from the columns
 `paternal_ID`, `maternal_ID`, `sex` and `phenotype`, if present, as
 created by
 [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
-when reading PLINK files (bed, ped or bigSNP rds): sex is written as 1
-for "male", 2 for "female" and 0 (unknown) otherwise; phenotype as 1 for
-"control" and 2 for "case", and other values (e.g. a quantitative
-phenotype) as they are; missing parents are written as 0, and missing
-phenotypes as -9. Genotypes are read and written directly from the file
-backed matrix, so all formats can be written for datasets that do not
-fit in memory (but note that ped and raw files are much larger, and thus
-slower to write, than bed files).
+when reading PLINK files (bed, ped or bigSNP rds): `sex` accepts the
+same encodings as
+[`indiv_sex_check()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_sex_check.md)
+("male"/"female", "M"/"F" in any case, PLINK's numeric codes 1/2/0, and
+`NA`, `""`, `"0"`, `"U"`, `"unknown"` for unknown), written as 1 for
+males, 2 for females and 0 for unknown (unrecognised values raise an
+error); phenotype as 1 for "control" and 2 for "case", and other values
+(e.g. a quantitative phenotype) as they are; missing parents are written
+as 0, and missing phenotypes as -9. Genotypes are read and written
+directly from the file backed matrix, so all formats can be written for
+datasets that do not fit in memory (but note that ped and raw files are
+much larger, and thus slower to write, than bed files).
 
 ## Note
 
@@ -88,13 +92,13 @@ example_gt <- load_example_gt("gen_tbl")
 
 # Write a bed file
 example_gt %>% gt_as_plink(type = "bed", file = paste0(tempfile(), "_plink"))
-#> [1] "/tmp/RtmpVXdPLB/file1f0d3b598b3a_plink.bed"
+#> [1] "/tmp/RtmpFFrtfm/file1f2d26d1c2a8_plink.bed"
 
 # Write a ped file
 example_gt %>% gt_as_plink(type = "ped", file = paste0(tempfile(), "_plink"))
-#> [1] "/tmp/RtmpVXdPLB/file1f0d54742913_plink.ped"
+#> [1] "/tmp/RtmpFFrtfm/file1f2d1c5b490c_plink.ped"
 
 # Write a raw file
 example_gt %>% gt_as_plink(type = "raw", file = paste0(tempfile(), "_plink"))
-#> [1] "/tmp/RtmpVXdPLB/file1f0d77819c94_plink.raw"
+#> [1] "/tmp/RtmpFFrtfm/file1f2dcc0837b_plink.raw"
 ```
