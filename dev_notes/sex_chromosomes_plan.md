@@ -291,9 +291,10 @@ The difference is +0.5% and +1.2%, within noise, and the backing files
 are identical (md5). To reproduce: the scripts `time_parser.R` and
 `run_ab.sh` in `~/project_temp/claude/tidypopgen/parser_ab/` on manica01.
 
-## Sex coherence, assignment and genotype fixing (7 Dec 2026)
+## Sex coherence, assignment and genotype fixing (7–21 Dec 2026, PR #278 merged as `ac7c07b9`)
 
-Implemented on branch `sex_check_assign_fix` (from `dev`):
+Implemented on `sex_check_assign_fix` and squash-merged into `dev` as
+`ac7c07b9` (`1.1.0.9031`, 21 Dec 2026):
 
 - **Extended `indiv_sex_check()` (`R/indiv_sex_check.R`):** preserves exact
   PLINK 1.9 `--check-sex` and `--check-sex ycount` parity (`id`, `sex`,
@@ -302,26 +303,45 @@ Implemented on branch `sex_check_assign_fix` (from `dev`):
   `n_y_called`, `n_y_het`, `y_call_rate`, `n_mt_het`, plus `coherence` with
   values `"ok"`, `"fixable"`, `"unassigned"`, `"mismatch"`, `"ambiguous"`,
   `"no_data"`). Supports `ycount = "auto"`, Y/W-only datasets (`f = NaN`),
-  both XY and ZW systems, and a locus-level sanity check attaching
+  both XY and ZW systems, always reads observed genotypes (`CODE_012`) on
+  imputed `gen_tibble`s without altering `gt_uses_imputed()`, and attaches
   `"suspicious_x_loci"` when X/Z loci exceed 5% heterozygosity (>= 2 calls) in
   heterogametic individuals.
 - **New `gt_assign_sex()` (`R/gt_assign_sex.R`):** infers sex via
   `indiv_sex_check(..., ycount = "auto")`, enforces a coherence gate
   (`on_mismatch = c("error", "keep", "overwrite", "na")`) covering both sex
-  mismatches and X/Z-vs-Y/W discordances, updates or creates `.x$sex` as a
-  factor (`c("female", "male")`) metadata-only while preserving classes and
-  grouping, and optionally calls `gt_fix_sex_genotypes()` when
-  `fix_incoherent = TRUE`.
+  mismatches and X/Y (or Z/W) discordances, emits suspicious-X/Z hints once
+  pointing to `indiv_sex_check()`, updates or creates `.x$sex` as a factor
+  (`c("female", "male")`) metadata-only while preserving classes and grouping,
+  and optionally calls `gt_fix_sex_genotypes()` when `fix_incoherent = TRUE`
+  (forwarding `reimpute_method`).
 - **New `gt_fix_sex_genotypes()` (`R/gt_fix_sex_genotypes.R`):** scans
-  non-autosomal blocks first and enforces `max_incoherent_rate` (default 0.05)
-  on X/Z and Y/W before creating any backing file; then writes a new backing
-  file (via `gt_update_backingfile()`, never mutating the original `.bk`) in
-  which heterogametic X/Z and Y/W hets, homogametic Y/W calls, and all MT hets
-  are erased to the `code256` missing byte while preserving autosomes, PAR,
-  `sex = NA` X/Y/Z/W calls, and phasing on untouched cells.
+  non-autosomal blocks on observed genotypes (`CODE_012`) first and enforces
+  `max_incoherent_rate` (default 0.05) on X/Z and Y/W before creating any
+  backing file; then writes a new backing file (via `gt_update_backingfile()`,
+  never mutating the original `.bk`) in which heterogametic X/Z and Y/W hets,
+  homogametic Y/W calls, and all MT hets are erased while preserving
+  autosomes, PAR, `sex = NA` X/Y/Z/W calls, and phasing on untouched cells.
+- **Key review decisions (Andrea, 21 Dec 2026):**
+  - *Imputed datasets in `gt_fix_sex_genotypes()`*: added `reimpute_method =
+    c("mode", "mean0", "random", "none")` (default `"mode"`). Rather than
+    re-running whole-FBM `gt_impute_simple()` (which would overwrite autosomal
+    xgboost imputations and can impute heterozygotes onto haploid loci or
+    calls onto female Y), erased and pre-existing incoherent haploid cells are
+    re-imputed strictly to homozygotes (`0`/`2`, raw bytes `4`/`6`) from
+    observed allele frequencies while homogametic Y/W stays `NA`; `"none"`
+    clears imputation metadata, resets `code256` to `CODE_012`, and updates
+    `fbm_md5sum`.
+  - *All-monomorphic X/Z + Y/W edge case (Option A)*: when X/Z loci exist but
+    none is polymorphic (`f = NaN`), match the missing-`f` rule of X+Y
+    datasets (`0` Y/W calls → `"no_data"`, `0 < y_call_rate < min_male_y_rate`
+    → `"ambiguous"`, `y_call_rate >= min_male_y_rate` → heterogametic), rather
+    than inferring homogametic sex from a sporadic Y/W call. Genuinely
+    Y/W-only datasets (no X/Z loci) still use both `max_female_y_rate` and
+    `min_male_y_rate`.
 
 ## Open questions
 
-- Phase 2: which statistics to make sex-aware first (frequencies and
-  missingness on X, HWE on X, Fst on X?), and whether to add a function
-  that erases heterozygous haploid genotypes (as `--set-hh-missing`).
+- Phase 2: remaining statistics to make sex-aware (`qc_report_loci()` with
+  het-haploid count + Graffelman & Weir exact HWE on X, `loci_pi()`, Fst on
+  X).

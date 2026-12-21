@@ -1,7 +1,7 @@
 # tidypopgen: summary
 
-Updated 2026-12-15 (laptopX1gen14: `dev` is 1.1.0.9030 with PRs #270-#277,
-#279-#284, #287 and #289 merged; PR #278 open). One
+Updated 2026-12-21 (laptopX1gen14: `dev` is 1.1.0.9031 with PRs #270-#284,
+#287 and #289 merged; no open PRs). One
 section: the package's issue in dramanica/claude_jobs, with the single list
 of its tasks. Its first paragraph, status and next steps are copied into the
 issue (`scripts/sync_issue.py`).
@@ -10,7 +10,7 @@ issue (`scripts/sync_issue.py`).
 
 Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning, including ancestry-adjusted LD and pseudohaploids), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
 
-**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9030 after merging PRs #270–#277, #279–#284, #287 and #289; #284 (11 Dec, `fbc4ecf1`): ancestry-adjusted `loci_ld_prune()` and `loci_ld_clump()` via `pca` and `n_pca`, with missing data and pseudohaploids, 15.6x faster and 12x lower RSS than `PCAone` on 8 P-cores of `manica01`, after two rounds of review fixes (Claude, then CodeRabbit and Evie). #287 (14 Dec) fixed the r-universe macOS test and WebAssembly build; all r-universe builds pass. PR #278 (`sex_check_assign_fix`) is open. Handover: `dev_notes/handover.md`.
+**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9031 after merging PRs #270–#284, #287 and #289 with all CI passing (no open PRs). On 21 Dec, PR #278 (`sex_check_assign_fix`, `ac7c07b9`) merged after review and verification, adding coherence diagnostics to `indiv_sex_check()`, `gt_assign_sex()`, and `gt_fix_sex_genotypes()` with haploid-safe `reimpute_method` for imputed datasets (96.00% patch coverage). Handover: `dev_notes/handover.md`.
 
 Ancestry-adjusted LD pruning and clumping (10–11 Dec, PR #284, merged 11 Dec,
 `ld_pca.md`, `code_review_2026-12_admix_prune.md`): `loci_ld_prune()` and
@@ -151,13 +151,14 @@ stored as homozygotes (as PLINK), and about 40 diploid-autosome functions
 leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
-- [ ] **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`: `indiv_sex_check()` coherence diagnostics, `gt_assign_sex()`, `gt_fix_sex_genotypes()`); merge `origin/dev` in and bump `Version` in `DESCRIPTION` before merging.
 - [ ] **P2** [claude] Sex chromosomes Phase 2 next step: sex-aware `qc_report_loci()` (with het-haploid count + Graffelman & Weir exact HWE on X) and `loci_pi()` (reusing `alt_valid_counts_by_class()`).
 - [ ] **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD for `speed_windows_tajima` and `sex_chromosomes_phase2` (already verified at `-O2` + `perf stat` on `laptopX1gen14`).
-- [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 4): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
-- [ ] **P3** [cleanup] Delete `wt_admix_prune` (#284 merged) and the remaining `laptopX1gen14` worktrees (`~/project_temp/claude/tidypopgen/wt_*`, 4 dirs left) and `manica01` `overnight_dec6/` (2.2 GB) once the remaining PRs merge; check old scratch/branches on `laptopX1` (`codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, `threads/`).
+- [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 3): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
+- [ ] **P3** [cleanup] Delete remaining merged `laptopX1gen14` worktrees (`~/project_temp/claude/tidypopgen/wt_admix_prune`, `wt_fix284`, `review_pr284.md`, and check `wt_perf_vcf_gensel`, ~395 MB total) and `manica01` `overnight_dec6/` (2.2 GB); check old scratch/branches on `laptopX1` (`codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, `threads/`).
 
 **Done**
+- PR #278 (`sex_check_assign_fix`: `indiv_sex_check()` coherence diagnostics, `gt_assign_sex()`, `gt_fix_sex_genotypes()` with haploid-safe `reimpute_method` for imputed data) reviewed, fixed (9 verified commits), and squash-merged into `dev` as `ac7c07b9` (`1.1.0.9031`); branch and `wt_sex_check_assign_fix` deleted: 21 Dec.
+- PR #289 (`fix_admix_cv_plot`, `36777bb7`, `1.1.0.9030`) and PR #287 (`fix_macos_wasm`, `ea914456`, `1.1.0.9029`) merged into `dev`: 14–15 Dec.
 - PR #284 (`admix_prune`, ancestry-adjusted LD pruning and clumping) squash-merged into `dev` as `fbc4ecf1` (1.1.0.9028) after CodeRabbit's and Evie's points were answered (13 commits, verified, timed): 11 Dec.
 - PRs #275 (`speed_autosome_filter`), #276 (`speed_windows_tajima`) and #277 (`sex_chromosomes_phase2`) merged into `dev` (1.1.0.9024): 7 Dec.
 - PRs #270 (`bench_thread_mgmt`), #271 (`fix_bootstrap_sfs_autosomes`, 1.1.0.9018), #272 (`pca_pseudohaploid_diag`, 1.1.0.9019), #273 (`speed_pcadapt_tail`, 1.1.0.9020), and #274 (`speed_by_locus`, 1.1.0.9021) merged into `dev`; 5 merged local worktrees removed: 7 Dec.

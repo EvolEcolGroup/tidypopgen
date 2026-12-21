@@ -4,6 +4,13 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-21 (laptopX1gen14): PR #278 reviewed, fixed and merged (`sex_check_assign_fix`)
+
+- **Done (Andrea asked to review #278, resolve conflicts, fix findings, and merge once CI was green):** merged `origin/dev` (resolving `DESCRIPTION` and `NEWS.md`, bumping to `1.1.0.9031`; `devtools::document()` confirmed `NAMESPACE`/`man/` were already current, and the new comment on `NAMESPACE:240` was drive-by spam). Added 9 verified commits addressing 6 review findings plus CodeRabbit's follow-up: targeted haploid-safe `reimpute_method = c("mode", "mean0", "random", "none")` in `gt_fix_sex_genotypes()` / `gt_assign_sex()` (fixing raw `ifelse()` for `n_fill >= 2` and updating `fbm_md5sum` on `"none"`), observed-genotype (`CODE_012`) scans in `indiv_sex_check()` / `gt_assign_sex()` on imputed data, `0|1`+`1|0` phased test coverage, deduplicated suspicious-X hint, `"Z/W discordance"` wording, Option A for all-monomorphic X/Z + Y/W with docs, and 6 terms in `inst/WORDLIST`.
+- **Verification & merge:** independent subagent confirmed every code-fix test fails before its fix and passes after; full suite 6,719 pass / 0 fail (only 11 local `gt_admixture` errors without ADMIXTURE binary), 0 lints, 0 sex-Rd spelling hits; all PR CI checks (Linux/macOS/Windows, lint, pkgdown, Codecov 96.00% patch / +0.01% project) passed. Squash-merged into `dev` as `ac7c07b9` (all `dev` CI green); `sex_check_assign_fix` branch and `wt_sex_check_assign_fix` deleted.
+- **Decisions (Andrea, 21 Dec):** targeted haploid-safe `reimpute_method` on imputed datasets; Option A for all-monomorphic X/Z + Y/W (documented).
+- **Notes changed:** `sex_chromosomes_plan.md`, `handover.md`, `summary.md`.
+
 ## 2026-12-15 (laptopX1gen14): `autoplot.gt_admix(type = "cv")` fix merged (#289)
 
 - **Done (Andrea: "yes do that", then merge if green):** Andrea's local commit `e18c32d9` (9 Dec) rebased onto `dev`; its test moved into `test_gt_admix_methods.R` next to the existing `cv` tests (it fails 3 expectations without the fix); NEWS item shortened. With several runs per `k`, the line now joins the mean of each `k` (it zig-zagged through individual runs). Squash-merged as `36777bb7` (1.1.0.9030) after all CI passed.

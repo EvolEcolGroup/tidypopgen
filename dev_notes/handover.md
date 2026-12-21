@@ -1,9 +1,9 @@
 # tidypopgen: handover
 
-Updated 2026-12-15 (laptopX1gen14): `dev` is 1.1.0.9030 (with PRs #270-#277,
-#279-#284, #287 and #289 merged; #287, fixes of the r-universe macOS test and
-WebAssembly build, merged on 14 Dec as `ea914456`; r-universe builds all pass); PR #278 (`sex_check_assign_fix`) is open. 1.1.0 is on
-CRAN (27 Nov, tag `v1.1.0`; `main` is the release, #249). Note:
+Updated 2026-12-21 (laptopX1gen14): `dev` is 1.1.0.9031 (with PRs #270-#284,
+#287 and #289 merged; PR #278 `sex_check_assign_fix` squash-merged on 21 Dec
+as `ac7c07b9` with all CI green on `dev`). 1.1.0 is on CRAN (27 Nov, tag
+`v1.1.0`; `main` is the release, #249). Note:
 `package_split.md`, `test_times_2026-11.md` and `article_timings/` remain
 only on `split_plan`. For the next session: read this and `summary.md`
 first. History is in `progress.md`; designs are in the topic documents
@@ -13,39 +13,32 @@ listed in `README.md`.
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `sex_check_assign_fix` | Extended `indiv_sex_check()` coherence diagnostics + new `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests) | `dev` | yes | open (#278) |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
 
-(Merged on 15 Dec: `fix_admix_cv_plot` #289 (`36777bb7`; remote branch deleted). Merged on 14 Dec: `fix_macos_wasm` #287 (`ea914456`; remote branch deleted). Merged on 11 Dec: `admix_prune` #284 (`fbc4ecf1`; remote branch deleted). Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
+(Merged on 21 Dec: `sex_check_assign_fix` #278 (`ac7c07b9`; remote/local branch and `wt_sex_check_assign_fix` deleted). Merged on 15 Dec: `fix_admix_cv_plot` #289 (`36777bb7`; remote branch deleted). Merged on 14 Dec: `fix_macos_wasm` #287 (`ea914456`; remote branch deleted). Merged on 11 Dec: `admix_prune` #284 (`fbc4ecf1`; remote branch deleted). Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
 `pca_pseudohaploid_diag` #272, `speed_pcadapt_tail` #273, `speed_by_locus` #274,
 `speed_autosome_filter` #275, `speed_windows_tajima` #276,
 `sex_chromosomes_phase2` #277.
-Remaining 4 worktrees live on `laptopX1gen14` under
+Remaining 3 worktrees live on `laptopX1gen14` under
 `~/project_temp/claude/tidypopgen/wt_<branch>`; `-O2` libraries and benchmark
 results live on `manica01` under
 `~/project_temp/claude/tidypopgen/overnight_dec6/`, 2.2 GB.)
 
 ## Next tasks
 
-### 1. **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`)
-
-- PR #278: extended `indiv_sex_check()` coherence diagnostics,
-  `gt_assign_sex()` and `gt_fix_sex_genotypes()`. Merge `origin/dev` in and
-  bump `Version` in `DESCRIPTION` before merging.
-
-### 2. **P2** [claude] Sex chromosomes Phase 2 next step
+### 1. **P2** [claude] Sex chromosomes Phase 2 next step
 
 - Sex-aware `qc_report_loci()` (making `loci_qc_cpp()` class-aware, adding
   het-haploid count + Graffelman & Weir exact HWE on X) and `loci_pi()`
   (reusing `alt_valid_counts_by_class()` from `sex_chromosomes_phase2`).
 
-### 3. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
+### 2. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
 
 - Both `speed_windows_tajima` and `sex_chromosomes_phase2` are already benchmarked at `-O2` (+ `perf stat`) on `laptopX1gen14`. If desired once `manica01` is idle, run the optional real-data confirmation from `B=~/project_temp/claude/tidypopgen/overnight_dec6` (rebuilding `lib_sex_chromosomes_phase2` from `736a04ca`).
 
-### 4. **P3** [claude] Remaining lower-priority speed-up leads
+### 3. **P3** [claude] Remaining lower-priority speed-up leads
 
 - Leads 1–4 from the 30 Nov list are implemented on the four `speed_*`
   branches above. Remaining leads (5–8):
@@ -57,22 +50,24 @@ results live on `manica01` under
   - Small: time AADR shared-loci count with #257+#259; KING's E-core kernel
     (-5%, `speed_avx2_hybrid.md`); `indiv_*()` counter layout (backlog).
 
-### 5. **P3** [cleanup] Branches and scratch files
+### 4. **P3** [cleanup] Branches and scratch files
 
+- **Done (21 Dec on laptopX1gen14):** deleted `wt_sex_check_assign_fix` and
+  local/remote `sex_check_assign_fix` after #278 merged.
 - **Done (7 Dec on manica01):** deleted `articles_2026-11-30`, `check`,
   `parser_ab`, `merge_vcf`, `pr_timing`, `king`, `plink_king`,
   `articles_2026-11-22`, `vignette_grouping`, `lib_e3b2b69c` (~10 GB freed;
   41 GB free on `/`).
-- **After #284 (merged 11 Dec):** delete the worktree `wt_admix_prune` on
-  laptopX1gen14 (its branch is behind the merged PR, nothing to keep). Done
-  on 11 Dec on manica01: the remote branches `admix_prune` and
-  `notes_pr284_merged` deleted; the local branches `grouping` (#235),
-  `pca_missing` (#231) and `pseudohaploid_all_loci` (#279), all merged and
-  with no commit beyond their PR, deleted; the main checkout
-  `~/git/tidypopgen` is on `dev` (3 old stashes kept); the review worktree
-  and benchmark scratch deleted.
-- **On laptopX1gen14:** `~/project_temp/claude/tidypopgen/wt_*` (4 remaining
-  worktrees — 5 merged ones removed on 7 Dec; delete remaining after merging).
+- **After #284 (merged 11 Dec):** delete the worktrees `wt_admix_prune` (180 MB)
+  and `wt_fix284` (201 MB) and `review_pr284.md` on laptopX1gen14 (branches
+  behind merged #284), plus check `wt_perf_vcf_gensel` (14 MB). Done on 11 Dec
+  on manica01: the remote branches `admix_prune` and `notes_pr284_merged`
+  deleted; the local branches `grouping` (#235), `pca_missing` (#231) and
+  `pseudohaploid_all_loci` (#279), all merged and with no commit beyond their
+  PR, deleted; the main checkout `~/git/tidypopgen` is on `dev` (3 old stashes
+  kept); the review worktree and benchmark scratch deleted.
+- **On laptopX1gen14:** `~/project_temp/claude/tidypopgen/wt_*` (3 remaining
+  worktrees: `wt_admix_prune`, `wt_fix284`, `wt_perf_vcf_gensel`, ~395 MB total).
 - **On manica01:** keep `~/project_temp/claude/tidypopgen/overnight_dec6/`
   (2.2 GB, needed for the 2 queued P-core windows), `grm_single/` (25 GB),
   `pca_speed/` (4.0 GB), and `vignettes/articles/data/NearEastPublic/`.
