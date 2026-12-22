@@ -119,7 +119,7 @@ To explore why clumping is preferable to pruning, see <https://privefl.github.io
 | --check-sex ycount     | `indiv_sex_check(data, ycount = TRUE)`                    |
 | --impute-sex           | `gt_assign_sex(data, on_mismatch = "overwrite")`          |
 | --set-hh-missing --set-mixed-mt-missing | `gt_fix_sex_genotypes(data)` (writes a new backing file) |
-| --missing --set-hh-missing (.imiss) | `indiv_missingness(data, sex_chromosomes = TRUE)` |
+| --set-hh-missing --set-mixed-mt-missing --make-bed, then --missing (.imiss) | `indiv_missingness(data, sex_chromosomes = TRUE)` |
 | --hardy (.hardy.x in PLINK 2) | `loci_hwe(data)` / `qc_report_loci(data)`          |
 
 As in PLINK, hemizygous genotypes (e.g. the X of a male) are stored as

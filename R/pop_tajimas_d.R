@@ -91,6 +91,13 @@ pop_tajimas_d.tbl_df <- function(
   # TODO this is a hack to deal with the class being dropped when going
   # through group_map
   stopifnot_has_genotypes(.x)
+  if (!inherits(.x$genotypes, "vctrs_bigSNP")) {
+    # genotypes of another package: hand the column over to its method
+    return(pop_tajimas_d(
+      .x$genotypes,
+      n_cores = n_cores, block_size = block_size
+    ))
+  }
   sel <- .gt_allele_count_loci(.x, loci_cols = "big_index")
   .pop_tajimas_d_single(
     sel$x$genotypes,

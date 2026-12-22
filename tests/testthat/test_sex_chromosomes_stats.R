@@ -1427,3 +1427,74 @@ test_that("gt_impute_simple and gt_impute_xgboost are sex-aware", {
     expect_false(any(mx[, 27:30] == 1, na.rm = TRUE))
   }
 })
+
+test_that("HWE on X is NA without homogametic genotypes", {
+  # X loci in 20 females and 20 males
+  set.seed(1)
+  sex <- rep(c("female", "male"), each = 20)
+  mat <- rbind(
+    matrix(stats::rbinom(20 * 5, 2, 0.4), 20),
+    matrix(2L * stats::rbinom(20 * 5, 1, 0.4), 20)
+  )
+  mat[21, 1:2] <- 1L # het haploid calls
+  gt <- suppressMessages(gen_tibble(
+    mat,
+    loci = tibble::tibble(
+      name = paste0("x", 1:5), chromosome = "X", position = 1:5 * 100L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = tibble::tibble(id = paste0("i", 1:40), sex = sex),
+    backingfile = tempfile("hwe_x_"), quiet = TRUE
+  ))
+  males <- gt[21:40, ]
+  females <- gt[1:20, ]
+  expect_true(all(is.na(loci_hwe(males))))
+  expect_true(all(is.na(suppressMessages(qc_report_loci(males))$hwe_p)))
+  # males alone are not a tested group: no Bonferroni correction for them
+  expect_equal(
+    qc_report_loci(gt %>% dplyr::group_by(sex))$hwe_p, loci_hwe(females)
+  )
+  # het haploid calls are also counted for a single individual
+  expect_identical(
+    suppressMessages(qc_report_loci(gt[21, ], hwe = FALSE))$n_het_haploid,
+    c(1L, 1L, 0L, 0L, 0L)
+  )
+  # a locus missing in all males (or females) has no test in that group
+  mat[21:40, 3] <- NA
+  mat[1:20, 4] <- NA
+  gt_na <- suppressMessages(gen_tibble(
+    mat,
+    loci = tibble::tibble(
+      name = paste0("x", 1:5), chromosome = "X", position = 1:5 * 100L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = tibble::tibble(id = paste0("i", 1:40), sex = sex),
+    backingfile = tempfile("hwe_x_na_"), quiet = TRUE
+  ))
+  expect_true(all(is.na(loci_hwe(gt_na[21:40, ]))))
+  expect_equal(is.na(loci_hwe(gt_na[1:20, ])), 1:5 == 4)
+  expect_equal(
+    qc_report_loci(gt_na %>% dplyr::group_by(sex))$hwe_p,
+    loci_hwe(gt_na[1:20, ])
+  )
+})
+
+test_that("n_het_haploid counts hard calls, not dosages of 1.00", {
+  # X loci in 2 males: hard-called heterozygotes (byte 1) at the first locus,
+  # dosages of 1.00 (byte 107 of CODE_DOSAGE) at the second one
+  gt <- suppressMessages(gen_tibble(
+    matrix(c(1L, 1L, 0L, 0L, 2L, 0L), 2),
+    loci = tibble::tibble(
+      name = paste0("x", 1:3), chromosome = "X", position = 1:3 * 100L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = tibble::tibble(id = c("i1", "i2"), sex = "male"),
+    backingfile = tempfile("hh_dosage_"), quiet = TRUE
+  ))
+  fbm <- attr(gt$genotypes, "fbm")
+  fbm[, 2] <- as.raw(107)
+  attr(gt$genotypes, "fbm") <- fbm$copy(code = bigsnpr::CODE_DOSAGE)
+  report <- qc_report_loci(gt, hwe = FALSE)
+  expect_identical(report$n_het_haploid, c(2L, 0L, 0L))
+  expect_equal(report$missingness, c(1, 0, 0))
+})

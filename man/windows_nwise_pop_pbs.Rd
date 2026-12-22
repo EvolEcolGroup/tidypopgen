@@ -60,7 +60,8 @@ the chromosome.}
 \item{sex_chromosomes}{logical, whether to include sex chromosomes (X, Y, Z,
 W) and MT alongside autosomes in the scan (only supported with
 \code{fst_method = "Hudson"}). Default is \code{FALSE} (see
-\code{\link[=windows_pairwise_pop_fst]{windows_pairwise_pop_fst()}}).}
+\code{\link[=windows_pairwise_pop_fst]{windows_pairwise_pop_fst()}}, also for the names of the pseudo-autosomal
+regions in the output).}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
