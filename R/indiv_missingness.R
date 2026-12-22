@@ -24,8 +24,9 @@
 #' * Individuals with zero eligible loci receive `NaN` when `as_counts = FALSE`
 #'   and `0` when `as_counts = TRUE`.
 #'
-#' With `sex_chromosomes = TRUE`, results are equivalent to PLINK's
-#' `--missing` combined with `--set-hh-missing` for known-sex individuals.
+#' With `sex_chromosomes = TRUE`, results are equivalent to PLINK's `--missing`
+#' on a fileset already cleaned with `--set-hh-missing --set-mixed-mt-missing
+#' --make-bed`, for known-sex individuals.
 #'
 #' On a grouped [`gen_tibble`], missingness is computed for all the
 #' individuals in a single pass over the genotypes (it does not depend on the

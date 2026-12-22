@@ -96,8 +96,8 @@ W (with a message) and evaluated on autosomes, PAR and MT only.
 and \code{0} when \code{as_counts = TRUE}.
 }
 
-With \code{sex_chromosomes = TRUE}, results are equivalent to PLINK's
-\code{--missing} combined with \code{--set-hh-missing} for known-sex individuals.
+With \code{sex_chromosomes = TRUE}, results are equivalent to PLINK's \code{--missing}
+on a fileset already cleaned with \code{--set-hh-missing --set-mixed-mt-missing --make-bed}, for known-sex individuals.
 
 On a grouped \code{\link{gen_tibble}}, missingness is computed for all the
 individuals in a single pass over the genotypes (it does not depend on the
