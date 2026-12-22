@@ -14,7 +14,8 @@
 
 * `loci_hwe()` now uses the Graffelman & Weir (2016) exact test on X and Z
   chromosomes (excluding unknown sex, with a message) and returns `NA` on
-  haploid Y, W and MT loci
+  haploid Y, W and MT loci, and on X and Z in groups without homogametic
+  genotypes
 * `qc_report_loci()` now runs in a single sex-aware C++ pass when sex
   chromosomes or mtDNA are present, uses Graffelman & Weir HWE on X/Z, and
   adds `n_het_haploid` per locus

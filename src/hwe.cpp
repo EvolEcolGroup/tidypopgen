@@ -334,11 +334,13 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
                 int32_t m0, int32_t m2, uint32_t midp) {
   int64_t nf = static_cast<int64_t>(f0) + f1 + f2;
   int64_t nm = static_cast<int64_t>(m0) + m2;
+  // without homogametic genotypes (also if all the genotypes are missing)
+  // there are no diploid genotypes to test
+  if (nf == 0) {
+    return NA_REAL;
+  }
   if (nm == 0) {
     return SNPHWE2(f1, f0, f2, midp);
-  }
-  if (nf == 0) {
-    return midp ? 0.5 : 1.0;
   }
   int64_t nA = 2LL * f0 + f1 + m0;
   int64_t nB = 2LL * f2 + f1 + m2;

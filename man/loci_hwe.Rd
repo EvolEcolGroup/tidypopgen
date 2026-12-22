@@ -86,9 +86,12 @@ On sex chromosomes (X in XY systems, Z in ZW systems; see
 (females on X, males on Z) with haploid allele counts from heterogametic
 individuals (males on X, females on Z, treating any heterozygous haploid
 call as missing). Individuals with unknown \code{sex} are excluded on X/Z (with
-a message), and groups with no eligible individuals return \code{NA}. On haploid
+a message), and groups without homogametic genotypes (which have no
+heterozygotes to test) return \code{NA}. On haploid
 non-recombining chromosomes (Y, W and MT), HWE is not defined and \code{NA} is
-returned. The X-chromosome test is equivalent to PLINK 2's \code{.hardy.x} test.
+returned. The X-chromosome test is equivalent to PLINK 2's \code{.hardy.x} test
+(except that PLINK 2 gives a p-value of 1, or a mid-p value of 0.5, to loci
+without homogametic genotypes).
 }
 \examples{
 \dontshow{
