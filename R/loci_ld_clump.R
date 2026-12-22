@@ -203,6 +203,10 @@ loci_ld_clump.tbl_df <- function(.x, .col = "genotypes", ...) {
     stop("loci_ld_clump only works with the genotypes column")
   }
   ld_check_pca_ids(.x, ...)
+  if (!inherits(.x$genotypes, "vctrs_bigSNP")) {
+    # genotypes of another package: hand the column over to its method
+    return(loci_ld_clump(ld_genotypes_with_ids(.x), ...))
+  }
   loci_ld_clump_vec(ld_genotypes_with_ids(.x), tbl = .x, ...)
 }
 
