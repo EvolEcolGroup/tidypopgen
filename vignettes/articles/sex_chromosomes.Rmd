@@ -252,11 +252,11 @@ sex_gt |>
 
 `loci_ld_prune()` and `loci_ld_clump()` (both unadjusted and `pca`-adjusted)
 automatically apply sex-specific / haploid coding on non-autosomal loci:
-hemizygous genotypes on X/Z, Y/W and mtDNA are coded 0/1 with heterozygous
-calls treated as missing, individuals with unknown `sex` are excluded on sex
-chromosomes, and homogametic individuals are excluded on Y/W. Passing
-`loci_ld_prune(genotypes, ...)` inside `select_loci_if()` uses the tibble's
-`sex` column automatically as well.
+hemizygous genotypes are coded 0/2 on X/Z (as PLINK's `--ld-xchr 2`) and 0/1 on
+Y/W and mtDNA, with heterozygous calls treated as missing, individuals with
+unknown `sex` are excluded on sex chromosomes, and homogametic individuals are
+excluded on Y/W. Passing `loci_ld_prune(genotypes, ...)` inside
+`select_loci_if()` uses the tibble's `sex` column automatically as well.
 
 `windows_indiv_roh()` defaults to autosomes and PAR (`sex_chromosomes = FALSE`);
 setting `sex_chromosomes = TRUE` (or passing a pure X/Z subset) searches X/Z

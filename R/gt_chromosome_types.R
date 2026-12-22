@@ -60,8 +60,9 @@
 #'   and `sex` is missing or incomplete, `gt_set_chromosome_types()` and
 #'   [gen_tibble()] (unless `quiet = TRUE`) emit an informative message.
 #'   [loci_ld_prune()] and [loci_ld_clump()] are sex-aware on X, Y, Z, W and
-#'   MT (coding hemizygous genotypes as 0/1 with heterozygous calls as missing
-#'   and excluding unknown-sex individuals on sex chromosomes). To include a
+#'   MT (coding hemizygous genotypes as haploid, with heterozygous calls as
+#'   missing, and excluding unknown-sex individuals on sex chromosomes). To
+#'   include a
 #'   sex chromosome or the mitochondrial genome in the analyses that use
 #'   autosomes only, or to treat them as autosomes in frequency, missingness,
 #'   diversity and HWE calculations, declare them as autosomes.

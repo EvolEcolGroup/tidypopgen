@@ -13,14 +13,15 @@
 ## New features and changes
 
 * `loci_ld_prune()` and `loci_ld_clump()` (unadjusted and `pca`-adjusted) now
-  use sex-specific / haploid genotype coding on X, Z, Y, W and MT (0/1 for
-  hemizygous calls with heterozygotes treated as missing, excluding unknown sex
-  on sex chromosomes and homogametic individuals on Y/W; `select_loci_if()`
-  also forwards `sex` to inner locus functions)
+  use sex-specific / haploid genotype coding on X, Z, Y, W and MT (0/2 for
+  hemizygous calls on X/Z and 0/1 on Y, W and MT, with heterozygotes missing,
+  excluding unknown sex on sex chromosomes and homogametic individuals on Y/W;
+  `select_loci_if()` also forwards `sex` to inner locus functions)
 * `windows_indiv_roh()` gains `sex_chromosomes = FALSE` (and supports pure X/Z
   subsets) to detect runs of homozygosity on X/Z for homogametic individuals
-  only; `gt_roh_froh()`, `gt_roh_loci()` and `gt_roh_islands()` adjust
-  per-individual genome lengths and eligible individual counts on X/Z
+  only (and on its pseudo-autosomal regions for everyone); `gt_roh_froh()`,
+  `gt_roh_loci()` and `gt_roh_islands()` adjust per-individual genome lengths
+  and eligible individual counts on X/Z
 * `indiv_sex_check()` and `gt_assign_sex()` now support pseudohaploid (aDNA)
   and mixed diploid + pseudohaploid datasets using Y/W-to-autosome call-rate
   ratios (`auto_call_rate`, `y_auto_ratio`, `max_female_y_ratio`,

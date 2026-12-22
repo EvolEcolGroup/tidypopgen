@@ -174,12 +174,13 @@ up to 64 MB more (or 8 bytes per individual per core, if that is more).
 \code{\link[=gt_chromosome_types]{gt_chromosome_types()}}), genotypes are encoded with sex-specific / haploid
 ploidy (for both unadjusted and \code{pca}-adjusted LD, as well as the MAF
 ranking): on X/Z, homogametic individuals keep diploid 0/1/2 allele counts,
-heterogametic individuals are coded 0/1 (with heterozygous calls treated as
-missing; equivalent to PLINK 1.9's \verb{--ld-xchr 1}), and individuals with
-unknown \code{sex} are excluded (with a message); on Y/W, only heterogametic
-individuals are used (coded 0/1); on MT, all individuals are coded 0/1
-(with heterozygous calls treated as missing). Autosomal and PAR loci are
-unaffected.
+heterogametic individuals are coded 0/2 (with heterozygous calls treated as
+missing; equivalent to PLINK 1.9's \verb{--ld-xchr 2}), so that both sexes have
+the same expected dosage and r^2 does not depend on which allele is the
+reference, and individuals with unknown \code{sex} are excluded (with a
+message); on Y/W, only heterogametic individuals are used (coded 0/1); on
+MT, all individuals are coded 0/1 (with heterozygous calls treated as
+missing). Autosomal and PAR loci are unaffected.
 
 Differences from PLINK: all individuals are used (PLINK uses only
 founders); and loci on chromosome "0" (unplaced) are pruned as those of any

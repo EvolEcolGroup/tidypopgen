@@ -116,8 +116,9 @@ sex, with a message; see \code{\link[=indiv_sex_check]{indiv_sex_check()}}) and 
 and \code{sex} is missing or incomplete, \code{gt_set_chromosome_types()} and
 \code{\link[=gen_tibble]{gen_tibble()}} (unless \code{quiet = TRUE}) emit an informative message.
 \code{\link[=loci_ld_prune]{loci_ld_prune()}} and \code{\link[=loci_ld_clump]{loci_ld_clump()}} are sex-aware on X, Y, Z, W and
-MT (coding hemizygous genotypes as 0/1 with heterozygous calls as missing
-and excluding unknown-sex individuals on sex chromosomes). To include a
+MT (coding hemizygous genotypes as haploid, with heterozygous calls as
+missing, and excluding unknown-sex individuals on sex chromosomes). To
+include a
 sex chromosome or the mitochondrial genome in the analyses that use
 autosomes only, or to treat them as autosomes in frequency, missingness,
 diversity and HWE calculations, declare them as autosomes.

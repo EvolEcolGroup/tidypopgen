@@ -54,11 +54,11 @@ struct LdSource {
   // genotyped, bit 1 genotype >= 1, bit 2 genotype == 2 (none for missing
   // genotypes)
   uint8_t planes_of_byte[256];
-  // hemizygous LUT (0 -> 0, 1 -> missing, 2 -> 1, NA -> missing) for
-  // heterogametic X/Z (PLINK --ld-xchr 1), Y/W and MT
+  // hemizygous LUT (0 -> 0, 1 -> missing, 2 -> 1, NA -> missing) for Y/W and MT
   uint8_t hemi_planes_of_byte[256];
   // het-masked diploid LUT (0 -> 0, 1 -> missing, 2 -> 2, NA -> missing) for
-  // pseudohaploid heterogametic X/Z
+  // heterogametic X/Z (PLINK --ld-xchr 2): with 0/1, the two sexes would have
+  // different mean dosages, which alone correlates unlinked loci
   uint8_t hemi_pseudo_planes_of_byte[256];
   // optional per-locus class (empty => all autosome/PAR, zero overhead)
   std::vector<uint8_t> locus_class;
@@ -110,7 +110,7 @@ inline LdSource ld_source(
       static_cast<uint8_t>(1 | ((g >= 1) << 1) | ((g == 2) << 2));
     // hemizygous 0/1 coding: 0 -> 0 (0b001), 1 -> NA (0), 2 -> 1 (0b011)
     src.hemi_planes_of_byte[b] = (g == 0) ? 1 : ((g == 2) ? 3 : 0);
-    // hemizygous 0/2 coding for pseudohaploid X/Z: 0 -> 0, 1 -> NA, 2 -> 2
+    // hemizygous 0/2 coding for X/Z: 0 -> 0, 1 -> NA, 2 -> 2
     src.hemi_pseudo_planes_of_byte[b] = (g == 0) ? 1 : ((g == 2) ? 7 : 0);
   }
   if (locus_class_opt.isNotNull() && indiv_mode_opt.isNotNull()) {
@@ -139,7 +139,7 @@ inline LdSource ld_source(
         } else if (mode > 0 || mode == -1) {
           code = 1;
         } else {
-          code = (pseudo && c == 1) ? 3 : 2;
+          code = (c == 1) ? 3 : 2;
         }
         src.indiv_class_mode[c * src.n + i] = code;
       }

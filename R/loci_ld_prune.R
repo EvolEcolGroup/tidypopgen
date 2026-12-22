@@ -90,12 +90,13 @@
 #' [gt_chromosome_types()]), genotypes are encoded with sex-specific / haploid
 #' ploidy (for both unadjusted and `pca`-adjusted LD, as well as the MAF
 #' ranking): on X/Z, homogametic individuals keep diploid 0/1/2 allele counts,
-#' heterogametic individuals are coded 0/1 (with heterozygous calls treated as
-#' missing; equivalent to PLINK 1.9's `--ld-xchr 1`), and individuals with
-#' unknown `sex` are excluded (with a message); on Y/W, only heterogametic
-#' individuals are used (coded 0/1); on MT, all individuals are coded 0/1
-#' (with heterozygous calls treated as missing). Autosomal and PAR loci are
-#' unaffected.
+#' heterogametic individuals are coded 0/2 (with heterozygous calls treated as
+#' missing; equivalent to PLINK 1.9's `--ld-xchr 2`), so that both sexes have
+#' the same expected dosage and r^2 does not depend on which allele is the
+#' reference, and individuals with unknown `sex` are excluded (with a
+#' message); on Y/W, only heterogametic individuals are used (coded 0/1); on
+#' MT, all individuals are coded 0/1 (with heterozygous calls treated as
+#' missing). Autosomal and PAR loci are unaffected.
 #'
 #' Differences from PLINK: all individuals are used (PLINK uses only
 #' founders); and loci on chromosome "0" (unplaced) are pruned as those of any
@@ -332,7 +333,7 @@ loci_ld_prune_vec <- function(
   } else if (is.null(tbl)) {
     suppressMessages(loci_maf(.x, n_cores = n_cores))
   } else {
-    suppressMessages(loci_maf(tbl, n_cores = n_cores))
+    suppressMessages(loci_maf(dplyr::ungroup(tbl), n_cores = n_cores))
   }
   # the chromosomes, as runs of adjacent loci (checked above), each in
   # increasing position; loci with a missing chromosome are in none, so they

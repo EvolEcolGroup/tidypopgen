@@ -90,7 +90,7 @@ make_ld_sex_gt <- function(system = c("XY", "ZW")) {
   gt
 }
 
-# Build expected sex-encoded genotype matrix matching PLINK --ld-xchr 1
+# Build expected sex-encoded genotype matrix matching PLINK --ld-xchr 2
 expected_sex_ld_matrix <- function(gt) {
   g <- show_genotypes(gt)
   types <- as.character(loci_chromosome_types(gt))
@@ -106,7 +106,6 @@ expected_sex_ld_matrix <- function(gt) {
       out[is_unk, j] <- NA_real_
       h <- out[is_het, j]
       h[h == 1] <- NA_real_
-      h[h == 2] <- 1
       out[is_het, j] <- h
     } else if (tp %in% c("Y", "W")) {
       out[!is_het, j] <- NA_real_
@@ -394,4 +393,40 @@ test_that("windows_indiv_roh, gt_roh_froh and gt_roh_loci support X/Z", {
   ))
   expect_identical(roh_zw$id, c("m1", "m1", "f1", "u1"))
   expect_identical(as.character(roh_zw$chromosome), c("1", "Z", "1", "1"))
+})
+
+test_that("LD between unlinked X loci does not depend on the counted allele", {
+  # 40 independent X loci with a common ALT allele, in 100 females, 100 males
+  set.seed(1)
+  male <- rep(c(TRUE, FALSE), each = 100)
+  mat <- matrix(stats::rbinom(200 * 40, 2, 0.9), 200)
+  mat[male, ] <- 2L * stats::rbinom(100 * 40, 1, 0.9)
+  make_gt <- function(mat) {
+    suppressMessages(gen_tibble(
+      mat,
+      loci = tibble::tibble(
+        name = paste0("x", 1:40), chromosome = "X", position = 1:40 * 1000L,
+        genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+      ),
+      indiv_meta = tibble::tibble(
+        id = paste0("i", 1:200), sex = ifelse(male, "male", "female"),
+        population = rep(c("a", "b"), 100)
+      ),
+      backingfile = tempfile("ld_x_"), quiet = TRUE
+    ))
+  }
+  for (gt in list(make_gt(mat), make_gt(2L - mat))) {
+    expect_true(all(
+      loci_ld_prune(gt, window_size = 40, step_size = 5, thr_r2 = 0.2)
+    ))
+    # and grouped gen_tibbles give the same loci as ungrouped ones
+    grouped <- gt %>% dplyr::group_by(population)
+    expect_identical(
+      loci_ld_prune(grouped, window_size = 40, step_size = 5, thr_r2 = 0.05),
+      loci_ld_prune(gt, window_size = 40, step_size = 5, thr_r2 = 0.05)
+    )
+    expect_identical(
+      loci_ld_clump(grouped, thr_r2 = 0.05), loci_ld_clump(gt, thr_r2 = 0.05)
+    )
+  }
 })
