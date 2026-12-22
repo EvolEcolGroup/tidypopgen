@@ -91,9 +91,15 @@
 #'   present — accounting for low sequencing coverage where haploid Y/W call
 #'   rate scales linearly with autosomal call rate (`y_auto_ratio >=
 #'   min_male_y_ratio` for the heterogametic sex, and `y_auto_ratio <=
-#'   max_female_y_ratio` with at least one expected Y/W call for the
-#'   homogametic sex) — or from `y_call_rate` when no autosomal loci are
-#'   present. Both pure-pseudohaploid and mixed diploid + pseudohaploid
+#'   max_female_y_ratio` with at least 3 Y/W calls expected in the
+#'   heterogametic sex, even at `min_male_y_ratio`, for the homogametic sex:
+#'   with the default ratio, the number of Y/W loci times the autosomal call
+#'   rate should be at least 10, so that with fewer than 10 Y/W loci no
+#'   individual is assigned to the homogametic sex).
+#'   Without autosomal loci, the call rate of X/Z is used in the same way (it
+#'   is similar to that of Y/W in the heterogametic sex) or, with Y/W loci
+#'   only, `y_call_rate`, which can not tell low coverage from the homogametic
+#'   sex. Both pure-pseudohaploid and mixed diploid + pseudohaploid
 #'   datasets are supported; in mixed datasets, diploid individuals continue to
 #'   use X/Z `F` (and Y/W according to `ycount`) while pseudohaploid
 #'   individuals use Y/W call-rate ratios.
@@ -137,9 +143,11 @@
 #' @param min_male_y_rate the smallest Y/W call rate of the heterogametic sex
 #'   (0.5 by default) used for `coherence` and `ycount = "auto"`.
 #' @param max_female_y_ratio the largest Y/W-to-autosome call-rate ratio of a
-#'   homogametic pseudohaploid individual (0.05 by default).
+#'   homogametic pseudohaploid individual (0.05 by default; Y/W-to-X/Z if
+#'   there are no autosomal loci).
 #' @param min_male_y_ratio the smallest Y/W-to-autosome call-rate ratio of a
-#'   heterogametic pseudohaploid individual (0.3 by default).
+#'   heterogametic pseudohaploid individual (0.3 by default; Y/W-to-X/Z if
+#'   there are no autosomal loci).
 #' @param max_incoherent_rate maximum allowed rate of incoherent genotypes on
 #'   X/Z (heterozygote rate in the heterogametic sex) or Y/W (call rate in
 #'   the homogametic sex, heterozygote rate in the heterogametic sex) for an
@@ -287,6 +295,7 @@ indiv_sex_check <- function(.x, max_female_xf = 0.2, min_male_xf = 0.8,
     y_call_rate = ymt_scan$y_call_rate,
     n_y_called = ymt_scan$n_y_called,
     n_y_loci = length(sys$y_loci),
+    n_x_loci = length(sys$x_loci),
     has_y = has_y,
     is_pseudo = is_pseudo,
     has_auto = has_auto,
@@ -677,7 +686,7 @@ scan_y_mt_loci <- function(.x, y_loci, mt_loci) {
 
 # infer genetic sex from X F and Y call rate / ratio (diploids & pseudohaploids)
 infer_genetic_sex <- function(f, has_x, has_x_loci, n_x_called, y_call_rate,
-                              n_y_called, n_y_loci, has_y, is_pseudo,
+                              n_y_called, n_y_loci, n_x_loci, has_y, is_pseudo,
                               has_auto, auto_call_rate, n_auto_called,
                               y_auto_ratio, heterogametic, homogametic,
                               max_female_xf, min_male_xf, max_female_y_rate,
@@ -729,8 +738,8 @@ infer_genetic_sex <- function(f, has_x, has_x_loci, n_x_called, y_call_rate,
   }
 
   # override pseudohaploid individuals: X F is uninformative (NaN), so infer
-  # sex from Y/W-to-autosome call-rate ratio (when autosomes exist) or Y/W call
-  # rate
+  # sex from the ratio of the Y/W call rate to that of the autosomes (or of X/Z
+  # without autosomes), or from the Y/W call rate with Y/W loci only
   if (any(is_pseudo)) {
     p_idx <- which(is_pseudo)
     xy_discordant[p_idx] <- FALSE
@@ -746,21 +755,35 @@ infer_genetic_sex <- function(f, has_x, has_x_loci, n_x_called, y_call_rate,
       is_het <- (has_a & !is.na(y_auto_ratio[p_idx]) &
                    (y_auto_ratio[p_idx] >= min_male_y_ratio)) |
         (!has_a & (y_call_rate[p_idx] >= min_male_y_rate))
-      # homogametic signal requires autosomal coverage sufficient to expect at
-      # least 1 Y/W call in a heterogametic individual
+      # homogametic signal requires enough autosomal coverage to expect at least
+      # 3 Y/W calls in a heterogametic individual, even at min_male_y_ratio (so
+      # that it has none by chance with probability exp(-3) = 5% at most)
       is_hom <- has_a & !is_het & !is.na(y_auto_ratio[p_idx]) &
         (y_auto_ratio[p_idx] <= max_female_y_ratio) &
-        ((n_y_loci * auto_call_rate[p_idx]) >= 1)
+        ((n_y_loci * auto_call_rate[p_idx] * min_male_y_ratio) >= 3)
+      p_sex[is_het] <- heterogametic
+      p_sex[is_hom] <- homogametic
+      no_data[p_idx] <- p_no_data
+      genetic_sex[p_idx] <- p_sex
+    } else if (has_x_loci) {
+      # without autosomes, X/Z gives the coverage: the heterogametic sex has a
+      # single copy of both X/Z and Y/W, so its two call rates are similar
+      p_no_data <- (n_x_called[p_idx] == 0L) & (n_y_called[p_idx] == 0L)
+      p_sex <- rep(NA_integer_, length(p_idx))
+      x_call_rate <- n_x_called[p_idx] / n_x_loci
+      y_x_ratio <- y_call_rate[p_idx] / x_call_rate
+      has_x_call <- x_call_rate > 0
+      is_het <- (has_x_call & (y_x_ratio >= min_male_y_ratio)) |
+        (!has_x_call & (y_call_rate[p_idx] >= min_male_y_rate))
+      is_hom <- has_x_call & !is_het & (y_x_ratio <= max_female_y_ratio) &
+        ((n_y_loci * x_call_rate * min_male_y_ratio) >= 3)
       p_sex[is_het] <- heterogametic
       p_sex[is_hom] <- homogametic
       no_data[p_idx] <- p_no_data
       genetic_sex[p_idx] <- p_sex
     } else {
-      p_no_data <- if (has_x_loci) {
-        (n_x_called[p_idx] == 0L) & (n_y_called[p_idx] == 0L)
-      } else {
-        rep(FALSE, length(p_idx))
-      }
+      # Y/W loci only: nothing tells low coverage from the homogametic sex
+      p_no_data <- rep(FALSE, length(p_idx))
       p_sex <- rep(NA_integer_, length(p_idx))
       p_sex[y_call_rate[p_idx] >= min_male_y_rate] <- heterogametic
       p_sex[!p_no_data & is.na(p_sex) &

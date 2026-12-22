@@ -55,10 +55,12 @@ when Y/W loci are present.}
 (0.5 by default) used for \code{coherence} and \code{ycount = "auto"}.}
 
 \item{max_female_y_ratio}{the largest Y/W-to-autosome call-rate ratio of a
-homogametic pseudohaploid individual (0.05 by default).}
+homogametic pseudohaploid individual (0.05 by default; Y/W-to-X/Z if
+there are no autosomal loci).}
 
 \item{min_male_y_ratio}{the smallest Y/W-to-autosome call-rate ratio of a
-heterogametic pseudohaploid individual (0.3 by default).}
+heterogametic pseudohaploid individual (0.3 by default; Y/W-to-X/Z if
+there are no autosomal loci).}
 
 \item{max_incoherent_rate}{maximum allowed rate of incoherent genotypes on
 X/Z (heterozygote rate in the heterogametic sex) or Y/W (call rate in
@@ -180,9 +182,15 @@ allele frequencies in mixed datasets). When Y/W loci are present,
 pseudohaploid sex is inferred from the Y/W-to-autosome call-rate ratio
 (\code{y_auto_ratio = y_call_rate / auto_call_rate}) whenever autosomal loci are
 present — accounting for low sequencing coverage where haploid Y/W call
-rate scales linearly with autosomal call rate (\code{y_auto_ratio >= min_male_y_ratio} for the heterogametic sex, and \code{y_auto_ratio <= max_female_y_ratio} with at least one expected Y/W call for the
-homogametic sex) — or from \code{y_call_rate} when no autosomal loci are
-present. Both pure-pseudohaploid and mixed diploid + pseudohaploid
+rate scales linearly with autosomal call rate (\code{y_auto_ratio >= min_male_y_ratio} for the heterogametic sex, and \code{y_auto_ratio <= max_female_y_ratio} with at least 3 Y/W calls expected in the
+heterogametic sex, even at \code{min_male_y_ratio}, for the homogametic sex:
+with the default ratio, the number of Y/W loci times the autosomal call
+rate should be at least 10, so that with fewer than 10 Y/W loci no
+individual is assigned to the homogametic sex).
+Without autosomal loci, the call rate of X/Z is used in the same way (it
+is similar to that of Y/W in the heterogametic sex) or, with Y/W loci
+only, \code{y_call_rate}, which can not tell low coverage from the homogametic
+sex. Both pure-pseudohaploid and mixed diploid + pseudohaploid
 datasets are supported; in mixed datasets, diploid individuals continue to
 use X/Z \code{F} (and Y/W according to \code{ycount}) while pseudohaploid
 individuals use Y/W call-rate ratios.

@@ -48,10 +48,12 @@ default).}
 (0.5 by default).}
 
 \item{max_female_y_ratio}{the largest Y/W-to-autosome call-rate ratio of a
-homogametic pseudohaploid individual (0.05 by default).}
+homogametic pseudohaploid individual (0.05 by default; Y/W-to-X/Z if
+there are no autosomal loci).}
 
 \item{min_male_y_ratio}{the smallest Y/W-to-autosome call-rate ratio of a
-heterogametic pseudohaploid individual (0.3 by default).}
+heterogametic pseudohaploid individual (0.3 by default; Y/W-to-X/Z if
+there are no autosomal loci).}
 
 \item{max_incoherent_rate}{maximum allowed rate of incoherent genotypes on
 X/Z or Y/W (0.05 by default); also forwarded to \code{\link[=gt_fix_sex_genotypes]{gt_fix_sex_genotypes()}}
