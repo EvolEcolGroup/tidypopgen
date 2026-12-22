@@ -584,3 +584,95 @@ test_that("SFS (1D, preview, pairwise, nwise, bootstrap) work on X, Y, MT", {
     "no eligible allele copies"
   )
 })
+
+test_that("a declared PAR is never pooled with X loci", {
+  # 20 PAR loci at the start of X, then 40 X loci; 10 autosomal loci
+  set.seed(1)
+  n <- 30L
+  male <- rep(c(TRUE, FALSE), n / 2)
+  x <- matrix(stats::rbinom(n * 40, 2, 0.4), n)
+  x[male, ] <- 2L * stats::rbinom(sum(male) * 40, 1, 0.4)
+  mat <- cbind(matrix(stats::rbinom(n * 30, 2, 0.4), n), x)
+  gt <- suppressMessages(gen_tibble(
+    mat,
+    loci = tibble::tibble(
+      name = paste0("l", 1:70), chromosome = rep(c("1", "X"), c(10, 60)),
+      position = c(1:10, 1:60) * 100L, genetic_dist = 0,
+      allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = tibble::tibble(
+      id = paste0("i", seq_len(n)), sex = ifelse(male, "male", "female"),
+      population = rep(c("a", "b", "c"), each = 10)
+    ),
+    backingfile = tempfile("par_x_"), quiet = TRUE
+  )) %>%
+    gt_set_chromosome_types(
+      par = data.frame(chromosome = "X", start = 1, end = 2000)
+    ) %>%
+    dplyr::group_by(population)
+  chr_x <- gt %>% select_loci_if(loci_chromosomes(genotypes) == "X")
+  # chromosome X with its PAR: an error, rather than the PAR only
+  expect_error(pairwise_pop_fst(chr_x, method = "Hudson"), "\\(X, PAR\\)")
+  expect_error(pop_tajimas_d(chr_x), "\\(X, PAR\\)")
+  # windows: the PAR has its own, and those of X are as without the PAR
+  only_x <- gt %>%
+    select_loci_if(loci_chromosome_types(genotypes) == "X")
+  for (fun in list(
+    function(x, ...) windows_pairwise_pop_fst(x, ...),
+    function(x, ...) windows_pop_tajimas_d(x, type = "tidy", ...)
+  )) {
+    win <- fun(gt, window_size = 15, step_size = 15, sex_chromosomes = TRUE)
+    expect_setequal(win$chromosome, c("1", "PAR1", "X"))
+    expect_equal(
+      as.data.frame(win[win$chromosome == "X", ]),
+      as.data.frame(fun(only_x, window_size = 15, step_size = 15)),
+      ignore_attr = TRUE
+    )
+  }
+})
+
+test_that("windows name each PAR after its region", {
+  # 10 loci in each PAR of the human build b38, 20 X and 10 Y loci
+  set.seed(2)
+  n <- 30L
+  male <- rep(c(TRUE, FALSE), n / 2)
+  hap <- function(m) {
+    2L * matrix(stats::rbinom(n * m, 1, 0.4), n)
+  }
+  x <- matrix(stats::rbinom(n * 20, 2, 0.4), n)
+  x[male, ] <- hap(20)[male, ]
+  y <- hap(10)
+  y[!male, ] <- NA
+  mat <- cbind(
+    matrix(stats::rbinom(n * 10, 2, 0.4), n), x,
+    matrix(stats::rbinom(n * 10, 2, 0.4), n), y
+  )
+  gt <- suppressMessages(gen_tibble(
+    mat,
+    loci = tibble::tibble(
+      name = paste0("l", 1:50), chromosome = rep(c("X", "Y"), c(40, 10)),
+      position = as.integer(
+        c(1:10 * 1e5, 1:20 * 5e6, 155800000 + 1:10 * 1e3, 1:10 * 1e5)
+      ),
+      genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = tibble::tibble(
+      id = paste0("i", seq_len(n)), sex = ifelse(male, "male", "female"),
+      population = rep(c("a", "b", "c"), each = 10)
+    ),
+    backingfile = tempfile("par_names_"), quiet = TRUE
+  )) %>%
+    gt_set_chromosome_types(par = "b38") %>%
+    dplyr::group_by(population)
+  chromosomes <- function(loci) {
+    win <- windows_nwise_pop_pbs(gt %>% select_loci(all_of(loci)),
+      window_size = 20, step_size = 20, sex_chromosomes = TRUE
+    )
+    win$chromosome
+  }
+  expect_identical(chromosomes(1:50), c("PAR1", "X", "PAR2", "Y"))
+  # PAR2 keeps its name without PAR1
+  expect_identical(chromosomes(11:50), c("X", "PAR2", "Y"))
+  # and the two PARs are not pooled without X loci
+  expect_identical(chromosomes(c(1:10, 31:50)), c("PAR1", "PAR2", "Y"))
+})

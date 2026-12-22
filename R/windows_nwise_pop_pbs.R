@@ -31,7 +31,8 @@
 #' @param sex_chromosomes logical, whether to include sex chromosomes (X, Y, Z,
 #'   W) and MT alongside autosomes in the scan (only supported with
 #'   `fst_method = "Hudson"`). Default is `FALSE` (see
-#'   [windows_pairwise_pop_fst()]).
+#'   [windows_pairwise_pop_fst()], also for the names of the pseudo-autosomal
+#'   regions in the output).
 #' @returns either a data frame with the following columns:
 #' - `chromosome`: the chromosome for the window
 #' - `start`: the starting locus of the window
