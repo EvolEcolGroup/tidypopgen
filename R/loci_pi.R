@@ -124,6 +124,10 @@ loci_pi.tbl_df <- function(
   if (.col != "genotypes") {
     stop("loci_pi only works with the genotypes column")
   }
+  if (!inherits(.x$genotypes, "vctrs_bigSNP")) {
+    # genotypes of another package: hand the column over to its method
+    return(loci_pi(.x$genotypes, n_cores = n_cores, block_size = block_size))
+  }
   loci_pi_vec(
     .x$genotypes,
     n_cores = n_cores, block_size = block_size, tbl = .x

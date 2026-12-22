@@ -340,3 +340,24 @@ test_that("indiv_* generics hand grouped tibbles of other packages over", {
   expect_equal(indiv_missingness(grouped_ext), c(0.1, 0.2, 0.3))
   expect_equal(indiv_ploidy(grouped_ext), c(0.1, 0.2, 0.3))
 })
+
+test_that("loci statistics hand the genotypes of other packages over", {
+  registerS3method(
+    "genotypes_tbl_class", "ext_genotypes",
+    function(genotypes, ...) "ext_tbl",
+    envir = asNamespace("tidypopgen")
+  )
+  ext_tbl <- tibble(
+    id = c("a", "b", "c"),
+    genotypes = structure(1:3, class = "ext_genotypes")
+  )
+  class(ext_tbl) <- c("ext_tbl", class(ext_tbl))
+  for (generic in c("loci_hwe", "loci_pi")) {
+    registerS3method(
+      generic, "ext_genotypes",
+      function(.x, ...) "handed over",
+      envir = asNamespace("tidypopgen")
+    )
+    expect_identical(do.call(generic, list(ext_tbl)), "handed over")
+  }
+})

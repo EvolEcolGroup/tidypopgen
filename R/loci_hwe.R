@@ -12,9 +12,12 @@
 #' (females on X, males on Z) with haploid allele counts from heterogametic
 #' individuals (males on X, females on Z, treating any heterozygous haploid
 #' call as missing). Individuals with unknown `sex` are excluded on X/Z (with
-#' a message), and groups with no eligible individuals return `NA`. On haploid
+#' a message), and groups without homogametic genotypes (which have no
+#' heterozygotes to test) return `NA`. On haploid
 #' non-recombining chromosomes (Y, W and MT), HWE is not defined and `NA` is
-#' returned. The X-chromosome test is equivalent to PLINK 2's `.hardy.x` test.
+#' returned. The X-chromosome test is equivalent to PLINK 2's `.hardy.x` test
+#' (except that PLINK 2 gives a p-value of 1, or a mid-p value of 0.5, to loci
+#' without homogametic genotypes).
 #'
 #' @references Wigginton JE, Cutler DJ, Abecasis GR (2005) A note on exact
 #'   tests of Hardy-Weinberg equilibrium. American Journal of Human Genetics
@@ -97,6 +100,13 @@ loci_hwe.tbl_df <- function(
   # confirm that .col is "genotypes"
   if (.col != "genotypes") {
     stop("loci_hwe only works with the genotypes column")
+  }
+  if (!inherits(.x$genotypes, "vctrs_bigSNP")) {
+    # genotypes of another package: hand the column over to its method
+    return(loci_hwe(
+      .x$genotypes,
+      mid_p = mid_p, n_cores = n_cores, block_size = block_size, ...
+    ))
   }
   loci_hwe_vec(
     .x$genotypes,
