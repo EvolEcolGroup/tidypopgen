@@ -150,7 +150,8 @@ autosomes are present, leaving out X, Y, Z, W and MT with a message (see
 \code{\link[=gt_chromosome_types]{gt_chromosome_types()}}). When \code{sex_chromosomes = TRUE} (or when \code{.x}
 contains only X or Z loci), runs on X/Z chromosomes are searched for
 homogametic individuals only (females on X, males on Z), while
-heterogametic and unknown-sex individuals are skipped on X/Z and haploid
+heterogametic and unknown-sex individuals are skipped on X/Z (except on
+its pseudo-autosomal regions, which are diploid in everyone) and haploid
 chromosomes (Y, W, MT) are always left out; \code{\link[=gt_roh_froh]{gt_roh_froh()}} and
 \code{\link[=gt_roh_loci]{gt_roh_loci()}} automatically adjust their per-individual genome lengths
 and eligible individual counts accordingly. PLINK has no runs of

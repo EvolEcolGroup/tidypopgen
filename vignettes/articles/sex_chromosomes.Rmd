@@ -261,7 +261,8 @@ excluded on Y/W. Passing `loci_ld_prune(genotypes, ...)` inside
 `windows_indiv_roh()` defaults to autosomes and PAR (`sex_chromosomes = FALSE`);
 setting `sex_chromosomes = TRUE` (or passing a pure X/Z subset) searches X/Z
 chromosomes in homogametic individuals only while skipping heterogametic and
-unknown-sex individuals on X/Z and dropping haploid Y/W/MT loci. `gt_roh_froh()`,
+unknown-sex individuals on X/Z (except on its pseudo-autosomal regions, which
+are searched in everyone) and dropping haploid Y/W/MT loci. `gt_roh_froh()`,
 `gt_roh_loci()` and `gt_roh_islands()` automatically adjust their denominators
 for the eligible individuals on X/Z.
 

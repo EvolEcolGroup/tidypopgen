@@ -76,7 +76,8 @@
 #'   [gt_chromosome_types()]). When `sex_chromosomes = TRUE` (or when `.x`
 #'   contains only X or Z loci), runs on X/Z chromosomes are searched for
 #'   homogametic individuals only (females on X, males on Z), while
-#'   heterogametic and unknown-sex individuals are skipped on X/Z and haploid
+#'   heterogametic and unknown-sex individuals are skipped on X/Z (except on
+#'   its pseudo-autosomal regions, which are diploid in everyone) and haploid
 #'   chromosomes (Y, W, MT) are always left out; [gt_roh_froh()] and
 #'   [gt_roh_loci()] automatically adjust their per-individual genome lengths
 #'   and eligible individual counts accordingly. PLINK has no runs of
@@ -287,16 +288,17 @@ windows_indiv_roh.gen_tbl <- function(
     xz_idx <- which(chromosome_groups$codes %in% xz_codes)
     xz_eligible <- xz_chrom_info$xz_eligible
     hom_idx <- which(xz_eligible)
-    all_rows <- .gt_fbm_rows(.x)
-    all_cols <- .gt_fbm_cols(.x)
-    run_parts <- list()
-    if (length(auto_idx) > 0L) {
-      r_auto <- roh_sliding_cpp(
+    # the runs of some individuals (rows) on some loci, as indices of .x
+    scan_runs <- function(rows, cols) {
+      if (length(rows) == 0L || length(cols) == 0L) {
+        return(NULL)
+      }
+      r <- roh_sliding_cpp(
         BM = .gt_get_fbm(.x),
-        rowInd = all_rows,
-        colInd = all_cols[auto_idx],
-        chrom = chromosome_groups$codes[auto_idx],
-        position = loci$position[auto_idx],
+        rowInd = .gt_fbm_rows(.x)[rows],
+        colInd = .gt_fbm_cols(.x)[cols],
+        chrom = chromosome_groups$codes[cols],
+        position = loci$position[cols],
         window_size = as.integer(window_snp),
         max_het_window = as.integer(min(window_het, .Machine$integer.max)),
         max_miss_window = as.integer(min(window_missing, .Machine$integer.max)),
@@ -310,45 +312,33 @@ windows_indiv_roh.gen_tbl <- function(
         ncores = n_cores,
         block_size = 10000L
       )
-      r_auto$start <- auto_idx[r_auto$start]
-      r_auto$end <- auto_idx[r_auto$end]
-      run_parts[[length(run_parts) + 1L]] <- r_auto
+      r$indiv <- rows[r$indiv]
+      r$start <- cols[r$start]
+      r$end <- cols[r$end]
+      r
     }
-    if (length(xz_idx) > 0L && length(hom_idx) > 0L) {
-      r_xz <- roh_sliding_cpp(
-        BM = .gt_get_fbm(.x),
-        rowInd = all_rows[hom_idx],
-        colInd = all_cols[xz_idx],
-        chrom = chromosome_groups$codes[xz_idx],
-        position = loci$position[xz_idx],
-        window_size = as.integer(window_snp),
-        max_het_window = as.integer(min(window_het, .Machine$integer.max)),
-        max_miss_window = as.integer(min(window_missing, .Machine$integer.max)),
-        threshold = window_threshold,
-        max_gap = floor(max_gap_kb * 1000 + plink_epsilon),
-        min_snp = min_snp,
-        min_bases = floor(min_kb * 1000 + plink_epsilon),
-        max_bases_per_snp = max_kb_per_snp * 1000 + plink_epsilon,
-        max_het = max_het,
-        old_lengths = isTRUE(subtract_1_from_lengths),
-        ncores = n_cores,
-        block_size = 10000L
+    # PAR loci stored on X/Z are diploid in everyone, so they are also searched
+    # in the individuals that are skipped on X/Z
+    par_idx <- xz_idx[!xz_chrom_info$is_xz_locus[xz_idx]]
+    run_parts <- Filter(Negate(is.null), list(
+      scan_runs(seq_along(xz_eligible), auto_idx),
+      scan_runs(hom_idx, xz_idx),
+      scan_runs(which(!xz_eligible), par_idx)
+    ))
+    xz_par_length <- vapply(xz_codes, function(code) {
+      roh_par_length(
+        loci$position[chromosome_groups$codes == code],
+        !xz_chrom_info$is_xz_locus[chromosome_groups$codes == code]
       )
-      r_xz$indiv <- hom_idx[r_xz$indiv]
-      r_xz$start <- xz_idx[r_xz$start]
-      r_xz$end <- xz_idx[r_xz$end]
-      run_parts[[length(run_parts) + 1L]] <- r_xz
-    }
+    }, numeric(1))
     runs <- if (length(run_parts) == 0L) {
       list(
         indiv = integer(0), chrom = integer(0), start = integer(0),
         end = integer(0), n_snp = integer(0), n_het = integer(0),
         n_miss = integer(0)
       )
-    } else if (length(run_parts) == 1L) {
-      run_parts[[1L]]
     } else {
-      Map(c, run_parts[[1L]], run_parts[[2L]])
+      do.call(Map, c(list(f = c), run_parts))
     }
     xz_chromosomes <- if (int_chromosomes) {
       as.character(if (is.null(chromosome_groups$values)) {
@@ -422,8 +412,22 @@ windows_indiv_roh.gen_tbl <- function(
   if (!is.null(xz_chromosomes)) {
     attr(out, "xz_chromosomes") <- xz_chromosomes
     attr(out, "xz_eligible") <- xz_eligible
+    attr(out, "xz_loci") <- xz_chrom_info$is_xz_locus
+    attr(out, "xz_par_length") <- xz_par_length
   }
   out
+}
+
+# The length (bp) covered by the PAR loci of an X/Z chromosome, given the
+# (sorted) positions of its loci and which of them are PAR: the largest
+# position of a region at the start of the chromosome (as for the length of a
+# chromosome), and the distance between its first and last loci for the others.
+roh_par_length <- function(position, is_par) {
+  region <- vctrs::vec_unrep(is_par)
+  last <- cumsum(region$times)
+  first <- last - region$times + 1L
+  first_position <- ifelse(first == 1L, 1, position[first])
+  sum((position[last] - first_position + 1)[region$key])
 }
 
 # Select loci and homogametic X/Z eligibility for windows_indiv_roh().
@@ -438,7 +442,8 @@ roh_select_loci <- function(.x, sex_chromosomes) {
   present <- tabulate(locus_types, nbins = length(chromosome_type_levels)) > 0L
   has_auto <- present[1L] || present[6L]
   has_xz <- present[2L] || present[4L]
-  if (!sex_chromosomes && has_auto) {
+  # (without autosomes, X/Z loci are used even if a PAR is declared)
+  if (!sex_chromosomes && present[1L]) {
     return(list(
       x = .gt_autosomes_only(.x, loci_cols = loci_cols),
       xz_info = NULL

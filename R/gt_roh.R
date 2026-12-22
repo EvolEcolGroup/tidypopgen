@@ -12,8 +12,9 @@
 #' the reference genome, or the length covered by the loci). When `roh`
 #' includes X or Z chromosomes (from `windows_indiv_roh(sex_chromosomes = TRUE)`
 #' or a pure X/Z subset), `gt_roh_froh()` uses sex-specific genome lengths
-#' (including X/Z only for homogametic individuals) and reports `NA` on X/Z
-#' chromosomes for heterogametic and unknown-sex individuals.
+#' (including X/Z only for homogametic individuals, and only its
+#' pseudo-autosomal regions, if any, for the others) and reports `NA` on X/Z
+#' chromosomes without them for heterogametic and unknown-sex individuals.
 #'
 #' @param roh an `indiv_roh` object, as returned by [windows_indiv_roh()]
 #' @param min_length_mb the smallest length of the runs to use, in Mb (default
@@ -54,13 +55,17 @@ gt_roh_froh <- function(roh, min_length_mb = 0,
   xz_chroms <- attr(roh, "xz_chromosomes")
   xz_eligible <- attr(roh, "xz_eligible")
   has_xz <- !is.null(xz_chroms) && !is.null(xz_eligible)
+  # the PAR loci of X/Z, the only ones searched in the other individuals
+  xz_par_length <- attr(roh, "xz_par_length")
   if (by == "genome") {
     if (is.null(genome_length)) {
       if (has_xz) {
         is_xz_chr <- as.character(chromosome_length$chromosome) %in% xz_chroms
         len_auto <- sum(as.numeric(chromosome_length$length_bp[!is_xz_chr]))
         len_all <- sum(as.numeric(chromosome_length$length_bp))
-        genome_length <- ifelse(xz_eligible, len_all, len_auto)
+        genome_length <- ifelse(xz_eligible, len_all,
+          len_auto + sum(xz_par_length)
+        )
       } else {
         genome_length <- sum(as.numeric(chromosome_length$length_bp))
       }
@@ -107,14 +112,16 @@ gt_roh_froh <- function(roh, min_length_mb = 0,
       out <- individuals[rows, ]
       out$chromosome <- rep(chromosomes, each = nrow(individuals))
       out$length_bp <- as.numeric(total)
-      out$froh <- out$length_bp /
-        rep(as.numeric(chromosome_length$length_bp), each = nrow(individuals))
+      length_searched <- rep(as.numeric(chromosome_length$length_bp),
+        each = nrow(individuals)
+      )
       if (has_xz) {
-        inelig <- (as.character(out$chromosome) %in% xz_chroms) &
-          !xz_eligible[rows]
-        out$length_bp[inelig] <- NA_real_
-        out$froh[inelig] <- NA_real_
+        xz_row <- match(as.character(out$chromosome), xz_chroms)
+        inelig <- !is.na(xz_row) & !xz_eligible[rows]
+        length_searched[inelig] <- xz_par_length[xz_row[inelig]]
+        out$length_bp[length_searched == 0] <- NA_real_
       }
+      out$froh <- out$length_bp / length_searched
       out <- out[order(match(out$id, individuals$id)), ]
     }
     if (length(min_length_mb) > 1) {
@@ -192,11 +199,7 @@ gt_roh_loci <- function(roh, loci, by_group = TRUE) {
   xz_chroms <- attr(roh, "xz_chromosomes")
   xz_eligible <- attr(roh, "xz_eligible")
   has_xz <- !is.null(xz_chroms) && !is.null(xz_eligible)
-  is_xz_locus <- if (has_xz) {
-    as.character(loci$chromosome) %in% xz_chroms
-  } else {
-    NULL
-  }
+  is_xz_locus <- attr(roh, "xz_loci")
   res <- lapply(seq_len(n_groups), function(g) {
     in_group <- run_group == g
     # each run adds 1 from its first locus to its last (a difference

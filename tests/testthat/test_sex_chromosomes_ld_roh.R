@@ -430,3 +430,43 @@ test_that("LD between unlinked X loci does not depend on the counted allele", {
     )
   }
 })
+
+test_that("runs of homozygosity in the PAR of X are found in both sexes", {
+  # 100 autosomal loci (all het), then on X 100 PAR and 200 non-PAR loci (all
+  # homozygous), every 50 kb
+  n_loci <- c(100L, 300L)
+  mat <- matrix(0L, 4, 400)
+  mat[, 1:100] <- 1L
+  gt <- suppressMessages(gen_tibble(
+    mat,
+    loci = tibble::tibble(
+      name = paste0("l", 1:400), chromosome = rep(c("1", "X"), n_loci),
+      position = c(1:100, 1:300) * 50000L, genetic_dist = 0,
+      allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = tibble::tibble(
+      id = c("f1", "f2", "m1", "m2"), population = "p",
+      sex = rep(c("female", "male"), each = 2)
+    ),
+    backingfile = tempfile("roh_par_"), quiet = TRUE
+  )) %>%
+    gt_set_chromosome_types(
+      par = data.frame(chromosome = "X", start = 1, end = 5e6)
+    )
+  roh <- windows_indiv_roh(gt, sex_chromosomes = TRUE)
+  expect_identical(roh$id, c("f1", "f2", "m1", "m2"))
+  expect_equal(roh$end, c(15e6, 15e6, 5e6, 5e6))
+  # all of X in females, all of its PAR in males
+  froh <- gt_roh_froh(roh, by = "chromosome")
+  expect_equal(froh$froh[froh$chromosome == "X"], rep(1, 4), tolerance = 0.02)
+  froh <- gt_roh_froh(roh)$froh
+  expect_equal(froh, c(15, 15, 5, 5) / c(20, 20, 10, 10), tolerance = 0.02)
+  # everyone counts on the PAR, only females on the rest of X
+  roh_loci <- gt_roh_loci(roh, show_loci(gt))
+  expect_equal(roh_loci$n_indiv, rep(c(4, 2), c(200, 200)))
+  # chromosome X on its own is not reduced to its PAR
+  roh_x <- windows_indiv_roh(
+    gt %>% select_loci_if(loci_chromosomes(genotypes) == "X")
+  )
+  expect_equal(roh_x$end, roh$end)
+})
