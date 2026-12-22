@@ -397,16 +397,17 @@ test_that("Tajima's D (global, windowed, jackknife) works on X, Y, MT and ZW", {
     expect_equal(td_g, td_ora_g, tolerance = 1e-12)
 
     # Jackknife estimate matches pop_tajimas_d()
-    jk_u <- suppressMessages(
+    # (with a warning on Y and MT, which do not recombine)
+    jk_u <- suppressWarnings(suppressMessages(
       jackknife_pop_tajimas_d(gt_sub, block_size = 2, size_unit = "snp")
-    )
+    ))
     expect_equal(jk_u$estimate, td_u, tolerance = 1e-12)
-    jk_g <- suppressMessages(
+    jk_g <- suppressWarnings(suppressMessages(
       jackknife_pop_tajimas_d(
         gt_sub_grp,
         type = "tidy", block_size = 2, size_unit = "snp"
       )
-    )
+    ))
     expect_equal(jk_g$estimate, unlist(td_g), tolerance = 1e-12)
   }
 
@@ -675,4 +676,25 @@ test_that("windows name each PAR after its region", {
   expect_identical(chromosomes(11:50), c("X", "PAR2", "Y"))
   # and the two PARs are not pooled without X loci
   expect_identical(chromosomes(c(1:10, 31:50)), c("PAR1", "PAR2", "Y"))
+})
+
+test_that("jackknife and bootstrap warn on chromosomes without recombination", {
+  gt <- make_popstats_sex_gt("XY") %>% dplyr::group_by(population)
+  x <- gt %>% select_loci_if(loci_chromosome_types(genotypes) == "X")
+  mt <- gt %>% select_loci_if(loci_chromosome_types(genotypes) == "MT")
+  expect_warning(
+    jackknife_pairwise_pop_fst(mt, block_size = 2, size_unit = "snp"),
+    "do not recombine"
+  )
+  expect_warning(
+    jackknife_pop_tajimas_d(mt, block_size = 2, size_unit = "snp"),
+    "do not recombine"
+  )
+  expect_warning(
+    bootstrap_pop_sfs(mt, n_bootstrap = 2, block_size = 2, size_unit = "snp"),
+    "do not recombine"
+  )
+  expect_no_warning(suppressMessages(
+    jackknife_pairwise_pop_fst(x, block_size = 2, size_unit = "snp")
+  ))
 })

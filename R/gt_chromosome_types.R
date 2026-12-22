@@ -1240,6 +1240,20 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
   loci_table
 }
 
+# Warn that blocks of loci are not independent on chromosomes that do not
+# recombine (Y, W and MT), where all the loci share a single genealogy.
+.warn_nonrecombining_blocks <- function(plan) {
+  if (!is.null(plan) && any(plan$locus_class >= 2L)) {
+    warning(
+      "Y, W and MT do not recombine, so blocks of their loci are not ",
+      "independent: the standard errors (or the spread of the bootstrap ",
+      "replicates) are underestimated",
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
+}
+
 # Reject diploid-only Fst methods (Nei87, WC84) when computing on sex
 # chromosomes or MT.
 .check_fst_sex_method <- function(plan, method) {

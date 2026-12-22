@@ -20,7 +20,8 @@
   `windows_pairwise_pop_fst()`, `windows_nwise_pop_pbs()` and
   `windows_pop_tajimas_d()` gain `sex_chromosomes = TRUE` to scan all
   chromosomes in one call (the pseudo-autosomal regions declared on X or Z have
-  windows of their own, on `PAR1`, `PAR2`, ...)
+  windows of their own, on `PAR1`, `PAR2`, ...); the `jackknife_*()` and
+  `bootstrap_*()` functions warn on Y, W and MT, whose loci do not recombine
 * `loci_hwe()` now uses the Graffelman & Weir (2016) exact test on X and Z
   chromosomes (excluding unknown sex, with a message) and returns `NA` on
   haploid Y, W and MT loci, and on X and Z in groups without homogametic
