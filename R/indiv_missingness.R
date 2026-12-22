@@ -81,6 +81,13 @@ indiv_missingness.tbl_df <- function(
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   stopifnot_has_genotypes(.x)
+  if (!inherits(.x$genotypes, "vctrs_bigSNP")) {
+    # genotypes of another package: hand the column over to its method
+    return(indiv_missingness(
+      .x$genotypes,
+      as_counts = as_counts, block_size = block_size, n_cores = n_cores, ...
+    ))
+  }
   check_sex_chromosomes_arg(sex_chromosomes)
   if (!sex_chromosomes) {
     # only the autosomal loci (and pseudo-autosomal regions) are used

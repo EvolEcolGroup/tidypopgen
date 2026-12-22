@@ -98,6 +98,13 @@ loci_hwe.tbl_df <- function(
   if (.col != "genotypes") {
     stop("loci_hwe only works with the genotypes column")
   }
+  if (!inherits(.x$genotypes, "vctrs_bigSNP")) {
+    # genotypes of another package: hand the column over to its method
+    return(loci_hwe(
+      .x$genotypes,
+      mid_p = mid_p, n_cores = n_cores, block_size = block_size, ...
+    ))
+  }
   loci_hwe_vec(
     .x$genotypes,
     mid_p = mid_p, n_cores = n_cores,
