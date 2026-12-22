@@ -38,7 +38,9 @@
 #'   Blocks should be larger than the extent of linkage disequilibrium, or
 #'   the standard error will be underestimated. On a subset containing a single
 #'   non-autosomal class (X, Z, Y, W or MT), allele counts and sample sizes use
-#'   sex-specific / haploid ploidy (see [pop_tajimas_d()]).
+#'   sex-specific / haploid ploidy (see [pop_tajimas_d()]). Y, W and MT do not
+#'   recombine, so no block size makes their blocks independent: the estimate
+#'   is right, but its standard error is underestimated (with a warning).
 #'
 #' @references Busing FMTA, Meijer E, Van Der Leeden R (1999) Delete-m
 #'   jackknife for unequal m. Statistics and Computing 9:3-8.
@@ -122,6 +124,7 @@ jackknife_pop_tajimas_d.gen_tbl <- function(
   # autosomal fast path, or sex-aware Tajima's D on a pure X/Z/Y/W/MT subset
   sel <- .gt_allele_count_loci(.x, loci_cols = .block_autosome_cols(size_unit))
   .x <- sel$x
+  .warn_nonrecombining_blocks(sel$plan)
 
   # assign each locus to a block
   block_id <- .jackknife_block_ids(

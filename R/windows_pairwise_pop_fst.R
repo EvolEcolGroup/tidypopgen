@@ -30,6 +30,10 @@
 #'   loci when autosomes are present (a dataset containing only a single
 #'   non-autosomal class such as X, Y, Z, W or MT is always computed with
 #'   sex-aware ploidy; see [pairwise_pop_fst()] and [gt_chromosome_types()]).
+#'   If `TRUE`, loci in the pseudo-autosomal regions declared on X or Z (see
+#'   `par` in [gt_set_chromosome_types()]) have windows of their own, on
+#'   chromosomes named `PAR1`, `PAR2`, ... (in the order of the regions in
+#'   `par`), so that they are not pooled with the other loci of X or Z.
 #' @returns either a data frame with the following columns:
 #' - `chromosome`: the chromosome for the window
 #' - `start`: the starting locus of the window
@@ -109,7 +113,7 @@ windows_pairwise_pop_fst.gen_tbl <- function(
   pairwise_combn <- utils::combn(groups$n, 2)
 
   # define the windows, and find the windows that include each locus
-  loci_table <- show_loci(.x)
+  loci_table <- .split_par_chromosomes(show_loci(.x), .x$genotypes, plan)
   .check_window_args(
     loci_table,
     n_values = nrow(loci_table),

@@ -24,7 +24,7 @@
 * `indiv_sex_check()` and `gt_assign_sex()` now support pseudohaploid (aDNA)
   and mixed diploid + pseudohaploid datasets using Y/W-to-autosome call-rate
   ratios (`auto_call_rate`, `y_auto_ratio`, `max_female_y_ratio`,
-  `min_male_y_ratio`) or Y/W call rates when autosomes are absent
+  `min_male_y_ratio`), or Y/W-to-X/Z ratios when autosomes are absent
 * allele-count population statistics — `pairwise_pop_fst()` and
   `nwise_pop_pbs()` (with Hudson Fst), `pop_tajimas_d()`, `pop_sfs()`,
   `pop_sfs_preview()`, `pairwise_pop_sfs()`, `nwise_pop_sfs()`, and their
@@ -32,10 +32,13 @@
   Y, W and MT subsets using sex-specific / haploid ploidy, and
   `windows_pairwise_pop_fst()`, `windows_nwise_pop_pbs()` and
   `windows_pop_tajimas_d()` gain `sex_chromosomes = TRUE` to scan all
-  chromosomes in one call
+  chromosomes in one call (the pseudo-autosomal regions declared on X or Z have
+  windows of their own, on `PAR1`, `PAR2`, ...); the `jackknife_*()` and
+  `bootstrap_*()` functions warn on Y, W and MT, whose loci do not recombine
 * `loci_hwe()` now uses the Graffelman & Weir (2016) exact test on X and Z
   chromosomes (excluding unknown sex, with a message) and returns `NA` on
-  haploid Y, W and MT loci
+  haploid Y, W and MT loci, and on X and Z in groups without homogametic
+  genotypes
 * `qc_report_loci()` now runs in a single sex-aware C++ pass when sex
   chromosomes or mtDNA are present, uses Graffelman & Weir HWE on X/Z, and
   adds `n_het_haploid` per locus

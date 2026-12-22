@@ -86,6 +86,7 @@ jackknife_pairwise_pop_fst.gen_tbl <- function(
   .x <- sel$x
   plan <- sel$plan
   .check_fst_sex_method(plan, method)
+  .warn_nonrecombining_blocks(plan)
 
   # assign each locus to a block
   block_id <- .jackknife_block_ids(

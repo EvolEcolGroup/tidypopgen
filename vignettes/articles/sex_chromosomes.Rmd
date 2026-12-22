@@ -153,9 +153,10 @@ sex_gt <- gt_assign_sex(sex_gt, on_mismatch = "overwrite")
 For pseudohaploid (aDNA) datasets — and mixtures of modern diploid and ancient
 pseudohaploid samples — `indiv_sex_check()` and `gt_assign_sex()` work out of
 the box whenever Y (or W) loci are present: pseudohaploid genotypes are
-homozygous by construction so `f` is `NaN`, and sex is inferred from the
-Y/W-to-autosome call-rate ratio (`y_auto_ratio`, handling low-coverage samples
-cleanly) or from `y_call_rate` when autosomes are absent.
+homozygous by construction so `f` is `NaN`, and sex is inferred from the ratio
+of the Y/W call rate to that of the autosomes (`y_auto_ratio`) or, without
+autosomes, of X/Z. Individuals with too few calls to tell the sexes apart are
+left `NA`.
 
 When a dataset contains sporadic biologically impossible genotypes (such as a
 heterozygous call on male X or mtDNA, or a stray Y call in a female),

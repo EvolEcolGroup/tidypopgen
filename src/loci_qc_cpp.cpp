@@ -145,8 +145,9 @@ List loci_qc_cpp(Environment BM,
  *   Graffelman & Weir SNPHWE_X on X/Z, NA on Y/W/MT), and n_het_haploid
  *   (heterozygous calls in hemizygous individuals: heterogametic X/Z,
  *   heterogametic Y/W, and all MT) in a single pass per chromosome class.
- *   Also returns n_hwe_groups per locus (number of groups with >= 1 eligible
- *   individual tested for HWE) for exact Bonferroni correction in grouped QC.
+ *   Also returns n_hwe_groups per locus (number of groups with a HWE p-value,
+ *   i.e. without the NAs of X/Z in groups with no homogametic genotypes) for
+ *   the Bonferroni correction in grouped QC.
  */
 // [[Rcpp::export]]
 List loci_qc_classes_cpp(Environment BM,
@@ -251,6 +252,7 @@ List loci_qc_classes_cpp(Environment BM,
         double n_alt = 0.0, n_valid = 0.0;
         uint64_t n_miss = 0;
         uint64_t n_hh = 0;
+        int n_tested = 0;
         double min_p = R_PosInf;
 
         for (size_t g = 0; g < n_grp; g++) {
@@ -292,7 +294,11 @@ List loci_qc_classes_cpp(Environment BM,
                          static_cast<int32_t>(f2),
                          static_cast<int32_t>(m0),
                          static_cast<int32_t>(m2), midp);
-            if (gp < min_p) min_p = gp;
+            // (NA on X/Z in groups without homogametic genotypes)
+            if (!ISNAN(gp)) {
+              n_tested++;
+              if (gp < min_p) min_p = gp;
+            }
           }
         }
         double freq = (n_valid > 0.0) ? n_alt / n_valid : NA_REAL;
@@ -301,8 +307,8 @@ List loci_qc_classes_cpp(Environment BM,
         p_miss[j] = static_cast<double>(n_miss) * inv_elig;
         p_hh[j] = static_cast<int>(n_hh);
         if (do_hwe) {
-          p_hwe[j] = min_p;
-          p_ng[j] = tested_groups;
+          p_hwe[j] = (n_tested > 0) ? min_p : NA_REAL;
+          p_ng[j] = n_tested;
         }
       });
   }

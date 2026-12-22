@@ -1155,12 +1155,12 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
 # - When `sex_chromosomes = TRUE` (for chromosome-separated windowed scans),
 #   all chromosomes are kept and a class-partitioned `.sex_class_plan()` is
 #   returned.
-# - When `sex_chromosomes = FALSE` and both autosomal/PAR and non-autosomal
-#   loci are present, loci are restricted to autosomes + PAR via
+# - When `sex_chromosomes = FALSE` and both autosomal and non-autosomal loci
+#   are present, loci are restricted to autosomes + PAR via
 #   `.gt_autosomes_only()` (with its standard message) and `plan = NULL`.
 # - When no autosomal/PAR loci are present and all loci belong to a single
 #   non-autosomal class (X, Z, Y, W or MT), a `.sex_class_plan()` is returned.
-# - When multiple non-autosomal classes are mixed without autosomes and
+# - When multiple classes (PAR included) are mixed without autosomes and
 #   `sex_chromosomes = FALSE`, an informative error is raised so distinct
 #   effective-population-size classes are never silently pooled.
 .gt_allele_count_loci <- function(.x, loci_cols = NULL,
@@ -1192,16 +1192,15 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
     plan <- .sex_class_plan(geno, locus_types, tbl = tbl)
     return(list(x = .x, plan = plan))
   }
-  has_auto <- present[1L] || present[6L]
-  if (has_auto) {
+  if (present[1L]) {
     return(list(
       x = .gt_autosomes_only(.x, loci_cols = loci_cols),
       plan = NULL
     ))
   }
-  non_auto_codes <- which(
-    present & !(seq_along(chromosome_type_levels) %in% c(1L, 6L))
-  )
+  # without autosomes, PAR loci are a class of their own (e.g. chromosome X
+  # with a declared PAR: neither drop its X loci nor pool them with the PAR)
+  non_auto_codes <- which(present)
   if (length(non_auto_codes) == 1L) {
     plan <- .sex_class_plan(geno, locus_types, tbl = tbl)
     return(list(x = .x, plan = plan))
@@ -1213,6 +1212,56 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
     "): select a single chromosome type with select_loci_if() ",
     "(e.g. loci_chromosome_types(genotypes) == 'X')", extra
   )
+}
+
+# Give the PAR loci on a chromosome of type X or Z their own chromosome names
+# (PAR1, PAR2, ... for the first, second, ... region declared in `par`, see
+# gt_set_chromosome_types()), so that no window pools diploid PAR loci with
+# sex-linked loci, or the loci of two regions. Integer chromosomes are then
+# replaced by their names (see gt_lookup_chromosomes()).
+.split_par_chromosomes <- function(loci_table, genotypes, plan) {
+  chr_types <- attr(genotypes, "chr_types")
+  par <- chr_types$par
+  if (is.null(plan) || is.null(par)) {
+    return(loci_table)
+  }
+  par_code <- match("PAR", chromosome_type_levels)
+  loci <- attr(genotypes, "loci")
+  chr <- chromosome_index(genotypes, loci$chromosome)
+  # the PAR loci by position (not those of a chromosome that is all PAR)
+  chr_type <- chromosome_name_type_index(chr$names, chr_types)[chr$index]
+  is_par <- which(loci_type_index(genotypes) == par_code &
+                    chr_type != par_code)
+  if (length(is_par) == 0L) {
+    return(loci_table)
+  }
+  chromosome <- chr$names[chr$index]
+  region <- integer(length(is_par))
+  for (i in seq_len(nrow(par))) {
+    in_region <- loci$position[is_par] >= par$start[i] &
+      loci$position[is_par] <= par$end[i]
+    if (!is.na(par$chromosome[i])) {
+      in_region <- in_region & chromosome[is_par] == par$chromosome[i]
+    }
+    region[in_region & region == 0L] <- i
+  }
+  chromosome[is_par] <- paste0("PAR", region)
+  loci_table$chromosome <- chromosome
+  loci_table
+}
+
+# Warn that blocks of loci are not independent on chromosomes that do not
+# recombine (Y, W and MT), where all the loci share a single genealogy.
+.warn_nonrecombining_blocks <- function(plan) {
+  if (!is.null(plan) && any(plan$locus_class >= 2L)) {
+    warning(
+      "Y, W and MT do not recombine, so blocks of their loci are not ",
+      "independent: the standard errors (or the spread of the bootstrap ",
+      "replicates) are underestimated",
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
 }
 
 # Reject diploid-only Fst methods (Nei87, WC84) when computing on sex

@@ -199,8 +199,34 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
       }
     }
     if (has_non_auto) {
-      # continuous dosages / single-individual fallback: count het haploids
+      # continuous dosages / single-individual fallback: count the
+      # heterozygous calls of hemizygous individuals, in blocks of loci
+      plan <- suppressMessages(
+        .sex_class_plan(.x$genotypes, locus_types, tbl = .x)
+      )
+      # (with dosages, only the hard calls, i.e. bytes 1 and 5 of CODE_DOSAGE:
+      # a dosage of 1.00 is not a heterozygous call, as in maf and missingness)
+      is_het <- code256 %in% 1
+      if (!int_012) {
+        is_het[-c(2, 6)] <- FALSE
+      }
+      het_fbm <- geno_fbm$copy(code = as.numeric(is_het))
+      fbm_rows <- .gt_fbm_rows(.x)
+      fbm_cols <- .gt_fbm_cols(.x)
       qc_stats$n_het_haploid <- integer(count_loci(.x))
+      for (cls in 1:3) {
+        hemi_rows <- which(plan$indiv_mode[, cls + 1L] <= -2L)
+        if (length(hemi_rows) == 0L) {
+          next
+        }
+        for (block in split_in_blocks(
+          which(plan$locus_class == cls), bigstatsr::block_size(nrow(.x))
+        )) {
+          qc_stats$n_het_haploid[block] <- as.integer(colSums(
+            het_fbm[fbm_rows[hemi_rows], fbm_cols[block], drop = FALSE]
+          ))
+        }
+      }
     }
   }
   qc_report <- tibble::tibble(

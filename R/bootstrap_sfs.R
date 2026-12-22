@@ -116,6 +116,7 @@ bootstrap_pop_sfs.gen_tbl <- function(
       .block_autosome_cols(size_unit)
     ))
   )
+  .warn_nonrecombining_blocks(sel$plan)
   data <- .sfs_set_ancestral(
     .sfs_data(sel$x, plan = sel$plan), ancestral,
     folded = folded
@@ -193,6 +194,7 @@ bootstrap_pairwise_pop_sfs.gen_tbl <- function(
       .block_autosome_cols(size_unit)
     ))
   )
+  .warn_nonrecombining_blocks(sel$plan)
   data <- .sfs_set_ancestral(
     .sfs_data(sel$x, plan = sel$plan), ancestral,
     folded = folded
@@ -278,6 +280,7 @@ bootstrap_nwise_pop_sfs.gen_tbl <- function(
       .block_autosome_cols(size_unit)
     ))
   )
+  .warn_nonrecombining_blocks(sel$plan)
   data <- .sfs_set_ancestral(
     .sfs_data(sel$x, plan = sel$plan), ancestral,
     folded = folded

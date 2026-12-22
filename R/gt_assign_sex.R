@@ -63,9 +63,11 @@
 #' @param min_male_y_rate the smallest Y/W call rate of the heterogametic sex
 #'   (0.5 by default).
 #' @param max_female_y_ratio the largest Y/W-to-autosome call-rate ratio of a
-#'   homogametic pseudohaploid individual (0.05 by default).
+#'   homogametic pseudohaploid individual (0.05 by default; Y/W-to-X/Z if
+#'   there are no autosomal loci).
 #' @param min_male_y_ratio the smallest Y/W-to-autosome call-rate ratio of a
-#'   heterogametic pseudohaploid individual (0.3 by default).
+#'   heterogametic pseudohaploid individual (0.3 by default; Y/W-to-X/Z if
+#'   there are no autosomal loci).
 #' @param max_incoherent_rate maximum allowed rate of incoherent genotypes on
 #'   X/Z or Y/W (0.05 by default); also forwarded to [gt_fix_sex_genotypes()]
 #'   when `fix_incoherent = TRUE`.

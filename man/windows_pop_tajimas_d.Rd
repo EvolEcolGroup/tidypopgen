@@ -57,7 +57,11 @@ W) and MT alongside autosomes in the scan, using sex-specific / haploid
 ploidy. Default is \code{FALSE}, which uses autosomal and PAR loci when
 autosomes are present (a dataset containing only a single non-autosomal
 class such as X, Y, Z, W or MT is always computed with sex-aware ploidy;
-see \code{\link[=pop_tajimas_d]{pop_tajimas_d()}} and \code{\link[=gt_chromosome_types]{gt_chromosome_types()}}).}
+see \code{\link[=pop_tajimas_d]{pop_tajimas_d()}} and \code{\link[=gt_chromosome_types]{gt_chromosome_types()}}).
+If \code{TRUE}, loci in the pseudo-autosomal regions declared on X or Z (see
+\code{par} in \code{\link[=gt_set_chromosome_types]{gt_set_chromosome_types()}}) have windows of their own, on
+chromosomes named \code{PAR1}, \code{PAR2}, ... (in the order of the regions in
+\code{par}), so that they are not pooled with the other loci of X or Z.}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
