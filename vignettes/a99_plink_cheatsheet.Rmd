@@ -43,7 +43,7 @@ PLINK flags --update-alleles, --allele1234, and --alleleACGT, all alter the codi
 |--------------------|---------------------------------|
 | --maf              | `data %>% loci_maf()`          |
 | --geno             | `data %>% loci_missingness()`  |
-| --hwe              | `data %>% loci_hwe()`          |
+| --hwe              | `data %>% loci_hwe(mid_p = FALSE)` (`mid_p = TRUE`, the default, is --hwe midp) |
 | --freq --a2-allele | `data %>% loci_alt_freq()`     |
 | --mind             | `data %>% indiv_missingness()` |
 | --het              | `data %>% indiv_het_obs()`     |
@@ -120,7 +120,8 @@ To explore why clumping is preferable to pruning, see <https://privefl.github.io
 | --impute-sex           | `gt_assign_sex(data, on_mismatch = "overwrite")`          |
 | --set-hh-missing --set-mixed-mt-missing | `gt_fix_sex_genotypes(data)` (writes a new backing file) |
 | --set-hh-missing --set-mixed-mt-missing --make-bed, then --missing (.imiss) | `indiv_missingness(data, sex_chromosomes = TRUE)` |
-| --hardy (.hardy.x in PLINK 2) | `loci_hwe(data)` / `qc_report_loci(data)`          |
+| --hardy (.hardy.x in PLINK 2) | `loci_hwe(data, mid_p = FALSE)`                |
+| --hardy midp           | `loci_hwe(data)` / `qc_report_loci(data)` (always mid-p)  |
 
 As in PLINK, hemizygous genotypes (e.g. the X of a male) are stored as
 homozygotes. `loci_alt_freq()`, `loci_maf()`, `loci_missingness()`,
