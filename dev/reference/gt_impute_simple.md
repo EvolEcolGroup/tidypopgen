@@ -68,6 +68,15 @@ resaving the FBM with
 [`gt_update_backingfile()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_update_backingfile.md)
 first avoids the time spent imputing loci that are not used.
 
+When sex chromosomes (X, Y, Z, W) or mtDNA (MT) are present (see
+[`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)),
+imputation is sex-aware: hemizygous cells (heterogametic individuals on
+X/Z and Y/W, and all individuals on MT) are imputed strictly to
+homozygotes (0 or 2) from sex-aware observed allele frequencies,
+homogametic individuals on X/Z use sex-aware diploid frequencies, and
+homogametic individuals on Y/W as well as individuals with unknown `sex`
+on X/Y/Z/W are left `NA`.
+
 ## See also
 
 [`bigsnpr::snp_fastImputeSimple()`](https://privefl.github.io/bigsnpr/reference/snp_fastImputeSimple.html)

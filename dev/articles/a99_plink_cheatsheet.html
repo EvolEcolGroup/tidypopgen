@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9032</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9033</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -123,6 +123,10 @@ supplied when reading in a <code>gen_tibble</code>.</p>
 <h2 id="quality-control">Quality control:<a class="anchor" aria-label="anchor" href="#quality-control"></a>
 </h2>
 <table class="table">
+<colgroup>
+<col width="37%">
+<col width="62%">
+</colgroup>
 <thead><tr class="header">
 <th>PLINK</th>
 <th><code>tidypopgen</code></th>
@@ -138,7 +142,9 @@ supplied when reading in a <code>gen_tibble</code>.</p>
 </tr>
 <tr class="odd">
 <td>–hwe</td>
-<td><code>data %&gt;% loci_hwe()</code></td>
+<td>
+<code>data %&gt;% loci_hwe(mid_p = FALSE)</code>
+(<code>mid_p = TRUE</code>, the default, is –hwe midp)</td>
 </tr>
 <tr class="even">
 <td>–freq –a2-allele</td>
@@ -327,14 +333,32 @@ threshold.</p>
 <code>gt_fix_sex_genotypes(data)</code> (writes a new backing
 file)</td>
 </tr>
+<tr class="even">
+<td>–set-hh-missing –set-mixed-mt-missing –make-bed, then –missing
+(.imiss)</td>
+<td><code>indiv_missingness(data, sex_chromosomes = TRUE)</code></td>
+</tr>
+<tr class="odd">
+<td>–hardy (.hardy.x in PLINK 2)</td>
+<td><code>loci_hwe(data, mid_p = FALSE)</code></td>
+</tr>
+<tr class="even">
+<td>–hardy midp</td>
+<td>
+<code>loci_hwe(data)</code> / <code>qc_report_loci(data)</code>
+(always mid-p)</td>
+</tr>
 </tbody>
 </table>
 <p>As in PLINK, hemizygous genotypes (e.g. the X of a male) are stored
-as homozygotes. <code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code>, <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code>
-and <code><a href="../reference/loci_missingness.html">loci_missingness()</a></code> use sex-specific ploidy on X, Y, Z
-and W (and haploid ploidy on MT), ignoring individuals with unknown sex,
-while analyses that assume diploid autosomes
-(e.g. <code><a href="../reference/gt_pca.html">gt_pca()</a></code>, <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>,
+as homozygotes. <code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code>, <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code>,
+<code><a href="../reference/loci_missingness.html">loci_missingness()</a></code>, <code><a href="../reference/loci_pi.html">loci_pi()</a></code>,
+<code><a href="../reference/loci_hwe.html">loci_hwe()</a></code>, <code><a href="../reference/qc_report_loci.html">qc_report_loci()</a></code>,
+<code><a href="../reference/gt_impute_simple.html">gt_impute_simple()</a></code> and <code><a href="../reference/gt_impute_xgboost.html">gt_impute_xgboost()</a></code> use
+sex-specific ploidy on X, Y, Z and W (and haploid ploidy on MT),
+ignoring individuals with unknown sex, while analyses that assume
+diploid autosomes (e.g. <code><a href="../reference/indiv_missingness.html">indiv_missingness()</a></code> by default,
+<code><a href="../reference/gt_pca.html">gt_pca()</a></code>, <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>,
 <code><a href="../reference/indiv_het_obs.html">indiv_het_obs()</a></code>, <code><a href="../reference/pop_fst.html">pop_fst()</a></code>) use autosomal and
 PAR loci only, saying how many they left out. See the article on sex
 chromosomes and mtDNA.</p>

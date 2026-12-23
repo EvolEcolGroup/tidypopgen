@@ -101,12 +101,13 @@ recognised chromosome back among the autosomes (e.g.
 `types = c(X = "autosome")`).
 
 Functions that pool loci and assume that they are on diploid autosomes
-only use the autosomal loci and the pseudo-autosomal regions, as PLINK
-does (e.g. for KING), and say how many loci they left out: the
-individual statistics
+only use the autosomal loci and the pseudo-autosomal regions, and say
+how many loci they left out: the individual statistics
 [`indiv_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_het_obs.md),
-[`indiv_inbreeding()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_inbreeding.md)
-and
+[`indiv_inbreeding()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_inbreeding.md),
+[`indiv_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_missingness.md)
+(by default; pass `sex_chromosomes = TRUE` to include sex chromosomes
+and mtDNA with sex-specific eligibility), and
 [`qc_report_indiv()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/qc_report_indiv.md);
 the pairwise statistics
 [`pairwise_king()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_king.md),
@@ -143,9 +144,15 @@ locus or by window then cover the autosomal loci only.
 [`gt_pseudohaploid()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pseudohaploid.md)
 also tests autosomal loci.
 [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),
-[`loci_maf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
+[`loci_maf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),
+[`loci_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_missingness.md),
+[`loci_pi()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_pi.md),
+[`loci_hwe()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_hwe.md)
+(Graffelman & Weir exact test on X/Z; `NA` on Y/W/MT),
+[`qc_report_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/qc_report_loci.md),
+[`gt_impute_simple()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_simple.md)
 and
-[`loci_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_missingness.md)
+[`gt_impute_xgboost()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_xgboost.md)
 use sex-specific ploidy on X, Y, Z and W (ignoring individuals with
 unknown sex, with a message; see
 [`indiv_sex_check()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_sex_check.md))
@@ -153,14 +160,11 @@ and haploid ploidy on MT (see their help pages). When sex chromosomes
 (X, Y, Z or W) are present and `sex` is missing or incomplete,
 `gt_set_chromosome_types()` and
 [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
-(unless `quiet = TRUE`) emit an informative message. The other functions
-that return one value per locus (`loci_*()`,
-[`qc_report_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/qc_report_loci.md)),
-LD clumping and pruning, and imputation use all loci without treating
-the sex chromosomes of males as haploid. To include a sex chromosome or
-the mitochondrial genome in the analyses that use autosomes only, or to
-treat them as autosomes in frequency and missingness calculations,
-declare them as autosomes.
+(unless `quiet = TRUE`) emit an informative message. LD clumping and
+pruning currently treat all chromosomes alike. To include a sex
+chromosome or the mitochondrial genome in the analyses that use
+autosomes only, or to treat them as autosomes in frequency, missingness,
+diversity and HWE calculations, declare them as autosomes.
 
 PLINK codes chromosomes with numbers: with n autosomes, X is n+1, Y is
 n+2, the pseudo-autosomal region of X ("XY") is n+3, and MT is n+4 (23

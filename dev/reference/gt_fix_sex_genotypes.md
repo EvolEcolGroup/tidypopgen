@@ -166,7 +166,7 @@ example_gt <- gen_tibble(geno,
 )
 # raise max_incoherent_rate only because this tiny example has just 3 X loci
 fixed_gt <- gt_fix_sex_genotypes(example_gt, max_incoherent_rate = 0.4)
-#> Set 2 incoherent genotypes to NA (1 X het, 1 MT het) in new backing file: /tmp/RtmpFFrtfm/fix_sex_1f2d64406539_v2.bk
+#> Set 2 incoherent genotypes to NA (1 X het, 1 MT het) in new backing file: /tmp/RtmpsXNewh/fix_sex_1fc27edbf2e1_v2.bk
 show_genotypes(fixed_gt)
 #>      [,1] [,2] [,3] [,4] [,5]
 #> [1,]    1    0    1    2    0

@@ -18,14 +18,14 @@ reading in a `gen_tibble`.
 
 ## Quality control:
 
-| PLINK            | `tidypopgen`                   |
-|------------------|--------------------------------|
-| –maf             | `data %>% loci_maf()`          |
-| –geno            | `data %>% loci_missingness()`  |
-| –hwe             | `data %>% loci_hwe()`          |
-| –freq –a2-allele | `data %>% loci_alt_freq()`     |
-| –mind            | `data %>% indiv_missingness()` |
-| –het             | `data %>% indiv_het_obs()`     |
+| PLINK | `tidypopgen` |
+|----|----|
+| –maf | `data %>% loci_maf()` |
+| –geno | `data %>% loci_missingness()` |
+| –hwe | `data %>% loci_hwe(mid_p = FALSE)` (`mid_p = TRUE`, the default, is –hwe midp) |
+| –freq –a2-allele | `data %>% loci_alt_freq()` |
+| –mind | `data %>% indiv_missingness()` |
+| –het | `data %>% indiv_het_obs()` |
 
 To filter out variants in `tidypopgen`, in a similar way to PLINK flags
 such as –extract or –autosome, it is necessary to use the `gen_tibble`
@@ -152,17 +152,27 @@ relationships above the threshold.
 | –check-sex ycount | `indiv_sex_check(data, ycount = TRUE)` |
 | –impute-sex | `gt_assign_sex(data, on_mismatch = "overwrite")` |
 | –set-hh-missing –set-mixed-mt-missing | `gt_fix_sex_genotypes(data)` (writes a new backing file) |
+| –set-hh-missing –set-mixed-mt-missing –make-bed, then –missing (.imiss) | `indiv_missingness(data, sex_chromosomes = TRUE)` |
+| –hardy (.hardy.x in PLINK 2) | `loci_hwe(data, mid_p = FALSE)` |
+| –hardy midp | `loci_hwe(data)` / `qc_report_loci(data)` (always mid-p) |
 
 As in PLINK, hemizygous genotypes (e.g. the X of a male) are stored as
 homozygotes.
 [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),
-[`loci_maf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md)
+[`loci_maf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),
+[`loci_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_missingness.md),
+[`loci_pi()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_pi.md),
+[`loci_hwe()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_hwe.md),
+[`qc_report_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/qc_report_loci.md),
+[`gt_impute_simple()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_simple.md)
 and
-[`loci_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_missingness.md)
+[`gt_impute_xgboost()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_xgboost.md)
 use sex-specific ploidy on X, Y, Z and W (and haploid ploidy on MT),
 ignoring individuals with unknown sex, while analyses that assume
 diploid autosomes
-(e.g. [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md),
+(e.g. [`indiv_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_missingness.md)
+by default,
+[`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md),
 [`pairwise_king()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_king.md),
 [`indiv_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_het_obs.md),
 [`pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_fst.md))

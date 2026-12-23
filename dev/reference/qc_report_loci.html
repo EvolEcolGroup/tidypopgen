@@ -9,7 +9,7 @@ pseudohaploid data, HWE test is not calculated."><meta property="og:image" conte
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9032</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9033</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -92,9 +92,13 @@ It is never computed for pseudohaploid data.</p></dd>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>either a tibble with 3 elements (maf, missingness and hwe_p). For
-pseudohaploid data, or if <code>hwe = FALSE</code>, a tibble with 2 elements (maf
-and missingness).</p>
+    <p>a tibble with columns <code>snp_id</code>, <code>maf</code>, <code>missingness</code>, and (for
+diploid data with <code>hwe = TRUE</code>) <code>hwe_p</code>. When sex chromosomes (X, Y, Z, W)
+or mtDNA (MT) are present (see <code><a href="gt_chromosome_types.html">gt_chromosome_types()</a></code>), all statistics use
+sex-specific / haploid ploidy (<code>hwe_p</code> uses the Graffelman &amp; Weir exact
+test on X/Z and is <code>NA</code> on Y/W/MT), and an extra column <code>n_het_haploid</code>
+reports the number of heterozygous genotypes observed in hemizygous
+individuals at each locus.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>

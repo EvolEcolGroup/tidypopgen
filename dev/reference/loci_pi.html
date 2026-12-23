@@ -9,7 +9,7 @@ missing values."><meta property="og:image" content="https://evolecolgroup.github
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9032</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9033</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -152,6 +152,13 @@ a number of allele copies equal to its ploidy.</p>
 <p>This corresponds to the unbiased gene diversity estimator of
 Nei and Roychoudhury (1974) and is applicable to diploid, polyploid
 mixed-ploidy, and pseudohaploid <code>gen_tibble</code> objects alike.</p>
+<p>On sex chromosomes (X, Y, Z, W) and the mitochondrial genome (MT; see
+<code><a href="gt_chromosome_types.html">gt_chromosome_types()</a></code>), allele counts use sex-specific / haploid ploidy:
+homogametic individuals contribute their full ploidy on X/Z and are excluded
+on Y/W, heterogametic individuals contribute one allele on X/Z and Y/W
+(with heterozygous haploid calls treated as missing), and all individuals
+contribute one allele on MT. Individuals with unknown <code>sex</code> are excluded on
+X, Y, Z and W (with a message).</p>
 <p>Pi is computed from the allele counts however small the sample, so it is
 defined whenever there are at least two valid allele copies at a locus
 (\(n \ge 2\)), and <code>NA</code> otherwise (e.g. at a locus where the only

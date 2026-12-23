@@ -1,12 +1,19 @@
 # Estimate individual missingness
 
-Estimate missingness for each individual (i.e. the frequency of missing
-genotypes in an individual).
+Estimate missingness for each individual (i.e. the proportion or count
+of missing genotypes in an individual).
 
 ## Usage
 
 ``` r
-indiv_missingness(.x, as_counts, block_size, n_cores = tidypopgen_cores(), ...)
+indiv_missingness(
+  .x,
+  as_counts,
+  block_size,
+  n_cores = tidypopgen_cores(),
+  sex_chromosomes = FALSE,
+  ...
+)
 
 # S3 method for class 'tbl_df'
 indiv_missingness(
@@ -14,6 +21,7 @@ indiv_missingness(
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
   n_cores = tidypopgen_cores(),
+  sex_chromosomes = FALSE,
   ...
 )
 
@@ -23,6 +31,7 @@ indiv_missingness(
   as_counts = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
   n_cores = tidypopgen_cores(),
+  sex_chromosomes = FALSE,
   ...
 )
 
@@ -32,6 +41,7 @@ indiv_missingness(
   as_counts = FALSE,
   block_size = bigstatsr::block_size(length(.x), 1),
   n_cores = tidypopgen_cores(),
+  sex_chromosomes = FALSE,
   ...
 )
 ```
@@ -40,7 +50,7 @@ indiv_missingness(
 
 - .x:
 
-  a vector of class `vctrs_bigSNP` (usually the `genotype` column of a
+  a vector of class `vctrs_bigSNP` (usually the `genotypes` column of a
   [`gen_tibble`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
   object), or a
   [`gen_tibble`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
@@ -48,9 +58,8 @@ indiv_missingness(
 
 - as_counts:
 
-  boolean defining whether the count of NAs (rather than the rate)
-  should be returned. It defaults to FALSE (i.e. rates are returned by
-  default).
+  boolean defining whether the count of missing genotypes (rather than
+  the proportion) should be returned. Defaults to `FALSE`.
 
 - block_size:
 
@@ -65,16 +74,58 @@ indiv_missingness(
   `0` uses all the available cores (see
   [`tidypopgen_cores()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/tidypopgen_cores.md)).
 
+- sex_chromosomes:
+
+  boolean defining whether sex chromosomes (X, Y, Z, W) and mtDNA (MT)
+  should be included using sex-specific eligibility rules (see Details).
+  Defaults to `FALSE` (autosomal and PAR loci only).
+
 - ...:
 
   currently unused.
 
 ## Value
 
-a vector of missingness, one per individuals in the
-[`gen_tibble`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
+a vector of missingness, one value per individual in the
+[`gen_tibble`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md).
 
 ## Details
+
+By default (`sex_chromosomes = FALSE`), only autosomal loci and
+pseudo-autosomal regions (PAR) are used, leaving out sex chromosomes (X,
+Y, Z, W) and mtDNA (MT) with a message (see
+[`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)).
+This matches
+[`qc_report_indiv()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/qc_report_indiv.md)
+and ensures individuals of different sexes are compared on the same set
+of diploid loci.
+
+When `sex_chromosomes = TRUE`, sex chromosomes and mtDNA are included
+using sex-specific eligibility:
+
+- Homogametic individuals (females in XY, males in ZW) are evaluated on
+  autosomes, PAR, X/Z and MT, and excluded from Y/W (so absent Y/W calls
+  do not inflate their missingness).
+
+- Heterogametic individuals (males in XY, females in ZW) are evaluated
+  on all chromosome classes; heterozygous genotypes on hemizygous
+  chromosomes (X/Z, Y/W and MT) are counted as missing.
+
+- Individuals with unknown `sex` (or when `indiv_missingness()` is
+  called on a bare `genotypes` column without `sex`) are excluded from
+  X, Y, Z and W (with a message) and evaluated on autosomes, PAR and MT
+  only.
+
+- On MT, heterozygous genotypes are counted as missing for all
+  individuals.
+
+- Individuals with zero eligible loci receive `NaN` when
+  `as_counts = FALSE` and `0` when `as_counts = TRUE`.
+
+With `sex_chromosomes = TRUE`, results are equivalent to PLINK's
+`--missing` on a fileset already cleaned with
+`--set-hh-missing --set-mixed-mt-missing --make-bed`, for known-sex
+individuals.
 
 On a grouped
 [`gen_tibble`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md),

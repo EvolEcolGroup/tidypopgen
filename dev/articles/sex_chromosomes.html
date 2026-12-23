@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9032</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9033</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -296,31 +296,55 @@ backing file), guarded by <code>max_incoherent_rate</code> so genuine
 sex mismatches or unsplit PARs are never silently erased.</p>
 </div>
 <div class="section level2">
-<h2 id="sex-aware-per-locus-statistics-and-autosomal-only-analyses">Sex-aware per-locus statistics and autosomal-only analyses<a class="anchor" aria-label="anchor" href="#sex-aware-per-locus-statistics-and-autosomal-only-analyses"></a>
+<h2 id="sex-aware-per-locus-statistics-imputation-and-autosomal-only-analyses">Sex-aware per-locus statistics, imputation, and autosomal-only
+analyses<a class="anchor" aria-label="anchor" href="#sex-aware-per-locus-statistics-imputation-and-autosomal-only-analyses"></a>
 </h2>
-<p><code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code>, <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code>, and
-<code><a href="../reference/loci_missingness.html">loci_missingness()</a></code> (both ungrouped and grouped) use
-sex-specific ploidy automatically: homogametic individuals (females on
-X, males on Z) contribute two alleles, heterogametic individuals (males
-on X/Y, females on Z/W) and all individuals on mtDNA contribute one
-allele (with heterozygous haploid calls treated as missing), and
-homogametic individuals are excluded on Y/W. Individuals with unknown
-<code>sex</code> are excluded on X, Y, Z and W (with a message) so
-unknown sex never biases allele counts or missingness.</p>
+<p><code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code>, <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code>,
+<code><a href="../reference/loci_missingness.html">loci_missingness()</a></code>, <code><a href="../reference/loci_pi.html">loci_pi()</a></code>,
+<code><a href="../reference/loci_hwe.html">loci_hwe()</a></code>, and <code><a href="../reference/qc_report_loci.html">qc_report_loci()</a></code> (both
+ungrouped and grouped) use sex-specific ploidy automatically:
+homogametic individuals (females on X, males on Z) contribute two
+alleles, heterogametic individuals (males on X/Y, females on Z/W) and
+all individuals on mtDNA contribute one allele (with heterozygous
+haploid calls treated as missing), and homogametic individuals are
+excluded on Y/W. Individuals with unknown <code>sex</code> are excluded
+on X, Y, Z and W (with a message) so unknown sex never biases allele
+counts, missingness, diversity or HWE. On X/Z, <code><a href="../reference/loci_hwe.html">loci_hwe()</a></code>
+and <code><a href="../reference/qc_report_loci.html">qc_report_loci()</a></code> use the exact test of Graffelman &amp;
+Weir (2016) combining homogametic genotypes and heterogametic alleles
+(and return <code>NA</code> on haploid Y/W/MT);
+<code><a href="../reference/qc_report_loci.html">qc_report_loci()</a></code> also reports <code>n_het_haploid</code>
+per locus when non-autosomal loci are present.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/loci_alt_freq.html">loci_alt_freq</a></span><span class="op">(</span><span class="va">sex_gt</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">51</span>, <span class="fl">151</span>, <span class="fl">161</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt; [1] 0.55 0.80 0.50 0.65</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 0.55 0.80 0.50 0.65</span></span>
+<span><span class="fu"><a href="../reference/loci_pi.html">loci_pi</a></span><span class="op">(</span><span class="va">sex_gt</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">51</span>, <span class="fl">151</span>, <span class="fl">161</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt; [1] 0.5076923 0.3310345 0.5555556 0.4789474</span></span>
+<span><span class="fu"><a href="../reference/loci_hwe.html">loci_hwe</a></span><span class="op">(</span><span class="va">sex_gt</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">51</span>, <span class="fl">151</span>, <span class="fl">161</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt; [1] 0.8247934 0.8726790        NA        NA</span></span></code></pre></div>
+<p><code><a href="../reference/gt_impute_simple.html">gt_impute_simple()</a></code> and <code><a href="../reference/gt_impute_xgboost.html">gt_impute_xgboost()</a></code>
+also respect sex-specific ploidy: hemizygous calls on X/Z, Y/W and mtDNA
+are never imputed as heterozygotes, and homogametic Y/W and unknown-sex
+X/Y/Z/W cells remain <code>NA</code>.</p>
 <p>Analyses that pool loci under diploid autosomal assumptions (e.g.
 <code><a href="../reference/indiv_het_obs.html">indiv_het_obs()</a></code>, <code><a href="../reference/indiv_inbreeding.html">indiv_inbreeding()</a></code>,
+<code><a href="../reference/indiv_missingness.html">indiv_missingness()</a></code> by default,
 <code><a href="../reference/qc_report_indiv.html">qc_report_indiv()</a></code>, <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>,
 <code><a href="../reference/gt_pca.html">gt_pca()</a></code>, <code><a href="../reference/windows_indiv_roh.html">windows_indiv_roh()</a></code>,
 <code><a href="../reference/pop_fst.html">pop_fst()</a></code>, <code><a href="../reference/pairwise_pop_fst.html">pairwise_pop_fst()</a></code>,
 <code><a href="../reference/pop_tajimas_d.html">pop_tajimas_d()</a></code>, SFS, ADMIXTURE, sNMF, and
 <code><a href="../reference/gt_extract_f2.html">gt_extract_f2()</a></code>) restrict to autosomal and PAR loci by
-default and report how many loci were left out:</p>
+default and report how many loci were left out. For
+<code><a href="../reference/indiv_missingness.html">indiv_missingness()</a></code>, pass
+<code>sex_chromosomes = TRUE</code> to include sex chromosomes and mtDNA
+using sex-specific denominators (excluding homogametic Y/W and counting
+heterozygous haploid calls as missing):</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">het</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/indiv_het_obs.html">indiv_het_obs</a></span><span class="op">(</span><span class="va">sex_gt</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Using autosomal loci only: 115 loci on X, Y, MT are left out (see ?gt_chromosome_types)</span></span>
+<span><span class="va">miss_auto</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/indiv_missingness.html">indiv_missingness</a></span><span class="op">(</span><span class="va">sex_gt</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Using autosomal loci only: 115 loci on X, Y, MT are left out (see ?gt_chromosome_types)</span></span>
+<span><span class="va">miss_all</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/indiv_missingness.html">indiv_missingness</a></span><span class="op">(</span><span class="va">sex_gt</span>, sex_chromosomes <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="va">pca</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gt_pca.html">gt_pca</a></span><span class="op">(</span><span class="va">sex_gt</span>, k <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Using autosomal loci only: 115 loci on X, Y, MT are left out (see ?gt_chromosome_types)</span></span></code></pre></div>
 <p>The documentation of <code><a href="../reference/gt_chromosome_types.html">gt_set_chromosome_types()</a></code> lists all

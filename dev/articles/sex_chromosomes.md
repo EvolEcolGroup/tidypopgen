@@ -234,30 +234,54 @@ writes a new backing file with those calls set to `NA` (without
 modifying the original backing file), guarded by `max_incoherent_rate`
 so genuine sex mismatches or unsplit PARs are never silently erased.
 
-## Sex-aware per-locus statistics and autosomal-only analyses
+## Sex-aware per-locus statistics, imputation, and autosomal-only analyses
 
 [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),
 [`loci_maf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),
+[`loci_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_missingness.md),
+[`loci_pi()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_pi.md),
+[`loci_hwe()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_hwe.md),
 and
-[`loci_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_missingness.md)
+[`qc_report_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/qc_report_loci.md)
 (both ungrouped and grouped) use sex-specific ploidy automatically:
 homogametic individuals (females on X, males on Z) contribute two
 alleles, heterogametic individuals (males on X/Y, females on Z/W) and
 all individuals on mtDNA contribute one allele (with heterozygous
 haploid calls treated as missing), and homogametic individuals are
 excluded on Y/W. Individuals with unknown `sex` are excluded on X, Y, Z
-and W (with a message) so unknown sex never biases allele counts or
-missingness.
+and W (with a message) so unknown sex never biases allele counts,
+missingness, diversity or HWE. On X/Z,
+[`loci_hwe()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_hwe.md)
+and
+[`qc_report_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/qc_report_loci.md)
+use the exact test of Graffelman & Weir (2016) combining homogametic
+genotypes and heterogametic alleles (and return `NA` on haploid Y/W/MT);
+[`qc_report_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/qc_report_loci.md)
+also reports `n_het_haploid` per locus when non-autosomal loci are
+present.
 
 ``` r
 
 loci_alt_freq(sex_gt)[c(1, 51, 151, 161)]
 #> [1] 0.55 0.80 0.50 0.65
+loci_pi(sex_gt)[c(1, 51, 151, 161)]
+#> [1] 0.5076923 0.3310345 0.5555556 0.4789474
+loci_hwe(sex_gt)[c(1, 51, 151, 161)]
+#> [1] 0.8247934 0.8726790        NA        NA
 ```
+
+[`gt_impute_simple()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_simple.md)
+and
+[`gt_impute_xgboost()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_xgboost.md)
+also respect sex-specific ploidy: hemizygous calls on X/Z, Y/W and mtDNA
+are never imputed as heterozygotes, and homogametic Y/W and unknown-sex
+X/Y/Z/W cells remain `NA`.
 
 Analyses that pool loci under diploid autosomal assumptions (e.g.
 [`indiv_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_het_obs.md),
 [`indiv_inbreeding()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_inbreeding.md),
+[`indiv_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_missingness.md)
+by default,
 [`qc_report_indiv()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/qc_report_indiv.md),
 [`pairwise_king()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_king.md),
 [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md),
@@ -268,12 +292,19 @@ Analyses that pool loci under diploid autosomal assumptions (e.g.
 SFS, ADMIXTURE, sNMF, and
 [`gt_extract_f2()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_extract_f2.md))
 restrict to autosomal and PAR loci by default and report how many loci
-were left out:
+were left out. For
+[`indiv_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_missingness.md),
+pass `sex_chromosomes = TRUE` to include sex chromosomes and mtDNA using
+sex-specific denominators (excluding homogametic Y/W and counting
+heterozygous haploid calls as missing):
 
 ``` r
 
 het <- indiv_het_obs(sex_gt)
 #> Using autosomal loci only: 115 loci on X, Y, MT are left out (see ?gt_chromosome_types)
+miss_auto <- indiv_missingness(sex_gt)
+#> Using autosomal loci only: 115 loci on X, Y, MT are left out (see ?gt_chromosome_types)
+miss_all <- indiv_missingness(sex_gt, sex_chromosomes = TRUE)
 pca <- gt_pca(sex_gt, k = 2)
 #> Using autosomal loci only: 115 loci on X, Y, MT are left out (see ?gt_chromosome_types)
 ```

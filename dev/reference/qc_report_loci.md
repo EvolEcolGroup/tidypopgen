@@ -41,9 +41,14 @@ qc_report_loci(.x, hwe = TRUE, n_cores = tidypopgen_cores(), ...)
 
 ## Value
 
-either a tibble with 3 elements (maf, missingness and hwe_p). For
-pseudohaploid data, or if `hwe = FALSE`, a tibble with 2 elements (maf
-and missingness).
+a tibble with columns `snp_id`, `maf`, `missingness`, and (for diploid
+data with `hwe = TRUE`) `hwe_p`. When sex chromosomes (X, Y, Z, W) or
+mtDNA (MT) are present (see
+[`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)),
+all statistics use sex-specific / haploid ploidy (`hwe_p` uses the
+Graffelman & Weir exact test on X/Z and is `NA` on Y/W/MT), and an extra
+column `n_het_haploid` reports the number of heterozygous genotypes
+observed in hemizygous individuals at each locus.
 
 ## Details
 

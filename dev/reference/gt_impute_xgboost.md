@@ -77,6 +77,23 @@ This function is a wrapper around
 The error rates from the xgboost, if appended, can be retrieved with
 `attr(x$genotypes, "imputed_errors")` where `x` is the `gen_tibble`.
 
+The local models only use neighbours on the same chromosome. A locus
+with no other locus of its chromosome among the `size` columns on either
+side in the file backing matrix (e.g. a contig, or a pseudo-autosomal
+region, with a single locus) is not modelled: its missing genotypes are
+given its most common genotype (that of each sex on sex chromosomes, as
+in
+[`gt_impute_simple()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_simple.md)
+with `method = "mode"`), with a message, and its error estimate is `NA`.
+
+When sex chromosomes (X, Y, Z, W) or mtDNA (MT) are present (see
+[`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)),
+pseudo-autosomal regions are separated from non-PAR X/Z when fitting
+local models, homogametic Y/W and unknown-sex X/Y/Z/W cells are left
+`NA`, and any imputed heterozygotes on hemizygous cells (heterogametic
+X/Z and Y/W, and all MT) are resolved to the modal homozygote from
+sex-aware observed allele frequencies.
+
 ## See also
 
 [`bigsnpr::snp_fastImpute()`](https://privefl.github.io/bigsnpr/reference/snp_fastImpute.html)

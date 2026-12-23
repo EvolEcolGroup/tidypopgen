@@ -11,7 +11,7 @@ locus is imputed independently (and thus linkage information is ignored)."><meta
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9032</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9033</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -108,6 +108,13 @@ contain all the loci in the FBM: the loci that have been removed (e.g. with
 the loci in the <code>gen_tibble</code>. If only a few of the loci in the FBM are kept,
 resaving the FBM with <code><a href="gt_update_backingfile.html">gt_update_backingfile()</a></code> first avoids the time spent
 imputing loci that are not used.</p>
+<p>When sex chromosomes (X, Y, Z, W) or mtDNA (MT) are present (see
+<code><a href="gt_chromosome_types.html">gt_chromosome_types()</a></code>), imputation is sex-aware: hemizygous cells
+(heterogametic individuals on X/Z and Y/W, and all individuals on MT) are
+imputed strictly to homozygotes (0 or 2) from sex-aware observed allele
+frequencies, homogametic individuals on X/Z use sex-aware diploid
+frequencies, and homogametic individuals on Y/W as well as individuals with
+unknown <code>sex</code> on X/Y/Z/W are left <code>NA</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9032</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9033</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -63,6 +63,18 @@
 <div class="section level3">
 <h3 id="new-features-and-changes-development-version">New features and changes<a class="anchor" aria-label="anchor" href="#new-features-and-changes-development-version"></a></h3>
 <ul><li>
+<code><a href="../reference/loci_hwe.html">loci_hwe()</a></code> now uses the Graffelman &amp; Weir (2016) exact test on X and Z chromosomes (excluding unknown sex, with a message) and returns <code>NA</code> on haploid Y, W and MT loci, and on X and Z in groups without homogametic genotypes</li>
+<li>
+<code><a href="../reference/qc_report_loci.html">qc_report_loci()</a></code> now runs in a single sex-aware C++ pass when sex chromosomes or mtDNA are present, uses Graffelman &amp; Weir HWE on X/Z, and adds <code>n_het_haploid</code> per locus</li>
+<li>
+<code><a href="../reference/loci_pi.html">loci_pi()</a></code> now uses sex-specific ploidy on X, Y, Z and W and haploid ploidy on MT</li>
+<li>
+<code><a href="../reference/indiv_missingness.html">indiv_missingness()</a></code> now excludes sex chromosomes and mtDNA by default (matching <code><a href="../reference/qc_report_indiv.html">qc_report_indiv()</a></code>), with <code>sex_chromosomes = TRUE</code> to include them using sex-specific denominators and counting heterozygous haploid calls as missing</li>
+<li>
+<code><a href="../reference/gt_impute_simple.html">gt_impute_simple()</a></code> and <code><a href="../reference/gt_impute_xgboost.html">gt_impute_xgboost()</a></code> now respect sex-specific ploidy on X, Y, Z, W and MT (never imputing heterozygotes onto hemizygous cells or calls onto homogametic Y/W or unknown-sex sex chromosomes)</li>
+<li>
+<code><a href="../reference/gt_impute_xgboost.html">gt_impute_xgboost()</a></code> gives loci without neighbours on the same chromosome (e.g. contigs with a single locus) their most common genotype, with a message, rather than stopping with an error</li>
+<li>
 <code><a href="../reference/indiv_sex_check.html">indiv_sex_check()</a></code> now reports per-individual sex-chromosome coherence diagnostics (<code>n_x_called</code>, <code>n_x_het</code>, <code>n_y_called</code>, <code>n_y_het</code>, <code>y_call_rate</code>, <code>n_mt_het</code>, and <code>coherence</code>), supports <code>ycount = "auto"</code> and Y/W-only datasets, and flags X/Z loci with &gt;5% heterozygosity in heterogametic individuals via attribute <code>"suspicious_x_loci"</code>
 </li>
 <li>new <code><a href="../reference/gt_assign_sex.html">gt_assign_sex()</a></code> infers and assigns the <code>sex</code> column from X/Z and Y/W genotypes with a configurable mismatch gate (<code>on_mismatch</code>) and optional cleanup of sporadic incoherent calls (<code>fix_incoherent = TRUE</code>)</li>
