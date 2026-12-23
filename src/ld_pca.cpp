@@ -1051,19 +1051,23 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdAdjView<Ring, ClumpScratch>& v,
  *   validation against lm() + cor()).
  */
 // [[Rcpp::export]]
-List ld_r2_pairs_pca_cpp(Environment BM,
-                         const IntegerVector& rowInd,
-                         const IntegerVector& colInd,
-                         const IntegerMatrix& pairs,
-                         const NumericMatrix& C,
-                         const IntegerVector& ph_ind = IntegerVector(0)) {
+List ld_r2_pairs_pca_cpp(
+    Environment BM,
+    const IntegerVector& rowInd,
+    const IntegerVector& colInd,
+    const IntegerMatrix& pairs,
+    const NumericMatrix& C,
+    const IntegerVector& ph_ind = IntegerVector(0),
+    Rcpp::Nullable<IntegerVector> locus_class = R_NilValue,
+    Rcpp::Nullable<IntegerMatrix> indiv_mode = R_NilValue) {
   if (pairs.nrow() != 2) {
     Rcpp::stop("pairs should be a 2-row matrix.");
   }
   const std::size_t n = rowInd.size();
   const int m = colInd.size();
   const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n);
-  const LdSource src = ld_source(BM, rowInd, colInd, B.cap_at_one);
+  const LdSource src = ld_source(BM, rowInd, colInd, B.cap_at_one, locus_class,
+                                 indiv_mode);
   std::vector<LdLsqSolver> solvers(1, LdLsqSolver(B, std::max(m, 1)));
   const LdAdjPlanes lp = ld_adj_pack(src, B, 0, m, solvers, 1);
   LdResidCache rcache(n, std::max(m, 16), 1, false);
@@ -1137,19 +1141,22 @@ static bool ld_adj_clump_decide_popcnt(int j0, int* ind_to_check, int nb_check,
  * @brief Ancestry-adjusted LD clumping of each chromosome.
  */
 // [[Rcpp::export]]
-IntegerVector ld_clump_pca_cpp(Environment BM,
-                               const IntegerVector& rowInd,
-                               const IntegerVector& colInd,
-                               const IntegerVector& chrom_size,
-                               const IntegerVector& ordInd,
-                               SEXP pos,
-                               double size,
-                               double thr,
-                               int min_shared,
-                               bool remove_insufficient,
-                               const NumericMatrix& C,
-                               const IntegerVector& ph_ind,
-                               int ncores) {
+IntegerVector ld_clump_pca_cpp(
+    Environment BM,
+    const IntegerVector& rowInd,
+    const IntegerVector& colInd,
+    const IntegerVector& chrom_size,
+    const IntegerVector& ordInd,
+    SEXP pos,
+    double size,
+    double thr,
+    int min_shared,
+    bool remove_insufficient,
+    const NumericMatrix& C,
+    const IntegerVector& ph_ind,
+    int ncores,
+    Rcpp::Nullable<IntegerVector> locus_class = R_NilValue,
+    Rcpp::Nullable<IntegerMatrix> indiv_mode = R_NilValue) {
   const int m = colInd.size();
   if (TYPEOF(pos) != INTSXP && TYPEOF(pos) != REALSXP) {
     Rcpp::stop("pos should be a numeric vector.");
@@ -1195,7 +1202,8 @@ IntegerVector ld_clump_pca_cpp(Environment BM,
 
   const std::size_t n_u = rowInd.size();
   const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n_u);
-  const LdSource src = ld_source(BM, rowInd, colInd, B.cap_at_one);
+  const LdSource src = ld_source(BM, rowInd, colInd, B.cap_at_one, locus_class,
+                                 indiv_mode);
   const int64_t n = rowInd.size();
   const std::size_t nw = B.nw;
   const std::size_t q = B.q;
@@ -1518,22 +1526,25 @@ static int ld_adj_prune_ring_popcnt(const LdSource& src, const LdAdjBasis& B,
  * @brief Ancestry-adjusted LD pruning of the loci of each chromosome.
  */
 // [[Rcpp::export]]
-IntegerVector ld_prune_pca_cpp(Environment BM,
-                               const IntegerVector& rowInd,
-                               const IntegerVector& colInd,
-                               const IntegerVector& chrom_start,
-                               const IntegerVector& chrom_size,
-                               SEXP pos,
-                               int window_size,
-                               bool window_kb,
-                               int step,
-                               double thr,
-                               const NumericVector& maf,
-                               int min_shared,
-                               bool remove_insufficient,
-                               const NumericMatrix& C,
-                               const IntegerVector& ph_ind,
-                               int ncores) {
+IntegerVector ld_prune_pca_cpp(
+    Environment BM,
+    const IntegerVector& rowInd,
+    const IntegerVector& colInd,
+    const IntegerVector& chrom_start,
+    const IntegerVector& chrom_size,
+    SEXP pos,
+    int window_size,
+    bool window_kb,
+    int step,
+    double thr,
+    const NumericVector& maf,
+    int min_shared,
+    bool remove_insufficient,
+    const NumericMatrix& C,
+    const IntegerVector& ph_ind,
+    int ncores,
+    Rcpp::Nullable<IntegerVector> locus_class = R_NilValue,
+    Rcpp::Nullable<IntegerMatrix> indiv_mode = R_NilValue) {
   const std::size_t m = colInd.size();
   if (TYPEOF(pos) != INTSXP && TYPEOF(pos) != REALSXP) {
     Rcpp::stop("pos should be a numeric vector.");
@@ -1584,7 +1595,8 @@ IntegerVector ld_prune_pca_cpp(Environment BM,
 
   const std::size_t n_u = rowInd.size();
   const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n_u);
-  const LdSource src = ld_source(BM, rowInd, colInd, B.cap_at_one);
+  const LdSource src = ld_source(BM, rowInd, colInd, B.cap_at_one, locus_class,
+                                 indiv_mode);
   const int64_t n = rowInd.size();
   LdPos lpos;
   if (TYPEOF(pos) == INTSXP) {

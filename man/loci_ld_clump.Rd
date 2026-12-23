@@ -165,6 +165,17 @@ the same as for pruning: see the Details of \code{\link[=loci_ld_prune]{loci_ld_
 pseudohaploid squared residuals are weighted, when collinear scores are
 dropped, and which loci cannot be estimated.
 
+\strong{Sex chromosomes and mtDNA:} when non-autosomal loci are present (see
+\code{\link[=gt_chromosome_types]{gt_chromosome_types()}}), genotypes are encoded with sex-specific / haploid
+ploidy (for both unadjusted and \code{pca}-adjusted LD, as well as the default
+MAF ranking): on X/Z, homogametic individuals keep diploid 0/1/2 allele
+counts, heterogametic individuals are coded 0/2 (with heterozygous calls
+treated as missing; equivalent to PLINK 1.9's \verb{--ld-xchr 2}, see
+\code{\link[=loci_ld_prune]{loci_ld_prune()}}), and individuals with unknown \code{sex} are excluded (with a
+message); on Y/W, only heterogametic individuals are used (coded 0/1); on
+MT, all individuals are coded 0/1 (with heterozygous calls treated as
+missing). Autosomal and PAR loci are unaffected.
+
 \strong{Memory:} as in PLINK, r^2 is computed on genotypes packed as bits (64
 individuals per word), which takes 3 bits per genotype. Clumping packs
 one chromosome at a time, or small chromosomes on all the cores at once

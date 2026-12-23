@@ -91,7 +91,8 @@ sex-specific eligibility), and \code{\link[=qc_report_indiv]{qc_report_indiv()}}
 statistics \code{\link[=pairwise_king]{pairwise_king()}}, \code{\link[=pairwise_ibs]{pairwise_ibs()}}, \code{\link[=pairwise_dist]{pairwise_dist()}},
 \code{\link[=pairwise_allele_sharing]{pairwise_allele_sharing()}} and \code{\link[=pairwise_grm]{pairwise_grm()}}; \code{\link[=gt_pca]{gt_pca()}} (and the
 deprecated \code{gt_pca_*SVD()}) and \code{\link[=gt_pcadapt]{gt_pcadapt()}}; \code{\link[=gt_extract_f2]{gt_extract_f2()}},
-\code{\link[=gt_admixture]{gt_admixture()}} and \code{\link[=gt_snmf]{gt_snmf()}}; \code{\link[=windows_indiv_roh]{windows_indiv_roh()}}; and the
+\code{\link[=gt_admixture]{gt_admixture()}} and \code{\link[=gt_snmf]{gt_snmf()}}; \code{\link[=windows_indiv_roh]{windows_indiv_roh()}} (by default; pass
+\code{sex_chromosomes = TRUE} to include homogametic X/Z runs); and the
 population statistics (\code{\link[=pop_fst]{pop_fst()}}, \code{\link[=pop_fis]{pop_fis()}}, \code{\link[=pop_het_obs]{pop_het_obs()}},
 \code{\link[=pop_het_exp]{pop_het_exp()}}, \code{\link[=pop_gene_div]{pop_gene_div()}} and \code{\link[=pop_global_stats]{pop_global_stats()}}). The
 allele-count population statistics (\code{\link[=pairwise_pop_fst]{pairwise_pop_fst()}} with
@@ -113,8 +114,11 @@ sex-specific ploidy on X, Y, Z and W (ignoring individuals with unknown
 sex, with a message; see \code{\link[=indiv_sex_check]{indiv_sex_check()}}) and haploid ploidy on MT
 (see their help pages). When sex chromosomes (X, Y, Z or W) are present
 and \code{sex} is missing or incomplete, \code{gt_set_chromosome_types()} and
-\code{\link[=gen_tibble]{gen_tibble()}} (unless \code{quiet = TRUE}) emit an informative message. LD
-clumping and pruning currently treat all chromosomes alike. To include a
+\code{\link[=gen_tibble]{gen_tibble()}} (unless \code{quiet = TRUE}) emit an informative message.
+\code{\link[=loci_ld_prune]{loci_ld_prune()}} and \code{\link[=loci_ld_clump]{loci_ld_clump()}} are sex-aware on X, Y, Z, W and
+MT (coding hemizygous genotypes as haploid, with heterozygous calls as
+missing, and excluding unknown-sex individuals on sex chromosomes). To
+include a
 sex chromosome or the mitochondrial genome in the analyses that use
 autosomes only, or to treat them as autosomes in frequency, missingness,
 diversity and HWE calculations, declare them as autosomes.

@@ -35,7 +35,8 @@
 #'   statistics [pairwise_king()], [pairwise_ibs()], [pairwise_dist()],
 #'   [pairwise_allele_sharing()] and [pairwise_grm()]; [gt_pca()] (and the
 #'   deprecated `gt_pca_*SVD()`) and [gt_pcadapt()]; [gt_extract_f2()],
-#'   [gt_admixture()] and [gt_snmf()]; [windows_indiv_roh()]; and the
+#'   [gt_admixture()] and [gt_snmf()]; [windows_indiv_roh()] (by default; pass
+#'   `sex_chromosomes = TRUE` to include homogametic X/Z runs); and the
 #'   population statistics ([pop_fst()], [pop_fis()], [pop_het_obs()],
 #'   [pop_het_exp()], [pop_gene_div()] and [pop_global_stats()]). The
 #'   allele-count population statistics ([pairwise_pop_fst()] with
@@ -57,8 +58,11 @@
 #'   sex, with a message; see [indiv_sex_check()]) and haploid ploidy on MT
 #'   (see their help pages). When sex chromosomes (X, Y, Z or W) are present
 #'   and `sex` is missing or incomplete, `gt_set_chromosome_types()` and
-#'   [gen_tibble()] (unless `quiet = TRUE`) emit an informative message. LD
-#'   clumping and pruning currently treat all chromosomes alike. To include a
+#'   [gen_tibble()] (unless `quiet = TRUE`) emit an informative message.
+#'   [loci_ld_prune()] and [loci_ld_clump()] are sex-aware on X, Y, Z, W and
+#'   MT (coding hemizygous genotypes as haploid, with heterozygous calls as
+#'   missing, and excluding unknown-sex individuals on sex chromosomes). To
+#'   include a
 #'   sex chromosome or the mitochondrial genome in the analyses that use
 #'   autosomes only, or to treat them as autosomes in frequency, missingness,
 #'   diversity and HWE calculations, declare them as autosomes.
@@ -1046,9 +1050,16 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
   y_mode <- integer(n_indiv)
   if (has_x || has_y) {
     if (is.null(tbl)) {
-      sex <- rep(NA_integer_, n_indiv)
-      is_column_only <- TRUE
-      has_sex_col <- FALSE
+      indiv_sex <- attr(geno, "indiv_sex")
+      if (!is.null(indiv_sex) && length(indiv_sex) == n_indiv) {
+        is_column_only <- FALSE
+        has_sex_col <- TRUE
+        sex <- .gt_sex(list(sex = indiv_sex))
+      } else {
+        sex <- rep(NA_integer_, n_indiv)
+        is_column_only <- TRUE
+        has_sex_col <- FALSE
+      }
     } else {
       is_column_only <- FALSE
       has_sex_col <- "sex" %in% names(tbl)

@@ -26,6 +26,11 @@
 #' Individuals with no runs count in `coverage`, `froh` and `violin` (with no
 #' runs, or a length of 0).
 #'
+#' If X or Z was searched for runs (see `sex_chromosomes` in
+#' [windows_indiv_roh()]), `coverage` and `froh` only count, outside its
+#' pseudo-autosomal regions, the individuals that were searched there (females
+#' on X, males on Z), as [gt_roh_loci()] and [gt_roh_froh()] do.
+#'
 #' `autoplot` produces simple plots to quickly inspect an object. They are not
 #' customisable; we recommend that you use `ggplot2` to produce publication
 #' ready plots.
@@ -75,6 +80,10 @@ autoplot.indiv_roh <- function(
   runs <- .roh_runs_with_group(object)
   individuals <- .roh_individuals(object)
   chromosome_length <- attr(object, "chromosome_length")
+  # whether each individual was searched on X/Z (NULL if X/Z was not used)
+  xz_eligible <- attr(object, "xz_eligible")[
+    match(individuals$id, as.character(attr(object, "individuals")$id))
+  ]
   if (is.null(chromosome_length)) {
     # (attributes are lost by some operations on the runs; the largest end
     # of a run is then used as the length of each chromosome)
@@ -133,11 +142,15 @@ autoplot.indiv_roh <- function(
         title = run_word
       )
   } else if (type == "coverage") {
-    coverage <- .roh_coverage(runs, individuals)
+    coverage <- .roh_coverage(runs, individuals,
+      xz_eligible = xz_eligible,
+      xz_chromosomes = attr(object, "xz_chromosomes"),
+      xz_par = attr(object, "xz_par")
+    )
     p <- ggplot2::ggplot(coverage) +
       ggplot2::geom_step(ggplot2::aes(
         x = .data$position / 1e6, y = .data$pct, colour = .data$group
-      )) +
+      ), na.rm = TRUE) +
       ggplot2::facet_grid(~ chromosome, scales = "free_x", space = "free_x") +
       ggplot2::labs(
         x = "Position (Mb)", y = "Individuals in a run (%)",
@@ -147,12 +160,20 @@ autoplot.indiv_roh <- function(
     if (froh_by == "individual") {
       # F_ROH over the whole genome, for every individual
       froh <- .roh_total_length(runs, individuals, "sum")
-      froh$froh <- froh$length_bp / sum(chromosome_length$length_bp)
+      genome_length <- sum(chromosome_length$length_bp)
+      if (!is.null(xz_eligible)) {
+        # X/Z was only searched in some individuals (as in gt_roh_froh())
+        genome_length <- .roh_genome_length(object)[
+          match(froh$id, as.character(attr(object, "individuals")$id))
+        ]
+        genome_length[genome_length == 0] <- NA
+      }
+      froh$froh <- froh$length_bp / genome_length
       p <- ggplot2::ggplot(froh, ggplot2::aes(
         x = .data$group, y = .data$froh, colour = .data$group
       )) +
-        ggplot2::geom_boxplot(outlier.shape = NA) +
-        ggplot2::geom_jitter(width = 0.2, height = 0) +
+        ggplot2::geom_boxplot(outlier.shape = NA, na.rm = TRUE) +
+        ggplot2::geom_jitter(width = 0.2, height = 0, na.rm = TRUE) +
         ggplot2::labs(
           x = "Group", y = "F_ROH", colour = "Group",
           title = "Inbreeding from runs of homozygosity (F_ROH)"
@@ -171,6 +192,20 @@ autoplot.indiv_roh <- function(
         )
       froh$froh <- froh$length_bp / froh$length_bp_chromosome /
         as.numeric(n_indiv[as.character(froh$group)])
+      if (!is.null(xz_eligible)) {
+        # X/Z was only searched in some individuals (NA in gt_roh_froh())
+        by_chrom <- gt_roh_froh(object, by = "chromosome")
+        by_chrom$group <- .roh_group_labels(by_chrom)
+        by_chrom <- by_chrom %>%
+          dplyr::group_by(.data$group, .data$chromosome) %>%
+          dplyr::summarise(
+            froh = mean(.data$froh, na.rm = TRUE), .groups = "drop"
+          )
+        froh$froh <- by_chrom$froh[match(
+          paste(froh$group, froh$chromosome),
+          paste(by_chrom$group, by_chrom$chromosome)
+        )]
+      }
       p <- ggplot2::ggplot(froh, ggplot2::aes(
         x = .data$chromosome, y = .data$froh, fill = .data$group
       )) +
@@ -284,27 +319,70 @@ autoplot.indiv_roh <- function(
 
 # The percentage of the individuals of each group that are in a run, along
 # each chromosome: a step function that changes at the start and after the
-# end of each run
-.roh_coverage <- function(runs, individuals) {
+# end of each run. On X/Z (xz_chromosomes), it is the percentage of the
+# individuals that were searched for runs: all of them in the PAR (xz_par, the
+# start and end of each region), and those in xz_eligible elsewhere (NA if
+# there are none)
+.roh_coverage <- function(runs, individuals, xz_eligible = NULL,
+                          xz_chromosomes = NULL, xz_par = NULL) {
   n_indiv <- table(individuals$group)
+  # (`after` is TRUE for the changes that come after a position)
   events <- dplyr::bind_rows(
     tibble::tibble(
       group = runs$group, chromosome = runs$chromosome,
-      position = runs$start, change = 1
+      position = runs$start, change = 1, after = FALSE
     ),
     tibble::tibble(
       group = runs$group, chromosome = runs$chromosome,
-      position = runs$end, change = -1
+      position = runs$end, change = -1, after = TRUE
     )
   )
-  events %>%
-    dplyr::arrange(.data$group, .data$chromosome, .data$position,
-      dplyr::desc(.data$change)
+  if (!is.null(xz_eligible)) {
+    # the number of individuals searched also changes at the ends of the PAR
+    lines <- dplyr::distinct(events, .data$group, .data$chromosome)
+    par_of_line <- lapply(seq_len(nrow(lines)), function(i) {
+      par <- xz_par[xz_par$chromosome == as.character(lines$chromosome[i]), ]
+      tibble::tibble(
+        lines[rep(i, 2 * nrow(par)), ],
+        position = c(par$start, par$end), change = 0,
+        after = rep(c(FALSE, TRUE), each = nrow(par))
+      )
+    })
+    events <- dplyr::bind_rows(events, par_of_line)
+  }
+  events <- events %>%
+    dplyr::arrange(
+      .data$group, .data$chromosome, .data$position, .data$after
     ) %>%
     dplyr::group_by(.data$group, .data$chromosome) %>%
-    dplyr::mutate(
-      n = cumsum(.data$change),
-      pct = 100 * .data$n / as.numeric(n_indiv[as.character(.data$group)])
-    ) %>%
+    dplyr::mutate(n = cumsum(.data$change)) %>%
     dplyr::ungroup()
+  n_searched <- as.numeric(n_indiv[as.character(events$group)])
+  if (!is.null(xz_eligible)) {
+    chromosome <- as.character(events$chromosome)
+    on_xz <- chromosome %in% xz_chromosomes
+    in_par <- rep(FALSE, nrow(events))
+    for (i in seq_len(nrow(xz_par))) {
+      before_end <- events$position < xz_par$end[i] |
+        (events$position == xz_par$end[i] & !events$after)
+      after_start <- events$position >= xz_par$start[i]
+      in_par <- in_par |
+        (chromosome == xz_par$chromosome[i] & after_start & before_end)
+    }
+    n_eligible <- table(individuals$group[xz_eligible])
+    only_eligible <- on_xz & !in_par
+    n_searched[only_eligible] <-
+      as.numeric(n_eligible[as.character(events$group[only_eligible])])
+    n_searched[n_searched == 0] <- NA
+  }
+  events$pct <- 100 * events$n / n_searched
+  if (!is.null(xz_eligible)) {
+    # on X/Z, only the value reached after all the changes at a position
+    last_change <- !duplicated(
+      events[c("group", "chromosome", "position", "after")],
+      fromLast = TRUE
+    )
+    events <- events[last_change | !on_xz, ]
+  }
+  events
 }

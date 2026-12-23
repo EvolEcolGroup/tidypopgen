@@ -1,8 +1,8 @@
 # tidypopgen: handover
 
-Updated 2026-12-21 (laptopX1gen14): `dev` is 1.1.0.9031 (with PRs #270-#284,
-#287 and #289 merged; PR #278 `sex_check_assign_fix` squash-merged on 21 Dec
-as `ac7c07b9` with all CI green on `dev`). 1.1.0 is on CRAN (27 Nov, tag
+Updated 2026-12-21 (laptopX1gen14): `dev` is 1.1.0.9031; five stacked
+sex-chromosome PRs (#290–#294, `1.1.0.9032`–`1.1.0.9036`) are open for review.
+1.1.0 is on CRAN (27 Nov, tag
 `v1.1.0`; `main` is the release, #249). Note:
 `package_split.md`, `test_times_2026-11.md` and `article_timings/` remain
 only on `split_plan`. For the next session: read this and `summary.md`
@@ -13,6 +13,11 @@ listed in `README.md`.
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
+| `sex_chromosomes_cleanup` | PR #290 (`1.1.0.9032`): cleanup fixes for `gt_as_plink()`, `gt_as_vcf()`, ZW PAR, docs | `dev` | yes | no |
+| `sex_chromosomes_phase2b` | PR #291 (`1.1.0.9033`): Phase 2b (Graffelman & Weir HWE, `qc_report_loci()`, `loci_pi()`, `indiv_missingness()`, sex-aware imputation) | `sex_chromosomes_cleanup` | yes | no |
+| `sex_chromosomes_phase3a` | PR #292 (`1.1.0.9034`): Phase 3a (sex-aware Hudson Fst, PBS, Tajima's D, SFS + windows/jackknife/bootstrap) | `sex_chromosomes_phase2b` | yes | no |
+| `sex_chromosomes_phase3b` | PR #293 (`1.1.0.9035`): Phase 3b (pseudohaploid aDNA sex determination in `indiv_sex_check()` / `gt_assign_sex()`) | `sex_chromosomes_phase3a` | yes | no |
+| `sex_chromosomes_phase3c` | PR #294 (`1.1.0.9036`): Phase 3c (sex-aware LD pruning/clumping + homogametic X/Z ROH) | `sex_chromosomes_phase3b` | yes | no |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
@@ -28,11 +33,9 @@ results live on `manica01` under
 
 ## Next tasks
 
-### 1. **P2** [claude] Sex chromosomes Phase 2 next step
+### 1. **P1** [review] Review and merge stacked sex-chromosome PRs (#290–#294)
 
-- Sex-aware `qc_report_loci()` (making `loci_qc_cpp()` class-aware, adding
-  het-haploid count + Graffelman & Weir exact HWE on X) and `loci_pi()`
-  (reusing `alt_valid_counts_by_class()` from `sex_chromosomes_phase2`).
+- Merge in order: #290 (`sex_chromosomes_cleanup`, CI already 12/12 green) → #291 (`sex_chromosomes_phase2b`) → #292 (`sex_chromosomes_phase3a`) → #293 (`sex_chromosomes_phase3b`) → #294 (`sex_chromosomes_phase3c`), re-targeting each PR base to `dev` after the previous merges. Full details and `-O2` + `perf stat` benchmarks are in `dev_notes/sex_chromosomes_plan.md`.
 
 ### 2. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
 
