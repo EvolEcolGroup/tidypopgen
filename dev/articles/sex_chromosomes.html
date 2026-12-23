@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9034</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9035</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -288,6 +288,14 @@ labels and restore the clean <code>sex</code> column:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sex_gt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gt_assign_sex.html">gt_assign_sex</a></span><span class="op">(</span><span class="va">sex_gt</span>, on_mismatch <span class="op">=</span> <span class="st">"overwrite"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Assigned sex to 0 individuals (0 female, 0 male); 2 recorded changed; 0 remaining NA.</span></span></code></pre></div>
+<p>For pseudohaploid (aDNA) datasets — and mixtures of modern diploid
+and ancient pseudohaploid samples — <code><a href="../reference/indiv_sex_check.html">indiv_sex_check()</a></code> and
+<code><a href="../reference/gt_assign_sex.html">gt_assign_sex()</a></code> work out of the box whenever Y (or W) loci
+are present: pseudohaploid genotypes are homozygous by construction so
+<code>f</code> is <code>NaN</code>, and sex is inferred from the ratio
+of the Y/W call rate to that of the autosomes
+(<code>y_auto_ratio</code>) or, without autosomes, of X/Z. Individuals
+with too few calls to tell the sexes apart are left <code>NA</code>.</p>
 <p>When a dataset contains sporadic biologically impossible genotypes
 (such as a heterozygous call on male X or mtDNA, or a stray Y call in a
 female), <code><a href="../reference/gt_fix_sex_genotypes.html">gt_fix_sex_genotypes()</a></code> writes a new backing file

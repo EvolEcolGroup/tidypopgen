@@ -17,6 +17,13 @@
 
 ### New features and changes
 
+- [`indiv_sex_check()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_sex_check.md)
+  and
+  [`gt_assign_sex()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_assign_sex.md)
+  now support pseudohaploid (aDNA) and mixed diploid + pseudohaploid
+  datasets using Y/W-to-autosome call-rate ratios (`auto_call_rate`,
+  `y_auto_ratio`, `max_female_y_ratio`, `min_male_y_ratio`), or
+  Y/W-to-X/Z ratios when autosomes are absent
 - allele-count population statistics —
   [`pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_fst.md)
   and

@@ -13,7 +13,7 @@ gen_tibble as a factor with levels &quot;female&quot; and &quot;male&quot;."><me
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9034</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9035</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -73,6 +73,8 @@ recorded <code>sex</code> column, and create or update the <code>sex</code> colu
 <span>  min_male_xf <span class="op">=</span> <span class="fl">0.8</span>,</span>
 <span>  max_female_y_rate <span class="op">=</span> <span class="fl">0.05</span>,</span>
 <span>  min_male_y_rate <span class="op">=</span> <span class="fl">0.5</span>,</span>
+<span>  max_female_y_ratio <span class="op">=</span> <span class="fl">0.05</span>,</span>
+<span>  min_male_y_ratio <span class="op">=</span> <span class="fl">0.3</span>,</span>
 <span>  max_incoherent_rate <span class="op">=</span> <span class="fl">0.05</span>,</span>
 <span>  reimpute_method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"mode"</span>, <span class="st">"mean0"</span>, <span class="st">"random"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
 <span>  quiet <span class="op">=</span> <span class="cn">FALSE</span>,</span>
@@ -123,6 +125,18 @@ default).</p></dd>
 <dt id="arg-min-male-y-rate">min_male_y_rate<a class="anchor" aria-label="anchor" href="#arg-min-male-y-rate"></a></dt>
 <dd><p>the smallest Y/W call rate of the heterogametic sex
 (0.5 by default).</p></dd>
+
+
+<dt id="arg-max-female-y-ratio">max_female_y_ratio<a class="anchor" aria-label="anchor" href="#arg-max-female-y-ratio"></a></dt>
+<dd><p>the largest Y/W-to-autosome call-rate ratio of a
+homogametic pseudohaploid individual (0.05 by default; Y/W-to-X/Z if
+there are no autosomal loci).</p></dd>
+
+
+<dt id="arg-min-male-y-ratio">min_male_y_ratio<a class="anchor" aria-label="anchor" href="#arg-min-male-y-ratio"></a></dt>
+<dd><p>the smallest Y/W-to-autosome call-rate ratio of a
+heterogametic pseudohaploid individual (0.3 by default; Y/W-to-X/Z if
+there are no autosomal loci).</p></dd>
 
 
 <dt id="arg-max-incoherent-rate">max_incoherent_rate<a class="anchor" aria-label="anchor" href="#arg-max-incoherent-rate"></a></dt>
@@ -184,9 +198,11 @@ borderline individual near <code>min_male_y_rate</code> may classify as <code>"a
 if <code><a href="indiv_sex_check.html">indiv_sex_check()</a></code> is re-run on the cleaned object.</p>
 <p>When <code>.x</code> has imputed genotypes, sex inference always uses observed
 genotypes (<code>CODE_012</code>) without altering <code><a href="gt_uses_imputed.html">gt_uses_imputed()</a></code>.</p>
-<p>Works for both XY (male heterogametic) and ZW (female heterogametic)
-systems, and preserves <code>gen_tbl</code> and <code>grouped_gen_tbl</code> classes, groups
-and attributes.</p>
+<p>Works for both diploid and pseudohaploid (aDNA) datasets (and their
+mixtures; pseudohaploid individuals are inferred from Y/W call-rate ratios
+when Y/W loci are present, see <code><a href="indiv_sex_check.html">indiv_sex_check()</a></code>), for both XY (male
+heterogametic) and ZW (female heterogametic) systems, and preserves
+<code>gen_tbl</code> and <code>grouped_gen_tbl</code> classes, groups and attributes.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

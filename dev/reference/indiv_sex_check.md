@@ -18,6 +18,8 @@ indiv_sex_check(
   min_male_ycount = 0,
   max_female_y_rate = 0.05,
   min_male_y_rate = 0.5,
+  max_female_y_ratio = 0.05,
+  min_male_y_ratio = 0.3,
   max_incoherent_rate = 0.05,
   quiet = FALSE,
   ...
@@ -76,6 +78,18 @@ indiv_sex_check(
   the smallest Y/W call rate of the heterogametic sex (0.5 by default)
   used for `coherence` and `ycount = "auto"`.
 
+- max_female_y_ratio:
+
+  the largest Y/W-to-autosome call-rate ratio of a homogametic
+  pseudohaploid individual (0.05 by default; Y/W-to-X/Z if there are no
+  autosomal loci).
+
+- min_male_y_ratio:
+
+  the smallest Y/W-to-autosome call-rate ratio of a heterogametic
+  pseudohaploid individual (0.3 by default; Y/W-to-X/Z if there are no
+  autosomal loci).
+
 - max_incoherent_rate:
 
   maximum allowed rate of incoherent genotypes on X/Z (heterozygote rate
@@ -104,10 +118,12 @@ same, and `"PROBLEM"` otherwise; `f`, the F of the X/Z chromosome (`NaN`
 without usable genotypes on X/Z); `y_count` (only when `ycount = TRUE`),
 the number of non-missing genotypes on Y/W; plus coherence diagnostics
 `n_x_called`, `n_x_het`, (when Y/W loci are present) `n_y_called`,
-`n_y_het`, `y_call_rate`, (when MT loci are present) `n_mt_het`, and
-`coherence`. If any X/Z loci exceed 5% heterozygosity (with at least 2
-heterozygous calls) in heterogametic individuals, a tibble of those loci
-is attached as attribute `"suspicious_x_loci"`.
+`n_y_het`, `y_call_rate`, (when pseudohaploid individuals, autosomes and
+Y/W loci are all present) `auto_call_rate` and `y_auto_ratio`, (when MT
+loci are present) `n_mt_het`, and `coherence`. If any X/Z loci exceed 5%
+heterozygosity (with at least 2 heterozygous calls) in heterogametic
+individuals, a tibble of those loci is attached as attribute
+`"suspicious_x_loci"`.
 
 ## Details
 
@@ -198,6 +214,28 @@ changing
 [`gt_uses_imputed()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_uses_imputed.md),
 so imputed genotypes (such as imputed calls on Y/W) never contaminate
 sex inference or coherence counts.
+
+**Pseudohaploid (aDNA) individuals**: pseudohaploid genotypes are coded
+as homozygotes (`0` or `2`), so X/Z heterozygosity `f` is uninformative
+and is returned as `NaN` (pseudohaploid founders contribute one allele
+copy to X/Z allele frequencies in mixed datasets). When Y/W loci are
+present, pseudohaploid sex is inferred from the Y/W-to-autosome
+call-rate ratio (`y_auto_ratio = y_call_rate / auto_call_rate`) whenever
+autosomal loci are present — accounting for low sequencing coverage
+where haploid Y/W call rate scales linearly with autosomal call rate
+(`y_auto_ratio >= min_male_y_ratio` for the heterogametic sex, and
+`y_auto_ratio <= max_female_y_ratio` with at least 3 Y/W calls expected
+in the heterogametic sex, even at `min_male_y_ratio`, for the
+homogametic sex: with the default ratio, the number of Y/W loci times
+the autosomal call rate should be at least 10, so that with fewer than
+10 Y/W loci no individual is assigned to the homogametic sex). Without
+autosomal loci, the call rate of X/Z is used in the same way (it is
+similar to that of Y/W in the heterogametic sex) or, with Y/W loci only,
+`y_call_rate`, which can not tell low coverage from the homogametic sex.
+Both pure-pseudohaploid and mixed diploid + pseudohaploid datasets are
+supported; in mixed datasets, diploid individuals continue to use X/Z
+`F` (and Y/W according to `ycount`) while pseudohaploid individuals use
+Y/W call-rate ratios.
 
 In ZW systems (e.g. birds), females are the heterogametic sex: Z and W
 take the place of X and Y, and a high F on Z or high call rate on W

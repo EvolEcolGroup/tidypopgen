@@ -15,7 +15,7 @@ coherence diagnostics."><meta property="og:image" content="https://evolecolgroup
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9034</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9035</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -76,6 +76,8 @@ coherence diagnostics.</p>
 <span>  min_male_ycount <span class="op">=</span> <span class="fl">0</span>,</span>
 <span>  max_female_y_rate <span class="op">=</span> <span class="fl">0.05</span>,</span>
 <span>  min_male_y_rate <span class="op">=</span> <span class="fl">0.5</span>,</span>
+<span>  max_female_y_ratio <span class="op">=</span> <span class="fl">0.05</span>,</span>
+<span>  min_male_y_ratio <span class="op">=</span> <span class="fl">0.3</span>,</span>
 <span>  max_incoherent_rate <span class="op">=</span> <span class="fl">0.05</span>,</span>
 <span>  quiet <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  <span class="va">...</span></span>
@@ -135,6 +137,18 @@ when Y/W loci are present.</p></dd>
 (0.5 by default) used for <code>coherence</code> and <code>ycount = "auto"</code>.</p></dd>
 
 
+<dt id="arg-max-female-y-ratio">max_female_y_ratio<a class="anchor" aria-label="anchor" href="#arg-max-female-y-ratio"></a></dt>
+<dd><p>the largest Y/W-to-autosome call-rate ratio of a
+homogametic pseudohaploid individual (0.05 by default; Y/W-to-X/Z if
+there are no autosomal loci).</p></dd>
+
+
+<dt id="arg-min-male-y-ratio">min_male_y_ratio<a class="anchor" aria-label="anchor" href="#arg-min-male-y-ratio"></a></dt>
+<dd><p>the smallest Y/W-to-autosome call-rate ratio of a
+heterogametic pseudohaploid individual (0.3 by default; Y/W-to-X/Z if
+there are no autosomal loci).</p></dd>
+
+
 <dt id="arg-max-incoherent-rate">max_incoherent_rate<a class="anchor" aria-label="anchor" href="#arg-max-incoherent-rate"></a></dt>
 <dd><p>maximum allowed rate of incoherent genotypes on
 X/Z (heterozygote rate in the heterogametic sex) or Y/W (call rate in
@@ -163,10 +177,12 @@ same, and <code>"PROBLEM"</code> otherwise; <code>f</code>, the F of the X/Z chr
 without usable genotypes on X/Z); <code>y_count</code> (only when <code>ycount = TRUE</code>),
 the number of non-missing genotypes on Y/W; plus coherence diagnostics
 <code>n_x_called</code>, <code>n_x_het</code>, (when Y/W loci are present) <code>n_y_called</code>,
-<code>n_y_het</code>, <code>y_call_rate</code>, (when MT loci are present) <code>n_mt_het</code>, and
-<code>coherence</code>. If any X/Z loci exceed 5% heterozygosity (with at least 2
-heterozygous calls) in heterogametic individuals, a tibble of those loci
-is attached as attribute <code>"suspicious_x_loci"</code>.</p>
+<code>n_y_het</code>, <code>y_call_rate</code>, (when pseudohaploid individuals, autosomes and
+Y/W loci are all present) <code>auto_call_rate</code> and <code>y_auto_ratio</code>, (when MT
+loci are present) <code>n_mt_het</code>, and <code>coherence</code>. If any X/Z loci exceed 5%
+heterozygosity (with at least 2 heterozygous calls) in heterogametic
+individuals, a tibble of those loci is attached as attribute
+<code>"suspicious_x_loci"</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -239,6 +255,25 @@ paralogs.</p>
 always reads observed genotypes (<code>CODE_012</code>) without changing
 <code><a href="gt_uses_imputed.html">gt_uses_imputed()</a></code>, so imputed genotypes (such as imputed calls on Y/W)
 never contaminate sex inference or coherence counts.</p>
+<p><strong>Pseudohaploid (aDNA) individuals</strong>: pseudohaploid genotypes are coded as
+homozygotes (<code>0</code> or <code>2</code>), so X/Z heterozygosity <code>f</code> is uninformative and is
+returned as <code>NaN</code> (pseudohaploid founders contribute one allele copy to X/Z
+allele frequencies in mixed datasets). When Y/W loci are present,
+pseudohaploid sex is inferred from the Y/W-to-autosome call-rate ratio
+(<code>y_auto_ratio = y_call_rate / auto_call_rate</code>) whenever autosomal loci are
+present — accounting for low sequencing coverage where haploid Y/W call
+rate scales linearly with autosomal call rate (<code>y_auto_ratio &gt;= min_male_y_ratio</code> for the heterogametic sex, and <code>y_auto_ratio &lt;= max_female_y_ratio</code> with at least 3 Y/W calls expected in the
+heterogametic sex, even at <code>min_male_y_ratio</code>, for the homogametic sex:
+with the default ratio, the number of Y/W loci times the autosomal call
+rate should be at least 10, so that with fewer than 10 Y/W loci no
+individual is assigned to the homogametic sex).
+Without autosomal loci, the call rate of X/Z is used in the same way (it
+is similar to that of Y/W in the heterogametic sex) or, with Y/W loci
+only, <code>y_call_rate</code>, which can not tell low coverage from the homogametic
+sex. Both pure-pseudohaploid and mixed diploid + pseudohaploid
+datasets are supported; in mixed datasets, diploid individuals continue to
+use X/Z <code>F</code> (and Y/W according to <code>ycount</code>) while pseudohaploid
+individuals use Y/W call-rate ratios.</p>
 <p>In ZW systems (e.g. birds), females are the heterogametic sex: Z and W
 take the place of X and Y, and a high F on Z or high call rate on W
 means a female (the thresholds named after males then apply to females,

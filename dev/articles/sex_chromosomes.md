@@ -226,6 +226,17 @@ sex_gt <- gt_assign_sex(sex_gt, on_mismatch = "overwrite")
 #> Assigned sex to 0 individuals (0 female, 0 male); 2 recorded changed; 0 remaining NA.
 ```
 
+For pseudohaploid (aDNA) datasets — and mixtures of modern diploid and
+ancient pseudohaploid samples —
+[`indiv_sex_check()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_sex_check.md)
+and
+[`gt_assign_sex()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_assign_sex.md)
+work out of the box whenever Y (or W) loci are present: pseudohaploid
+genotypes are homozygous by construction so `f` is `NaN`, and sex is
+inferred from the ratio of the Y/W call rate to that of the autosomes
+(`y_auto_ratio`) or, without autosomes, of X/Z. Individuals with too few
+calls to tell the sexes apart are left `NA`.
+
 When a dataset contains sporadic biologically impossible genotypes (such
 as a heterozygous call on male X or mtDNA, or a stray Y call in a
 female),

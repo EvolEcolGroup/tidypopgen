@@ -20,6 +20,8 @@ gt_assign_sex(
   min_male_xf = 0.8,
   max_female_y_rate = 0.05,
   min_male_y_rate = 0.5,
+  max_female_y_ratio = 0.05,
+  min_male_y_ratio = 0.3,
   max_incoherent_rate = 0.05,
   reimpute_method = c("mode", "mean0", "random", "none"),
   quiet = FALSE,
@@ -68,6 +70,18 @@ gt_assign_sex(
 - min_male_y_rate:
 
   the smallest Y/W call rate of the heterogametic sex (0.5 by default).
+
+- max_female_y_ratio:
+
+  the largest Y/W-to-autosome call-rate ratio of a homogametic
+  pseudohaploid individual (0.05 by default; Y/W-to-X/Z if there are no
+  autosomal loci).
+
+- min_male_y_ratio:
+
+  the smallest Y/W-to-autosome call-rate ratio of a heterogametic
+  pseudohaploid individual (0.3 by default; Y/W-to-X/Z if there are no
+  autosomal loci).
 
 - max_incoherent_rate:
 
@@ -145,9 +159,13 @@ When `.x` has imputed genotypes, sex inference always uses observed
 genotypes (`CODE_012`) without altering
 [`gt_uses_imputed()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_uses_imputed.md).
 
-Works for both XY (male heterogametic) and ZW (female heterogametic)
-systems, and preserves `gen_tbl` and `grouped_gen_tbl` classes, groups
-and attributes.
+Works for both diploid and pseudohaploid (aDNA) datasets (and their
+mixtures; pseudohaploid individuals are inferred from Y/W call-rate
+ratios when Y/W loci are present, see
+[`indiv_sex_check()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_sex_check.md)),
+for both XY (male heterogametic) and ZW (female heterogametic) systems,
+and preserves `gen_tbl` and `grouped_gen_tbl` classes, groups and
+attributes.
 
 ## See also
 
