@@ -73,10 +73,25 @@ a grouped \code{\link{gen_tibble}}, empty groups (e.g. from
 \code{group_by(.drop = FALSE)}) are NA.
 }
 \description{
-Return the p-value from an exact test of HWE.
+Return the p-value from an exact test of Hardy-Weinberg equilibrium (HWE).
 }
 \details{
-This function uses the original C++ algorithm from PLINK 1.90.
+On autosomes and pseudo-autosomal regions (PAR), this computes the diploid
+exact test of Wigginton et al. (2005), with the mid-p adjustment of
+Graffelman & Moreno (2013) when \code{mid_p = TRUE}.
+
+On sex chromosomes (X in XY systems, Z in ZW systems; see
+\code{\link[=gt_chromosome_types]{gt_chromosome_types()}}), this computes the exact test of Graffelman & Weir
+(2016), combining diploid genotype counts from homogametic individuals
+(females on X, males on Z) with haploid allele counts from heterogametic
+individuals (males on X, females on Z, treating any heterozygous haploid
+call as missing). Individuals with unknown \code{sex} are excluded on X/Z (with
+a message), and groups without homogametic genotypes (which have no
+heterozygotes to test) return \code{NA}. On haploid
+non-recombining chromosomes (Y, W and MT), HWE is not defined and \code{NA} is
+returned. The X-chromosome test is equivalent to PLINK 2's \code{.hardy.x} test
+(except that PLINK 2 gives a p-value of 1, or a mid-p value of 0.5, to loci
+without homogametic genotypes).
 }
 \examples{
 \dontshow{
@@ -94,6 +109,19 @@ example_gt \%>\%
   group_by(population) \%>\%
   reframe(loci_hwe = loci_hwe(genotypes))
 
+}
+\references{
+Wigginton JE, Cutler DJ, Abecasis GR (2005) A note on exact
+tests of Hardy-Weinberg equilibrium. American Journal of Human Genetics
+76:887-893. \doi{10.1086/429864}
+
+Graffelman J, Moreno V (2013) The mid p-value in exact tests for
+Hardy-Weinberg equilibrium. Statistical Applications in Genetics and
+Molecular Biology 12:433-448. \doi{10.1515/sagmb-2012-0039}
+
+Graffelman J, Weir BS (2016) Testing for Hardy-Weinberg equilibrium at
+biallelic genetic markers on the X chromosome. Heredity 116:558-568.
+\doi{10.1038/hdy.2016.20}
 }
 \author{
 the C++ algorithm was written by Christopher Chang for PLINK 1.90,

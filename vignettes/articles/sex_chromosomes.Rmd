@@ -156,28 +156,45 @@ heterozygous call on male X or mtDNA, or a stray Y call in a female),
 (without modifying the original backing file), guarded by `max_incoherent_rate`
 so genuine sex mismatches or unsplit PARs are never silently erased.
 
-## Sex-aware per-locus statistics and autosomal-only analyses
+## Sex-aware per-locus statistics, imputation, and autosomal-only analyses
 
-`loci_alt_freq()`, `loci_maf()`, and `loci_missingness()` (both ungrouped and
-grouped) use sex-specific ploidy automatically: homogametic individuals (females
-on X, males on Z) contribute two alleles, heterogametic individuals (males on
-X/Y, females on Z/W) and all individuals on mtDNA contribute one allele (with
-heterozygous haploid calls treated as missing), and homogametic individuals are
-excluded on Y/W. Individuals with unknown `sex` are excluded on X, Y, Z and W
-(with a message) so unknown sex never biases allele counts or missingness.
+`loci_alt_freq()`, `loci_maf()`, `loci_missingness()`, `loci_pi()`,
+`loci_hwe()`, and `qc_report_loci()` (both ungrouped and grouped) use
+sex-specific ploidy automatically: homogametic individuals (females on X, males
+on Z) contribute two alleles, heterogametic individuals (males on X/Y, females
+on Z/W) and all individuals on mtDNA contribute one allele (with heterozygous
+haploid calls treated as missing), and homogametic individuals are excluded on
+Y/W. Individuals with unknown `sex` are excluded on X, Y, Z and W (with a
+message) so unknown sex never biases allele counts, missingness, diversity or
+HWE. On X/Z, `loci_hwe()` and `qc_report_loci()` use the exact test of
+Graffelman & Weir (2016) combining homogametic genotypes and heterogametic
+alleles (and return `NA` on haploid Y/W/MT); `qc_report_loci()` also reports
+`n_het_haploid` per locus when non-autosomal loci are present.
 
 ```{r sex_aware_loci}
 loci_alt_freq(sex_gt)[c(1, 51, 151, 161)]
+loci_pi(sex_gt)[c(1, 51, 151, 161)]
+loci_hwe(sex_gt)[c(1, 51, 151, 161)]
 ```
 
+`gt_impute_simple()` and `gt_impute_xgboost()` also respect sex-specific
+ploidy: hemizygous calls on X/Z, Y/W and mtDNA are never imputed as
+heterozygotes, and homogametic Y/W and unknown-sex X/Y/Z/W cells remain `NA`.
+
 Analyses that pool loci under diploid autosomal assumptions (e.g.
-`indiv_het_obs()`, `indiv_inbreeding()`, `qc_report_indiv()`, `pairwise_king()`,
-`gt_pca()`, `windows_indiv_roh()`, `pop_fst()`, `pairwise_pop_fst()`,
-`pop_tajimas_d()`, SFS, ADMIXTURE, sNMF, and `gt_extract_f2()`) restrict to
-autosomal and PAR loci by default and report how many loci were left out:
+`indiv_het_obs()`, `indiv_inbreeding()`, `indiv_missingness()` by default,
+`qc_report_indiv()`, `pairwise_king()`, `gt_pca()`, `windows_indiv_roh()`,
+`pop_fst()`, `pairwise_pop_fst()`, `pop_tajimas_d()`, SFS, ADMIXTURE, sNMF,
+and `gt_extract_f2()`) restrict to autosomal and PAR loci by default and report
+how many loci were left out. For `indiv_missingness()`, pass
+`sex_chromosomes = TRUE` to include sex chromosomes and mtDNA using
+sex-specific denominators (excluding homogametic Y/W and counting heterozygous
+haploid calls as missing):
 
 ```{r analyses}
 het <- indiv_het_obs(sex_gt)
+miss_auto <- indiv_missingness(sex_gt)
+miss_all <- indiv_missingness(sex_gt, sex_chromosomes = TRUE)
 pca <- gt_pca(sex_gt, k = 2)
 ```
 

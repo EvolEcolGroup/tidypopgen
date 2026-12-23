@@ -57,8 +57,16 @@ gt_grouped_pi <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseu
     .Call(`_tidypopgen_gt_grouped_pi`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size, by_locus)
 }
 
+gt_grouped_pi_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, block_size = 100000L, by_locus = FALSE) {
+    .Call(`_tidypopgen_gt_grouped_pi_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, block_size, by_locus)
+}
+
 gt_ind_hetero <- function(BM, rowInd, colInd, ploidy, ncores, block_size) {
     .Call(`_tidypopgen_gt_ind_hetero`, BM, rowInd, colInd, ploidy, ncores, block_size)
+}
+
+gt_ind_missingness_classes_cpp <- function(BM, rowInd, colInd, locusClass, indivMode, ncores, block_size) {
+    .Call(`_tidypopgen_gt_ind_missingness_classes_cpp`, BM, rowInd, colInd, locusClass, indivMode, ncores, block_size)
 }
 
 pca_project_cpp <- function(BM, rowInd, colInd, center, scale, V, lsq_pcs, block_size, use_blas, ncores) {
@@ -75,6 +83,10 @@ gt_write_text_by_indiv <- function(BM, rowInd, colInd, byte_cat, lut, n_cat, loc
 
 gt_grouped_hwe <- function(BM, rowInd, colInd, groupIds, ngroups, midp, ncores = 1L, block_size = 100000L, by_locus = FALSE) {
     .Call(`_tidypopgen_gt_grouped_hwe`, BM, rowInd, colInd, groupIds, ngroups, midp, ncores, block_size, by_locus)
+}
+
+gt_grouped_hwe_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, midp, ncores = 1L, block_size = 100000L, by_locus = FALSE) {
+    .Call(`_tidypopgen_gt_grouped_hwe_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, midp, ncores, block_size, by_locus)
 }
 
 ld_r2_pairs_cpp <- function(BM, rowInd, colInd, pairs, pseudohaploid = FALSE) {
@@ -115,6 +127,10 @@ chromosome_level_group_cpp <- function(levels) {
 
 loci_qc_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, hwe, midp, ncores, block_size = 100000L) {
     .Call(`_tidypopgen_loci_qc_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, hwe, midp, ncores, block_size)
+}
+
+loci_qc_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, hwe, midp, ncores, block_size = 100000L) {
+    .Call(`_tidypopgen_loci_qc_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, hwe, midp, ncores, block_size)
 }
 
 sidecar_index <- function(path, header, block) {

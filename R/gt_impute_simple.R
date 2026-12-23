@@ -19,6 +19,14 @@
 #' resaving the FBM with [gt_update_backingfile()] first avoids the time spent
 #' imputing loci that are not used.
 #'
+#' When sex chromosomes (X, Y, Z, W) or mtDNA (MT) are present (see
+#' [gt_chromosome_types()]), imputation is sex-aware: hemizygous cells
+#' (heterogametic individuals on X/Z and Y/W, and all individuals on MT) are
+#' imputed strictly to homozygotes (0 or 2) from sex-aware observed allele
+#' frequencies, homogametic individuals on X/Z use sex-aware diploid
+#' frequencies, and homogametic individuals on Y/W as well as individuals with
+#' unknown `sex` on X/Y/Z/W are left `NA`.
+#'
 #' @param x a [gen_tibble] with missing data
 #' @param method one of
 #' - 'mode': the most frequent genotype
@@ -116,11 +124,31 @@ gt_impute_simple <- function(
     }
   }
 
+  # detect non-autosomal loci before imputing (O(levels) fast path for
+  # purely autosomal data)
+  locus_types <- non_autosomal_locus_types(x$genotypes)
+  plan <- if (!is.null(locus_types)) {
+    .sex_class_plan(x$genotypes, locus_types, tbl = x)
+  } else {
+    NULL
+  }
+
   attr(x$genotypes, "fbm") <- bigsnpr::snp_fastImputeSimple(
     attr(x$genotypes, "fbm"),
     method = method,
     ncores = n_cores
   )
+
+  if (!is.null(plan)) {
+    impute_sex_loci_simple(
+      fbm = attr(x$genotypes, "fbm"),
+      fbm_rows = fbm_rows,
+      fbm_cols = .gt_fbm_cols(x),
+      locus_class = plan$locus_class,
+      indiv_mode = plan$indiv_mode,
+      method = method
+    )
+  }
 
   attr(x$genotypes, "imputed") <- "simple"
   # prioritise "gen_tbl" class over "sf"
@@ -132,4 +160,137 @@ gt_impute_simple <- function(
   }
   gt_set_imputed(x, set = FALSE)
   x
+}
+
+# Re-impute non-autosomal loci (X/Z, Y/W, MT) in-place after
+# bigsnpr::snp_fastImputeSimple() so sex-specific ploidy is respected:
+# - excluded individuals (mode == 0: homogametic Y/W, unknown sex on X/Y/Z/W)
+#   have imputed bytes (>= 4) reset to missing (byte 3);
+# - hemizygous individuals (mode <= -2: heterogametic X/Z, Y/W, and all MT)
+#   are imputed strictly to homozygous bytes 4 or 6 from sex-aware observed
+#   allele counts (never heterozygote byte 5);
+# - homogametic individuals on X/Z (mode > 0 or -1) are imputed from sex-aware
+#   observed frequencies (homogametic genotype counts for "mode", sex-aware
+#   allele frequency for "mean0" and "random").
+impute_sex_loci_simple <- function(fbm, fbm_rows, fbm_cols, locus_class,
+                                   indiv_mode, method) {
+  obs_fbm <- fbm$copy(code = bigsnpr::CODE_012)
+  raw_fbm <- fbm$copy(code = as.numeric(0:255))
+  na_byte <- as.raw(3L)
+
+  for (cls in c(1L, 2L, 3L)) {
+    loci_idx <- which(locus_class == cls)
+    if (length(loci_idx) == 0L) {
+      next
+    }
+    modes <- indiv_mode[, cls + 1L]
+    excl_idx <- which(modes == 0L)
+    hemi_idx <- which(modes <= -2L)
+    homo_dip_idx <- which(modes == 2L)
+    homo_pseudo_idx <- which(modes == -1L)
+
+    for (block in split_in_blocks(
+      loci_idx, bigstatsr::block_size(length(fbm_rows))
+    )) {
+      b_cols <- fbm_cols[block]
+      raw_mat <- raw_fbm[fbm_rows, b_cols, drop = FALSE]
+      obs_mat <- obs_fbm[fbm_rows, b_cols, drop = FALSE]
+      # cells that were missing before imputation (byte 3 or imputed 4..6)
+      was_miss <- raw_mat >= 3L
+      if (!any(was_miss)) {
+        next
+      }
+      raw_bytes <- as.raw(raw_mat)
+      dim(raw_bytes) <- dim(raw_mat)
+
+      # 1. Reset excluded individuals (homogametic Y/W, unknown sex X/Y/Z/W)
+      if (length(excl_idx) > 0L) {
+        ex_mask <- was_miss[excl_idx, , drop = FALSE]
+        if (any(ex_mask)) {
+          sub_b <- raw_bytes[excl_idx, , drop = FALSE]
+          sub_b[ex_mask] <- na_byte
+          raw_bytes[excl_idx, ] <- sub_b
+        }
+      }
+
+      # 2. Compute sex-aware observed allele counts across eligible rows
+      n_b <- length(b_cols)
+      n_ref <- numeric(n_b)
+      n_alt <- numeric(n_b)
+      if (length(homo_dip_idx) > 0L) {
+        g_hd <- obs_mat[homo_dip_idx, , drop = FALSE]
+        n_alt <- n_alt + colSums(g_hd, na.rm = TRUE)
+        n_ref <- n_ref + colSums(2 - g_hd, na.rm = TRUE)
+      }
+      if (length(homo_pseudo_idx) > 0L) {
+        g_hp <- obs_mat[homo_pseudo_idx, , drop = FALSE]
+        n_alt <- n_alt + colSums(g_hp, na.rm = TRUE) * 0.5
+        n_ref <- n_ref + colSums(2 - g_hp, na.rm = TRUE) * 0.5
+      }
+      if (length(hemi_idx) > 0L) {
+        g_he <- obs_mat[hemi_idx, , drop = FALSE]
+        n_alt <- n_alt + colSums(g_he == 2, na.rm = TRUE)
+        n_ref <- n_ref + colSums(g_he == 0, na.rm = TRUE)
+      }
+
+      # 3. Hemizygous (and pseudohaploid X/Z) rows: strictly homozygous {4, 6}
+      haploid_idx <- c(hemi_idx, homo_pseudo_idx)
+      if (length(haploid_idx) > 0L) {
+        for (k in seq_len(n_b)) {
+          h_miss <- which(was_miss[haploid_idx, k])
+          if (length(h_miss) > 0L) {
+            raw_bytes[haploid_idx[h_miss], k] <- impute_haploid_bytes(
+              n_ref = n_ref[k],
+              n_alt = n_alt[k],
+              n_fill = length(h_miss),
+              method = method,
+              na_byte = na_byte
+            )
+          }
+        }
+      }
+
+      # 4. Homogametic diploid rows on X/Z: diploid {4, 5, 6}
+      if (length(homo_dip_idx) > 0L) {
+        g_hd <- obs_mat[homo_dip_idx, , drop = FALSE]
+        for (k in seq_len(n_b)) {
+          d_miss <- which(was_miss[homo_dip_idx, k])
+          if (length(d_miss) == 0L) {
+            next
+          }
+          n_tot <- n_ref[k] + n_alt[k]
+          if (n_tot <= 0) {
+            raw_bytes[homo_dip_idx[d_miss], k] <- na_byte
+            next
+          }
+          p_alt <- n_alt[k] / n_tot
+          if (method == "mode") {
+            col_g <- g_hd[, k]
+            cnts <- c(
+              sum(col_g == 0, na.rm = TRUE),
+              sum(col_g == 1, na.rm = TRUE),
+              sum(col_g == 2, na.rm = TRUE)
+            )
+            if (sum(cnts) > 0L) {
+              best <- which.max(cnts) - 1L
+              byte <- as.raw(4L + best)
+            } else {
+              byte <- if (p_alt > 0.5) as.raw(6L) else as.raw(4L)
+            }
+            raw_bytes[homo_dip_idx[d_miss], k] <- byte
+          } else if (method == "mean0") {
+            raw_bytes[homo_dip_idx[d_miss], k] <- as.raw(
+              4L + as.integer(round(2 * p_alt))
+            )
+          } else {
+            draws <- stats::rbinom(length(d_miss), size = 2L, prob = p_alt)
+            raw_bytes[homo_dip_idx[d_miss], k] <- as.raw(4L + draws)
+          }
+        }
+      }
+
+      fbm[fbm_rows, b_cols] <- raw_bytes
+    }
+  }
+  invisible(NULL)
 }

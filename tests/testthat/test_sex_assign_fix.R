@@ -933,9 +933,12 @@ test_that("gt_fix_sex_genotypes handles imputed data via reimpute_method", {
   )
 
   # 3b. Imputed dataset with 0 observed incoherent calls but pre-existing
-  # incoherent imputed bytes cleans them and reports a concise summary
+  # incoherent imputed bytes (e.g. imputed before declaring chromosome types
+  # or assigning sex) cleans them and reports a concise summary
   gt_clean_imp <- make_sex_test_gt(sex = c(rep("female", 4), rep("male", 4))) |>
     gt_impute_simple(method = "mode", n_cores = 1L)
+  fbm_ci <- .gt_get_fbm(gt_clean_imp)
+  fbm_ci[1L, y_cols[1L]] <- as.raw(4L) # spurious imputed female Y call
   expect_message(
     gt_clean_fixed <- gt_fix_sex_genotypes(
       gt_clean_imp,
