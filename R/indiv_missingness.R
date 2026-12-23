@@ -42,15 +42,15 @@
 #'   of a [`gen_tibble`] object), or a [`gen_tibble`] (grouped or not).
 #' @param as_counts boolean defining whether the count of missing genotypes
 #'   (rather than the proportion) should be returned. Defaults to `FALSE`.
-#' @param sex_chromosomes boolean defining whether sex chromosomes (X, Y, Z, W)
-#'   and mtDNA (MT) should be included using sex-specific eligibility rules
-#'   (see Details). Defaults to `FALSE` (autosomal and PAR loci only).
 #' @param block_size number of loci in each block of the computation (user
 #'   interrupts are checked between blocks). It is rounded down to a
 #'   multiple of 4 loci per thread, with at least 4 loci per thread.
 #' @param n_cores number of cores to be used, it defaults to
 #'   [tidypopgen_cores()].
 #'   `0` uses all the available cores (see [tidypopgen_cores()]).
+#' @param sex_chromosomes boolean defining whether sex chromosomes (X, Y, Z, W)
+#'   and mtDNA (MT) should be included using sex-specific eligibility rules
+#'   (see Details). Defaults to `FALSE` (autosomal and PAR loci only).
 #' @param ... currently unused.
 #' @returns a vector of missingness, one value per individual in the
 #'   [`gen_tibble`].
@@ -64,8 +64,9 @@
 #' # For missingness as counts:
 #' example_gt %>% indiv_missingness(as_counts = TRUE)
 #'
-indiv_missingness <- function(.x, as_counts, sex_chromosomes, block_size,
-                              n_cores = tidypopgen_cores(), ...) {
+indiv_missingness <- function(.x, as_counts, block_size,
+                              n_cores = tidypopgen_cores(),
+                              sex_chromosomes = FALSE, ...) {
   UseMethod("indiv_missingness", .x)
 }
 
@@ -74,9 +75,9 @@ indiv_missingness <- function(.x, as_counts, sex_chromosomes, block_size,
 indiv_missingness.tbl_df <- function(
   .x,
   as_counts = FALSE,
-  sex_chromosomes = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1), # nolint
   n_cores = tidypopgen_cores(),
+  sex_chromosomes = FALSE,
   ...
 ) {
   # the number of cores (0 for all the available cores)
@@ -98,9 +99,9 @@ indiv_missingness.tbl_df <- function(
   indiv_missingness_vec(
     .x$genotypes,
     as_counts = as_counts,
-    sex_chromosomes = sex_chromosomes,
     block_size = block_size,
     n_cores = n_cores,
+    sex_chromosomes = sex_chromosomes,
     tbl = .x,
     ...
   )
@@ -111,9 +112,9 @@ indiv_missingness.tbl_df <- function(
 indiv_missingness.grouped_gen_tbl <- function(
   .x,
   as_counts = FALSE,
-  sex_chromosomes = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1), # nolint
   n_cores = tidypopgen_cores(),
+  sex_chromosomes = FALSE,
   ...
 ) {
   # the number of cores (0 for all the available cores)
@@ -131,9 +132,9 @@ indiv_missingness.grouped_gen_tbl <- function(
   indiv_missingness_vec(
     .x$genotypes,
     as_counts = as_counts,
-    sex_chromosomes = sex_chromosomes,
     block_size = block_size,
     n_cores = n_cores,
+    sex_chromosomes = sex_chromosomes,
     tbl = .x,
     ...
   )
@@ -157,9 +158,9 @@ indiv_missingness.data.frame <- function(.x, ...) {
 indiv_missingness.vctrs_bigSNP <- function(
   .x,
   as_counts = FALSE,
-  sex_chromosomes = FALSE,
   block_size = bigstatsr::block_size(length(.x), 1), # nolint
   n_cores = tidypopgen_cores(),
+  sex_chromosomes = FALSE,
   ...
 ) {
   check_sex_chromosomes_arg(sex_chromosomes)
@@ -169,9 +170,9 @@ indiv_missingness.vctrs_bigSNP <- function(
   indiv_missingness_vec(
     .x,
     as_counts = as_counts,
-    sex_chromosomes = sex_chromosomes,
     block_size = block_size,
     n_cores = n_cores,
+    sex_chromosomes = sex_chromosomes,
     tbl = NULL,
     ...
   )
@@ -180,9 +181,9 @@ indiv_missingness.vctrs_bigSNP <- function(
 indiv_missingness_vec <- function(
   .x,
   as_counts = FALSE,
-  sex_chromosomes = FALSE,
   block_size = bigstatsr::block_size(length(.x), 1), # nolint
   n_cores = tidypopgen_cores(),
+  sex_chromosomes = FALSE,
   tbl = NULL,
   ...
 ) {

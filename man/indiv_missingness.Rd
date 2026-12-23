@@ -10,36 +10,36 @@
 indiv_missingness(
   .x,
   as_counts,
-  sex_chromosomes,
   block_size,
   n_cores = tidypopgen_cores(),
+  sex_chromosomes = FALSE,
   ...
 )
 
 \method{indiv_missingness}{tbl_df}(
   .x,
   as_counts = FALSE,
-  sex_chromosomes = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
   n_cores = tidypopgen_cores(),
+  sex_chromosomes = FALSE,
   ...
 )
 
 \method{indiv_missingness}{grouped_gen_tbl}(
   .x,
   as_counts = FALSE,
-  sex_chromosomes = FALSE,
   block_size = bigstatsr::block_size(nrow(.x), 1),
   n_cores = tidypopgen_cores(),
+  sex_chromosomes = FALSE,
   ...
 )
 
 \method{indiv_missingness}{vctrs_bigSNP}(
   .x,
   as_counts = FALSE,
-  sex_chromosomes = FALSE,
   block_size = bigstatsr::block_size(length(.x), 1),
   n_cores = tidypopgen_cores(),
+  sex_chromosomes = FALSE,
   ...
 )
 }
@@ -50,10 +50,6 @@ of a \code{\link{gen_tibble}} object), or a \code{\link{gen_tibble}} (grouped or
 \item{as_counts}{boolean defining whether the count of missing genotypes
 (rather than the proportion) should be returned. Defaults to \code{FALSE}.}
 
-\item{sex_chromosomes}{boolean defining whether sex chromosomes (X, Y, Z, W)
-and mtDNA (MT) should be included using sex-specific eligibility rules
-(see Details). Defaults to \code{FALSE} (autosomal and PAR loci only).}
-
 \item{block_size}{number of loci in each block of the computation (user
 interrupts are checked between blocks). It is rounded down to a
 multiple of 4 loci per thread, with at least 4 loci per thread.}
@@ -61,6 +57,10 @@ multiple of 4 loci per thread, with at least 4 loci per thread.}
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.
 \code{0} uses all the available cores (see \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}).}
+
+\item{sex_chromosomes}{boolean defining whether sex chromosomes (X, Y, Z, W)
+and mtDNA (MT) should be included using sex-specific eligibility rules
+(see Details). Defaults to \code{FALSE} (autosomal and PAR loci only).}
 
 \item{...}{currently unused.}
 }
