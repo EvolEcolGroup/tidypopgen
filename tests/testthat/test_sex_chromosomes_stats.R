@@ -1498,3 +1498,34 @@ test_that("n_het_haploid counts hard calls, not dosages of 1.00", {
   expect_identical(report$n_het_haploid, c(2L, 0L, 0L))
   expect_equal(report$missingness, c(1, 0, 0))
 })
+
+test_that("HWE on X keeps the whole tail when the p-value is tiny", {
+  # exact and mid p-values computed with integer arithmetic; the centre of the
+  # distribution is up to 1e37 times more likely than the observed genotypes
+  tables <- list(
+    list(f = c(350, 300, 350), m = c(500, 500),
+         p = 1.59902723971328e-36, mid_p = 1.59770485333668e-36),
+    list(f = c(97, 50, 3), m = c(26, 94),
+         p = 7.02014669987526e-30, mid_p = 6.92997321356842e-30)
+  )
+  for (tab in tables) {
+    n_f <- sum(tab$f)
+    n_m <- sum(tab$m)
+    gt <- gen_tibble(
+      matrix(c(rep(0:2, tab$f), rep(c(0, 2), tab$m)), ncol = 1),
+      loci = data.frame(
+        name = "x1", chromosome = "X", position = 100L, genetic_dist = 0,
+        allele_ref = "A", allele_alt = "G"
+      ),
+      indiv_meta = data.frame(
+        id = paste0("i", seq_len(n_f + n_m)),
+        sex = rep(c("female", "male"), c(n_f, n_m))
+      ),
+      backingfile = tempfile("hwe_tail_"), quiet = TRUE
+    )
+    # as ratios: expect_equal() compares values this small as absolute numbers
+    expect_equal(loci_hwe(gt, mid_p = FALSE) / tab$p, 1)
+    expect_equal(loci_hwe(gt) / tab$mid_p, 1)
+    expect_equal(qc_report_loci(gt)$hwe_p / tab$mid_p, 1)
+  }
+})

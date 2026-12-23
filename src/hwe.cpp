@@ -323,8 +323,10 @@ NumericVector gt_grouped_hwe(Environment BM,
  *   (nf, nm, nA). Under the null, the probability of (mA, f1) is proportional
  *   to 2^f1 / (mA! mB! fAA! f1! fBB!). Computed by exact rational ratio
  *   stepping along the ridge of the 2D distribution (no lgamma calls and no
- *   heap allocations), stopping each direction once increments fall below
- *   double precision. Reduces identically to SNPHWE2() when nm == 0.
+ *   heap allocations), stopping each direction once increments fall below the
+ *   double precision of the tail (not of the total, whose center can be many
+ *   orders of magnitude larger than the tail). Reduces identically to
+ *   SNPHWE2() when nm == 0.
  *
  *   Reference: Graffelman J, Weir BS (2016) Testing for Hardy-Weinberg
  *   equilibrium at biallelic genetic markers on the X chromosome. Heredity
@@ -452,18 +454,18 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
     double p = p_mode;
     while (cur_f1 - 2 >= f1_min) {
       step_f1_down(nfA, cur_f1, p);
-      double prev = tailp + centerp;
+      double prev = tailp;
       accum(p);
-      if (p <= hi_tie && (tailp + centerp) <= prev) break;
+      if (p <= hi_tie && tailp <= prev) break;
     }
     // step upward from mode
     cur_f1 = f1_mode;
     p = p_mode;
     while (cur_f1 + 2 <= f1_max) {
       step_f1_up(nfA, cur_f1, p);
-      double prev = tailp + centerp;
+      double prev = tailp;
       accum(p);
-      if (p <= hi_tie && (tailp + centerp) <= prev) break;
+      if (p <= hi_tie && tailp <= prev) break;
     }
     return std::isfinite(centerp);
   };
@@ -555,9 +557,9 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
     double rp = p_obs_mode;
     while (mA < mA_max) {
       if (!advance_mA_up(mA, rf1, rp)) return 0.0;
-      double prev = tailp + centerp;
+      double prev = tailp;
       if (!sum_slice_from_mode(mA, rf1, rp)) return 0.0;
-      if (mA > mA_mode && rp <= hi_tie && (tailp + centerp) <= prev) break;
+      if (mA > mA_mode && rp <= hi_tie && tailp <= prev) break;
     }
   }
 
@@ -568,9 +570,9 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
     double rp = p_obs_mode;
     while (mA > mA_min) {
       if (!advance_mA_down(mA, rf1, rp)) return 0.0;
-      double prev = tailp + centerp;
+      double prev = tailp;
       if (!sum_slice_from_mode(mA, rf1, rp)) return 0.0;
-      if (mA < mA_mode && rp <= hi_tie && (tailp + centerp) <= prev) break;
+      if (mA < mA_mode && rp <= hi_tie && tailp <= prev) break;
     }
   }
 
