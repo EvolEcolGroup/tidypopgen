@@ -1551,3 +1551,94 @@ test_that("indiv_missingness counts hard het haploids, not dosages of 1.00", {
   # as in loci_missingness()
   expect_equal(loci_missingness(gt, as_counts = TRUE), c(1, 1, 1))
 })
+
+test_that("gt_impute_xgboost keeps PARs apart, even without predictors", {
+  skip_if_not_installed("xgboost")
+  # 4 PAR1 loci, 6 X loci and 1 PAR2 locus in 30 females
+  set.seed(3)
+  geno <- matrix(sample(0:2, 30 * 11, TRUE), nrow = 30)
+  geno[, 11] <- rep(c(2, 1), c(20, 10))
+  geno[c(1, 25), 11] <- NA
+  geno[3, c(2, 7)] <- NA
+  impute_par <- function(chromosome, position, par = NULL) {
+    gt <- gen_tibble(
+      geno,
+      loci = data.frame(
+        name = paste0("l", 1:11), chromosome = chromosome,
+        position = as.integer(position), genetic_dist = 0,
+        allele_ref = "A", allele_alt = "G"
+      ),
+      indiv_meta = data.frame(id = paste0("i", 1:30), sex = "female"),
+      backingfile = tempfile("imp_par_"), quiet = TRUE
+    )
+    if (!is.null(par)) {
+      gt <- gt_set_chromosome_types(gt, par = par)
+    }
+    # the only PAR2 locus has no predictors, although PAR1 has loci: it is
+    # given its most common genotype
+    expect_message(
+      gt <- gt_impute_xgboost(gt, seed = 1, n_cores = 1),
+      "of 1 locus without neighbours"
+    )
+    errors <- attr(gt$genotypes, "imputed_errors")
+    expect_equal(errors[1, 11], 2 / 30)
+    expect_equal(is.na(errors[2, ]), !(1:11 %in% c(2, 7)))
+    gt_set_imputed(gt, TRUE)
+    imputed <- show_genotypes(gt)
+    expect_false(anyNA(imputed))
+    expect_equal(imputed[c(1, 25), 11], c(2, 2))
+  }
+  # PARs named as chromosomes
+  impute_par(rep(c("PAR1", "X", "PAR2"), c(4, 6, 1)), 1:11 * 100)
+  # a PAR declared by position on X, with a single locus
+  impute_par(
+    rep(c("1", "X", "X"), c(4, 6, 1)), c(1:4 * 100, 1:7 * 1e6),
+    par = data.frame(chromosome = "X", start = 6.5e6, end = 8e6)
+  )
+})
+
+test_that("gt_impute_xgboost fills lone loci as gt_impute_simple does", {
+  skip_if_not_installed("xgboost")
+  # one locus on each of a contig, X, Y and MT, after 6 loci on chromosome 1;
+  # on X the most common genotype is 1 in females and 0 in males (and overall)
+  sex <- rep(c("female", "male"), each = 20)
+  set.seed(5)
+  geno <- cbind(
+    matrix(sample(0:2, 40 * 6, TRUE), nrow = 40),
+    rep(c(2, 1), c(25, 15)),
+    c(rep(0:2, c(6, 10, 4)), rep(c(0, 2), c(15, 5))),
+    c(rep(NA, 20), rep(c(0, 2), c(5, 15))),
+    rep(c(0, 2), c(25, 15))
+  )
+  geno[c(20, 40), 7:10] <- NA
+  impute <- function(fun, ...) {
+    gt <- gen_tibble(
+      geno,
+      loci = data.frame(
+        name = paste0("l", 1:10),
+        chromosome = c(rep("1", 6), "contig", "X", "Y", "MT"),
+        position = 1:10 * 100L, genetic_dist = 0,
+        allele_ref = "A", allele_alt = "G"
+      ),
+      indiv_meta = data.frame(id = paste0("i", 1:40), sex = sex),
+      backingfile = tempfile("imp_lone_"), quiet = TRUE
+    )
+    gt <- suppressMessages(fun(gt, ...))
+    gt_set_imputed(gt, TRUE)
+    show_genotypes(gt)
+  }
+  imputed <- impute(gt_impute_xgboost, seed = 1, n_cores = 1)
+  expect_equal(imputed[c(20, 40), 8], c(1, 0))
+  expect_true(all(is.na(imputed[sex == "female", 9])))
+  expect_equal(imputed, impute(gt_impute_simple, method = "mode"))
+})
+
+test_that("loci_without_predictors finds loci without close neighbours", {
+  # chromosome 1 in columns 1, 2 and 7; chromosome 2 only in column 3
+  codes <- c(1L, 1L, 2L, 3L, 3L, 3L, 1L)
+  expect_identical(loci_without_predictors(codes, size = 2), c(3L, 7L))
+  expect_identical(loci_without_predictors(codes, size = 5), 3L)
+  expect_identical(loci_without_predictors(1L, size = 5), 1L)
+  # columns without a chromosome are ignored
+  expect_identical(loci_without_predictors(c(2L, NA, 1L, 1L), size = 5), 1L)
+})
