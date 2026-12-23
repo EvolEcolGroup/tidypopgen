@@ -42,6 +42,9 @@
 * `gt_impute_simple()` and `gt_impute_xgboost()` now respect sex-specific
   ploidy on X, Y, Z, W and MT (never imputing heterozygotes onto hemizygous
   cells or calls onto homogametic Y/W or unknown-sex sex chromosomes)
+* `gt_impute_xgboost()` gives loci without neighbours on the same chromosome
+  (e.g. contigs with a single locus) their most common genotype, with a
+  message, rather than stopping with an error
 * `indiv_sex_check()` now reports per-individual sex-chromosome coherence
   diagnostics (`n_x_called`, `n_x_het`, `n_y_called`, `n_y_het`, `y_call_rate`,
   `n_mt_het`, and `coherence`), supports `ycount = "auto"` and Y/W-only

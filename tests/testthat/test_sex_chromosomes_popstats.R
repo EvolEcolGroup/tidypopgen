@@ -698,3 +698,38 @@ test_that("jackknife and bootstrap warn on chromosomes without recombination", {
     jackknife_pairwise_pop_fst(x, block_size = 2, size_unit = "snp")
   ))
 })
+
+test_that("Hudson Fst on X uses dosages of 1.00 in hemizygous individuals", {
+  # 6 X loci in 2 populations of 6 females and 6 males, with a dosage of 1.00
+  # (byte 107 of CODE_DOSAGE) in a male at the first locus
+  set.seed(2)
+  sex <- rep(c("female", "male"), 12)
+  geno <- matrix(rbinom(24 * 6, 2, rep(c(0.3, 0.7), each = 12)), nrow = 24)
+  geno[sex == "male", ][geno[sex == "male", ] == 1] <- 0
+  gt <- gen_tibble(
+    geno,
+    loci = data.frame(
+      name = paste0("x", 1:6), chromosome = "X", position = 1:6 * 1000L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = data.frame(
+      id = paste0("i", 1:24), population = rep(c("a", "b"), each = 12),
+      sex = sex
+    ),
+    backingfile = tempfile("fst_dosage_"), quiet = TRUE
+  )
+  fbm <- attr(gt$genotypes, "fbm")
+  fbm[2, 1] <- as.raw(107)
+  attr(gt$genotypes, "fbm") <- fbm$copy(code = bigsnpr::CODE_DOSAGE)
+  # Hudson Fst from the allele frequencies, which already use these dosages
+  freq <- loci_alt_freq(dplyr::group_by(gt, population), type = "matrix")
+  n <- 6 * 2 + 6 # allele copies in each population
+  within <- rowSums(freq * (1 - freq)) / (n - 1)
+  between <- freq[, 1] * (1 - freq[, 2]) + freq[, 2] * (1 - freq[, 1])
+  fst <- ((freq[, 1] - freq[, 2])^2 - within) / between
+  res <- pairwise_pop_fst(
+    dplyr::group_by(gt, population),
+    method = "Hudson", by_locus = TRUE
+  )
+  expect_equal(res$Fst_by_locus$value, unname(fst))
+})

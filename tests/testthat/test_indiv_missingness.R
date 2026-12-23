@@ -121,6 +121,12 @@ test_that("indiv_missingness works on grouped gen_tibbles", {
   # all individuals in a single pass, in the order of the rows
   expect_equal(indiv_missingness(grouped_gt), missingness)
   expect_identical(indiv_missingness(grouped_gt, n_cores = 2), missingness)
+  # as_counts, block_size and n_cores can be given by position
+  expect_identical(indiv_missingness(test_gt, FALSE, 1000, 1), missingness)
+  expect_identical(indiv_missingness(grouped_gt, FALSE, 1000, 1), missingness)
+  expect_identical(
+    indiv_missingness(test_gt$genotypes, FALSE, 1000, 1), missingness
+  )
   # without loci, a clear error (for every method)
   no_loci_gt <- select_loci(grouped_gt, integer(0))
   expect_error(indiv_missingness(no_loci_gt), "There are no loci")

@@ -94,7 +94,8 @@ IntegerMatrix gt_ind_hetero(Environment BM,
  *     neither to n_missing nor to n_eligible).
  *   - indivMode(i, c) > 0 or -1: normal/pseudohaploid (NA counts as missing).
  *   - indivMode(i, c) <= -2: hemizygous coded 0 / (-mode) (NA and heterozygous
- *     calls 0 < x < -mode count as missing).
+ *     hard calls count as missing, but not fractional dosages: see
+ *     is_hemizygous_het_byte()).
  *   Reuses the 4-column unrolled OpenMP LUT kernel of gt_ind_counts.h.
  * @return a 2 x n integer matrix: row 1 = n_missing, row 2 = n_eligible
  */
@@ -115,7 +116,8 @@ IntegerMatrix gt_ind_missingness_classes_cpp(Environment BM,
     Rcpp::stop("There are no loci.");
   }
 
-  NumericVector code256 = BM["code256"];
+  FBMByteAcc acc(BM, rowInd, colInd);
+  const bool int_codes = acc.has_int_codes(255);
   std::vector<std::vector<std::size_t>> class_loci =
     partition_loci_by_class(locusClass, m, 4);
 
@@ -154,11 +156,9 @@ IntegerMatrix gt_ind_missingness_classes_cpp(Environment BM,
     for (std::size_t k = 0; k < modes.size(); k++) {
       int key = modes[k];
       if (key == 0) continue; // excluded: increment (0, 0)
-      double hemi_ploidy = (key <= -2) ? static_cast<double>(-key) : 0.0;
       for (int b = 0; b < 256; b++) {
-        double x = code256[b];
-        bool valid = x > -1;
-        bool is_miss = !valid || (hemi_ploidy > 0.0 && is_het_dosage(x, hemi_ploidy));
+        bool is_miss = !(acc.code(b) > -1) ||
+          (key <= -2 && is_hemizygous_het_byte(acc, b, -key, int_codes));
         lut[256 * k + b] = gt_pack_het_na(false, is_miss);
       }
     }

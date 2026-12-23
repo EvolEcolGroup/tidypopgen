@@ -1239,13 +1239,11 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
       std::vector<double> code_tables(256 * first.size());
       for (size_t cls = 0; cls < first.size(); cls++) {
         int key = sub_key[first[cls]];
-        double hemi_ploidy = (key <= -2) ? static_cast<double>(-key) : 0.0;
         for (int b = 0; b < 256; b++) {
-          double x = acc.code(b);
-          if (hemi_ploidy > 0.0 && x > -1 && is_het_dosage(x, hemi_ploidy)) {
+          if (key <= -2 && is_hemizygous_het_byte(acc, b, -key, int_codes)) {
             code_tables[256 * cls + b] = NA_REAL;
           } else {
-            code_tables[256 * cls + b] = x;
+            code_tables[256 * cls + b] = acc.code(b);
           }
         }
       }

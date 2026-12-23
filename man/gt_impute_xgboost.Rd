@@ -54,6 +54,14 @@ This function is a wrapper around \code{\link[bigsnpr:snp_fastImpute]{bigsnpr::s
 rates from the xgboost, if appended, can be retrieved with
 \code{attr(x$genotypes, "imputed_errors")} where \code{x} is the \code{gen_tibble}.
 
+The local models only use neighbours on the same chromosome. A locus with no
+other locus of its chromosome among the \code{size} columns on either side in the
+file backing matrix (e.g. a contig, or a pseudo-autosomal region, with a
+single locus) is not modelled: its missing genotypes are given its most
+common genotype (that of each sex on sex chromosomes, as in
+\code{\link[=gt_impute_simple]{gt_impute_simple()}} with \code{method = "mode"}), with a message, and its error
+estimate is \code{NA}.
+
 When sex chromosomes (X, Y, Z, W) or mtDNA (MT) are present (see
 \code{\link[=gt_chromosome_types]{gt_chromosome_types()}}), pseudo-autosomal regions are separated from
 non-PAR X/Z when fitting local models, homogametic Y/W and unknown-sex
