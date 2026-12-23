@@ -11,7 +11,9 @@
 #'   leaving out one block at a time. The standard error is computed with the
 #'   weighted delete-m jackknife of Busing et al. (1999), where each block is
 #'   weighted by the number of loci it contains. See [jackknife_stats_generic()]
-#'   for details.
+#'   for details. On sex chromosomes and MT, only `fst_method = "Hudson"` is
+#'   supported, on a subset containing a single non-autosomal class (see
+#'   [pairwise_pop_fst()]).
 #'
 #' @references Busing FMTA, Meijer E, Van Der Leeden R (1999) Delete-m
 #'   jackknife for unequal m. Statistics and Computing 9:3-8.
@@ -78,9 +80,6 @@ jackknife_nwise_pop_pbs.gen_tbl <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x, loci_cols = .block_autosome_cols(size_unit))
   rlang::check_dots_empty()
   # Check if the input is a grouped gen_tibble
   if (!inherits(.x, "gen_tbl") || !inherits(.x, "grouped_df")) {
@@ -99,6 +98,12 @@ jackknife_nwise_pop_pbs.gen_tbl <- function(
     stop("At least 3 populations are required to compute PBS.")
   }
   fst_method <- match.arg(fst_method)
+  # autosomal fast path, or sex-aware Hudson on a pure X/Z/Y/W/MT subset
+  sel <- .gt_allele_count_loci(.x, loci_cols = .block_autosome_cols(size_unit))
+  .x <- sel$x
+  plan <- sel$plan
+  .check_fst_sex_method(plan, fst_method)
+  .warn_nonrecombining_blocks(plan)
 
   # assign each locus to a block
   block_id <- .jackknife_block_ids(
@@ -110,7 +115,8 @@ jackknife_nwise_pop_pbs.gen_tbl <- function(
   fst_blocks <- .jackknife_fst_blocks(.x,
     method = fst_method,
     block_id = block_id,
-    n_cores = n_cores
+    n_cores = n_cores,
+    plan = plan
   )
 
   # fst on all loci (first row) and leaving out each block in turn (other

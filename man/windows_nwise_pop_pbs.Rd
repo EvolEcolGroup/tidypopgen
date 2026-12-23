@@ -17,6 +17,7 @@ windows_nwise_pop_pbs(.x, ...)
   size_unit = c("snp", "bp"),
   min_loci = 1,
   complete = FALSE,
+  sex_chromosomes = FALSE,
   n_cores = tidypopgen_cores(),
   ...
 )
@@ -55,6 +56,12 @@ statistic will be NA.}
 \item{complete}{Should the function be evaluated on complete windows only? If
 FALSE, the default, then partial computations will be allowed at the end of
 the chromosome.}
+
+\item{sex_chromosomes}{logical, whether to include sex chromosomes (X, Y, Z,
+W) and MT alongside autosomes in the scan (only supported with
+\code{fst_method = "Hudson"}). Default is \code{FALSE} (see
+\code{\link[=windows_pairwise_pop_fst]{windows_pairwise_pop_fst()}}, also for the names of the pseudo-autosomal
+regions in the output).}
 
 \item{n_cores}{number of cores to be used, it defaults to
 \code{\link[=tidypopgen_cores]{tidypopgen_cores()}}.

@@ -95,6 +95,19 @@ applies to every function that computes Fst with 'WC84' (e.g.
 \code{\link[=windows_pairwise_pop_fst]{windows_pairwise_pop_fst()}}, \code{\link[=jackknife_pairwise_pop_fst]{jackknife_pairwise_pop_fst()}} and
 \code{\link[=nwise_pop_pbs]{nwise_pop_pbs()}}). 'Nei87' gives the same results as
 \code{\link[hierfstat:pairwise.neifst]{hierfstat::pairwise.neifst()}}, which also drops these loci.
+
+\strong{Sex chromosomes and MT}: when the dataset includes both autosomes and
+sex chromosomes / MT, only autosomal (and PAR) loci are used so different
+effective-population-size classes are not pooled. To compute Hudson Fst on
+a single non-autosomal class (X, Z, Y, W or MT), subset to that class
+first (e.g. \code{select_loci_if(loci_chromosome_types(genotypes) == "X")}):
+allele counts then use sex-specific / haploid ploidy (hemizygous
+heterogametic individuals contribute one allele on X/Z and Y/W with
+heterozygous calls treated as missing, homogametic individuals are
+excluded on Y/W, unknown-sex individuals are excluded on X/Y/Z/W with a
+message, and all individuals are haploid on MT). Only \code{method = "Hudson"}
+is supported on sex chromosomes and MT (\code{"Nei87"} and \code{"WC84"} assume
+diploid genotypes for all individuals).
 }
 \examples{
 \dontshow{if (all(rlang::is_installed(c("RhpcBLASctl", "data.table")))) withAutoprint(\{ # examplesIf}

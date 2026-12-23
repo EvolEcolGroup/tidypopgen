@@ -208,6 +208,38 @@ sex_gt |>
   gt_pca(k = 2)
 ```
 
+## Population genetics on sex chromosomes and mtDNA
+
+Allele-count population statistics — Hudson Fst (`pairwise_pop_fst(method = "Hudson")`),
+PBS (`nwise_pop_pbs(fst_method = "Hudson")`), Tajima's D (`pop_tajimas_d()`),
+site frequency spectra (`pop_sfs()`, `pop_sfs_preview()`, `pairwise_pop_sfs()`,
+`nwise_pop_sfs()`, and their `bootstrap_*()` versions), and the corresponding
+`jackknife_*()` functions — default to autosomes and PAR when autosomes are
+present so classes with different effective population sizes are never silently
+pooled. Subsetting to a single non-autosomal class runs them with sex-specific /
+haploid ploidy automatically:
+
+```{r popstats_x}
+sex_x <- sex_gt |>
+  select_loci_if(loci_chromosome_types(genotypes) == "X")
+
+sex_x |> pop_tajimas_d()
+sex_x |> pop_sfs_preview()
+```
+
+For chromosome-separated sliding-window scans (`windows_pairwise_pop_fst()`
+with `method = "Hudson"`, `windows_nwise_pop_pbs()` with `fst_method = "Hudson"`,
+and `windows_pop_tajimas_d()`), pass `sex_chromosomes = TRUE` to scan autosomes,
+sex chromosomes and mtDNA together in a single pass:
+
+```{r popstats_windows}
+sex_gt |>
+  windows_pop_tajimas_d(
+    window_size = 5, step_size = 5, size_unit = "snp",
+    sex_chromosomes = TRUE
+  )
+```
+
 ## Writing sex chromosomes
 
 `gt_as_vcf()` writes the genotypes of males on X and Y (of females on Z and

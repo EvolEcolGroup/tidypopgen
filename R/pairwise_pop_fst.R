@@ -35,6 +35,19 @@
 #'   [nwise_pop_pbs()]). 'Nei87' gives the same results as
 #'   [hierfstat::pairwise.neifst()], which also drops these loci.
 #'
+#'   **Sex chromosomes and MT**: when the dataset includes both autosomes and
+#'   sex chromosomes / MT, only autosomal (and PAR) loci are used so different
+#'   effective-population-size classes are not pooled. To compute Hudson Fst on
+#'   a single non-autosomal class (X, Z, Y, W or MT), subset to that class
+#'   first (e.g. `select_loci_if(loci_chromosome_types(genotypes) == "X")`):
+#'   allele counts then use sex-specific / haploid ploidy (hemizygous
+#'   heterogametic individuals contribute one allele on X/Z and Y/W with
+#'   heterozygous calls treated as missing, homogametic individuals are
+#'   excluded on Y/W, unknown-sex individuals are excluded on X/Y/Z/W with a
+#'   message, and all individuals are haploid on MT). Only `method = "Hudson"`
+#'   is supported on sex chromosomes and MT (`"Nei87"` and `"WC84"` assume
+#'   diploid genotypes for all individuals).
+#'
 #' @references Bhatia G, Patterson N, Sankararaman S, Price AL. (2013)
 #'   Estimating and Interpreting FST: The Impact of Rare Variants. Genome
 #'   Research, 23(9):1514–1521.
@@ -116,16 +129,6 @@ pairwise_pop_fst.gen_tbl <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(
-    .x,
-    loci_cols = if (isTRUE(by_locus) || !identical(return_num_dem, FALSE)) {
-      c("big_index", "name")
-    } else {
-      "big_index"
-    }
-  )
   rlang::check_dots_empty()
 
   type <- match.arg(type)
@@ -152,6 +155,20 @@ pairwise_pop_fst.gen_tbl <- function(
   # only operate on diploids or, if pseudohaploids, Hudson
   .check_fst_ploidy(.x, method)
 
+  # autosomal fast path, or sex-aware Hudson on a pure X/Z/Y/W/MT subset
+  # (see gt_chromosome_types())
+  sel <- .gt_allele_count_loci(
+    .x,
+    loci_cols = if (isTRUE(by_locus) || !identical(return_num_dem, FALSE)) {
+      c("big_index", "name")
+    } else {
+      "big_index"
+    }
+  )
+  .x <- sel$x
+  plan <- sel$plan
+  .check_fst_sex_method(plan, method)
+
   # get the populations
   groups <- .group_info(.x)
   # create all combinations
@@ -162,20 +179,37 @@ pairwise_pop_fst.gen_tbl <- function(
   # blocks, summarising the populations within each block and then looping
   # over the pairs, so that we never store the full loci x populations
   # summaries (only the matrices by locus are stored, if requested)
-  fst_list <- pairwise_pop_fst_cpp(
-    .gt_get_fbm(.x),
-    rowInd = .gt_fbm_rows(.x),
-    colInd = .gt_fbm_cols(.x),
-    groupIds = groups$ids,
-    ngroups = groups$n,
-    ploidy = indiv_ploidy(.x),
-    pairwise_combn = pairwise_combn,
-    method = method,
-    by_locus = by_locus,
-    return_num_dem = return_num_dem,
-    block_size = 1024,
-    ncores = n_cores
-  )
+  if (is.null(plan)) {
+    fst_list <- pairwise_pop_fst_cpp(
+      .gt_get_fbm(.x),
+      rowInd = .gt_fbm_rows(.x),
+      colInd = .gt_fbm_cols(.x),
+      groupIds = groups$ids,
+      ngroups = groups$n,
+      ploidy = indiv_ploidy(.x),
+      pairwise_combn = pairwise_combn,
+      method = method,
+      by_locus = by_locus,
+      return_num_dem = return_num_dem,
+      block_size = 1024,
+      ncores = n_cores
+    )
+  } else {
+    fst_list <- pairwise_pop_fst_hudson_classes_cpp(
+      .gt_get_fbm(.x),
+      rowInd = .gt_fbm_rows(.x),
+      colInd = .gt_fbm_cols(.x),
+      groupIds = groups$ids,
+      ngroups = groups$n,
+      locusClass = plan$locus_class,
+      indivMode = plan$indiv_mode,
+      pairwise_combn = pairwise_combn,
+      by_locus = by_locus,
+      return_num_dem = return_num_dem,
+      block_size = 1024,
+      ncores = n_cores
+    )
+  }
 
   # the groups of each pair, with one column per grouping variable for each
   # of the two groups (e.g. population_1 and population_2)

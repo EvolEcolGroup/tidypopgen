@@ -39,7 +39,7 @@
 #'   dropped, with a message.
 #' @keywords internal
 #' @noRd
-.sfs_data <- function(.x) {
+.sfs_data <- function(.x, plan = NULL) {
   if (inherits(.x, "grouped_df")) {
     groups <- .group_info(.x)
     # spectra are meant for demographic inference, so (as gt_extract_f2())
@@ -84,7 +84,22 @@
   ploidy <- indiv_ploidy(genotypes)
   # the number of allele copies of each group
   group_of_indiv <- factor(ids, levels = seq_along(labels) - 1L)
-  max_n <- as.integer(tapply(ploidy, group_of_indiv, sum))
+  if (is.null(plan)) {
+    max_n <- as.integer(tapply(ploidy, group_of_indiv, sum))
+  } else {
+    class_col <- plan$locus_class[1L] + 1L
+    mode <- plan$indiv_mode[, class_col]
+    eff_copies <- ifelse(mode > 0L, mode, ifelse(mode < 0L, 1L, 0L))
+    max_n <- as.integer(tapply(eff_copies, group_of_indiv, sum))
+    if (any(max_n == 0L)) {
+      zero_lbl <- paste(labels[max_n == 0L], collapse = ", ")
+      stop(
+        "no eligible allele copies for: ", zero_lbl,
+        " (e.g. no heterogametic individuals on Y/W, or all individuals ",
+        "have unknown sex)"
+      )
+    }
+  }
   names(max_n) <- labels
   list(
     genotypes = genotypes,
@@ -95,7 +110,8 @@
     ploidy = ploidy,
     max_n = max_n,
     loci = attr(genotypes, "loci"),
-    polarise = integer(0)
+    polarise = integer(0),
+    plan = plan
   )
 }
 
@@ -187,22 +203,41 @@
     n_blocks <- max(block_ids)
     block_ids <- as.integer(block_ids) - 1L
   }
-  sfs_config_counts_cpp(
+  if (is.null(data$plan)) {
+    return(sfs_config_counts_cpp(
+      BM = attr(genotypes, "fbm"),
+      rowInd = vctrs::vec_data(genotypes),
+      colInd = attr(genotypes, "loci")$big_index,
+      groupIds = data$ids,
+      ngroups = data$n_groups,
+      ploidy = data$ploidy,
+      is_pseudohaploid = is_pseudohaploid(genotypes),
+      spectra = lapply(spectra, function(x) as.integer(x) - 1L),
+      min_n = as.integer(min_n),
+      polarise = data$polarise,
+      block_ids = block_ids,
+      n_blocks = as.integer(n_blocks),
+      ncores = n_cores,
+      # the kernel keeps the counts of a block of loci for all groups, so we
+      # cap the size of the blocks
+      block_size = as.integer(min(block_size, 4096))
+    ))
+  }
+  sfs_config_counts_classes_cpp(
     BM = attr(genotypes, "fbm"),
     rowInd = vctrs::vec_data(genotypes),
     colInd = attr(genotypes, "loci")$big_index,
     groupIds = data$ids,
     ngroups = data$n_groups,
-    ploidy = data$ploidy,
-    is_pseudohaploid = is_pseudohaploid(genotypes),
+    locusClass = data$plan$locus_class,
+    indivMode = data$plan$indiv_mode,
+    max_n_group = as.integer(unname(data$max_n)),
     spectra = lapply(spectra, function(x) as.integer(x) - 1L),
     min_n = as.integer(min_n),
     polarise = data$polarise,
     block_ids = block_ids,
     n_blocks = as.integer(n_blocks),
     ncores = n_cores,
-    # the kernel keeps the counts of a block of loci for all groups, so we
-    # cap the size of the blocks
     block_size = as.integer(min(block_size, 4096))
   )
 }

@@ -103,22 +103,24 @@ bootstrap_pop_sfs.gen_tbl <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(
-    .x,
-    loci_cols = unique(c(
-      .sfs_autosome_cols(ancestral, folded),
-      .block_autosome_cols(size_unit)
-    ))
-  )
   rlang::check_dots_empty()
   stopifnot_gen_tibble(.x)
   type <- match.arg(type)
   size_unit <- match.arg(size_unit)
   .sfs_check_folded(folded)
   .sfs_check_bootstrap_args(n_bootstrap, block_size)
-  data <- .sfs_set_ancestral(.sfs_data(.x), ancestral, folded = folded)
+  sel <- .gt_allele_count_loci(
+    .x,
+    loci_cols = unique(c(
+      .sfs_autosome_cols(ancestral, folded),
+      .block_autosome_cols(size_unit)
+    ))
+  )
+  .warn_nonrecombining_blocks(sel$plan)
+  data <- .sfs_set_ancestral(
+    .sfs_data(sel$x, plan = sel$plan), ancestral,
+    folded = folded
+  )
   n_proj <- .sfs_n_proj(n_proj, data,
     n_cores = n_cores,
     block_size = .sfs_read_block_size(data)
@@ -180,21 +182,23 @@ bootstrap_pairwise_pop_sfs.gen_tbl <- function(
   if (!inherits(.x, "gen_tbl") || !inherits(.x, "grouped_df")) {
     stop(".x should be a grouped gen_tibble")
   }
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(
+  type <- match.arg(type)
+  size_unit <- match.arg(size_unit)
+  fastest <- match.arg(fastest)
+  .sfs_check_folded(folded)
+  .sfs_check_bootstrap_args(n_bootstrap, block_size)
+  sel <- .gt_allele_count_loci(
     .x,
     loci_cols = unique(c(
       .sfs_autosome_cols(ancestral, folded),
       .block_autosome_cols(size_unit)
     ))
   )
-  type <- match.arg(type)
-  size_unit <- match.arg(size_unit)
-  fastest <- match.arg(fastest)
-  .sfs_check_folded(folded)
-  .sfs_check_bootstrap_args(n_bootstrap, block_size)
-  data <- .sfs_set_ancestral(.sfs_data(.x), ancestral, folded = folded)
+  .warn_nonrecombining_blocks(sel$plan)
+  data <- .sfs_set_ancestral(
+    .sfs_data(sel$x, plan = sel$plan), ancestral,
+    folded = folded
+  )
   if (data$n_groups < 2) {
     stop("at least 2 groups are needed to compute pairwise spectra")
   }
@@ -264,21 +268,23 @@ bootstrap_nwise_pop_sfs.gen_tbl <- function(
   if (!inherits(.x, "gen_tbl") || !inherits(.x, "grouped_df")) {
     stop(".x should be a grouped gen_tibble")
   }
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(
+  type <- match.arg(type)
+  size_unit <- match.arg(size_unit)
+  fastest <- match.arg(fastest)
+  .sfs_check_folded(folded)
+  .sfs_check_bootstrap_args(n_bootstrap, block_size)
+  sel <- .gt_allele_count_loci(
     .x,
     loci_cols = unique(c(
       .sfs_autosome_cols(ancestral, folded),
       .block_autosome_cols(size_unit)
     ))
   )
-  type <- match.arg(type)
-  size_unit <- match.arg(size_unit)
-  fastest <- match.arg(fastest)
-  .sfs_check_folded(folded)
-  .sfs_check_bootstrap_args(n_bootstrap, block_size)
-  data <- .sfs_set_ancestral(.sfs_data(.x), ancestral, folded = folded)
+  .warn_nonrecombining_blocks(sel$plan)
+  data <- .sfs_set_ancestral(
+    .sfs_data(sel$x, plan = sel$plan), ancestral,
+    folded = folded
+  )
   if (data$n_groups < 2) {
     stop("at least 2 groups are needed to compute a joint spectrum")
   }

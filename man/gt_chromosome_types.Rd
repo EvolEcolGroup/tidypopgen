@@ -93,12 +93,19 @@ statistics \code{\link[=pairwise_king]{pairwise_king()}}, \code{\link[=pairwise_
 deprecated \code{gt_pca_*SVD()}) and \code{\link[=gt_pcadapt]{gt_pcadapt()}}; \code{\link[=gt_extract_f2]{gt_extract_f2()}},
 \code{\link[=gt_admixture]{gt_admixture()}} and \code{\link[=gt_snmf]{gt_snmf()}}; \code{\link[=windows_indiv_roh]{windows_indiv_roh()}}; and the
 population statistics (\code{\link[=pop_fst]{pop_fst()}}, \code{\link[=pop_fis]{pop_fis()}}, \code{\link[=pop_het_obs]{pop_het_obs()}},
-\code{\link[=pop_het_exp]{pop_het_exp()}}, \code{\link[=pop_gene_div]{pop_gene_div()}}, \code{\link[=pop_global_stats]{pop_global_stats()}},
-\code{\link[=pairwise_pop_fst]{pairwise_pop_fst()}}, \code{\link[=nwise_pop_pbs]{nwise_pop_pbs()}}, \code{\link[=pop_tajimas_d]{pop_tajimas_d()}}, the site
-frequency spectra \code{\link[=pop_sfs]{pop_sfs()}}, \code{\link[=pairwise_pop_sfs]{pairwise_pop_sfs()}}, \code{\link[=nwise_pop_sfs]{nwise_pop_sfs()}},
+\code{\link[=pop_het_exp]{pop_het_exp()}}, \code{\link[=pop_gene_div]{pop_gene_div()}} and \code{\link[=pop_global_stats]{pop_global_stats()}}). The
+allele-count population statistics (\code{\link[=pairwise_pop_fst]{pairwise_pop_fst()}} with
+\code{method = "Hudson"}, \code{\link[=nwise_pop_pbs]{nwise_pop_pbs()}} with \code{fst_method = "Hudson"},
+\code{\link[=pop_tajimas_d]{pop_tajimas_d()}}, the site frequency spectra \code{\link[=pop_sfs]{pop_sfs()}},
+\code{\link[=pop_sfs_preview]{pop_sfs_preview()}}, \code{\link[=pairwise_pop_sfs]{pairwise_pop_sfs()}}, \code{\link[=nwise_pop_sfs]{nwise_pop_sfs()}},
 \code{\link[=bootstrap_pop_sfs]{bootstrap_pop_sfs()}}, and their \verb{windows_*()} and \verb{jackknife_*()}
-versions), whose results by locus or by window then cover the autosomal
-loci only. \code{\link[=gt_pseudohaploid]{gt_pseudohaploid()}} also tests autosomal loci.
+versions) also default to autosomal (and PAR) loci when autosomes are
+present so distinct effective-population-size classes are not pooled,
+but run with sex-specific / haploid ploidy on any single-class subset
+(X, Z, Y, W or MT); \code{\link[=windows_pairwise_pop_fst]{windows_pairwise_pop_fst()}},
+\code{\link[=windows_nwise_pop_pbs]{windows_nwise_pop_pbs()}} and \code{\link[=windows_pop_tajimas_d]{windows_pop_tajimas_d()}} also accept
+\code{sex_chromosomes = TRUE} to scan all chromosomes in one call.
+\code{\link[=gt_pseudohaploid]{gt_pseudohaploid()}} also tests autosomal loci.
 \code{\link[=loci_alt_freq]{loci_alt_freq()}}, \code{\link[=loci_maf]{loci_maf()}}, \code{\link[=loci_missingness]{loci_missingness()}}, \code{\link[=loci_pi]{loci_pi()}},
 \code{\link[=loci_hwe]{loci_hwe()}} (Graffelman & Weir exact test on X/Z; \code{NA} on Y/W/MT),
 \code{\link[=qc_report_loci]{qc_report_loci()}}, \code{\link[=gt_impute_simple]{gt_impute_simple()}} and \code{\link[=gt_impute_xgboost]{gt_impute_xgboost()}} use

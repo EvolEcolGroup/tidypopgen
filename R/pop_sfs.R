@@ -55,10 +55,15 @@
 #' Each spectrum only uses the loci that have enough called allele copies in
 #' its own populations. Diploid, polyploid, mixed-ploidy and pseudohaploid
 #' data are supported: each individual contributes as many allele copies as
-#' its ploidy (one for pseudohaploids). The spectrum is computed from the
-#' genotypes currently in use: if the `gen_tibble` uses imputed genotypes (see
-#' [gt_set_imputed()]), these are treated as called genotypes, so you will
-#' usually want to use `gt_set_imputed(x, FALSE)` first.
+#' its ploidy (one for pseudohaploids). When both autosomes and sex
+#' chromosomes / MT are present, only autosomal (and PAR) loci are used so
+#' different effective-population-size classes are not pooled; on a subset
+#' containing a single non-autosomal class (X, Z, Y, W or MT), allele copies
+#' use sex-specific / haploid ploidy (see [gt_chromosome_types()]). The
+#' spectrum is computed from the genotypes currently in use: if the
+#' `gen_tibble` uses imputed genotypes (see [gt_set_imputed()]), these are
+#' treated as called genotypes, so you will usually want to use
+#' `gt_set_imputed(x, FALSE)` first.
 #'
 #' Note that `easySFS` samples a single SNP per `CHROM` (i.e. per RAD locus)
 #' by default; to do the same, thin the loci (e.g. with [select_loci()])
@@ -169,18 +174,25 @@ pop_sfs.tbl_df <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(
-    .x,
-    loci_cols = .sfs_autosome_cols(ancestral, folded)
-  )
+  rlang::check_dots_empty()
   # TODO this is a hack to deal with the class being dropped when going
   # through group_map
   stopifnot_has_genotypes(.x)
-  pop_sfs(.x$genotypes,
+  if (!inherits(.x$genotypes, "vctrs_bigSNP")) {
+    # genotypes of another package: hand the column over to its method
+    return(pop_sfs(
+      .x$genotypes,
+      n_proj = n_proj, folded = folded, ancestral = ancestral, type = type,
+      n_cores = n_cores, block_size = block_size
+    ))
+  }
+  sel <- .gt_allele_count_loci(
+    .x,
+    loci_cols = .sfs_autosome_cols(ancestral, folded)
+  )
+  .pop_sfs(sel$x,
     n_proj = n_proj, folded = folded, ancestral = ancestral, type = type,
-    n_cores = n_cores, block_size = block_size, ...
+    n_cores = n_cores, block_size = block_size, plan = sel$plan
   )
 }
 
@@ -198,16 +210,14 @@ pop_sfs.vctrs_bigSNP <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(
+  rlang::check_dots_empty()
+  sel <- .gt_allele_count_loci(
     .x,
     loci_cols = .sfs_autosome_cols(ancestral, folded)
   )
-  rlang::check_dots_empty()
-  .pop_sfs(.x,
+  .pop_sfs(sel$x,
     n_proj = n_proj, folded = folded, ancestral = ancestral, type = type,
-    n_cores = n_cores, block_size = block_size
+    n_cores = n_cores, block_size = block_size, plan = sel$plan
   )
 }
 
@@ -225,25 +235,26 @@ pop_sfs.grouped_gen_tbl <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(
+  rlang::check_dots_empty()
+  sel <- .gt_allele_count_loci(
     .x,
     loci_cols = .sfs_autosome_cols(ancestral, folded)
   )
-  rlang::check_dots_empty()
-  .pop_sfs(.x,
+  .pop_sfs(sel$x,
     n_proj = n_proj, folded = folded, ancestral = ancestral, type = type,
-    n_cores = n_cores, block_size = block_size
+    n_cores = n_cores, block_size = block_size, plan = sel$plan
   )
 }
 
-# the work of pop_sfs(), for a vctrs_bigSNP or a grouped gen_tibble
+# the work of pop_sfs(), for a vctrs_bigSNP or a (grouped) gen_tibble
 .pop_sfs <- function(.x, n_proj, folded, ancestral, type, n_cores,
-                     block_size) {
+                     block_size, plan = NULL) {
   type <- match.arg(type, c("tidy", "array"))
   .sfs_check_folded(folded)
-  data <- .sfs_set_ancestral(.sfs_data(.x), ancestral, folded = folded)
+  data <- .sfs_set_ancestral(
+    .sfs_data(.x, plan = plan), ancestral,
+    folded = folded
+  )
   spectra_def <- as.list(seq_len(data$n_groups))
   if (is.null(n_proj)) {
     # count the configurations of all loci with at least one called copy,
@@ -365,15 +376,22 @@ pop_sfs_preview.tbl_df <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(
+  rlang::check_dots_empty()
+  stopifnot_has_genotypes(.x)
+  if (!inherits(.x$genotypes, "vctrs_bigSNP")) {
+    # genotypes of another package: hand the column over to its method
+    return(pop_sfs_preview(
+      .x$genotypes,
+      ancestral = ancestral, n_cores = n_cores, block_size = block_size
+    ))
+  }
+  sel <- .gt_allele_count_loci(
     .x,
     loci_cols = .sfs_autosome_cols(ancestral, folded = FALSE)
   )
-  stopifnot_has_genotypes(.x)
-  pop_sfs_preview(.x$genotypes,
-    ancestral = ancestral, n_cores = n_cores, block_size = block_size, ...
+  .pop_sfs_preview(sel$x,
+    ancestral = ancestral, n_cores = n_cores, block_size = block_size,
+    plan = sel$plan
   )
 }
 
@@ -388,15 +406,14 @@ pop_sfs_preview.vctrs_bigSNP <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(
+  rlang::check_dots_empty()
+  sel <- .gt_allele_count_loci(
     .x,
     loci_cols = .sfs_autosome_cols(ancestral, folded = FALSE)
   )
-  rlang::check_dots_empty()
-  .pop_sfs_preview(.x,
-    ancestral = ancestral, n_cores = n_cores, block_size = block_size
+  .pop_sfs_preview(sel$x,
+    ancestral = ancestral, n_cores = n_cores, block_size = block_size,
+    plan = sel$plan
   )
 }
 
@@ -411,21 +428,20 @@ pop_sfs_preview.grouped_gen_tbl <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(
+  rlang::check_dots_empty()
+  sel <- .gt_allele_count_loci(
     .x,
     loci_cols = .sfs_autosome_cols(ancestral, folded = FALSE)
   )
-  rlang::check_dots_empty()
-  .pop_sfs_preview(.x,
-    ancestral = ancestral, n_cores = n_cores, block_size = block_size
+  .pop_sfs_preview(sel$x,
+    ancestral = ancestral, n_cores = n_cores, block_size = block_size,
+    plan = sel$plan
   )
 }
 
-# the work of pop_sfs_preview(), for a vctrs_bigSNP or a grouped gen_tibble
-.pop_sfs_preview <- function(.x, ancestral, n_cores, block_size) {
-  data <- .sfs_set_ancestral(.sfs_data(.x), ancestral)
+# the work of pop_sfs_preview(), for a vctrs_bigSNP or a (grouped) gen_tibble
+.pop_sfs_preview <- function(.x, ancestral, n_cores, block_size, plan = NULL) {
+  data <- .sfs_set_ancestral(.sfs_data(.x, plan = plan), ancestral)
   configs <- .sfs_config_counts(data,
     spectra = as.list(seq_len(data$n_groups)),
     min_n = rep(1L, data$n_groups),

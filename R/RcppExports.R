@@ -169,6 +169,14 @@ windows_pairwise_pop_fst_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, 
     .Call(`_tidypopgen_windows_pairwise_pop_fst_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, pairwise_combn, method, locus_first, locus_last, n_windows, both_valid, block_size, ncores)
 }
 
+pairwise_pop_fst_hudson_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, by_locus, return_num_dem, block_size, ncores) {
+    .Call(`_tidypopgen_pairwise_pop_fst_hudson_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, by_locus, return_num_dem, block_size, ncores)
+}
+
+windows_pairwise_pop_fst_hudson_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, locus_first, locus_last, n_windows, both_valid, block_size, ncores) {
+    .Call(`_tidypopgen_windows_pairwise_pop_fst_hudson_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, locus_first, locus_last, n_windows, both_valid, block_size, ncores)
+}
+
 pcadapt_tscores_cpp <- function(BM, rowInd, colInd, U, max_missing, ncores) {
     .Call(`_tidypopgen_pcadapt_tscores_cpp`, BM, rowInd, colInd, U, max_missing, ncores)
 }
@@ -227,6 +235,10 @@ roh_sliding_cpp <- function(BM, rowInd, colInd, chrom, position, window_size, ma
 
 sfs_config_counts_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, spectra, min_n, polarise, block_ids, n_blocks, ncores, block_size) {
     .Call(`_tidypopgen_sfs_config_counts_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, spectra, min_n, polarise, block_ids, n_blocks, ncores, block_size)
+}
+
+sfs_config_counts_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, max_n_group, spectra, min_n, polarise, block_ids, n_blocks, ncores, block_size) {
+    .Call(`_tidypopgen_sfs_config_counts_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, max_n_group, spectra, min_n, polarise, block_ids, n_blocks, ncores, block_size)
 }
 
 sfs_project_cpp <- function(configs, spectra, n_proj, weights, ncores) {
@@ -299,6 +311,10 @@ slice_loci_cols_cpp <- function(cols, col_kind, idx_sexp, keep_start = 1L, keep_
 
 tajimas_d_window_sums_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, locus_first, locus_last, n_windows, ncores, block_size) {
     .Call(`_tidypopgen_tajimas_d_window_sums_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, locus_first, locus_last, n_windows, ncores, block_size)
+}
+
+tajimas_d_window_sums_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, locus_first, locus_last, n_windows, ncores, block_size) {
+    .Call(`_tidypopgen_tajimas_d_window_sums_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, locus_first, locus_last, n_windows, ncores, block_size)
 }
 
 tajimas_d_windows_stat_cpp <- function(k_hat, seg, theta_w, n_sum, n_loci, lo, hi, win_complete, complete_only, min_loci, return_group_n_loci, ncores) {

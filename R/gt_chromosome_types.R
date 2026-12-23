@@ -37,12 +37,19 @@
 #'   deprecated `gt_pca_*SVD()`) and [gt_pcadapt()]; [gt_extract_f2()],
 #'   [gt_admixture()] and [gt_snmf()]; [windows_indiv_roh()]; and the
 #'   population statistics ([pop_fst()], [pop_fis()], [pop_het_obs()],
-#'   [pop_het_exp()], [pop_gene_div()], [pop_global_stats()],
-#'   [pairwise_pop_fst()], [nwise_pop_pbs()], [pop_tajimas_d()], the site
-#'   frequency spectra [pop_sfs()], [pairwise_pop_sfs()], [nwise_pop_sfs()],
+#'   [pop_het_exp()], [pop_gene_div()] and [pop_global_stats()]). The
+#'   allele-count population statistics ([pairwise_pop_fst()] with
+#'   `method = "Hudson"`, [nwise_pop_pbs()] with `fst_method = "Hudson"`,
+#'   [pop_tajimas_d()], the site frequency spectra [pop_sfs()],
+#'   [pop_sfs_preview()], [pairwise_pop_sfs()], [nwise_pop_sfs()],
 #'   [bootstrap_pop_sfs()], and their `windows_*()` and `jackknife_*()`
-#'   versions), whose results by locus or by window then cover the autosomal
-#'   loci only. [gt_pseudohaploid()] also tests autosomal loci.
+#'   versions) also default to autosomal (and PAR) loci when autosomes are
+#'   present so distinct effective-population-size classes are not pooled,
+#'   but run with sex-specific / haploid ploidy on any single-class subset
+#'   (X, Z, Y, W or MT); [windows_pairwise_pop_fst()],
+#'   [windows_nwise_pop_pbs()] and [windows_pop_tajimas_d()] also accept
+#'   `sex_chromosomes = TRUE` to scan all chromosomes in one call.
+#'   [gt_pseudohaploid()] also tests autosomal loci.
 #'   [loci_alt_freq()], [loci_maf()], [loci_missingness()], [loci_pi()],
 #'   [loci_hwe()] (Graffelman & Weir exact test on X/Z; `NA` on Y/W/MT),
 #'   [qc_report_loci()], [gt_impute_simple()] and [gt_impute_xgboost()] use
@@ -1126,4 +1133,135 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
       " (see indiv_sex_check() and gt_assign_sex())."
     )
   }
+}
+
+# Resolve which loci and sex-aware ploidy plan to use for allele-count
+# population genetics functions (Hudson Fst, PBS, Tajima's D, SFS and their
+# windowed/jackknife/bootstrap variants).
+#
+# - Purely autosomal / PAR inputs take the fast O(levels) path and return
+#   `plan = NULL` (the caller runs its existing autosomal C++ kernel with zero
+#   overhead).
+# - When `sex_chromosomes = TRUE` (for chromosome-separated windowed scans),
+#   all chromosomes are kept and a class-partitioned `.sex_class_plan()` is
+#   returned.
+# - When `sex_chromosomes = FALSE` and both autosomal and non-autosomal loci
+#   are present, loci are restricted to autosomes + PAR via
+#   `.gt_autosomes_only()` (with its standard message) and `plan = NULL`.
+# - When no autosomal/PAR loci are present and all loci belong to a single
+#   non-autosomal class (X, Z, Y, W or MT), a `.sex_class_plan()` is returned.
+# - When multiple classes (PAR included) are mixed without autosomes and
+#   `sex_chromosomes = FALSE`, an informative error is raised so distinct
+#   effective-population-size classes are never silently pooled.
+.gt_allele_count_loci <- function(.x, loci_cols = NULL,
+                                  sex_chromosomes = FALSE,
+                                  allow_sex_arg = FALSE) {
+  if (!is.logical(sex_chromosomes) || length(sex_chromosomes) != 1L ||
+        is.na(sex_chromosomes)) {
+    stop("`sex_chromosomes` must be TRUE or FALSE")
+  }
+  if (inherits(.x, "vctrs_bigSNP")) {
+    geno <- .x
+    tbl <- NULL
+  } else if (is.data.frame(.x) && ("genotypes" %in% names(.x)) &&
+               inherits(.x$genotypes, "vctrs_bigSNP")) {
+    geno <- .x$genotypes
+    tbl <- .x
+  } else {
+    return(list(x = .x, plan = NULL))
+  }
+  if (isTRUE(attr(geno, "autosomes_only"))) {
+    return(list(x = .x, plan = NULL))
+  }
+  locus_types <- non_autosomal_locus_types(geno)
+  if (is.null(locus_types)) {
+    return(list(x = .set_autosomes_only(.x), plan = NULL))
+  }
+  present <- tabulate(locus_types, nbins = length(chromosome_type_levels)) > 0L
+  if (sex_chromosomes) {
+    plan <- .sex_class_plan(geno, locus_types, tbl = tbl)
+    return(list(x = .x, plan = plan))
+  }
+  if (present[1L]) {
+    return(list(
+      x = .gt_autosomes_only(.x, loci_cols = loci_cols),
+      plan = NULL
+    ))
+  }
+  # without autosomes, PAR loci are a class of their own (e.g. chromosome X
+  # with a declared PAR: neither drop its X loci nor pool them with the PAR)
+  non_auto_codes <- which(present)
+  if (length(non_auto_codes) == 1L) {
+    plan <- .sex_class_plan(geno, locus_types, tbl = tbl)
+    return(list(x = .x, plan = plan))
+  }
+  extra <- if (allow_sex_arg) " or set `sex_chromosomes = TRUE`" else ""
+  stop(
+    "loci belong to multiple non-autosomal chromosome types (",
+    paste(chromosome_type_levels[non_auto_codes], collapse = ", "),
+    "): select a single chromosome type with select_loci_if() ",
+    "(e.g. loci_chromosome_types(genotypes) == 'X')", extra
+  )
+}
+
+# Give the PAR loci on a chromosome of type X or Z their own chromosome names
+# (PAR1, PAR2, ... for the first, second, ... region declared in `par`, see
+# gt_set_chromosome_types()), so that no window pools diploid PAR loci with
+# sex-linked loci, or the loci of two regions. Integer chromosomes are then
+# replaced by their names (see gt_lookup_chromosomes()).
+.split_par_chromosomes <- function(loci_table, genotypes, plan) {
+  chr_types <- attr(genotypes, "chr_types")
+  par <- chr_types$par
+  if (is.null(plan) || is.null(par)) {
+    return(loci_table)
+  }
+  par_code <- match("PAR", chromosome_type_levels)
+  loci <- attr(genotypes, "loci")
+  chr <- chromosome_index(genotypes, loci$chromosome)
+  # the PAR loci by position (not those of a chromosome that is all PAR)
+  chr_type <- chromosome_name_type_index(chr$names, chr_types)[chr$index]
+  is_par <- which(loci_type_index(genotypes) == par_code &
+                    chr_type != par_code)
+  if (length(is_par) == 0L) {
+    return(loci_table)
+  }
+  chromosome <- chr$names[chr$index]
+  region <- integer(length(is_par))
+  for (i in seq_len(nrow(par))) {
+    in_region <- loci$position[is_par] >= par$start[i] &
+      loci$position[is_par] <= par$end[i]
+    if (!is.na(par$chromosome[i])) {
+      in_region <- in_region & chromosome[is_par] == par$chromosome[i]
+    }
+    region[in_region & region == 0L] <- i
+  }
+  chromosome[is_par] <- paste0("PAR", region)
+  loci_table$chromosome <- chromosome
+  loci_table
+}
+
+# Warn that blocks of loci are not independent on chromosomes that do not
+# recombine (Y, W and MT), where all the loci share a single genealogy.
+.warn_nonrecombining_blocks <- function(plan) {
+  if (!is.null(plan) && any(plan$locus_class >= 2L)) {
+    warning(
+      "Y, W and MT do not recombine, so blocks of their loci are not ",
+      "independent: the standard errors (or the spread of the bootstrap ",
+      "replicates) are underestimated",
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
+}
+
+# Reject diploid-only Fst methods (Nei87, WC84) when computing on sex
+# chromosomes or MT.
+.check_fst_sex_method <- function(plan, method) {
+  if (!is.null(plan) && method != "Hudson") {
+    stop(
+      "only `method = 'Hudson'` is supported on sex chromosomes and MT ",
+      "(Nei87 and WC84 assume diploid genotypes for all individuals)"
+    )
+  }
+  invisible(TRUE)
 }
