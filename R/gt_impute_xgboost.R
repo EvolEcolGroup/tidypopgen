@@ -7,6 +7,14 @@
 #' rates from the xgboost, if appended, can be retrieved with
 #' `attr(x$genotypes, "imputed_errors")` where `x` is the `gen_tibble`.
 #'
+#' The local models only use neighbours on the same chromosome. A locus with no
+#' other locus of its chromosome among the `size` columns on either side in the
+#' file backing matrix (e.g. a contig, or a pseudo-autosomal region, with a
+#' single locus) is not modelled: its missing genotypes are given its most
+#' common genotype (that of each sex on sex chromosomes, as in
+#' [gt_impute_simple()] with `method = "mode"`), with a message, and its error
+#' estimate is `NA`.
+#'
 #' When sex chromosomes (X, Y, Z, W) or mtDNA (MT) are present (see
 #' [gt_chromosome_types()]), pseudo-autosomal regions are separated from
 #' non-PAR X/Z when fitting local models, homogametic Y/W and unknown-sex
@@ -136,17 +144,24 @@ gt_impute_xgboost <- function(
   # the chromosomes need to be in the order of the columns of the FBM, which
   # is not necessarily the order of the loci table; when PAR loci share a
   # chromosome name with X/Z, give PAR a distinct integer code so local models
-  # do not mix PAR and non-PAR loci
+  # do not mix PAR and non-PAR loci (one code per chromosome name, so that
+  # e.g. PAR1 and PAR2 are not mixed either)
   infos_chr <- integer(count_loci(x))
   chr_int <- cast_chromosome_to_int(show_loci(x)$chromosome)
   if (!is.null(locus_types)) {
     par_code <- match("PAR", chromosome_type_levels)
     is_par <- locus_types == par_code
     if (any(is_par)) {
-      chr_int[is_par] <- max(c(0L, chr_int), na.rm = TRUE) + 1L
+      par_chr <- chr_int[is_par]
+      chr_int[is_par] <- max(c(0L, chr_int), na.rm = TRUE) +
+        match(par_chr, unique(par_chr))
     }
   }
   infos_chr[show_loci(x)$big_index] <- chr_int
+  # xgboost stops without predictors: leave out the loci that have none (bigsnpr
+  # ignores loci whose chromosome is NA), and impute them separately below
+  no_predictors <- loci_without_predictors(infos_chr, size)
+  infos_chr[no_predictors] <- NA
   infos <- bigsnpr::snp_fastImpute(
     attr(x$genotypes, "fbm"), # this needs subsetting
     infos.chr = infos_chr,
@@ -157,6 +172,21 @@ gt_impute_xgboost <- function(
     seed = seed,
     ncores = n_cores
   )
+  if (length(no_predictors) > 0L) {
+    fill_most_common_genotype(attr(x$genotypes, "fbm"), infos, no_predictors)
+    if (!is.null(plan)) {
+      # on X, Y, Z, W and MT, use the most common genotype of each sex instead
+      alone <- which(.gt_fbm_cols(x) %in% no_predictors)
+      impute_sex_loci_simple(
+        fbm = attr(x$genotypes, "fbm"),
+        fbm_rows = .gt_fbm_rows(x),
+        fbm_cols = .gt_fbm_cols(x)[alone],
+        locus_class = plan$locus_class[alone],
+        indiv_mode = plan$indiv_mode,
+        method = "mode"
+      )
+    }
+  }
 
   if (!is.null(plan)) {
     clean_imputed_sex_loci_xgboost(
@@ -177,6 +207,67 @@ gt_impute_xgboost <- function(
   # and this can be found here : ...”
   gt_set_imputed(x, set = FALSE)
   x
+}
+
+# Columns of the FBM without predictors for bigsnpr::snp_fastImpute(): those
+# with no other locus of their chromosome among the `size` columns on either
+# side. Columns whose chromosome is NA are left out, as bigsnpr ignores them.
+# @param infos_chr the integer code of the chromosome of each column
+# @param size the number of neighbours on either side
+# @returns the (sorted) indices of the columns without predictors
+# @keywords internal
+# @noRd
+loci_without_predictors <- function(infos_chr, size) {
+  # the columns of each chromosome next to each other, in increasing order
+  cols <- order(infos_chr, na.last = NA)
+  near_next <- diff(infos_chr[cols]) == 0L & diff(cols) <= size
+  sort(cols[!(c(FALSE, near_next) | c(near_next, FALSE))])
+}
+
+# Give the missing genotypes of some columns of the FBM the most common genotype
+# of the column, in the bytes of imputed genotypes (4 to 6), and store their
+# proportion in the first row of `infos`, as bigsnpr::snp_fastImpute() does.
+# Ties go to the lowest dosage, as in bigsnpr::snp_fastImputeSimple(); columns
+# without any genotype stay missing.
+# @param fbm the FBM.code256 of the genotypes (with bigsnpr::CODE_012)
+# @param infos the FBM returned by bigsnpr::snp_fastImpute()
+# @param cols the indices of the columns
+# @returns NULL, invisibly
+# @keywords internal
+# @noRd
+fill_most_common_genotype <- function(fbm, infos, cols) {
+  n_filled <- 0L
+  for (block in split_in_blocks(cols, bigstatsr::block_size(nrow(fbm)))) {
+    geno <- fbm[, block, drop = FALSE]
+    is_missing <- is.na(geno)
+    infos[1, block] <- colMeans(is_missing)
+    counts <- cbind(
+      colSums(geno == 0, na.rm = TRUE),
+      colSums(geno == 1, na.rm = TRUE),
+      colSums(geno == 2, na.rm = TRUE)
+    )
+    hit <- which(colSums(is_missing) > 0L & rowSums(counts) > 0L)
+    if (length(hit) == 0L) {
+      next
+    }
+    bytes <- 3L + max.col(counts[hit, , drop = FALSE], ties.method = "first")
+    geno <- geno[, hit, drop = FALSE]
+    cells <- which(is.na(geno), arr.ind = TRUE)
+    geno[cells] <- bytes[cells[, 2]]
+    raw_bytes <- as.raw(geno)
+    dim(raw_bytes) <- dim(geno)
+    fbm[, block[hit]] <- raw_bytes
+    n_filled <- n_filled + length(hit)
+  }
+  if (n_filled > 0L) {
+    message(
+      "The missing genotypes of ", n_filled,
+      if (n_filled == 1L) " locus" else " loci",
+      " without neighbours on the same chromosome were imputed with the most ",
+      "common genotype"
+    )
+  }
+  invisible(NULL)
 }
 
 # Post-clean non-autosomal imputed cells after bigsnpr::snp_fastImpute():
