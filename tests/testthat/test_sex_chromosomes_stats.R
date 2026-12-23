@@ -1529,3 +1529,25 @@ test_that("HWE on X keeps the whole tail when the p-value is tiny", {
     expect_equal(qc_report_loci(gt)$hwe_p / tab$mid_p, 1)
   }
 })
+
+test_that("indiv_missingness counts hard het haploids, not dosages of 1.00", {
+  # 2 males on X, Y and MT: hard-called heterozygotes (byte 1) in the first,
+  # dosages of 1.00 (byte 107 of CODE_DOSAGE) in the second
+  gt <- gen_tibble(
+    matrix(1L, nrow = 2, ncol = 3),
+    loci = data.frame(
+      name = c("x1", "y1", "mt1"), chromosome = c("X", "Y", "MT"),
+      position = 100L, genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = data.frame(id = c("i1", "i2"), sex = "male"),
+    backingfile = tempfile("miss_dosage_"), quiet = TRUE
+  )
+  fbm <- attr(gt$genotypes, "fbm")
+  fbm[2, ] <- as.raw(107)
+  attr(gt$genotypes, "fbm") <- fbm$copy(code = bigsnpr::CODE_DOSAGE)
+  expect_equal(
+    indiv_missingness(gt, sex_chromosomes = TRUE, as_counts = TRUE), c(3, 0)
+  )
+  # as in loci_missingness()
+  expect_equal(loci_missingness(gt, as_counts = TRUE), c(1, 1, 1))
+})
