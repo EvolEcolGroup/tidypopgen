@@ -13,6 +13,8 @@ indiv_sex_check(
   min_male_ycount = 0,
   max_female_y_rate = 0.05,
   min_male_y_rate = 0.5,
+  max_female_y_ratio = 0.05,
+  min_male_y_ratio = 0.3,
   max_incoherent_rate = 0.05,
   quiet = FALSE,
   ...
@@ -52,6 +54,14 @@ when Y/W loci are present.}
 \item{min_male_y_rate}{the smallest Y/W call rate of the heterogametic sex
 (0.5 by default) used for \code{coherence} and \code{ycount = "auto"}.}
 
+\item{max_female_y_ratio}{the largest Y/W-to-autosome call-rate ratio of a
+homogametic pseudohaploid individual (0.05 by default; Y/W-to-X/Z if
+there are no autosomal loci).}
+
+\item{min_male_y_ratio}{the smallest Y/W-to-autosome call-rate ratio of a
+heterogametic pseudohaploid individual (0.3 by default; Y/W-to-X/Z if
+there are no autosomal loci).}
+
 \item{max_incoherent_rate}{maximum allowed rate of incoherent genotypes on
 X/Z (heterozygote rate in the heterogametic sex) or Y/W (call rate in
 the homogametic sex, heterozygote rate in the heterogametic sex) for an
@@ -73,10 +83,12 @@ same, and \code{"PROBLEM"} otherwise; \code{f}, the F of the X/Z chromosome (\co
 without usable genotypes on X/Z); \code{y_count} (only when \code{ycount = TRUE}),
 the number of non-missing genotypes on Y/W; plus coherence diagnostics
 \code{n_x_called}, \code{n_x_het}, (when Y/W loci are present) \code{n_y_called},
-\code{n_y_het}, \code{y_call_rate}, (when MT loci are present) \code{n_mt_het}, and
-\code{coherence}. If any X/Z loci exceed 5\% heterozygosity (with at least 2
-heterozygous calls) in heterogametic individuals, a tibble of those loci
-is attached as attribute \code{"suspicious_x_loci"}.
+\code{n_y_het}, \code{y_call_rate}, (when pseudohaploid individuals, autosomes and
+Y/W loci are all present) \code{auto_call_rate} and \code{y_auto_ratio}, (when MT
+loci are present) \code{n_mt_het}, and \code{coherence}. If any X/Z loci exceed 5\%
+heterozygosity (with at least 2 heterozygous calls) in heterogametic
+individuals, a tibble of those loci is attached as attribute
+\code{"suspicious_x_loci"}.
 }
 \description{
 Estimate the sex of each individual from the inbreeding coefficient F of
@@ -162,6 +174,26 @@ If \code{.x} has been imputed (see \code{\link[=gt_has_imputed]{gt_has_imputed()
 always reads observed genotypes (\code{CODE_012}) without changing
 \code{\link[=gt_uses_imputed]{gt_uses_imputed()}}, so imputed genotypes (such as imputed calls on Y/W)
 never contaminate sex inference or coherence counts.
+
+\strong{Pseudohaploid (aDNA) individuals}: pseudohaploid genotypes are coded as
+homozygotes (\code{0} or \code{2}), so X/Z heterozygosity \code{f} is uninformative and is
+returned as \code{NaN} (pseudohaploid founders contribute one allele copy to X/Z
+allele frequencies in mixed datasets). When Y/W loci are present,
+pseudohaploid sex is inferred from the Y/W-to-autosome call-rate ratio
+(\code{y_auto_ratio = y_call_rate / auto_call_rate}) whenever autosomal loci are
+present — accounting for low sequencing coverage where haploid Y/W call
+rate scales linearly with autosomal call rate (\code{y_auto_ratio >= min_male_y_ratio} for the heterogametic sex, and \code{y_auto_ratio <= max_female_y_ratio} with at least 3 Y/W calls expected in the
+heterogametic sex, even at \code{min_male_y_ratio}, for the homogametic sex:
+with the default ratio, the number of Y/W loci times the autosomal call
+rate should be at least 10, so that with fewer than 10 Y/W loci no
+individual is assigned to the homogametic sex).
+Without autosomal loci, the call rate of X/Z is used in the same way (it
+is similar to that of Y/W in the heterogametic sex) or, with Y/W loci
+only, \code{y_call_rate}, which can not tell low coverage from the homogametic
+sex. Both pure-pseudohaploid and mixed diploid + pseudohaploid
+datasets are supported; in mixed datasets, diploid individuals continue to
+use X/Z \code{F} (and Y/W according to \code{ycount}) while pseudohaploid
+individuals use Y/W call-rate ratios.
 
 In ZW systems (e.g. birds), females are the heterogametic sex: Z and W
 take the place of X and Y, and a high F on Z or high call rate on W

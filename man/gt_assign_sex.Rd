@@ -13,6 +13,8 @@ gt_assign_sex(
   min_male_xf = 0.8,
   max_female_y_rate = 0.05,
   min_male_y_rate = 0.5,
+  max_female_y_ratio = 0.05,
+  min_male_y_ratio = 0.3,
   max_incoherent_rate = 0.05,
   reimpute_method = c("mode", "mean0", "random", "none"),
   quiet = FALSE,
@@ -44,6 +46,14 @@ default).}
 
 \item{min_male_y_rate}{the smallest Y/W call rate of the heterogametic sex
 (0.5 by default).}
+
+\item{max_female_y_ratio}{the largest Y/W-to-autosome call-rate ratio of a
+homogametic pseudohaploid individual (0.05 by default; Y/W-to-X/Z if
+there are no autosomal loci).}
+
+\item{min_male_y_ratio}{the smallest Y/W-to-autosome call-rate ratio of a
+heterogametic pseudohaploid individual (0.3 by default; Y/W-to-X/Z if
+there are no autosomal loci).}
 
 \item{max_incoherent_rate}{maximum allowed rate of incoherent genotypes on
 X/Z or Y/W (0.05 by default); also forwarded to \code{\link[=gt_fix_sex_genotypes]{gt_fix_sex_genotypes()}}
@@ -106,9 +116,11 @@ if \code{\link[=indiv_sex_check]{indiv_sex_check()}} is re-run on the cleaned ob
 When \code{.x} has imputed genotypes, sex inference always uses observed
 genotypes (\code{CODE_012}) without altering \code{\link[=gt_uses_imputed]{gt_uses_imputed()}}.
 
-Works for both XY (male heterogametic) and ZW (female heterogametic)
-systems, and preserves \code{gen_tbl} and \code{grouped_gen_tbl} classes, groups
-and attributes.
+Works for both diploid and pseudohaploid (aDNA) datasets (and their
+mixtures; pseudohaploid individuals are inferred from Y/W call-rate ratios
+when Y/W loci are present, see \code{\link[=indiv_sex_check]{indiv_sex_check()}}), for both XY (male
+heterogametic) and ZW (female heterogametic) systems, and preserves
+\code{gen_tbl} and \code{grouped_gen_tbl} classes, groups and attributes.
 }
 \examples{
 # three females and two males with missing recorded sex

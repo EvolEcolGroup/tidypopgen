@@ -768,8 +768,14 @@ test_that("sex check/assign/fix edge cases and backingfile guard work", {
     backingfile = tempfile("poly_sex_"),
     quiet = TRUE
   )
-  expect_error(indiv_sex_check(gt_poly), "only works on diploid data")
-  expect_error(gt_assign_sex(gt_poly), "only works on diploid data")
+  expect_error(
+    indiv_sex_check(gt_poly),
+    "only works on diploid or pseudohaploid data"
+  )
+  expect_error(
+    gt_assign_sex(gt_poly),
+    "only works on diploid or pseudohaploid data"
+  )
   expect_error(
     gt_fix_sex_genotypes(gt_poly),
     "only works on diploid or pseudohaploid data"
@@ -795,8 +801,10 @@ test_that("sex check/assign/fix edge cases and backingfile guard work", {
     ) |>
       gt_pseudohaploid(test_n_loci = 1L)
   )
-  expect_error(indiv_sex_check(gt_pseudo), "only works on diploid data")
-  expect_error(gt_assign_sex(gt_pseudo), "only works on diploid data")
+  # indiv_sex_check() now supports pseudohaploids via Y/W call-rate ratio
+  chk_ps <- indiv_sex_check(gt_pseudo, quiet = TRUE)
+  expect_true(all(is.nan(chk_ps$f)))
+  expect_true("y_auto_ratio" %in% names(chk_ps))
   pseudo_fixed <- gt_fix_sex_genotypes(
     gt_pseudo,
     backingfile = tempfile("pseudo_fixed_"),
@@ -993,4 +1001,272 @@ test_that("gt_fix_sex_genotypes handles imputed data via reimpute_method", {
     c(rep("female", 4), rep("male", 4))
   )
   expect_true(gt_uses_imputed(gt_imp_unassigned))
+})
+
+test_that("indiv_sex_check and gt_assign_sex support pseudohaploid datasets", {
+  # Build a pseudohaploid aDNA dataset with autosomes (40), X (20), Y (20)
+  # and MT (5):
+  # ind1: high-coverage female (auto ~0.95, Y = 0)
+  # ind2: moderate-coverage female (auto 0.55, Y = 0; a male would have at
+  #       least 20 * 0.55 * 0.3 = 3.3 >= 3 Y calls on average)
+  # ind3: high-coverage male (auto ~0.95, Y ~0.85, ratio ~0.89)
+  # ind4: low-coverage male (auto ~0.20, Y ~0.10 -> raw y_call_rate 0.10 < 0.5,
+  #       but y_auto_ratio = 0.50 >= 0.30 -> male!)
+  # ind5: female with 1 sporadic Y call (auto 1.0, Y = 1/20 = 0.05 -> fixable)
+  # ind6: ultra-low-coverage sample (auto 1/40 = 0.025 -> 20*0.025*0.3 < 3,
+  #       Y = 0 -> ambiguous, not falsely called female)
+  # ind7: all-NA sample -> no_data
+  n_auto <- 40L
+  n_x <- 20L
+  n_y <- 20L
+  n_mt <- 5L
+  n_loci <- n_auto + n_x + n_y + n_mt
+  loci <- tibble::tibble(
+    name = c(
+      paste0("a", seq_len(n_auto)),
+      paste0("x", seq_len(n_x)),
+      paste0("y", seq_len(n_y)),
+      paste0("mt", seq_len(n_mt))
+    ),
+    chromosome = c(
+      rep("1", n_auto), rep("X", n_x), rep("Y", n_y), rep("MT", n_mt)
+    ),
+    position = c(
+      seq_len(n_auto) * 100L, seq_len(n_x) * 100L,
+      seq_len(n_y) * 100L, seq_len(n_mt) * 100L
+    ),
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  set.seed(303)
+  mat <- matrix(NA_integer_, nrow = 7L, ncol = n_loci)
+  auto_i <- seq_len(n_auto)
+  x_i <- n_auto + seq_len(n_x)
+  y_i <- n_auto + n_x + seq_len(n_y)
+  mt_i <- n_auto + n_x + n_y + seq_len(n_mt)
+  # ind1: high-cov female
+  mat[1L, c(auto_i[1:38], x_i, mt_i)] <- sample(c(0L, 2L), 63L, replace = TRUE)
+  # ind2: moderate-cov female (22/40 = 0.55 auto, 0 Y)
+  mat[2L, auto_i[1:22]] <- sample(c(0L, 2L), 22L, replace = TRUE)
+  mat[2L, x_i[1:4]] <- sample(c(0L, 2L), 4L, replace = TRUE)
+  # ind3: high-cov male (38/40 auto, 17/20 Y)
+  mat[3L, c(auto_i[1:38], x_i, y_i[1:17], mt_i)] <-
+    sample(c(0L, 2L), 80L, replace = TRUE)
+  # ind4: low-cov male (8/40 = 0.20 auto, 2/20 = 0.10 Y -> ratio 0.50)
+  mat[4L, c(auto_i[1:8], x_i[1:2], y_i[1:2])] <-
+    sample(c(0L, 2L), 12L, replace = TRUE)
+  # ind5: female with 1 sporadic Y call (auto 40/40, Y 1/20 = 0.05)
+  mat[5L, c(auto_i, x_i, mt_i)] <- sample(c(0L, 2L), 65L, replace = TRUE)
+  mat[5L, y_i[1L]] <- 2L
+  # ind6: ultra-low-cov (1/40 auto -> expected Y < 1, 0 Y)
+  mat[6L, auto_i[1L]] <- 0L
+  # ind7: all NA
+
+  gt_ph <- suppressMessages(gen_tibble(
+    mat,
+    loci = loci,
+    indiv_meta = tibble::tibble(
+      id = paste0("ph", 1:7),
+      sex = c("female", NA, "male", NA, "female", NA, NA)
+    ),
+    backingfile = tempfile("pseudo_sex_")
+  ))
+  gt_ph <- gt_pseudohaploid(gt_ph)
+  expect_true(is_pseudohaploid(gt_ph))
+
+  chk <- indiv_sex_check(gt_ph, quiet = TRUE)
+  expect_true(all(c("auto_call_rate", "y_auto_ratio") %in% names(chk)))
+  expect_true(all(is.nan(chk$f)))
+  expect_identical(
+    as.character(chk$snp_sex),
+    c("female", "female", "male", "male", "female", NA, NA)
+  )
+  expect_identical(
+    chk$coherence,
+    c("ok", "unassigned", "ok", "unassigned", "fixable", "ambiguous", "no_data")
+  )
+  expect_equal(chk$auto_call_rate[4L], 0.2)
+  expect_equal(chk$y_auto_ratio[4L], 0.5)
+
+  # gt_assign_sex with fix_incoherent = TRUE assigns ind2, ind4 and erases
+  # sporadic female Y call in ind5
+  gt_assigned <- gt_assign_sex(
+    gt_ph,
+    fix_incoherent = TRUE,
+    backingfile = tempfile("pseudo_fixed_"),
+    quiet = TRUE
+  )
+  expect_identical(
+    as.character(gt_assigned$sex),
+    c("female", "female", "male", "male", "female", NA, NA)
+  )
+  expect_true(is.na(show_genotypes(gt_assigned)[5L, y_i[1L]]))
+
+  # Y-only pseudohaploid dataset (no autosomes) falls back to y_call_rate
+  # (drop all-NA ind7 so all individuals are strictly pseudohaploid)
+  gt_y_only <- gt_ph %>%
+    dplyr::slice(1:6) %>%
+    select_loci_if(loci_chromosome_types(genotypes) == "Y")
+  chk_y <- indiv_sex_check(gt_y_only, quiet = TRUE)
+  expect_false("auto_call_rate" %in% names(chk_y))
+  expect_identical(
+    as.character(chk_y$snp_sex[c(1L, 3L)]),
+    c("female", "male")
+  )
+  # With all-NA ind7 retained (ploidy 2), ycount = "auto" handles Y-only too
+  gt_y_all <- gt_ph %>%
+    select_loci_if(loci_chromosome_types(genotypes) == "Y")
+  chk_y_all <- indiv_sex_check(gt_y_all, ycount = "auto", quiet = TRUE)
+  expect_identical(
+    as.character(chk_y_all$snp_sex[c(1L, 3L)]),
+    c("female", "male")
+  )
+
+  # X-only pure-pseudohaploid dataset (no Y) errors cleanly
+  gt_x_only <- gt_ph %>%
+    dplyr::slice(1:6) %>%
+    select_loci_if(loci_chromosome_types(genotypes) == "X")
+  expect_error(
+    indiv_sex_check(gt_x_only),
+    "requires loci on the Y \\(or W\\) chromosome"
+  )
+
+  # ZW pseudohaploid symmetry
+  loci_zw <- loci
+  loci_zw$chromosome[loci_zw$chromosome == "X"] <- "Z"
+  loci_zw$chromosome[loci_zw$chromosome == "Y"] <- "W"
+  gt_zw_ph <- suppressMessages(gen_tibble(
+    mat,
+    loci = loci_zw,
+    indiv_meta = tibble::tibble(id = paste0("zw", 1:7)),
+    backingfile = tempfile("pseudo_zw_")
+  ))
+  gt_zw_ph <- gt_pseudohaploid(gt_zw_ph)
+  chk_zw <- indiv_sex_check(gt_zw_ph, quiet = TRUE)
+  expect_identical(
+    as.character(chk_zw$snp_sex),
+    c("male", "male", "female", "female", "male", NA, NA)
+  )
+})
+
+test_that("indiv_sex_check and gt_assign_sex handle mixed diploid + pseudo", {
+  # 4 diploids (2F, 2M) + 2 pseudohaploids (1F, 1 low-cov M)
+  n_auto <- 40L
+  n_x <- 20L
+  n_y <- 20L
+  n_loci <- n_auto + n_x + n_y
+  loci <- tibble::tibble(
+    name = c(
+      paste0("a", seq_len(n_auto)),
+      paste0("x", seq_len(n_x)),
+      paste0("y", seq_len(n_y))
+    ),
+    chromosome = c(rep("1", n_auto), rep("X", n_x), rep("Y", n_y)),
+    position = c(
+      seq_len(n_auto) * 100L, seq_len(n_x) * 100L, seq_len(n_y) * 100L
+    ),
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  set.seed(404)
+  mat <- matrix(NA_integer_, nrow = 6L, ncol = n_loci)
+  auto_i <- seq_len(n_auto)
+  x_i <- n_auto + seq_len(n_x)
+  y_i <- n_auto + n_x + seq_len(n_y)
+  # Diploid females (rows 1-2): het on autosomes & X, 0 on Y
+  mat[1:2, c(auto_i, x_i)] <- sample(
+    c(0L, 1L, 2L), 2L * (n_auto + n_x),
+    replace = TRUE, prob = c(0.25, 0.5, 0.25)
+  )
+  # Diploid males (rows 3-4): het on autosomes, 0/2 on X and Y
+  mat[3:4, auto_i] <- sample(
+    c(0L, 1L, 2L), 2L * n_auto,
+    replace = TRUE, prob = c(0.25, 0.5, 0.25)
+  )
+  mat[3:4, c(x_i, y_i)] <- sample(c(0L, 2L), 2L * (n_x + n_y), replace = TRUE)
+  # Pseudohaploid female (row 5): 0/2 on autosomes & X, 0 on Y
+  mat[5L, c(auto_i[1:20], x_i[1:10])] <- sample(c(0L, 2L), 30L, replace = TRUE)
+  # Low-cov pseudohaploid male (row 6): 10/40 auto, 3/20 Y -> ratio 0.60
+  mat[6L, c(auto_i[1:10], x_i[1:4], y_i[1:3])] <-
+    sample(c(0L, 2L), 17L, replace = TRUE)
+
+  gt_mix <- suppressMessages(gen_tibble(
+    mat,
+    loci = loci,
+    indiv_meta = tibble::tibble(id = paste0("m", 1:6)),
+    backingfile = tempfile("mixed_sex_")
+  ))
+  gt_mix <- gt_pseudohaploid(gt_mix)
+  expect_equal(indiv_ploidy(gt_mix), c(2, 2, 2, 2, 1, 1))
+
+  chk <- indiv_sex_check(gt_mix, ycount = "auto", quiet = TRUE)
+  expect_true(all(!is.nan(chk$f[1:4])))
+  expect_true(all(is.nan(chk$f[5:6])))
+  expect_identical(
+    as.character(chk$snp_sex),
+    c("female", "female", "male", "male", "female", "male")
+  )
+  expect_true(all(chk$coherence == "unassigned"))
+
+  gt_mix_assigned <- gt_assign_sex(gt_mix, quiet = TRUE)
+  expect_identical(
+    as.character(gt_mix_assigned$sex),
+    c("female", "female", "male", "male", "female", "male")
+  )
+
+  # Mixed X-only: diploids sexed, pseudohaploids NA with message
+  gt_mix_x <- gt_mix %>%
+    select_loci_if(loci_chromosome_types(genotypes) == "X")
+  expect_message(
+    chk_mix_x <- indiv_sex_check(gt_mix_x),
+    "Pseudohaploid individuals cannot be sexed without Y"
+  )
+  expect_identical(
+    as.character(chk_mix_x$snp_sex),
+    c("female", "female", "male", "male", NA, NA)
+  )
+
+  # Purely diploid dataset does NOT add auto_call_rate / y_auto_ratio
+  gt_dip <- gt_mix %>% dplyr::slice(1:4)
+  chk_dip <- indiv_sex_check(gt_dip, ycount = "auto", quiet = TRUE)
+  expect_false("auto_call_rate" %in% names(chk_dip))
+  expect_false("y_auto_ratio" %in% names(chk_dip))
+})
+
+test_that("low-coverage pseudohaploid males are never called homogametic", {
+  # 40 individuals with 20 Y loci and a coverage at which a male has about 2 Y
+  # calls: some males have none by chance, and should be NA, not female
+  set.seed(1)
+  n <- 40L
+  male <- rep(c(TRUE, FALSE), n / 2)
+  call_rate <- cbind(
+    matrix(0.2, n, 400), matrix(ifelse(male, 0.1, 0.2), n, 100),
+    matrix(ifelse(male, 0.1, 0), n, 20)
+  )
+  mat <- matrix(2L * stats::rbinom(length(call_rate), 1, 0.5), n)
+  mat[matrix(stats::runif(length(call_rate)), n) >= call_rate] <- NA
+  chromosome <- rep(c("1", "X", "Y"), c(400, 100, 20))
+  gt <- suppressMessages(gen_tibble(
+    mat,
+    loci = tibble::tibble(
+      name = paste0("l", seq_along(chromosome)), chromosome = chromosome,
+      position = seq_along(chromosome) * 100L, genetic_dist = 0,
+      allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = tibble::tibble(id = paste0("i", seq_len(n))),
+    backingfile = tempfile("low_cov_"), quiet = TRUE
+  ))
+  gt <- suppressMessages(gt_pseudohaploid(gt))
+  # some males have no Y call
+  expect_true(any(rowSums(!is.na(mat[male, 501:520])) == 0))
+  # with autosomes, and with X as the reference
+  gt_xy <- gt %>%
+    select_loci_if(loci_chromosome_types(genotypes) != "autosome")
+  for (x in list(gt, gt_xy)) {
+    chk <- indiv_sex_check(x, ycount = "auto", quiet = TRUE)
+    expect_false(any(chk$snp_sex[male] %in% "female"))
+    expect_true(any(chk$snp_sex[male] %in% "male"))
+  }
 })
