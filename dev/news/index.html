@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9033</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9034</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -62,7 +62,8 @@
 </ul></div>
 <div class="section level3">
 <h3 id="new-features-and-changes-development-version">New features and changes<a class="anchor" aria-label="anchor" href="#new-features-and-changes-development-version"></a></h3>
-<ul><li>
+<ul><li>allele-count population statistics — <code><a href="../reference/pairwise_pop_fst.html">pairwise_pop_fst()</a></code> and <code><a href="../reference/nwise_pop_pbs.html">nwise_pop_pbs()</a></code> (with Hudson Fst), <code><a href="../reference/pop_tajimas_d.html">pop_tajimas_d()</a></code>, <code><a href="../reference/pop_sfs.html">pop_sfs()</a></code>, <code><a href="../reference/pop_sfs_preview.html">pop_sfs_preview()</a></code>, <code><a href="../reference/pairwise_pop_sfs.html">pairwise_pop_sfs()</a></code>, <code><a href="../reference/nwise_pop_sfs.html">nwise_pop_sfs()</a></code>, and their <code>jackknife_*()</code> and <code>bootstrap_*()</code> variants — now support single-class X, Z, Y, W and MT subsets using sex-specific / haploid ploidy, and <code><a href="../reference/windows_pairwise_pop_fst.html">windows_pairwise_pop_fst()</a></code>, <code><a href="../reference/windows_nwise_pop_pbs.html">windows_nwise_pop_pbs()</a></code> and <code><a href="../reference/windows_pop_tajimas_d.html">windows_pop_tajimas_d()</a></code> gain <code>sex_chromosomes = TRUE</code> to scan all chromosomes in one call (the pseudo-autosomal regions declared on X or Z have windows of their own, on <code>PAR1</code>, <code>PAR2</code>, …); the <code>jackknife_*()</code> and <code>bootstrap_*()</code> functions warn on Y, W and MT, whose loci do not recombine</li>
+<li>
 <code><a href="../reference/loci_hwe.html">loci_hwe()</a></code> now uses the Graffelman &amp; Weir (2016) exact test on X and Z chromosomes (excluding unknown sex, with a message) and returns <code>NA</code> on haploid Y, W and MT loci, and on X and Z in groups without homogametic genotypes</li>
 <li>
 <code><a href="../reference/qc_report_loci.html">qc_report_loci()</a></code> now runs in a single sex-aware C++ pass when sex chromosomes or mtDNA are present, uses Graffelman &amp; Weir HWE on X/Z, and adds <code>n_het_haploid</code> per locus</li>

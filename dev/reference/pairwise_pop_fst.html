@@ -27,7 +27,7 @@ the same formulation as in hierfstat::pairwise.WCfst()).
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9033</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9034</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -180,6 +180,18 @@ applies to every function that computes Fst with 'WC84' (e.g.
 <code><a href="windows_pairwise_pop_fst.html">windows_pairwise_pop_fst()</a></code>, <code><a href="jackknife_pairwise_pop_fst.html">jackknife_pairwise_pop_fst()</a></code> and
 <code><a href="nwise_pop_pbs.html">nwise_pop_pbs()</a></code>). 'Nei87' gives the same results as
 <code><a href="https://rdrr.io/pkg/hierfstat/man/pairwise.neifst.html" class="external-link">hierfstat::pairwise.neifst()</a></code>, which also drops these loci.</p>
+<p><strong>Sex chromosomes and MT</strong>: when the dataset includes both autosomes and
+sex chromosomes / MT, only autosomal (and PAR) loci are used so different
+effective-population-size classes are not pooled. To compute Hudson Fst on
+a single non-autosomal class (X, Z, Y, W or MT), subset to that class
+first (e.g. <code>select_loci_if(loci_chromosome_types(genotypes) == "X")</code>):
+allele counts then use sex-specific / haploid ploidy (hemizygous
+heterogametic individuals contribute one allele on X/Z and Y/W with
+heterozygous calls treated as missing, homogametic individuals are
+excluded on Y/W, unknown-sex individuals are excluded on X/Y/Z/W with a
+message, and all individuals are haploid on MT). Only <code>method = "Hudson"</code>
+is supported on sex chromosomes and MT (<code>"Nei87"</code> and <code>"WC84"</code> assume
+diploid genotypes for all individuals).</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

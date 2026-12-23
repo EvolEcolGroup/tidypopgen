@@ -44,7 +44,7 @@ nwise_pop_pbs(
   the method to use for calculating Fst, one of 'Hudson', 'Nei87', and
   'WC84'. See
   [`pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_fst.md)
-  for details.
+  for details (including sex-chromosome and MT support with `'Hudson'`).
 
 - return_fst:
 

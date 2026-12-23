@@ -105,7 +105,9 @@ leaving out one block at a time. The standard error is computed with the
 weighted delete-m jackknife of Busing et al. (1999), where each block is
 weighted by the number of loci it contains. See
 [`jackknife_stats_generic()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/jackknife_stats_generic.md)
-for details.
+for details. On sex chromosomes and MT, only `fst_method = "Hudson"` is
+supported, on a subset containing a single non-autosomal class (see
+[`pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_fst.md)).
 
 ## References
 

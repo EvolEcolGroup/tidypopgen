@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9033</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9034</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -373,6 +373,69 @@ declare it as an autosome:</p>
 <span><span class="co">#&gt;  matrix with 150 rows (SNPs) and 2 columns (axes)</span></span></code></pre></div>
 </div>
 <div class="section level2">
+<h2 id="population-genetics-on-sex-chromosomes-and-mtdna">Population genetics on sex chromosomes and mtDNA<a class="anchor" aria-label="anchor" href="#population-genetics-on-sex-chromosomes-and-mtdna"></a>
+</h2>
+<p>Allele-count population statistics — Hudson Fst
+(<code>pairwise_pop_fst(method = "Hudson")</code>), PBS
+(<code>nwise_pop_pbs(fst_method = "Hudson")</code>), Tajima’s D
+(<code><a href="../reference/pop_tajimas_d.html">pop_tajimas_d()</a></code>), site frequency spectra
+(<code><a href="../reference/pop_sfs.html">pop_sfs()</a></code>, <code><a href="../reference/pop_sfs_preview.html">pop_sfs_preview()</a></code>,
+<code><a href="../reference/pairwise_pop_sfs.html">pairwise_pop_sfs()</a></code>, <code><a href="../reference/nwise_pop_sfs.html">nwise_pop_sfs()</a></code>, and their
+<code>bootstrap_*()</code> versions), and the corresponding
+<code>jackknife_*()</code> functions — default to autosomes and PAR when
+autosomes are present so classes with different effective population
+sizes are never silently pooled. Subsetting to a single non-autosomal
+class runs them with sex-specific / haploid ploidy automatically:</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">sex_x</span> <span class="op">&lt;-</span> <span class="va">sex_gt</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/select_loci_if.html">select_loci_if</a></span><span class="op">(</span><span class="fu"><a href="../reference/gt_chromosome_types.html">loci_chromosome_types</a></span><span class="op">(</span><span class="va">genotypes</span><span class="op">)</span> <span class="op">==</span> <span class="st">"X"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">sex_x</span> <span class="op">|&gt;</span> <span class="fu"><a href="../reference/pop_tajimas_d.html">pop_tajimas_d</a></span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] 1.912287</span></span>
+<span><span class="va">sex_x</span> <span class="op">|&gt;</span> <span class="fu"><a href="../reference/pop_sfs_preview.html">pop_sfs_preview</a></span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 29 × 4</span></span></span>
+<span><span class="co">#&gt;    n_proj n_seg_sites n_loci best </span></span>
+<span><span class="co">#&gt;     <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;lgl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span>      2        37.9    100 FALSE</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span>      3        56.8    100 FALSE</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span>      4        68.1    100 FALSE</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span>      5        75.7    100 FALSE</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span>      6        81.0    100 FALSE</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span>      7        84.9    100 FALSE</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span>      8        87.8    100 FALSE</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span>      9        90.1    100 FALSE</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span>     10        91.9    100 FALSE</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span>     11        93.4    100 FALSE</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># ℹ 19 more rows</span></span></span></code></pre></div>
+<p>For chromosome-separated sliding-window scans
+(<code><a href="../reference/windows_pairwise_pop_fst.html">windows_pairwise_pop_fst()</a></code> with
+<code>method = "Hudson"</code>, <code><a href="../reference/windows_nwise_pop_pbs.html">windows_nwise_pop_pbs()</a></code>
+with <code>fst_method = "Hudson"</code>, and
+<code><a href="../reference/windows_pop_tajimas_d.html">windows_pop_tajimas_d()</a></code>), pass
+<code>sex_chromosomes = TRUE</code> to scan autosomes, sex chromosomes
+and mtDNA together in a single pass:</p>
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">sex_gt</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/windows_pop_tajimas_d.html">windows_pop_tajimas_d</a></span><span class="op">(</span></span>
+<span>    window_size <span class="op">=</span> <span class="fl">5</span>, step_size <span class="op">=</span> <span class="fl">5</span>, size_unit <span class="op">=</span> <span class="st">"snp"</span>,</span>
+<span>    sex_chromosomes <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 33 × 5</span></span></span>
+<span><span class="co">#&gt;    chromosome start   end    stat n_loci</span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> 1              1     5  2.44        5</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 1              6    10  1.76        5</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 1             11    15  2.23        5</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 1             16    20  1.68        5</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> 1             21    25  1.98        5</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> 1             26    30  1.61        5</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 1             31    35 -<span style="color: #BB0000;">0.046</span><span style="color: #BB0000; text-decoration: underline;">9</span>      5</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 1             36    40  2.01        5</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 1             41    45  1.46        5</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 1             46    50  2.36        5</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># ℹ 23 more rows</span></span></span></code></pre></div>
+</div>
+<div class="section level2">
 <h2 id="writing-sex-chromosomes">Writing sex chromosomes<a class="anchor" aria-label="anchor" href="#writing-sex-chromosomes"></a>
 </h2>
 <p><code><a href="../reference/gt_as_vcf.html">gt_as_vcf()</a></code> writes the genotypes of males on X and Y (of
@@ -380,7 +443,7 @@ females on Z and W), and of everyone on mtDNA, as haploid genotypes. A
 heterozygous genotype of a hemizygous individual (e.g. a genotyping
 error, or a male in the pseudo-autosomal region if it was not declared)
 is written as missing, as PLINK treats such genotypes as missing.</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">vcf_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gt_as_vcf.html">gt_as_vcf</a></span><span class="op">(</span><span class="va">sex_gt</span>, file <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".vcf"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">vcf_lines</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readLines.html" class="external-link">readLines</a></span><span class="op">(</span><span class="va">vcf_file</span><span class="op">)</span></span>
 <span><span class="co"># genotypes of the first locus on X (females diploid, males haploid)</span></span>

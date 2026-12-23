@@ -93,7 +93,9 @@ the per locus numerators and denominators, so leaving out a block is
 achieved by subtracting its sums, without having to rescan the
 genotypes. See
 [`jackknife_stats_generic()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/jackknife_stats_generic.md)
-for details.
+for details. On sex chromosomes and MT, only `method = "Hudson"` is
+supported, on a subset containing a single non-autosomal class (see
+[`pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_fst.md)).
 
 ## References
 

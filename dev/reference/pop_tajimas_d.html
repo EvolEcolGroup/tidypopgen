@@ -11,7 +11,7 @@ be used on sequence data prior to filtering."><meta property="og:image" content=
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9033</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9034</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -141,6 +141,13 @@ missing data, all loci have the same sample size and the statistic is
 identical to the classic Tajima's D. Loci with no genotyped individuals
 are ignored. Tajima's D is <code>NA</code> when there are no segregating sites, or
 when the mean sample size is smaller than 2.</p>
+<p>When the dataset includes both autosomes and sex chromosomes / MT, only
+autosomal (and PAR) loci are used so different effective-population-size
+classes are not pooled. To compute Tajima's D on a single non-autosomal
+class (X, Z, Y, W or MT), subset to that class first (e.g.
+<code>select_loci_if(loci_chromosome_types(genotypes) == "X")</code>): allele counts
+and sample sizes then use sex-specific / haploid ploidy (see
+<code><a href="gt_chromosome_types.html">gt_chromosome_types()</a></code>).</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

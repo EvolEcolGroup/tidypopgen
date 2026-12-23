@@ -9,7 +9,7 @@ its standard error estimated with a weighted block jackknife."><meta property="o
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9033</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9034</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -164,7 +164,11 @@ from 0, and compare groups with different sample sizes with caution. The
 z score tests whether genome-wide Tajima's D differs from 0, which most
 demographic histories other than a constant population size will cause.
 Blocks should be larger than the extent of linkage disequilibrium, or
-the standard error will be underestimated.</p>
+the standard error will be underestimated. On a subset containing a single
+non-autosomal class (X, Z, Y, W or MT), allele counts and sample sizes use
+sex-specific / haploid ploidy (see <code><a href="pop_tajimas_d.html">pop_tajimas_d()</a></code>). Y, W and MT do not
+recombine, so no block size makes their blocks independent: the estimate
+is right, but its standard error is underestimated (with a warning).</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

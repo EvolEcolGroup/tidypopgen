@@ -126,6 +126,20 @@ and
 [`hierfstat::pairwise.neifst()`](https://rdrr.io/pkg/hierfstat/man/pairwise.neifst.html),
 which also drops these loci.
 
+**Sex chromosomes and MT**: when the dataset includes both autosomes and
+sex chromosomes / MT, only autosomal (and PAR) loci are used so
+different effective-population-size classes are not pooled. To compute
+Hudson Fst on a single non-autosomal class (X, Z, Y, W or MT), subset to
+that class first (e.g.
+`select_loci_if(loci_chromosome_types(genotypes) == "X")`): allele
+counts then use sex-specific / haploid ploidy (hemizygous heterogametic
+individuals contribute one allele on X/Z and Y/W with heterozygous calls
+treated as missing, homogametic individuals are excluded on Y/W,
+unknown-sex individuals are excluded on X/Y/Z/W with a message, and all
+individuals are haploid on MT). Only `method = "Hudson"` is supported on
+sex chromosomes and MT (`"Nei87"` and `"WC84"` assume diploid genotypes
+for all individuals).
+
 ## References
 
 Bhatia G, Patterson N, Sankararaman S, Price AL. (2013) Estimating and

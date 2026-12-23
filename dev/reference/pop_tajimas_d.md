@@ -95,6 +95,14 @@ identical to the classic Tajima's D. Loci with no genotyped individuals
 are ignored. Tajima's D is `NA` when there are no segregating sites, or
 when the mean sample size is smaller than 2.
 
+When the dataset includes both autosomes and sex chromosomes / MT, only
+autosomal (and PAR) loci are used so different effective-population-size
+classes are not pooled. To compute Tajima's D on a single non-autosomal
+class (X, Z, Y, W or MT), subset to that class first (e.g.
+`select_loci_if(loci_chromosome_types(genotypes) == "X")`): allele
+counts and sample sizes then use sex-specific / haploid ploidy (see
+[`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)).
+
 ## References
 
 Tajima F (1989) Statistical method for testing the neutral mutation

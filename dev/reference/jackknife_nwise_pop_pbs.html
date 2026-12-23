@@ -15,7 +15,7 @@ reference populations."><meta property="og:image" content="https://evolecolgroup
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9033</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9034</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -153,7 +153,9 @@ more than one chromosome, and pairwise Fst (and thus PBS) is recomputed
 leaving out one block at a time. The standard error is computed with the
 weighted delete-m jackknife of Busing et al. (1999), where each block is
 weighted by the number of loci it contains. See <code><a href="jackknife_stats_generic.html">jackknife_stats_generic()</a></code>
-for details.</p>
+for details. On sex chromosomes and MT, only <code>fst_method = "Hudson"</code> is
+supported, on a subset containing a single non-autosomal class (see
+<code><a href="pairwise_pop_fst.html">pairwise_pop_fst()</a></code>).</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

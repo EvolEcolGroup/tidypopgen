@@ -18,6 +18,7 @@ windows_pairwise_pop_fst(
   size_unit = c("snp", "bp"),
   min_loci = 1,
   complete = FALSE,
+  sex_chromosomes = FALSE,
   n_cores = tidypopgen_cores(),
   ...
 )
@@ -76,6 +77,24 @@ windows_pairwise_pop_fst(
   Should the function be evaluated on complete windows only? If FALSE,
   the default, then partial computations will be allowed at the end of
   the chromosome.
+
+- sex_chromosomes:
+
+  logical, whether to include sex chromosomes (X, Y, Z, W) and MT
+  alongside autosomes in the scan (only supported with
+  `method = "Hudson"`). Default is `FALSE`, which uses autosomal and PAR
+  loci when autosomes are present (a dataset containing only a single
+  non-autosomal class such as X, Y, Z, W or MT is always computed with
+  sex-aware ploidy; see
+  [`pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_fst.md)
+  and
+  [`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)).
+  If `TRUE`, loci in the pseudo-autosomal regions declared on X or Z
+  (see `par` in
+  [`gt_set_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md))
+  have windows of their own, on chromosomes named `PAR1`, `PAR2`, ...
+  (in the order of the regions in `par`), so that they are not pooled
+  with the other loci of X or Z.
 
 - n_cores:
 

@@ -338,6 +338,79 @@ sex_gt |>
 #>  matrix with 150 rows (SNPs) and 2 columns (axes)
 ```
 
+## Population genetics on sex chromosomes and mtDNA
+
+Allele-count population statistics — Hudson Fst
+(`pairwise_pop_fst(method = "Hudson")`), PBS
+(`nwise_pop_pbs(fst_method = "Hudson")`), Tajima’s D
+([`pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_tajimas_d.md)),
+site frequency spectra
+([`pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_sfs.md),
+[`pop_sfs_preview()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_sfs_preview.md),
+[`pairwise_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_sfs.md),
+[`nwise_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/nwise_pop_sfs.md),
+and their `bootstrap_*()` versions), and the corresponding
+`jackknife_*()` functions — default to autosomes and PAR when autosomes
+are present so classes with different effective population sizes are
+never silently pooled. Subsetting to a single non-autosomal class runs
+them with sex-specific / haploid ploidy automatically:
+
+``` r
+
+sex_x <- sex_gt |>
+  select_loci_if(loci_chromosome_types(genotypes) == "X")
+
+sex_x |> pop_tajimas_d()
+#> [1] 1.912287
+sex_x |> pop_sfs_preview()
+#> # A tibble: 29 × 4
+#>    n_proj n_seg_sites n_loci best 
+#>     <int>       <dbl>  <dbl> <lgl>
+#>  1      2        37.9    100 FALSE
+#>  2      3        56.8    100 FALSE
+#>  3      4        68.1    100 FALSE
+#>  4      5        75.7    100 FALSE
+#>  5      6        81.0    100 FALSE
+#>  6      7        84.9    100 FALSE
+#>  7      8        87.8    100 FALSE
+#>  8      9        90.1    100 FALSE
+#>  9     10        91.9    100 FALSE
+#> 10     11        93.4    100 FALSE
+#> # ℹ 19 more rows
+```
+
+For chromosome-separated sliding-window scans
+([`windows_pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_pairwise_pop_fst.md)
+with `method = "Hudson"`,
+[`windows_nwise_pop_pbs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_nwise_pop_pbs.md)
+with `fst_method = "Hudson"`, and
+[`windows_pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_pop_tajimas_d.md)),
+pass `sex_chromosomes = TRUE` to scan autosomes, sex chromosomes and
+mtDNA together in a single pass:
+
+``` r
+
+sex_gt |>
+  windows_pop_tajimas_d(
+    window_size = 5, step_size = 5, size_unit = "snp",
+    sex_chromosomes = TRUE
+  )
+#> # A tibble: 33 × 5
+#>    chromosome start   end    stat n_loci
+#>    <chr>      <dbl> <dbl>   <dbl>  <dbl>
+#>  1 1              1     5  2.44        5
+#>  2 1              6    10  1.76        5
+#>  3 1             11    15  2.23        5
+#>  4 1             16    20  1.68        5
+#>  5 1             21    25  1.98        5
+#>  6 1             26    30  1.61        5
+#>  7 1             31    35 -0.0469      5
+#>  8 1             36    40  2.01        5
+#>  9 1             41    45  1.46        5
+#> 10 1             46    50  2.36        5
+#> # ℹ 23 more rows
+```
+
 ## Writing sex chromosomes
 
 [`gt_as_vcf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_as_vcf.md)

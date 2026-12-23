@@ -25,7 +25,7 @@ autosomal loci with select_loci_if())."><meta property="og:image" content="https
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9033</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9034</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -173,12 +173,19 @@ statistics <code><a href="pairwise_king.html">pairwise_king()</a></code>, <code>
 deprecated <code>gt_pca_*SVD()</code>) and <code><a href="gt_pcadapt.html">gt_pcadapt()</a></code>; <code><a href="gt_extract_f2.html">gt_extract_f2()</a></code>,
 <code><a href="gt_admixture.html">gt_admixture()</a></code> and <code><a href="gt_snmf.html">gt_snmf()</a></code>; <code><a href="windows_indiv_roh.html">windows_indiv_roh()</a></code>; and the
 population statistics (<code><a href="pop_fst.html">pop_fst()</a></code>, <code><a href="pop_fis.html">pop_fis()</a></code>, <code><a href="pop_het_obs.html">pop_het_obs()</a></code>,
-<code><a href="pop_het_exp.html">pop_het_exp()</a></code>, <code><a href="pop_het_exp.html">pop_gene_div()</a></code>, <code><a href="pop_global_stats.html">pop_global_stats()</a></code>,
-<code><a href="pairwise_pop_fst.html">pairwise_pop_fst()</a></code>, <code><a href="nwise_pop_pbs.html">nwise_pop_pbs()</a></code>, <code><a href="pop_tajimas_d.html">pop_tajimas_d()</a></code>, the site
-frequency spectra <code><a href="pop_sfs.html">pop_sfs()</a></code>, <code><a href="pairwise_pop_sfs.html">pairwise_pop_sfs()</a></code>, <code><a href="nwise_pop_sfs.html">nwise_pop_sfs()</a></code>,
+<code><a href="pop_het_exp.html">pop_het_exp()</a></code>, <code><a href="pop_het_exp.html">pop_gene_div()</a></code> and <code><a href="pop_global_stats.html">pop_global_stats()</a></code>). The
+allele-count population statistics (<code><a href="pairwise_pop_fst.html">pairwise_pop_fst()</a></code> with
+<code>method = "Hudson"</code>, <code><a href="nwise_pop_pbs.html">nwise_pop_pbs()</a></code> with <code>fst_method = "Hudson"</code>,
+<code><a href="pop_tajimas_d.html">pop_tajimas_d()</a></code>, the site frequency spectra <code><a href="pop_sfs.html">pop_sfs()</a></code>,
+<code><a href="pop_sfs_preview.html">pop_sfs_preview()</a></code>, <code><a href="pairwise_pop_sfs.html">pairwise_pop_sfs()</a></code>, <code><a href="nwise_pop_sfs.html">nwise_pop_sfs()</a></code>,
 <code><a href="bootstrap_sfs.html">bootstrap_pop_sfs()</a></code>, and their <code>windows_*()</code> and <code>jackknife_*()</code>
-versions), whose results by locus or by window then cover the autosomal
-loci only. <code><a href="gt_pseudohaploid.html">gt_pseudohaploid()</a></code> also tests autosomal loci.
+versions) also default to autosomal (and PAR) loci when autosomes are
+present so distinct effective-population-size classes are not pooled,
+but run with sex-specific / haploid ploidy on any single-class subset
+(X, Z, Y, W or MT); <code><a href="windows_pairwise_pop_fst.html">windows_pairwise_pop_fst()</a></code>,
+<code><a href="windows_nwise_pop_pbs.html">windows_nwise_pop_pbs()</a></code> and <code><a href="windows_pop_tajimas_d.html">windows_pop_tajimas_d()</a></code> also accept
+<code>sex_chromosomes = TRUE</code> to scan all chromosomes in one call.
+<code><a href="gt_pseudohaploid.html">gt_pseudohaploid()</a></code> also tests autosomal loci.
 <code><a href="loci_alt_freq.html">loci_alt_freq()</a></code>, <code><a href="loci_alt_freq.html">loci_maf()</a></code>, <code><a href="loci_missingness.html">loci_missingness()</a></code>, <code><a href="loci_pi.html">loci_pi()</a></code>,
 <code><a href="loci_hwe.html">loci_hwe()</a></code> (Graffelman &amp; Weir exact test on X/Z; <code>NA</code> on Y/W/MT),
 <code><a href="qc_report_loci.html">qc_report_loci()</a></code>, <code><a href="gt_impute_simple.html">gt_impute_simple()</a></code> and <code><a href="gt_impute_xgboost.html">gt_impute_xgboost()</a></code> use

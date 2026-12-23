@@ -17,6 +17,27 @@
 
 ### New features and changes
 
+- allele-count population statistics —
+  [`pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_fst.md)
+  and
+  [`nwise_pop_pbs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/nwise_pop_pbs.md)
+  (with Hudson Fst),
+  [`pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_tajimas_d.md),
+  [`pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_sfs.md),
+  [`pop_sfs_preview()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_sfs_preview.md),
+  [`pairwise_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_sfs.md),
+  [`nwise_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/nwise_pop_sfs.md),
+  and their `jackknife_*()` and `bootstrap_*()` variants — now support
+  single-class X, Z, Y, W and MT subsets using sex-specific / haploid
+  ploidy, and
+  [`windows_pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_pairwise_pop_fst.md),
+  [`windows_nwise_pop_pbs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_nwise_pop_pbs.md)
+  and
+  [`windows_pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_pop_tajimas_d.md)
+  gain `sex_chromosomes = TRUE` to scan all chromosomes in one call (the
+  pseudo-autosomal regions declared on X or Z have windows of their own,
+  on `PAR1`, `PAR2`, …); the `jackknife_*()` and `bootstrap_*()`
+  functions warn on Y, W and MT, whose loci do not recombine
 - [`loci_hwe()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_hwe.md)
   now uses the Graffelman & Weir (2016) exact test on X and Z
   chromosomes (excluding unknown sex, with a message) and returns `NA`

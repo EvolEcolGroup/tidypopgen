@@ -190,9 +190,14 @@ that were folded out in a folded spectrum. They are reported in the
 Each spectrum only uses the loci that have enough called allele copies
 in its own populations. Diploid, polyploid, mixed-ploidy and
 pseudohaploid data are supported: each individual contributes as many
-allele copies as its ploidy (one for pseudohaploids). The spectrum is
-computed from the genotypes currently in use: if the `gen_tibble` uses
-imputed genotypes (see
+allele copies as its ploidy (one for pseudohaploids). When both
+autosomes and sex chromosomes / MT are present, only autosomal (and PAR)
+loci are used so different effective-population-size classes are not
+pooled; on a subset containing a single non-autosomal class (X, Z, Y, W
+or MT), allele copies use sex-specific / haploid ploidy (see
+[`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)).
+The spectrum is computed from the genotypes currently in use: if the
+`gen_tibble` uses imputed genotypes (see
 [`gt_set_imputed()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_set_imputed.md)),
 these are treated as called genotypes, so you will usually want to use
 `gt_set_imputed(x, FALSE)` first.

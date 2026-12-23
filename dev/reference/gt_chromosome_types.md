@@ -129,18 +129,32 @@ and the population statistics
 [`pop_fis()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_fis.md),
 [`pop_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_het_obs.md),
 [`pop_het_exp()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_het_exp.md),
-[`pop_gene_div()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_het_exp.md),
-[`pop_global_stats()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_global_stats.md),
-[`pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_fst.md),
-[`nwise_pop_pbs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/nwise_pop_pbs.md),
+[`pop_gene_div()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_het_exp.md)
+and
+[`pop_global_stats()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_global_stats.md)).
+The allele-count population statistics
+([`pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_fst.md)
+with `method = "Hudson"`,
+[`nwise_pop_pbs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/nwise_pop_pbs.md)
+with `fst_method = "Hudson"`,
 [`pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_tajimas_d.md),
 the site frequency spectra
 [`pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_sfs.md),
+[`pop_sfs_preview()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_sfs_preview.md),
 [`pairwise_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_sfs.md),
 [`nwise_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/nwise_pop_sfs.md),
 [`bootstrap_pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/bootstrap_sfs.md),
-and their `windows_*()` and `jackknife_*()` versions), whose results by
-locus or by window then cover the autosomal loci only.
+and their `windows_*()` and `jackknife_*()` versions) also default to
+autosomal (and PAR) loci when autosomes are present so distinct
+effective-population-size classes are not pooled, but run with
+sex-specific / haploid ploidy on any single-class subset (X, Z, Y, W or
+MT);
+[`windows_pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_pairwise_pop_fst.md),
+[`windows_nwise_pop_pbs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_nwise_pop_pbs.md)
+and
+[`windows_pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_pop_tajimas_d.md)
+also accept `sex_chromosomes = TRUE` to scan all chromosomes in one
+call.
 [`gt_pseudohaploid()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pseudohaploid.md)
 also tests autosomal loci.
 [`loci_alt_freq()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_alt_freq.md),

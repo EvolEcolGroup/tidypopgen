@@ -22,6 +22,7 @@ windows_nwise_pop_pbs(
   size_unit = c("snp", "bp"),
   min_loci = 1,
   complete = FALSE,
+  sex_chromosomes = FALSE,
   n_cores = tidypopgen_cores(),
   ...
 )
@@ -83,6 +84,14 @@ windows_nwise_pop_pbs(
   Should the function be evaluated on complete windows only? If FALSE,
   the default, then partial computations will be allowed at the end of
   the chromosome.
+
+- sex_chromosomes:
+
+  logical, whether to include sex chromosomes (X, Y, Z, W) and MT
+  alongside autosomes in the scan (only supported with
+  `fst_method = "Hudson"`). Default is `FALSE` (see
+  [`windows_pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_pairwise_pop_fst.md),
+  also for the names of the pseudo-autosomal regions in the output).
 
 - n_cores:
 
