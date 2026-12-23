@@ -25,7 +25,7 @@ information on the differences between pruning and clumping."><meta property="og
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9035</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9036</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -261,6 +261,16 @@ in too few individuals to fit it follow <code>insufficient</code>. The adjustmen
 the same as for pruning: see the Details of <code><a href="loci_ld_prune.html">loci_ld_prune()</a></code> for why
 pseudohaploid squared residuals are weighted, when collinear scores are
 dropped, and which loci cannot be estimated.</p>
+<p><strong>Sex chromosomes and mtDNA:</strong> when non-autosomal loci are present (see
+<code><a href="gt_chromosome_types.html">gt_chromosome_types()</a></code>), genotypes are encoded with sex-specific / haploid
+ploidy (for both unadjusted and <code>pca</code>-adjusted LD, as well as the default
+MAF ranking): on X/Z, homogametic individuals keep diploid 0/1/2 allele
+counts, heterogametic individuals are coded 0/2 (with heterozygous calls
+treated as missing; equivalent to PLINK 1.9's <code>--ld-xchr 2</code>, see
+<code><a href="loci_ld_prune.html">loci_ld_prune()</a></code>), and individuals with unknown <code>sex</code> are excluded (with a
+message); on Y/W, only heterogametic individuals are used (coded 0/1); on
+MT, all individuals are coded 0/1 (with heterozygous calls treated as
+missing). Autosomal and PAR loci are unaffected.</p>
 <p><strong>Memory:</strong> as in PLINK, r^2 is computed on genotypes packed as bits (64
 individuals per word), which takes 3 bits per genotype. Clumping packs
 one chromosome at a time, or small chromosomes on all the cores at once

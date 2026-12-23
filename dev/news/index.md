@@ -17,6 +17,26 @@
 
 ### New features and changes
 
+- [`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
+  and
+  [`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md)
+  (unadjusted and `pca`-adjusted) now use sex-specific / haploid
+  genotype coding on X, Z, Y, W and MT (0/2 for hemizygous calls on X/Z
+  and 0/1 on Y, W and MT, with heterozygotes missing, excluding unknown
+  sex on sex chromosomes and homogametic individuals on Y/W;
+  [`select_loci_if()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/select_loci_if.md)
+  also forwards `sex` to inner locus functions)
+- [`windows_indiv_roh()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_indiv_roh.md)
+  gains `sex_chromosomes = FALSE` (and supports pure X/Z subsets) to
+  detect runs of homozygosity on X/Z for homogametic individuals only
+  (and on its pseudo-autosomal regions for everyone);
+  [`gt_roh_froh()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_roh_froh.md),
+  [`gt_roh_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_roh_loci.md),
+  [`gt_roh_islands()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_roh_islands.md)
+  and
+  [`autoplot()`](https://ggplot2.tidyverse.org/reference/autoplot.html)
+  (types `coverage` and `froh`) adjust per-individual genome lengths and
+  eligible individual counts on X/Z
 - [`indiv_sex_check()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_sex_check.md)
   and
   [`gt_assign_sex()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_assign_sex.md)

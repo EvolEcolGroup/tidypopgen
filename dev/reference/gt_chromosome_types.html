@@ -25,7 +25,7 @@ autosomal loci with select_loci_if())."><meta property="og:image" content="https
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9035</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9036</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -171,7 +171,8 @@ sex-specific eligibility), and <code><a href="qc_report_indiv.html">qc_report_in
 statistics <code><a href="pairwise_king.html">pairwise_king()</a></code>, <code><a href="pairwise_ibs.html">pairwise_ibs()</a></code>, <code><a href="pairwise_dist.html">pairwise_dist()</a></code>,
 <code><a href="pairwise_allele_sharing.html">pairwise_allele_sharing()</a></code> and <code><a href="pairwise_grm.html">pairwise_grm()</a></code>; <code><a href="gt_pca.html">gt_pca()</a></code> (and the
 deprecated <code>gt_pca_*SVD()</code>) and <code><a href="gt_pcadapt.html">gt_pcadapt()</a></code>; <code><a href="gt_extract_f2.html">gt_extract_f2()</a></code>,
-<code><a href="gt_admixture.html">gt_admixture()</a></code> and <code><a href="gt_snmf.html">gt_snmf()</a></code>; <code><a href="windows_indiv_roh.html">windows_indiv_roh()</a></code>; and the
+<code><a href="gt_admixture.html">gt_admixture()</a></code> and <code><a href="gt_snmf.html">gt_snmf()</a></code>; <code><a href="windows_indiv_roh.html">windows_indiv_roh()</a></code> (by default; pass
+<code>sex_chromosomes = TRUE</code> to include homogametic X/Z runs); and the
 population statistics (<code><a href="pop_fst.html">pop_fst()</a></code>, <code><a href="pop_fis.html">pop_fis()</a></code>, <code><a href="pop_het_obs.html">pop_het_obs()</a></code>,
 <code><a href="pop_het_exp.html">pop_het_exp()</a></code>, <code><a href="pop_het_exp.html">pop_gene_div()</a></code> and <code><a href="pop_global_stats.html">pop_global_stats()</a></code>). The
 allele-count population statistics (<code><a href="pairwise_pop_fst.html">pairwise_pop_fst()</a></code> with
@@ -193,8 +194,11 @@ sex-specific ploidy on X, Y, Z and W (ignoring individuals with unknown
 sex, with a message; see <code><a href="indiv_sex_check.html">indiv_sex_check()</a></code>) and haploid ploidy on MT
 (see their help pages). When sex chromosomes (X, Y, Z or W) are present
 and <code>sex</code> is missing or incomplete, <code>gt_set_chromosome_types()</code> and
-<code><a href="gen_tibble.html">gen_tibble()</a></code> (unless <code>quiet = TRUE</code>) emit an informative message. LD
-clumping and pruning currently treat all chromosomes alike. To include a
+<code><a href="gen_tibble.html">gen_tibble()</a></code> (unless <code>quiet = TRUE</code>) emit an informative message.
+<code><a href="loci_ld_prune.html">loci_ld_prune()</a></code> and <code><a href="loci_ld_clump.html">loci_ld_clump()</a></code> are sex-aware on X, Y, Z, W and
+MT (coding hemizygous genotypes as haploid, with heterozygous calls as
+missing, and excluding unknown-sex individuals on sex chromosomes). To
+include a
 sex chromosome or the mitochondrial genome in the analyses that use
 autosomes only, or to treat them as autosomes in frequency, missingness,
 diversity and HWE calculations, declare them as autosomes.</p>

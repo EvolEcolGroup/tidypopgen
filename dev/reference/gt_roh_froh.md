@@ -54,6 +54,12 @@ The length of the genome is, by default, the sum of the lengths of the
 chromosomes, each being its largest position (as in `detectRUNS`); it
 can be given instead with `genome_length` (e.g. the length of the
 autosomes of the reference genome, or the length covered by the loci).
+When `roh` includes X or Z chromosomes (from
+`windows_indiv_roh(sex_chromosomes = TRUE)` or a pure X/Z subset),
+`gt_roh_froh()` uses sex-specific genome lengths (including X/Z only for
+homogametic individuals, and only its pseudo-autosomal regions, if any,
+for the others) and reports `NA` on X/Z chromosomes without them for
+heterogametic and unknown-sex individuals.
 
 ## See also
 

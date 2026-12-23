@@ -422,6 +422,34 @@ sex_gt |>
 #> # ℹ 23 more rows
 ```
 
+## LD pruning, clumping, and runs of homozygosity
+
+[`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
+and
+[`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md)
+(both unadjusted and `pca`-adjusted) automatically apply sex-specific /
+haploid coding on non-autosomal loci: hemizygous genotypes are coded 0/2
+on X/Z (as PLINK’s `--ld-xchr 2`) and 0/1 on Y/W and mtDNA, with
+heterozygous calls treated as missing, individuals with unknown `sex`
+are excluded on sex chromosomes, and homogametic individuals are
+excluded on Y/W. Passing `loci_ld_prune(genotypes, ...)` inside
+[`select_loci_if()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/select_loci_if.md)
+uses the tibble’s `sex` column automatically as well.
+
+[`windows_indiv_roh()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_indiv_roh.md)
+defaults to autosomes and PAR (`sex_chromosomes = FALSE`); setting
+`sex_chromosomes = TRUE` (or passing a pure X/Z subset) searches X/Z
+chromosomes in homogametic individuals only while skipping heterogametic
+and unknown-sex individuals on X/Z (except on its pseudo-autosomal
+regions, which are searched in everyone) and dropping haploid Y/W/MT
+loci.
+[`gt_roh_froh()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_roh_froh.md),
+[`gt_roh_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_roh_loci.md)
+and
+[`gt_roh_islands()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_roh_islands.md)
+automatically adjust their denominators for the eligible individuals on
+X/Z.
+
 ## Writing sex chromosomes
 
 [`gt_as_vcf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_as_vcf.md)

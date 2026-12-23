@@ -13,7 +13,7 @@ are analysed in a single pass over the genotypes."><meta property="og:image" con
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9035</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9036</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -79,6 +79,7 @@ are analysed in a single pass over the genotypes.</p>
 <span>  max_gap_kb <span class="op">=</span> <span class="fl">1000</span>,</span>
 <span>  max_het <span class="op">=</span> <span class="cn">Inf</span>,</span>
 <span>  subtract_1_from_lengths <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  sex_chromosomes <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  n_cores <span class="op">=</span> <span class="fu"><a href="tidypopgen_cores.html">tidypopgen_cores</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
@@ -154,6 +155,15 @@ distance + 1, as in PLINK 1.9 (PLINK <code>--homozyg subtract-1-from-lengths</co
 which gives the lengths of PLINK 1.07)</p></dd>
 
 
+<dt id="arg-sex-chromosomes">sex_chromosomes<a class="anchor" aria-label="anchor" href="#arg-sex-chromosomes"></a></dt>
+<dd><p>logical, whether to include X (in XY) or Z (in ZW)
+chromosomes for homogametic individuals (females on X, males on Z)
+alongside autosomes. Default is <code>FALSE</code>, which uses autosomal and PAR
+loci when autosomes are present (a pure X/Z subset always runs on
+homogametic individuals). Haploid chromosomes (Y, W and MT) are always
+excluded.</p></dd>
+
+
 <dt id="arg-n-cores">n_cores<a class="anchor" aria-label="anchor" href="#arg-n-cores"></a></dt>
 <dd><p>the number of cores to use (individuals are analysed in
 parallel).
@@ -213,13 +223,19 @@ more than the number of windows that include the locus);</p></li>
 missing genotypes; missing genotypes in a run are not limited.</p></li>
 </ul><p>Genotypes are classified by their dosage (1 is heterozygous, 0 and 2 are
 homozygous), so only diploid data can be used: polyploid and
-pseudohaploid data give an error. Only autosomal loci (and
-pseudo-autosomal regions) are analysed: loci on X, Y and MT are left out
-(with a message), as PLINK skips haploid chromosomes (e.g. Y and MT) and
-male X chromosomes (see <code><a href="gt_chromosome_types.html">gt_chromosome_types()</a></code>; declare a chromosome as
-an autosome with <code><a href="gt_chromosome_types.html">gt_set_chromosome_types()</a></code> to keep it). PLINK has no
-runs of heterozygosity; <code><a href="gt_roh_window.html">gt_roh_window()</a></code> (based on <code>detectRUNS</code>) can
-still find them. The loci must be sorted by chromosome and position (see
+pseudohaploid data give an error. By default (<code>sex_chromosomes = FALSE</code>),
+only autosomal loci (and pseudo-autosomal regions) are analysed when
+autosomes are present, leaving out X, Y, Z, W and MT with a message (see
+<code><a href="gt_chromosome_types.html">gt_chromosome_types()</a></code>). When <code>sex_chromosomes = TRUE</code> (or when <code>.x</code>
+contains only X or Z loci), runs on X/Z chromosomes are searched for
+homogametic individuals only (females on X, males on Z), while
+heterogametic and unknown-sex individuals are skipped on X/Z (except on
+its pseudo-autosomal regions, which are diploid in everyone) and haploid
+chromosomes (Y, W, MT) are always left out; <code><a href="gt_roh_froh.html">gt_roh_froh()</a></code> and
+<code><a href="gt_roh_loci.html">gt_roh_loci()</a></code> automatically adjust their per-individual genome lengths
+and eligible individual counts accordingly. PLINK has no runs of
+heterozygosity; <code><a href="gt_roh_window.html">gt_roh_window()</a></code> (based on <code>detectRUNS</code>) can still find
+them. The loci must be sorted by chromosome and position (see
 <code><a href="gt_order_loci.html">gt_order_loci()</a></code>).</p>
 <p>Runs can be plotted with <code><a href="autoplot.indiv_roh.html">autoplot.indiv_roh()</a></code>, which draws the plots
 of <code>detectRUNS</code>. Use <code><a href="as_detectRUNS.html">as_detectRUNS()</a></code> to convert the runs to the format

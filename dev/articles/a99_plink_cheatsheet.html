@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9035</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9036</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -348,16 +348,36 @@ file)</td>
 <code>loci_hwe(data)</code> / <code>qc_report_loci(data)</code>
 (always mid-p)</td>
 </tr>
+<tr class="odd">
+<td>–indep-pairwise –ld-xchr 2 / –clump</td>
+<td>
+<code>loci_ld_prune(data, ...)</code> /
+<code>loci_ld_clump(data, ...)</code>
+</td>
+</tr>
+<tr class="even">
+<td>–homozyg (including female X)</td>
+<td><code>windows_indiv_roh(data, sex_chromosomes = TRUE)</code></td>
+</tr>
 </tbody>
 </table>
 <p>As in PLINK, hemizygous genotypes (e.g. the X of a male) are stored
 as homozygotes. <code><a href="../reference/loci_alt_freq.html">loci_alt_freq()</a></code>, <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code>,
 <code><a href="../reference/loci_missingness.html">loci_missingness()</a></code>, <code><a href="../reference/loci_pi.html">loci_pi()</a></code>,
 <code><a href="../reference/loci_hwe.html">loci_hwe()</a></code>, <code><a href="../reference/qc_report_loci.html">qc_report_loci()</a></code>,
-<code><a href="../reference/gt_impute_simple.html">gt_impute_simple()</a></code> and <code><a href="../reference/gt_impute_xgboost.html">gt_impute_xgboost()</a></code> use
+<code><a href="../reference/gt_impute_simple.html">gt_impute_simple()</a></code>, <code><a href="../reference/gt_impute_xgboost.html">gt_impute_xgboost()</a></code>,
+<code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code> and <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code> use
 sex-specific ploidy on X, Y, Z and W (and haploid ploidy on MT),
-ignoring individuals with unknown sex, while analyses that assume
-diploid autosomes (e.g. <code><a href="../reference/indiv_missingness.html">indiv_missingness()</a></code> by default,
+ignoring individuals with unknown sex; allele-count population
+statistics (Hudson <code><a href="../reference/pairwise_pop_fst.html">pairwise_pop_fst()</a></code>,
+<code><a href="../reference/nwise_pop_pbs.html">nwise_pop_pbs()</a></code>, <code><a href="../reference/pop_tajimas_d.html">pop_tajimas_d()</a></code>,
+<code><a href="../reference/pop_sfs.html">pop_sfs()</a></code>, and their windowed, jackknife and bootstrap
+variants) support single-class X/Z, Y/W and MT subsets (and
+<code>sex_chromosomes = TRUE</code> on windowed scans);
+<code><a href="../reference/windows_indiv_roh.html">windows_indiv_roh()</a></code> accepts
+<code>sex_chromosomes = TRUE</code> for homogametic X/Z runs; while
+analyses that assume diploid autosomes
+(e.g. <code><a href="../reference/indiv_missingness.html">indiv_missingness()</a></code> by default,
 <code><a href="../reference/gt_pca.html">gt_pca()</a></code>, <code><a href="../reference/pairwise_king.html">pairwise_king()</a></code>,
 <code><a href="../reference/indiv_het_obs.html">indiv_het_obs()</a></code>, <code><a href="../reference/pop_fst.html">pop_fst()</a></code>) use autosomal and
 PAR loci only, saying how many they left out. See the article on sex

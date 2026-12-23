@@ -29,7 +29,7 @@ chromosomes."><meta property="og:image" content="https://evolecolgroup.github.io
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9035</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9036</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -268,13 +268,22 @@ GB for 100,000 loci of 30,000 individuals), and often only the loci of a
 window on each core.
 With <code>pca</code>, a cache of the residuals of loci with missing genotypes takes
 up to 64 MB more (or 8 bytes per individual per core, if that is more).</p>
+<p><strong>Sex chromosomes and mtDNA:</strong> when non-autosomal loci are present (see
+<code><a href="gt_chromosome_types.html">gt_chromosome_types()</a></code>), genotypes are encoded with sex-specific / haploid
+ploidy (for both unadjusted and <code>pca</code>-adjusted LD, as well as the MAF
+ranking): on X/Z, homogametic individuals keep diploid 0/1/2 allele counts,
+heterogametic individuals are coded 0/2 (with heterozygous calls treated as
+missing; equivalent to PLINK 1.9's <code>--ld-xchr 2</code>), so that both sexes have
+the same expected dosage and r^2 does not depend on which allele is the
+reference, and individuals with unknown <code>sex</code> are excluded (with a
+message); on Y/W, only heterogametic individuals are used (coded 0/1); on
+MT, all individuals are coded 0/1 (with heterozygous calls treated as
+missing). Autosomal and PAR loci are unaffected.</p>
 <p>Differences from PLINK: all individuals are used (PLINK uses only
-founders); all chromosomes are treated as autosomes (PLINK treats the
-sex chromosomes of males as haploid); and loci on chromosome "0"
-(unplaced) are pruned as those of any other chromosome, whereas PLINK
-ignores them and lists them in neither its <em>.prune.in</em> nor its
-<em>.prune.out</em> file (so that <code>--extract</code> with <em>.prune.in</em> drops them, but
-<code>--exclude</code> with <em>.prune.out</em> keeps them).</p>
+founders); and loci on chromosome "0" (unplaced) are pruned as those of any
+other chromosome, whereas PLINK ignores them and lists them in neither its
+<em>.prune.in</em> nor its <em>.prune.out</em> file (so that <code>--extract</code> with <em>.prune.in</em>
+drops them, but <code>--exclude</code> with <em>.prune.out</em> keeps them).</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

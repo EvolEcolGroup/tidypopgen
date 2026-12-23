@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9035</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9036</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -63,6 +63,10 @@
 <div class="section level3">
 <h3 id="new-features-and-changes-development-version">New features and changes<a class="anchor" aria-label="anchor" href="#new-features-and-changes-development-version"></a></h3>
 <ul><li>
+<code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code> and <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code> (unadjusted and <code>pca</code>-adjusted) now use sex-specific / haploid genotype coding on X, Z, Y, W and MT (0/2 for hemizygous calls on X/Z and 0/1 on Y, W and MT, with heterozygotes missing, excluding unknown sex on sex chromosomes and homogametic individuals on Y/W; <code><a href="../reference/select_loci_if.html">select_loci_if()</a></code> also forwards <code>sex</code> to inner locus functions)</li>
+<li>
+<code><a href="../reference/windows_indiv_roh.html">windows_indiv_roh()</a></code> gains <code>sex_chromosomes = FALSE</code> (and supports pure X/Z subsets) to detect runs of homozygosity on X/Z for homogametic individuals only (and on its pseudo-autosomal regions for everyone); <code><a href="../reference/gt_roh_froh.html">gt_roh_froh()</a></code>, <code><a href="../reference/gt_roh_loci.html">gt_roh_loci()</a></code>, <code><a href="../reference/gt_roh_islands.html">gt_roh_islands()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/autoplot.html" class="external-link">autoplot()</a></code> (types <code>coverage</code> and <code>froh</code>) adjust per-individual genome lengths and eligible individual counts on X/Z</li>
+<li>
 <code><a href="../reference/indiv_sex_check.html">indiv_sex_check()</a></code> and <code><a href="../reference/gt_assign_sex.html">gt_assign_sex()</a></code> now support pseudohaploid (aDNA) and mixed diploid + pseudohaploid datasets using Y/W-to-autosome call-rate ratios (<code>auto_call_rate</code>, <code>y_auto_ratio</code>, <code>max_female_y_ratio</code>, <code>min_male_y_ratio</code>), or Y/W-to-X/Z ratios when autosomes are absent</li>
 <li>allele-count population statistics — <code><a href="../reference/pairwise_pop_fst.html">pairwise_pop_fst()</a></code> and <code><a href="../reference/nwise_pop_pbs.html">nwise_pop_pbs()</a></code> (with Hudson Fst), <code><a href="../reference/pop_tajimas_d.html">pop_tajimas_d()</a></code>, <code><a href="../reference/pop_sfs.html">pop_sfs()</a></code>, <code><a href="../reference/pop_sfs_preview.html">pop_sfs_preview()</a></code>, <code><a href="../reference/pairwise_pop_sfs.html">pairwise_pop_sfs()</a></code>, <code><a href="../reference/nwise_pop_sfs.html">nwise_pop_sfs()</a></code>, and their <code>jackknife_*()</code> and <code>bootstrap_*()</code> variants — now support single-class X, Z, Y, W and MT subsets using sex-specific / haploid ploidy, and <code><a href="../reference/windows_pairwise_pop_fst.html">windows_pairwise_pop_fst()</a></code>, <code><a href="../reference/windows_nwise_pop_pbs.html">windows_nwise_pop_pbs()</a></code> and <code><a href="../reference/windows_pop_tajimas_d.html">windows_pop_tajimas_d()</a></code> gain <code>sex_chromosomes = TRUE</code> to scan all chromosomes in one call (the pseudo-autosomal regions declared on X or Z have windows of their own, on <code>PAR1</code>, <code>PAR2</code>, …); the <code>jackknife_*()</code> and <code>bootstrap_*()</code> functions warn on Y, W and MT, whose loci do not recombine</li>
 <li>

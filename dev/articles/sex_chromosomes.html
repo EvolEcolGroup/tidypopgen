@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9035</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9036</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -442,6 +442,30 @@ and mtDNA together in a single pass:</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 1             41    45  1.46        5</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 1             46    50  2.36        5</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># ℹ 23 more rows</span></span></span></code></pre></div>
+</div>
+<div class="section level2">
+<h2 id="ld-pruning-clumping-and-runs-of-homozygosity">LD pruning, clumping, and runs of homozygosity<a class="anchor" aria-label="anchor" href="#ld-pruning-clumping-and-runs-of-homozygosity"></a>
+</h2>
+<p><code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code> and <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code> (both
+unadjusted and <code>pca</code>-adjusted) automatically apply
+sex-specific / haploid coding on non-autosomal loci: hemizygous
+genotypes are coded 0/2 on X/Z (as PLINK’s <code>--ld-xchr 2</code>) and
+0/1 on Y/W and mtDNA, with heterozygous calls treated as missing,
+individuals with unknown <code>sex</code> are excluded on sex
+chromosomes, and homogametic individuals are excluded on Y/W. Passing
+<code>loci_ld_prune(genotypes, ...)</code> inside
+<code><a href="../reference/select_loci_if.html">select_loci_if()</a></code> uses the tibble’s <code>sex</code> column
+automatically as well.</p>
+<p><code><a href="../reference/windows_indiv_roh.html">windows_indiv_roh()</a></code> defaults to autosomes and PAR
+(<code>sex_chromosomes = FALSE</code>); setting
+<code>sex_chromosomes = TRUE</code> (or passing a pure X/Z subset)
+searches X/Z chromosomes in homogametic individuals only while skipping
+heterogametic and unknown-sex individuals on X/Z (except on its
+pseudo-autosomal regions, which are searched in everyone) and dropping
+haploid Y/W/MT loci. <code><a href="../reference/gt_roh_froh.html">gt_roh_froh()</a></code>,
+<code><a href="../reference/gt_roh_loci.html">gt_roh_loci()</a></code> and <code><a href="../reference/gt_roh_islands.html">gt_roh_islands()</a></code>
+automatically adjust their denominators for the eligible individuals on
+X/Z.</p>
 </div>
 <div class="section level2">
 <h2 id="writing-sex-chromosomes">Writing sex chromosomes<a class="anchor" aria-label="anchor" href="#writing-sex-chromosomes"></a>

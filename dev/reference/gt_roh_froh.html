@@ -15,7 +15,7 @@ also reflect older inbreeding."><meta property="og:image" content="https://evole
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9035</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9036</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -109,7 +109,12 @@ runs), with the grouping variables of <code>roh</code> (if any), <code>id</code>
     <p>The length of the genome is, by default, the sum of the lengths of the
 chromosomes, each being its largest position (as in <code>detectRUNS</code>); it can
 be given instead with <code>genome_length</code> (e.g. the length of the autosomes of
-the reference genome, or the length covered by the loci).</p>
+the reference genome, or the length covered by the loci). When <code>roh</code>
+includes X or Z chromosomes (from <code>windows_indiv_roh(sex_chromosomes = TRUE)</code>
+or a pure X/Z subset), <code>gt_roh_froh()</code> uses sex-specific genome lengths
+(including X/Z only for homogametic individuals, and only its
+pseudo-autosomal regions, if any, for the others) and reports <code>NA</code> on X/Z
+chromosomes without them for heterogametic and unknown-sex individuals.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

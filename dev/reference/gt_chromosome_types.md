@@ -123,8 +123,9 @@ and
 [`gt_admixture()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_admixture.md)
 and
 [`gt_snmf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_snmf.md);
-[`windows_indiv_roh()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_indiv_roh.md);
-and the population statistics
+[`windows_indiv_roh()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_indiv_roh.md)
+(by default; pass `sex_chromosomes = TRUE` to include homogametic X/Z
+runs); and the population statistics
 ([`pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_fst.md),
 [`pop_fis()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_fis.md),
 [`pop_het_obs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_het_obs.md),
@@ -174,11 +175,16 @@ and haploid ploidy on MT (see their help pages). When sex chromosomes
 (X, Y, Z or W) are present and `sex` is missing or incomplete,
 `gt_set_chromosome_types()` and
 [`gen_tibble()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gen_tibble.md)
-(unless `quiet = TRUE`) emit an informative message. LD clumping and
-pruning currently treat all chromosomes alike. To include a sex
-chromosome or the mitochondrial genome in the analyses that use
-autosomes only, or to treat them as autosomes in frequency, missingness,
-diversity and HWE calculations, declare them as autosomes.
+(unless `quiet = TRUE`) emit an informative message.
+[`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
+and
+[`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md)
+are sex-aware on X, Y, Z, W and MT (coding hemizygous genotypes as
+haploid, with heterozygous calls as missing, and excluding unknown-sex
+individuals on sex chromosomes). To include a sex chromosome or the
+mitochondrial genome in the analyses that use autosomes only, or to
+treat them as autosomes in frequency, missingness, diversity and HWE
+calculations, declare them as autosomes.
 
 PLINK codes chromosomes with numbers: with n autosomes, X is n+1, Y is
 n+2, the pseudo-autosomal region of X ("XY") is n+3, and MT is n+4 (23

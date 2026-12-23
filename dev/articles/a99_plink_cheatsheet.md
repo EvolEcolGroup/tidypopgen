@@ -155,6 +155,8 @@ relationships above the threshold.
 | –set-hh-missing –set-mixed-mt-missing –make-bed, then –missing (.imiss) | `indiv_missingness(data, sex_chromosomes = TRUE)` |
 | –hardy (.hardy.x in PLINK 2) | `loci_hwe(data, mid_p = FALSE)` |
 | –hardy midp | `loci_hwe(data)` / `qc_report_loci(data)` (always mid-p) |
+| –indep-pairwise –ld-xchr 2 / –clump | `loci_ld_prune(data, ...)` / `loci_ld_clump(data, ...)` |
+| –homozyg (including female X) | `windows_indiv_roh(data, sex_chromosomes = TRUE)` |
 
 As in PLINK, hemizygous genotypes (e.g. the X of a male) are stored as
 homozygotes.
@@ -164,12 +166,24 @@ homozygotes.
 [`loci_pi()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_pi.md),
 [`loci_hwe()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_hwe.md),
 [`qc_report_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/qc_report_loci.md),
-[`gt_impute_simple()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_simple.md)
+[`gt_impute_simple()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_simple.md),
+[`gt_impute_xgboost()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_xgboost.md),
+[`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
 and
-[`gt_impute_xgboost()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_impute_xgboost.md)
+[`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md)
 use sex-specific ploidy on X, Y, Z and W (and haploid ploidy on MT),
-ignoring individuals with unknown sex, while analyses that assume
-diploid autosomes
+ignoring individuals with unknown sex; allele-count population
+statistics (Hudson
+[`pairwise_pop_fst()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pairwise_pop_fst.md),
+[`nwise_pop_pbs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/nwise_pop_pbs.md),
+[`pop_tajimas_d()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_tajimas_d.md),
+[`pop_sfs()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/pop_sfs.md),
+and their windowed, jackknife and bootstrap variants) support
+single-class X/Z, Y/W and MT subsets (and `sex_chromosomes = TRUE` on
+windowed scans);
+[`windows_indiv_roh()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_indiv_roh.md)
+accepts `sex_chromosomes = TRUE` for homogametic X/Z runs; while
+analyses that assume diploid autosomes
 (e.g. [`indiv_missingness()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/indiv_missingness.md)
 by default,
 [`gt_pca()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_pca.md),

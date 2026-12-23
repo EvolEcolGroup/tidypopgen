@@ -51,7 +51,7 @@ length_class: the percentage of runs in each class of length, by group
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9035</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9036</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -177,6 +177,10 @@ of the runs, in Mb (the last class has no upper bound)</p></dd>
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Individuals with no runs count in <code>coverage</code>, <code>froh</code> and <code>violin</code> (with no
 runs, or a length of 0).</p>
+<p>If X or Z was searched for runs (see <code>sex_chromosomes</code> in
+<code><a href="windows_indiv_roh.html">windows_indiv_roh()</a></code>), <code>coverage</code> and <code>froh</code> only count, outside its
+pseudo-autosomal regions, the individuals that were searched there (females
+on X, males on Z), as <code><a href="gt_roh_loci.html">gt_roh_loci()</a></code> and <code><a href="gt_roh_froh.html">gt_roh_froh()</a></code> do.</p>
 <p><code>autoplot</code> produces simple plots to quickly inspect an object. They are not
 customisable; we recommend that you use <code>ggplot2</code> to produce publication
 ready plots.</p>

@@ -99,6 +99,15 @@ a `ggplot2` object
 Individuals with no runs count in `coverage`, `froh` and `violin` (with
 no runs, or a length of 0).
 
+If X or Z was searched for runs (see `sex_chromosomes` in
+[`windows_indiv_roh()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/windows_indiv_roh.md)),
+`coverage` and `froh` only count, outside its pseudo-autosomal regions,
+the individuals that were searched there (females on X, males on Z), as
+[`gt_roh_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_roh_loci.md)
+and
+[`gt_roh_froh()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_roh_froh.md)
+do.
+
 `autoplot` produces simple plots to quickly inspect an object. They are
 not customisable; we recommend that you use `ggplot2` to produce
 publication ready plots.

@@ -23,6 +23,7 @@ windows_indiv_roh(
   max_gap_kb = 1000,
   max_het = Inf,
   subtract_1_from_lengths = FALSE,
+  sex_chromosomes = FALSE,
   n_cores = tidypopgen_cores(),
   ...
 )
@@ -99,6 +100,14 @@ windows_indiv_roh(
   last positions; by default it is that distance + 1, as in PLINK 1.9
   (PLINK `--homozyg subtract-1-from-lengths`, which gives the lengths of
   PLINK 1.07)
+
+- sex_chromosomes:
+
+  logical, whether to include X (in XY) or Z (in ZW) chromosomes for
+  homogametic individuals (females on X, males on Z) alongside
+  autosomes. Default is `FALSE`, which uses autosomal and PAR loci when
+  autosomes are present (a pure X/Z subset always runs on homogametic
+  individuals). Haploid chromosomes (Y, W and MT) are always excluded.
 
 - n_cores:
 
@@ -182,14 +191,22 @@ including the features of its algorithm:
 
 Genotypes are classified by their dosage (1 is heterozygous, 0 and 2 are
 homozygous), so only diploid data can be used: polyploid and
-pseudohaploid data give an error. Only autosomal loci (and
-pseudo-autosomal regions) are analysed: loci on X, Y and MT are left out
-(with a message), as PLINK skips haploid chromosomes (e.g. Y and MT) and
-male X chromosomes (see
-[`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md);
-declare a chromosome as an autosome with
-[`gt_set_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)
-to keep it). PLINK has no runs of heterozygosity;
+pseudohaploid data give an error. By default
+(`sex_chromosomes = FALSE`), only autosomal loci (and pseudo-autosomal
+regions) are analysed when autosomes are present, leaving out X, Y, Z, W
+and MT with a message (see
+[`gt_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md)).
+When `sex_chromosomes = TRUE` (or when `.x` contains only X or Z loci),
+runs on X/Z chromosomes are searched for homogametic individuals only
+(females on X, males on Z), while heterogametic and unknown-sex
+individuals are skipped on X/Z (except on its pseudo-autosomal regions,
+which are diploid in everyone) and haploid chromosomes (Y, W, MT) are
+always left out;
+[`gt_roh_froh()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_roh_froh.md)
+and
+[`gt_roh_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_roh_loci.md)
+automatically adjust their per-individual genome lengths and eligible
+individual counts accordingly. PLINK has no runs of heterozygosity;
 [`gt_roh_window()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_roh_window.md)
 (based on `detectRUNS`) can still find them. The loci must be sorted by
 chromosome and position (see
