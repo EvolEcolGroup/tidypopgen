@@ -470,3 +470,68 @@ test_that("runs of homozygosity in the PAR of X are found in both sexes", {
   )
   expect_equal(roh_x$end, roh$end)
 })
+
+test_that("plots of runs on X only count the individuals searched there", {
+  # 100 autosomal loci (het in f2 and m2), then on X 100 loci in PAR1, 200
+  # non-PAR and 100 in PAR2 (het in f2), every 50 kb
+  mat <- matrix(0L, 5, 500)
+  mat[c(2, 4), 1:100] <- 1L
+  mat[2, 101:500] <- 1L
+  gt <- suppressMessages(gen_tibble(
+    mat,
+    loci = tibble::tibble(
+      name = paste0("l", 1:500), chromosome = rep(c("1", "X"), c(100, 400)),
+      position = c(1:100, 1:400) * 50000L, genetic_dist = 0,
+      allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = tibble::tibble(
+      id = c("f1", "f2", "m1", "m2", "m3"),
+      sex = c("female", "female", "male", "male", "male")
+    ),
+    backingfile = tempfile("roh_plot_"), quiet = TRUE
+  )) %>%
+    gt_set_chromosome_types(par = data.frame(
+      chromosome = "X", start = c(1, 15.01e6), end = c(5e6, 20e6)
+    ))
+  # the percentage plotted at some positions of a chromosome
+  plotted <- function(p, chromosome, position, group = "all") {
+    x <- p$data[p$data$chromosome == chromosome & p$data$group == group, ]
+    vapply(position, function(pos) {
+      x$pct[max(which(x$position < pos | (x$position == pos & !x$after)))]
+    }, numeric(1))
+  }
+  roh <- windows_indiv_roh(gt, sex_chromosomes = TRUE)
+  p <- autoplot(roh, type = "coverage")
+  # 4 of 5 individuals in the PAR, and 1 of 2 females on the rest of X
+  position <- c(1, 100, 101, 300, 301, 400) * 50000
+  expect_equal(plotted(p, "X", position), c(80, 80, 50, 50, 80, 80))
+  expect_equal(plotted(p, "1", 1e6), 60)
+  # the same as at each locus
+  roh_loci <- gt_roh_loci(roh, show_loci(gt))
+  on_x <- roh_loci$chromosome == "X"
+  expect_equal(
+    plotted(p, "X", roh_loci$position[on_x]), 100 * roh_loci$prop_roh[on_x]
+  )
+  # F_ROH is that of gt_roh_froh()
+  froh <- autoplot(roh, type = "froh")$data
+  expect_equal(froh$froh, gt_roh_froh(roh)$froh[match(froh$id, gt$id)])
+  froh <- autoplot(roh, type = "froh", froh_by = "chromosome")$data
+  expected <- gt_roh_froh(roh, by = "chromosome")
+  expect_equal(
+    froh$froh, as.vector(tapply(expected$froh, expected$chromosome, mean))
+  )
+
+  # by sex: no line for males between the PARs, where none was searched
+  roh <- windows_indiv_roh(gt %>% group_by(sex), sex_chromosomes = TRUE)
+  p <- autoplot(roh, type = "coverage")
+  expect_equal(plotted(p, "X", position, "male"), c(100, 100, NA, NA, 100, 100))
+  expect_equal(plotted(p, "X", position, "female"), rep(50, 6))
+  expect_no_warning(ggplot2::ggplot_build(p))
+
+  # X without PAR on its own: males have no F_ROH
+  roh <- windows_indiv_roh(gt %>% select_loci(201:300))
+  p <- autoplot(roh, type = "froh")
+  expect_equal(p$data$froh, gt_roh_froh(roh)$froh)
+  expect_identical(is.na(p$data$froh), c(FALSE, FALSE, TRUE, TRUE, TRUE))
+  expect_no_warning(ggplot2::ggplot_build(p))
+})

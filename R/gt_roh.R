@@ -59,16 +59,7 @@ gt_roh_froh <- function(roh, min_length_mb = 0,
   xz_par_length <- attr(roh, "xz_par_length")
   if (by == "genome") {
     if (is.null(genome_length)) {
-      if (has_xz) {
-        is_xz_chr <- as.character(chromosome_length$chromosome) %in% xz_chroms
-        len_auto <- sum(as.numeric(chromosome_length$length_bp[!is_xz_chr]))
-        len_all <- sum(as.numeric(chromosome_length$length_bp))
-        genome_length <- ifelse(xz_eligible, len_all,
-          len_auto + sum(xz_par_length)
-        )
-      } else {
-        genome_length <- sum(as.numeric(chromosome_length$length_bp))
-      }
+      genome_length <- .roh_genome_length(roh)
     } else if (!is.numeric(genome_length) || length(genome_length) != 1 ||
                  is.na(genome_length) || genome_length <= 0) {
       stop("genome_length should be a positive number")
@@ -322,6 +313,23 @@ gt_roh_islands <- function(roh, loci, threshold = 0.5, by_group = TRUE) {
     }
   }
   res
+}
+
+# The length of the genome searched for runs: the sum of the lengths of the
+# chromosomes or, if X/Z was searched, one value per individual (with only the
+# PAR of X/Z, if any, for those that are skipped on the rest of it)
+.roh_genome_length <- function(roh) {
+  chromosome_length <- attr(roh, "chromosome_length")
+  length_bp <- as.numeric(chromosome_length$length_bp)
+  xz_eligible <- attr(roh, "xz_eligible")
+  if (is.null(xz_eligible)) {
+    return(sum(length_bp))
+  }
+  is_xz <- as.character(chromosome_length$chromosome) %in%
+    attr(roh, "xz_chromosomes")
+  ifelse(xz_eligible, sum(length_bp),
+    sum(length_bp[!is_xz]) + sum(attr(roh, "xz_par_length"))
+  )
 }
 
 # check that roh is the output of windows_indiv_roh(), with its attributes

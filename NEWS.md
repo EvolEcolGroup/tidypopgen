@@ -20,8 +20,9 @@
 * `windows_indiv_roh()` gains `sex_chromosomes = FALSE` (and supports pure X/Z
   subsets) to detect runs of homozygosity on X/Z for homogametic individuals
   only (and on its pseudo-autosomal regions for everyone); `gt_roh_froh()`,
-  `gt_roh_loci()` and `gt_roh_islands()` adjust per-individual genome lengths
-  and eligible individual counts on X/Z
+  `gt_roh_loci()`, `gt_roh_islands()` and `autoplot()` (types `coverage` and
+  `froh`) adjust per-individual genome lengths and eligible individual counts
+  on X/Z
 * `indiv_sex_check()` and `gt_assign_sex()` now support pseudohaploid (aDNA)
   and mixed diploid + pseudohaploid datasets using Y/W-to-autosome call-rate
   ratios (`auto_call_rate`, `y_auto_ratio`, `max_female_y_ratio`,

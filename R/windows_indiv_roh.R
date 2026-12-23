@@ -349,6 +349,19 @@ windows_indiv_roh.gen_tbl <- function(
     } else {
       levels(chromosome)[xz_codes]
     }
+    # the first and last position of each PAR region of X/Z
+    xz_par <- dplyr::bind_rows(lapply(seq_along(xz_codes), function(i) {
+      on_chrom <- chromosome_groups$codes == xz_codes[i]
+      position <- loci$position[on_chrom]
+      stretches <- rle(!xz_chrom_info$is_xz_locus[on_chrom])
+      last <- cumsum(stretches$lengths)
+      first <- last - stretches$lengths + 1L
+      tibble::tibble(
+        chromosome = xz_chromosomes[i],
+        start = position[first[stretches$values]],
+        end = position[last[stretches$values]]
+      )
+    }))
   }
 
   # order the runs by individual, then by chromosome (in the order of its
@@ -414,6 +427,7 @@ windows_indiv_roh.gen_tbl <- function(
     attr(out, "xz_eligible") <- xz_eligible
     attr(out, "xz_loci") <- xz_chrom_info$is_xz_locus
     attr(out, "xz_par_length") <- xz_par_length
+    attr(out, "xz_par") <- xz_par
   }
   out
 }
