@@ -6,7 +6,10 @@ output: html_document
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(
   collapse = TRUE,
-  comment = "#>"
+  comment = "#>",
+  fig.width = 8,
+  fig.height = 3.2,
+  dpi = 100
 )
 ```
 
@@ -16,56 +19,107 @@ systems (e.g. mammals), males have one X and one Y, and females two X and
 no Y; in ZW systems (e.g. birds), females have one Z and one W. The
 mitochondrial genome (mtDNA) is haploid in everyone. Only the
 pseudo-autosomal regions (PAR) of the sex chromosomes behave like
-autosomes. This article shows how `tidypopgen` deals with these loci:
+autosomes.
 
-1. how it recognises sex chromosomes and mtDNA;
-2. how it stores the genotypes of hemizygous individuals;
-3. how to check, assign, and clean individual sex and incoherent genotypes;
-4. how per-locus statistics and autosomal-only analyses handle sex chromosomes;
-5. how sex chromosomes are written to PLINK and VCF files.
+`tidypopgen` knows about these differences. Once it has the type of each
+chromosome and the sex of each individual, functions either count the right
+number of alleles in each individual, or leave the sex chromosomes out and
+say so. This article shows:
+
+1. how sex chromosomes, mtDNA and the PAR are recognised;
+2. how to check and assign the sex of individuals, including ancient DNA;
+3. statistics by locus, quality control and imputation;
+4. population statistics (Fst, Tajima's D, site frequency spectra) on each
+   type of chromosome;
+5. linkage disequilibrium and runs of homozygosity;
+6. how sex chromosomes are written to PLINK and VCF files.
+
+The examples use an XY system. Everything works in the same way in ZW
+systems, with Z and W in the place of X and Y, and females as the sex with a
+single copy of each.
 
 ## The data
 
-We simulate a small dataset of 10 females and 10 males, with 50 loci on an
-autosome, 100 on the X chromosome, 10 on Y and 5 on mtDNA. As in PLINK, the
-genotypes of males on X and Y (and of everyone on mtDNA), which have a
-single allele, are stored as homozygotes (0 or 2).
+We simulate three populations of 10 females and 10 males, genotyped at 1500
+loci on an autosome, 1500 on the X chromosome (the first 200 are in a PAR),
+100 on Y and 20 on mtDNA.
 
 ```{r data, message=FALSE}
 library(tidypopgen)
+library(ggplot2)
 set.seed(42)
-n_females <- 10
-n_males <- 10
-male <- rep(c(FALSE, TRUE), c(n_females, n_males))
-# diploid genotypes, and haploid ones stored as homozygotes
-diploid <- function(p, n) t(replicate(n, rbinom(length(p), 2, p)))
-haploid <- function(p, n) 2 * t(replicate(n, rbinom(length(p), 1, p)))
-p_x <- runif(100, 0.1, 0.9)
-x <- matrix(NA, length(male), 100)
-x[!male, ] <- diploid(p_x, n_females)
-x[male, ] <- haploid(p_x, n_males)
-y <- matrix(NA, length(male), 10)
-y[male, ] <- haploid(runif(10, 0.2, 0.8), n_males)
-geno <- cbind(
-  diploid(runif(50, 0.1, 0.9), length(male)),
-  x,
-  y,
-  haploid(runif(5, 0.2, 0.8), length(male))
-)
-loci <- data.frame(
-  name = paste0("snp", 1:165),
-  chromosome = rep(c("1", "X", "Y", "MT"), c(50, 100, 10, 5)),
-  position = c(1:50, 1:100, 1:10, 1:5) * 1000,
-  genetic_dist = 0,
-  allele_ref = "A",
-  allele_alt = "G"
-)
+pop <- rep(c("A", "B", "C"), each = 20)
+sex <- rep(rep(c("female", "male"), each = 10), 3)
+male <- sex == "male"
+region <- rep(c("1", "PAR", "X", "Y", "MT"), c(1500, 200, 1300, 100, 20))
+```
+
+Neighbouring loci are linked, in blocks of five, and the populations differ
+more on the sex chromosomes and mtDNA, which have a smaller effective
+population size. `haplotypes()` gives one chromosome copy per individual:
+
+<details>
+<summary>Code of the simulation</summary>
+
+```{r simulate}
+# allele frequencies of blocks of 5 loci in each population, with a given Fst
+fst <- c("1" = 0.04, PAR = 0.04, X = 0.053, Y = 0.16, MT = 0.16)
+block <- rep(seq_len(length(region) / 5), each = 5)
+block_fst <- fst[region[!duplicated(block)]]
+p_anc <- runif(max(block), 0.1, 0.9)
+p_pop <- sapply(unique(pop), function(i) {
+  rbeta(
+    length(p_anc), p_anc * (1 - block_fst) / block_fst,
+    (1 - p_anc) * (1 - block_fst) / block_fst
+  )
+})
+# one copy of all the chromosomes per individual (1 for the alternate allele);
+# loci in a block have the same allele, but for 5% of them
+haplotypes <- function() {
+  t(sapply(pop, function(i) {
+    p <- p_pop[block, i]
+    allele <- rbinom(max(block), 1, p_pop[, i])[block]
+    ifelse(runif(length(p)) < 0.05, rbinom(length(p), 1, p), allele)
+  }))
+}
+copy_1 <- haplotypes()
+copy_2 <- haplotypes()
+# the parents of the individuals of population C are related, so that the two
+# copies are identical in a stretch of chromosome 1 and one of X
+for (i in which(pop == "C")) {
+  same <- c(sample(1:1200, 1) + 0:299, sample(1701:2800, 1) + 0:199)
+  copy_2[i, same] <- copy_1[i, same]
+}
+geno <- copy_1 + copy_2
+```
+
+</details>
+
+As in PLINK, the genotypes of males on X and Y (and of everyone on mtDNA),
+which have a single allele, are stored as homozygotes (0 or 2). We also add
+some missing genotypes, and a few genotyping errors that make males
+heterozygous on X:
+
+```{r gen_tibble}
+hemizygous <- outer(male, region %in% c("X", "Y"), "&") |
+  outer(rep(TRUE, 60), region == "MT", "&")
+geno[hemizygous] <- 2 * copy_1[hemizygous]
+geno[!male, region == "Y"] <- NA
+errors <- sample(which(outer(male, region == "X", "&")), 30)
+geno[errors] <- 1
+geno[sample(length(geno), 0.02 * length(geno))] <- NA
+
 sex_gt <- gen_tibble(geno,
-  loci = loci,
+  loci = data.frame(
+    name = paste0("snp", seq_along(region)),
+    chromosome = rep(c("1", "X", "Y", "MT"), c(1500, 1500, 100, 20)),
+    position = c(1:1500, 1:1500, 1:100, 1:20) * 10000,
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  ),
   indiv_meta = data.frame(
-    id = paste0("ind", 1:20),
-    population = "pop1",
-    sex = ifelse(male, "male", "female")
+    id = paste0("ind", 1:60), population = pop, sex = sex
   ),
   backingfile = tempfile("sex_chromosomes_"),
   quiet = TRUE
@@ -75,7 +129,8 @@ sex_gt
 
 The sex of individuals is stored in the column `sex`. It is read from PLINK
 `.fam` and `.ped` files and from EIGENSOFT `.ind` files; for VCF files, which
-do not record it, add it with `mutate()` or a join with the metadata.
+do not record it, add it with `mutate()` or a join with the metadata, or
+infer it from the genotypes (see below).
 
 ## Recognising sex chromosomes and mtDNA
 
@@ -91,20 +146,47 @@ codes the human X chromosome as 23, but chromosome 23 is an autosome in many
 other species. Declare them with `gt_set_chromosome_types()`, e.g. with
 PLINK's human codes (`chr_set = "human"`, i.e. 23 to 26 for X, Y, XY and MT),
 the codes of another number of autosomes (`chr_set = 38` for a dog), or
-chromosome by chromosome (`types = c("23" = "X")`). The pseudo-autosomal
-regions of the human X chromosome are declared with `par = "b37"` (or "b36"
-and "b38"), with the boundaries of PLINK's `--split-x`.
+chromosome by chromosome (`types = c("23" = "X")`).
 
-`loci_chromosome_types()` gives the type of each locus, e.g. to keep the
-autosomes only:
+### Finding and declaring the pseudo-autosomal regions
+
+The PAR often has the chromosome name X, as here, and is then taken for a part
+of X. Males have two copies of it, so they are heterozygous where they should
+not be. The column `n_het_haploid` of `qc_report_loci()` counts, at each
+locus, the heterozygous genotypes of individuals that have a single copy:
+
+```{r qc_par, message=FALSE}
+qc <- qc_report_loci(sex_gt)
+cbind(show_loci(sex_gt)[c("chromosome", "position")], qc) %>%
+  filter(chromosome == "X") %>%
+  ggplot(aes(x = position / 1e6, y = n_het_haploid)) +
+  geom_point(size = 0.8) +
+  labs(x = "Position on X (Mb)", y = "Heterozygous males")
+```
+
+The first 2 Mb are clearly a PAR, while the isolated heterozygous males on
+the rest of the chromosome are genotyping errors. We declare the PAR by its
+position. For human data, `par = "b37"` (or `"b36"` and `"b38"`) gives the
+boundaries of PLINK's `--split-x`.
+
+```{r declare_par}
+sex_gt <- sex_gt %>%
+  gt_set_chromosome_types(
+    par = data.frame(chromosome = "X", start = 1, end = 2e6)
+  )
+gt_chromosome_types(sex_gt)
+```
+
+`loci_chromosome_types()` gives the type of each locus, e.g. to keep one of
+them only:
 
 ```{r autosomes}
 sex_gt %>%
-  select_loci_if(loci_chromosome_types(genotypes) == "autosome") %>%
+  select_loci_if(loci_chromosome_types(genotypes) == "X") %>%
   count_loci()
 ```
 
-## Reading hemizygous genotypes
+### Reading hemizygous genotypes
 
 In a VCF, the genotype of a male on X is often haploid (e.g. `1` rather than
 `1/1`). `gen_tibble()`, `gt_merge_vcfs()` and `gt_concat_vcfs()` store a
@@ -114,157 +196,393 @@ read from a VCF or a PLINK file. Haploid genotypes on chromosomes recognised
 as sex chromosomes or mtDNA do not set the ploidy of individuals: a VCF that
 starts with the X chromosome still gives diploid males.
 
-## Checking, assigning, and cleaning sex genotypes
+## Checking and assigning sex
 
-Males have a single X chromosome, so their non-PAR X genotypes are homozygous
-and their X inbreeding coefficient F is close to 1, whereas females have two X
-chromosomes and an F close to 0. `indiv_sex_check()` estimates genetic sex from
-X (or Z) F and optionally Y (or W) genotypes (`ycount = "auto"` uses Y/W call
-rates whenever Y/W loci are present), compares it with the recorded `sex`
-column, and reports per-individual coherence diagnostics (`coherence`,
-`n_x_het`, `n_y_called`, `n_y_het`, `n_mt_het`) plus a `"suspicious_x_loci"`
-attribute flagging X/Z loci with elevated heterozygosity in heterogametic
-individuals (possible unsplit PARs or paralogs). Let us record two individuals
-with the wrong sex:
+Males have a single X chromosome, so their genotypes on X (outside the PAR)
+are homozygous and their inbreeding coefficient on X, F, is close to 1,
+whereas females have two X chromosomes and an F close to 0.
+`indiv_sex_check()` estimates the sex from F and, with `ycount = "auto"`, from
+the proportion of Y loci that are genotyped, and compares it with the column
+`sex`. Let us record two individuals with the wrong sex:
 
 ```{r sex_check}
 sex_gt$sex[c(1, 20)] <- c("male", "female")
-indiv_sex_check(sex_gt, ycount = "auto")
+sex_check <- indiv_sex_check(sex_gt, ycount = "auto")
+sex_check %>%
+  select(id, sex, snp_sex, status, f, n_x_het, y_call_rate, coherence) %>%
+  slice(1:3, 18:20)
 ```
 
-The two swapped individuals are flagged with `coherence == "mismatch"` (and
-`status == "PROBLEM"`). With `ycount = TRUE`, fixed Y-count thresholds can be
-used instead (equivalent to PLINK's `--check-sex ycount`):
+The two swapped individuals have the `status` "PROBLEM" and the `coherence`
+"mismatch". A few heterozygous genotypes on the X of a male (`n_x_het`) are
+"fixable" errors. With `ycount = TRUE`, fixed thresholds on the number of
+genotypes on Y are used instead, as in PLINK's `--check-sex ycount`.
 
-```{r sex_check_y}
-indiv_sex_check(sex_gt, ycount = TRUE, min_male_ycount = 5) |>
-  dplyr::filter(status == "PROBLEM")
-```
-
-To infer and populate the `sex` column directly (for example after reading a
-VCF that carries no sex metadata), use `gt_assign_sex()`. By default it stops
-on mismatches (`on_mismatch = "error"`); here we overwrite the two swapped
-labels and restore the clean `sex` column:
+`gt_assign_sex()` fills in the column `sex`, for example after reading a VCF.
+By default it stops if the recorded and the estimated sex differ
+(`on_mismatch = "error"`); here we overwrite the two wrong labels:
 
 ```{r assign_sex}
 sex_gt <- gt_assign_sex(sex_gt, on_mismatch = "overwrite")
+all(sex_gt$sex == sex)
 ```
 
-For pseudohaploid (aDNA) datasets — and mixtures of modern diploid and ancient
-pseudohaploid samples — `indiv_sex_check()` and `gt_assign_sex()` work out of
-the box whenever Y (or W) loci are present: pseudohaploid genotypes are
-homozygous by construction so `f` is `NaN`, and sex is inferred from the ratio
-of the Y/W call rate to that of the autosomes (`y_auto_ratio`) or, without
-autosomes, of X/Z. Individuals with too few calls to tell the sexes apart are
-left `NA`.
+Genotypes that are impossible for the sex of an individual are treated as
+missing by the functions below, so they do not need to be removed.
+`gt_fix_sex_genotypes()` can set them to `NA` in a new backing file, e.g.
+before exporting the data.
 
-When a dataset contains sporadic biologically impossible genotypes (such as a
-heterozygous call on male X or mtDNA, or a stray Y call in a female),
-`gt_fix_sex_genotypes()` writes a new backing file with those calls set to `NA`
-(without modifying the original backing file), guarded by `max_incoherent_rate`
-so genuine sex mismatches or unsplit PARs are never silently erased.
+### Ancient DNA
 
-## Sex-aware per-locus statistics, imputation, and autosomal-only analyses
+At low coverage, an ancient genome has at most one read at most loci, so it is
+*pseudohaploid*: all its genotypes are homozygous, and F says nothing about
+sex. What remains is the number of genotypes on Y. This decreases with
+coverage in both sexes, so it has to be compared with the proportion of
+autosomal loci that are genotyped. We simulate 40 pseudohaploid individuals
+from our data, with 0.01 to 2 reads per locus:
 
-`loci_alt_freq()`, `loci_maf()`, `loci_missingness()`, `loci_pi()`,
-`loci_hwe()`, and `qc_report_loci()` (both ungrouped and grouped) use
-sex-specific ploidy automatically: homogametic individuals (females on X, males
-on Z) contribute two alleles, heterogametic individuals (males on X/Y, females
-on Z/W) and all individuals on mtDNA contribute one allele (with heterozygous
-haploid calls treated as missing), and homogametic individuals are excluded on
-Y/W. Individuals with unknown `sex` are excluded on X, Y, Z and W (with a
-message) so unknown sex never biases allele counts, missingness, diversity or
-HWE. On X/Z, `loci_hwe()` and `qc_report_loci()` use the exact test of
-Graffelman & Weir (2016) combining homogametic genotypes and heterogametic
-alleles (and return `NA` on haploid Y/W/MT); `qc_report_loci()` also reports
-`n_het_haploid` per locus when non-autosomal loci are present.
-
-```{r sex_aware_loci}
-loci_alt_freq(sex_gt)[c(1, 51, 151, 161)]
-loci_pi(sex_gt)[c(1, 51, 151, 161)]
-loci_hwe(sex_gt)[c(1, 51, 151, 161)]
-```
-
-`gt_impute_simple()` and `gt_impute_xgboost()` also respect sex-specific
-ploidy: hemizygous calls on X/Z, Y/W and mtDNA are never imputed as
-heterozygotes, and homogametic Y/W and unknown-sex X/Y/Z/W cells remain `NA`.
-
-Analyses that pool loci under diploid autosomal assumptions (e.g.
-`indiv_het_obs()`, `indiv_inbreeding()`, `indiv_missingness()` by default,
-`qc_report_indiv()`, `pairwise_king()`, `gt_pca()`, `windows_indiv_roh()`,
-`pop_fst()`, `pairwise_pop_fst()`, `pop_tajimas_d()`, SFS, ADMIXTURE, sNMF,
-and `gt_extract_f2()`) restrict to autosomal and PAR loci by default and report
-how many loci were left out. For `indiv_missingness()`, pass
-`sex_chromosomes = TRUE` to include sex chromosomes and mtDNA using
-sex-specific denominators (excluding homogametic Y/W and counting heterozygous
-haploid calls as missing):
-
-```{r analyses}
-het <- indiv_het_obs(sex_gt)
-miss_auto <- indiv_missingness(sex_gt)
-miss_all <- indiv_missingness(sex_gt, sex_chromosomes = TRUE)
-pca <- gt_pca(sex_gt, k = 2)
-```
-
-The documentation of `gt_set_chromosome_types()` lists all autosomal-only
-functions. To include a sex chromosome or mtDNA in them, declare it as an
-autosome:
-
-```{r declare_autosome}
-sex_gt |>
-  gt_set_chromosome_types(types = c(X = "autosome")) |>
-  gt_pca(k = 2)
-```
-
-## Population genetics on sex chromosomes and mtDNA
-
-Allele-count population statistics — Hudson Fst (`pairwise_pop_fst(method = "Hudson")`),
-PBS (`nwise_pop_pbs(fst_method = "Hudson")`), Tajima's D (`pop_tajimas_d()`),
-site frequency spectra (`pop_sfs()`, `pop_sfs_preview()`, `pairwise_pop_sfs()`,
-`nwise_pop_sfs()`, and their `bootstrap_*()` versions), and the corresponding
-`jackknife_*()` functions — default to autosomes and PAR when autosomes are
-present so classes with different effective population sizes are never silently
-pooled. Subsetting to a single non-autosomal class runs them with sex-specific /
-haploid ploidy automatically:
-
-```{r popstats_x}
-sex_x <- sex_gt |>
-  select_loci_if(loci_chromosome_types(genotypes) == "X")
-
-sex_x |> pop_tajimas_d()
-sex_x |> pop_sfs_preview()
-```
-
-For chromosome-separated sliding-window scans (`windows_pairwise_pop_fst()`
-with `method = "Hudson"`, `windows_nwise_pop_pbs()` with `fst_method = "Hudson"`,
-and `windows_pop_tajimas_d()`), pass `sex_chromosomes = TRUE` to scan autosomes,
-sex chromosomes and mtDNA together in a single pass:
-
-```{r popstats_windows}
-sex_gt |>
-  windows_pop_tajimas_d(
-    window_size = 5, step_size = 5, size_unit = "snp",
-    sex_chromosomes = TRUE
+```{r adna_data, message=FALSE}
+set.seed(1)
+source_ind <- sample(60, 40, replace = TRUE)
+coverage <- exp(runif(40, log(0.01), log(2)))
+# copies of each locus: 2, or 1 on X and Y in males, or 0 on Y in females
+copies <- matrix(2, 60, length(region))
+copies[male, region %in% c("X", "Y")] <- 1
+copies[!male, region == "Y"] <- 0
+# the allele of a random read, if there is any
+genotyped <- runif(40 * length(region)) <
+  1 - exp(-coverage * copies[source_ind, ] / 2)
+read <- ifelse(runif(40 * length(region)) < 0.5,
+  copy_1[source_ind, ], copy_2[source_ind, ]
+)
+read[hemizygous[source_ind, ]] <- copy_1[source_ind, ][
+  hemizygous[source_ind, ]
+]
+ancient_gt <- gen_tibble(ifelse(genotyped, 2 * read, NA),
+  loci = show_loci(sex_gt) %>%
+    select(name, chromosome, position, genetic_dist, allele_ref, allele_alt),
+  indiv_meta = data.frame(id = paste0("ancient", 1:40)),
+  backingfile = tempfile("ancient_"),
+  quiet = TRUE
+) %>%
+  gt_pseudohaploid() %>%
+  gt_set_chromosome_types(
+    par = data.frame(chromosome = "X", start = 1, end = 2e6)
   )
 ```
 
-## LD pruning, clumping, and runs of homozygosity
+`indiv_sex_check()` and `gt_assign_sex()` recognise pseudohaploid individuals,
+and use the ratio of the two proportions (`y_auto_ratio`). On average, it is
+0.5 to 1 in males, depending on coverage, and close to 0 in females:
 
-`loci_ld_prune()` and `loci_ld_clump()` (both unadjusted and `pca`-adjusted)
-automatically apply sex-specific / haploid coding on non-autosomal loci:
-hemizygous genotypes are coded 0/2 on X/Z (as PLINK's `--ld-xchr 2`) and 0/1 on
-Y/W and mtDNA, with heterozygous calls treated as missing, individuals with
-unknown `sex` are excluded on sex chromosomes, and homogametic individuals are
-excluded on Y/W. Passing `loci_ld_prune(genotypes, ...)` inside
-`select_loci_if()` uses the tibble's `sex` column automatically as well.
+```{r adna_check}
+ancient_check <- indiv_sex_check(ancient_gt)
+ancient_check$true_sex <- sex[source_ind]
+ggplot(
+  ancient_check,
+  aes(x = auto_call_rate, y = y_auto_ratio, colour = snp_sex, shape = true_sex)
+) +
+  geom_hline(yintercept = c(0.05, 0.3), linetype = "dashed") +
+  geom_point(size = 2) +
+  scale_x_log10() +
+  labs(
+    x = "Proportion of autosomal loci genotyped", y = "Ratio of Y to autosomes",
+    colour = "Estimated sex", shape = "True sex"
+  )
+```
 
-`windows_indiv_roh()` defaults to autosomes and PAR (`sex_chromosomes = FALSE`);
-setting `sex_chromosomes = TRUE` (or passing a pure X/Z subset) searches X/Z
-chromosomes in homogametic individuals only while skipping heterogametic and
-unknown-sex individuals on X/Z (except on its pseudo-autosomal regions, which
-are searched in everyone) and dropping haploid Y/W/MT loci. `gt_roh_froh()`,
-`gt_roh_loci()` and `gt_roh_islands()` automatically adjust their denominators
-for the eligible individuals on X/Z.
+An individual without any genotype on Y is only called a female if a male with
+the same coverage would have some: at least three are expected, even at the
+smallest ratio accepted for a male (`min_male_y_ratio`, the upper dashed
+line). At a lower coverage the sex is `NA`, rather than a guess that would
+turn poorly covered males into females:
+
+```{r adna_table}
+table(true = ancient_check$true_sex, estimated = ancient_check$snp_sex,
+      useNA = "ifany")
+```
+
+Datasets with both diploid and pseudohaploid individuals can also be used: F
+is then used for the diploid individuals only.
+
+## Statistics by locus
+
+`loci_alt_freq()`, `loci_maf()`, `loci_missingness()`, `loci_pi()`,
+`loci_hwe()` and `qc_report_loci()`, on grouped data or not, use the ploidy of
+each individual at each type of locus:
+
+| | autosomes, PAR | X | Y | mtDNA |
+|---|---|---|---|---|
+| females | 2 alleles | 2 alleles | not used | 1 allele |
+| males | 2 alleles | 1 allele | 1 allele | 1 allele |
+| unknown sex | 2 alleles | not used | not used | 1 allele |
+
+Heterozygous genotypes are missing where there is a single allele, and a
+message says how many individuals of unknown sex are left out. For example,
+the missingness of loci on Y is not inflated by females:
+
+```{r loci_stats}
+sex_gt %>%
+  show_loci() %>%
+  mutate(
+    type = loci_chromosome_types(sex_gt),
+    missingness = loci_missingness(sex_gt)
+  ) %>%
+  group_by(type) %>%
+  summarise(missingness = mean(missingness))
+```
+
+### Hardy-Weinberg equilibrium on X
+
+Males are never heterozygous on X, so a test for diploids finds far too few
+heterozygotes. `loci_hwe()` and `qc_report_loci()` use the exact test of
+Graffelman and Weir (2016) on X, which combines the genotypes of females with
+the alleles of males. To see the difference, we declare X as an autosome,
+which gives the test for diploids:
+
+```{r hwe}
+pop_a <- sex_gt %>% filter(population == "A")
+x_a <- pop_a %>%
+  select_loci_if(loci_chromosome_types(genotypes) == "X")
+hwe <- data.frame(
+  test = rep(c("X chromosome", "diploid"), each = count_loci(x_a)),
+  p = c(
+    loci_hwe(x_a),
+    x_a %>%
+      gt_set_chromosome_types(types = c(X = "autosome")) %>%
+      loci_hwe()
+  )
+)
+hwe %>%
+  group_by(test) %>%
+  summarise(prop_below_0.05 = mean(p < 0.05))
+ggplot(hwe, aes(x = p)) +
+  geom_histogram(breaks = seq(0, 1, 0.05)) +
+  facet_wrap(~test) +
+  labs(x = "p-value of the loci on X", y = "Loci")
+```
+
+With the test for diploids, a filter on Hardy-Weinberg equilibrium would remove
+a large part of X from data without any problem. There is no such test for
+haploid loci, so the p-values are `NA` on Y and mtDNA (and on X in a group
+without females).
+
+### Quality control
+
+`qc_report_loci()` puts these statistics together. Now that the PAR is
+declared, `n_het_haploid` only shows the genotyping errors:
+
+```{r qc}
+qc <- sex_gt %>%
+  group_by(population) %>%
+  qc_report_loci()
+qc %>%
+  group_by(type = loci_chromosome_types(sex_gt)) %>%
+  summarise(
+    missingness = mean(missingness), median_hwe_p = median(hwe_p),
+    n_het_haploid = sum(n_het_haploid)
+  )
+```
+
+For individuals, `indiv_missingness()` (and `qc_report_indiv()`) uses the
+autosomes and the PAR, so that females are not penalised for having no Y. With
+`sex_chromosomes = TRUE`, it uses all the loci that each individual should
+have:
+
+```{r indiv_missingness}
+sex_gt %>%
+  mutate(
+    all_genotypes = rowMeans(is.na(show_genotypes(genotypes))),
+    default = indiv_missingness(sex_gt),
+    sex_chromosomes = indiv_missingness(sex_gt, sex_chromosomes = TRUE)
+  ) %>%
+  as_tibble() %>%
+  group_by(sex) %>%
+  summarise(across(all_genotypes:sex_chromosomes, mean))
+```
+
+### Imputation
+
+`gt_impute_simple()` and `gt_impute_xgboost()` never give a heterozygote to an
+individual with a single allele, and leave females without genotypes on Y. These
+are the imputed genotypes on X (outside the PAR) and Y, by sex:
+
+```{r impute}
+imputed_gt <- sex_gt %>%
+  gt_impute_simple(method = "random") %>%
+  gt_set_imputed(set = TRUE)
+imputed <- show_genotypes(imputed_gt)
+was_missing <- is.na(show_genotypes(sex_gt))
+for (type in c("X", "Y")) {
+  cells <- was_missing & rep(region == type, each = 60)
+  cat("Imputed genotypes on", type, "\n")
+  print(table(
+    sex = sex[row(imputed)[cells]], genotype = imputed[cells], useNA = "ifany"
+  ))
+}
+```
+
+## Analyses of the autosomes
+
+Analyses that pool loci and assume that they are diploid use the autosomes and
+the PAR, and say how many loci they leave out. Among them are the individual
+statistics (`indiv_het_obs()`, `indiv_inbreeding()`), the pairwise ones (e.g.
+`pairwise_king()`), `gt_pca()`, `gt_admixture()`, `gt_snmf()`,
+`gt_extract_f2()`, and population statistics based on genotypes, such as
+`pop_fst()` and `pop_het_obs()`. The help page of `gt_set_chromosome_types()`
+lists them all.
+
+```{r analyses}
+het <- indiv_het_obs(sex_gt)
+```
+
+To include a sex chromosome or mtDNA in these analyses, declare it as an
+autosome, e.g. `gt_set_chromosome_types(types = c(X = "autosome"))`.
+
+## Population genetics on each type of chromosome
+
+Statistics that only need allele counts can be computed on any type of
+chromosome, as long as the counts are right. These are Hudson's Fst
+(`pairwise_pop_fst()`), the population branch statistic (`nwise_pop_pbs()`),
+Tajima's D (`pop_tajimas_d()`) and the site frequency spectra (`pop_sfs()` and
+related functions), with their `windows_*()`, `jackknife_*()` and
+`bootstrap_*()` versions.
+
+By default they also use the autosomes and the PAR. Chromosomes with different
+effective population sizes are never pooled: to analyse X, Y or mtDNA, select
+their loci. With as many breeding females as males, there are three copies of
+X, and one of Y and of mtDNA, for every four of an autosome, so we expect more
+drift and a higher Fst:
+
+```{r fst}
+types <- c("autosome", "X", "Y", "MT")
+lapply(types, function(type) {
+  sex_gt %>%
+    group_by(population) %>%
+    select_loci_if(loci_chromosome_types(genotypes) == type) %>%
+    pairwise_pop_fst(method = "Hudson") %>%
+    mutate(type = type)
+}) %>%
+  bind_rows() %>%
+  tidyr::pivot_wider(names_from = type, values_from = value)
+```
+
+Only `method = "Hudson"` can be used on sex chromosomes and mtDNA, as the other
+two estimators need diploid genotypes.
+
+In the same way, the site frequency spectrum of X has 30 copies in each
+population (two for each of the 10 females, and one for each of the 10 males),
+rather than 40 on the autosomes:
+
+```{r sfs}
+x_gt <- sex_gt %>%
+  group_by(population) %>%
+  select_loci_if(loci_chromosome_types(genotypes) == "X")
+x_gt %>%
+  pop_sfs_preview() %>%
+  group_by(group) %>%
+  summarise(max_copies = max(n_proj))
+x_gt %>%
+  pop_tajimas_d() %>%
+  unlist()
+```
+
+Y and mtDNA do not recombine, so that all their loci share one genealogy.
+The estimates are right, but there are no independent blocks of loci to
+resample: `jackknife_*()` and `bootstrap_*()` functions warn that their errors
+are too small.
+
+### Scans along all the chromosomes
+
+`windows_pairwise_pop_fst()`, `windows_nwise_pop_pbs()` and
+`windows_pop_tajimas_d()` compute one value per window, so nothing is pooled
+across chromosomes. With `sex_chromosomes = TRUE`, they scan all the
+chromosomes at once. The loci of the PAR get windows of their own, on a
+chromosome named `PAR1`, so that they are not mixed with the rest of X:
+
+```{r windows}
+fst_windows <- sex_gt %>%
+  group_by(population) %>%
+  windows_pairwise_pop_fst(
+    type = "tidy", window_size = 20, step_size = 20, size_unit = "snp",
+    sex_chromosomes = TRUE
+  )
+fst_windows %>%
+  filter(stat_name == "fst_A.B") %>%
+  mutate(chromosome = factor(chromosome, c("1", "PAR1", "X", "Y", "MT"))) %>%
+  arrange(chromosome, start) %>%
+  mutate(window = row_number()) %>%
+  ggplot(aes(x = window, y = value, colour = chromosome)) +
+  geom_point() +
+  labs(x = "Window of 20 loci", y = "Fst (A, B)", colour = "Chromosome")
+```
+
+An outlier on X should be compared with the other windows on X, rather than
+with the autosomes, as Fst is higher on the whole chromosome.
+
+## Linkage disequilibrium
+
+`loci_ld_prune()` and `loci_ld_clump()`, also with the adjustment for ancestry
+(`pca`), code genotypes on X, Y and mtDNA according to sex. On X, males count
+as much as females who are homozygous for the same allele, and individuals of
+unknown sex are left out (as with PLINK's `--ld-xchr 2`). On Y, only males are
+used. Inside `select_loci_if()`, the column `sex` is found automatically:
+
+```{r ld_prune}
+pruned_gt <- sex_gt %>%
+  select_loci_if(
+    loci_ld_prune(genotypes, window_size = 50, step_size = 5, thr_r2 = 0.2)
+  )
+data.frame(
+  type = loci_chromosome_types(sex_gt),
+  kept = loci_names(sex_gt) %in% loci_names(pruned_gt)
+) %>%
+  group_by(type) %>%
+  summarise(n_loci = n(), n_kept = sum(kept))
+```
+
+Loci were simulated in blocks of five, and about one in five is kept on all the
+chromosomes.
+
+## Runs of homozygosity
+
+Runs of homozygosity (ROH) on X are meaningful in females, but the whole X of a
+male is homozygous. With `sex_chromosomes = TRUE`, `windows_indiv_roh()` looks
+for runs on X in females only, and on the PAR and the autosomes in everyone.
+Y and mtDNA are always left out; we remove them first, as `gt_roh_loci()` needs
+the table of the loci that were used.
+
+```{r roh, fig.height=5}
+diploid_gt <- sex_gt %>%
+  select_loci_if(!loci_chromosome_types(genotypes) %in% c("Y", "MT")) %>%
+  group_by(population)
+roh <- windows_indiv_roh(diploid_gt, sex_chromosomes = TRUE)
+autoplot(roh, type = "runs")
+```
+
+All the runs are in population C, whose parents we simulated as related. The
+functions that summarise the runs take into account who was searched. In
+`gt_roh_froh()`, the genome of males only includes the PAR of X, so
+that their inbreeding coefficient can be compared with that of females:
+
+```{r froh}
+gt_roh_froh(roh) %>%
+  left_join(as_tibble(sex_gt)[c("id", "sex")], by = "id") %>%
+  group_by(group, sex) %>%
+  summarise(froh = mean(froh), .groups = "drop")
+```
+
+`gt_roh_loci()` and `gt_roh_islands()` divide the number of runs at each
+locus by the individuals searched there, i.e. the 10 females of each
+population on X, and all 20 individuals elsewhere:
+
+```{r roh_loci}
+gt_roh_loci(roh, show_loci(diploid_gt)) %>%
+  mutate(type = rep(loci_chromosome_types(diploid_gt), 3)) %>%
+  filter(group == "C") %>%
+  group_by(type) %>%
+  summarise(n_indiv = unique(n_indiv), max_prop_roh = max(prop_roh))
+```
 
 ## Writing sex chromosomes
 
@@ -277,8 +595,9 @@ PLINK treats such genotypes as missing.
 ```{r write_vcf}
 vcf_file <- gt_as_vcf(sex_gt, file = tempfile(fileext = ".vcf"))
 vcf_lines <- readLines(vcf_file)
-# genotypes of the first locus on X (females diploid, males haploid)
-x_line <- strsplit(vcf_lines[grep("^X\t", vcf_lines)[1]], "\t")[[1]]
+# genotypes at a locus of X of the first population (females are diploid, and
+# males haploid)
+x_line <- strsplit(vcf_lines[grep("^X\t5000000\t", vcf_lines)], "\t")[[1]]
 x_line[10:29]
 ```
 
@@ -286,3 +605,9 @@ x_line[10:29]
 `chromosomes_as_int = TRUE`, PLINK's integer codes (23 to 26 for X, Y, XY and
 MT in humans, or the codes of the number of autosomes declared with
 `chr_set`).
+
+## References
+
+Graffelman J, Weir BS (2016) Testing for Hardy-Weinberg equilibrium at
+biallelic genetic markers on the X chromosome. *Heredity* 116: 558-568.
+doi:10.1038/hdy.2016.20
