@@ -18,7 +18,15 @@ be ignored (FALSE)}
 A \code{gt_admix} object with the combined data
 }
 \description{
-Combine method for gt_admix objects
+The runs of all the objects are put together and ordered by \code{k}.
+}
+\details{
+The elements with one value per run (\code{Q}, \code{P}, \code{G}, \code{log}, \code{cv},
+\code{loglik} and \code{converged}) are combined only if all the objects have them
+for each of their runs; otherwise they are dropped (e.g. the log of
+\code{\link[=gt_snmf]{gt_snmf()}}, which is a single log for all the runs). \code{ref_pops}, the
+reference populations of supervised runs, is kept only if it is the same
+in all the objects.
 }
 \examples{
 # run the example only if we have the package installed

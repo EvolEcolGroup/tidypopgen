@@ -9,6 +9,9 @@
   extended phased codes (blocks beyond bytes 0–4 were written as missing)
 * `gt_set_chromosome_types()`: fix custom `par` data frames to apply to `Z`
   chromosomes in ZW systems as well as `X`
+* `c()` on `gt_admix` objects: keep `converged`, `ref_pops` and `G`, and drop
+  elements without one value per run (e.g. the log of `gt_snmf()`) instead of
+  truncating them (#296)
 
 ## New features and changes
 

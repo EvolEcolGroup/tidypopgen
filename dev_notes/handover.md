@@ -18,6 +18,7 @@ listed in `README.md`.
 | `sex_chromosomes_phase3a` | PR #292 (`1.1.0.9034`): Phase 3a (sex-aware Hudson Fst, PBS, Tajima's D, SFS + windows/jackknife/bootstrap) | `sex_chromosomes_phase2b` | yes | no |
 | `sex_chromosomes_phase3b` | PR #293 (`1.1.0.9035`): Phase 3b (pseudohaploid aDNA sex determination in `indiv_sex_check()` / `gt_assign_sex()`) | `sex_chromosomes_phase3a` | yes | no |
 | `sex_chromosomes_phase3c` | PR #294 (`1.1.0.9036`): Phase 3c (sex-aware LD pruning/clumping + homogametic X/Z ROH) | `sex_chromosomes_phase3b` | yes | no |
+| `fix_combine_admix` | fix for #296 (`1.1.0.9037`): `c()` on `gt_admix` objects keeps `converged`, `G` and `ref_pops`; review asked of Dominik | `dev` | yes | no |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
