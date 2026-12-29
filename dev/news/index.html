@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9036</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9037</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -59,6 +59,8 @@
 <li>
 <code><a href="../reference/gt_chromosome_types.html">gt_set_chromosome_types()</a></code>: fix custom <code>par</code> data frames to apply to <code>Z</code> chromosomes in ZW systems as well as <code>X</code>
 </li>
+<li>
+<code><a href="https://rdrr.io/r/base/c.html" class="external-link">c()</a></code> on <code>gt_admix</code> objects: keep <code>converged</code>, <code>ref_pops</code> and <code>G</code>, and drop elements without one value per run (e.g. the log of <code><a href="../reference/gt_snmf.html">gt_snmf()</a></code>) instead of truncating them (<a href="https://github.com/EvolEcolGroup/tidypopgen/issues/296" class="external-link">#296</a>)</li>
 </ul></div>
 <div class="section level3">
 <h3 id="new-features-and-changes-development-version">New features and changes<a class="anchor" aria-label="anchor" href="#new-features-and-changes-development-version"></a></h3>

@@ -53,16 +53,16 @@ backing_files <- gt_save(example_gt_filtered,
   file_name = paste0(tempfile(), "_example_filtered")
 )
 #> 
-#> gen_tibble saved to /tmp/RtmpNNHNdu/file204e1caca89c_example_filtered.gt
-#> using FBM RDS: /tmp/RtmpNNHNdu/file204e476a9f34.rds
-#> with FBM backing file: /tmp/RtmpNNHNdu/file204e476a9f34.bk
+#> gen_tibble saved to /tmp/RtmpyhF41v/file1f4d24c3715f_example_filtered.gt
+#> using FBM RDS: /tmp/RtmpyhF41v/file1f4d35f7620f.rds
+#> with FBM backing file: /tmp/RtmpyhF41v/file1f4d35f7620f.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpNNHNdu/file204e1caca89c_example_filtered.gt')
+#> gt_load('/tmp/RtmpyhF41v/file1f4d24c3715f_example_filtered.gt')
 
 # backing_files[1] contains the name of the saved .gt file
 backing_files[1]
-#> [1] "/tmp/RtmpNNHNdu/file204e1caca89c_example_filtered.gt"
+#> [1] "/tmp/RtmpyhF41v/file1f4d24c3715f_example_filtered.gt"
 
 # To load the saved gen_tibble object, use the path to the saved .gt file
 reloaded_gt <- gt_load(backing_files[1])

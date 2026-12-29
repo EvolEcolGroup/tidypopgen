@@ -1,6 +1,6 @@
 # Combine method for gt_admix objects
 
-Combine method for gt_admix objects
+The runs of all the objects are put together and ordered by `k`.
 
 ## Usage
 
@@ -26,6 +26,16 @@ c(..., match_attributes = TRUE)
 
 A `gt_admix` object with the combined data
 
+## Details
+
+The elements with one value per run (`Q`, `P`, `G`, `log`, `cv`,
+`loglik` and `converged`) are combined only if all the objects have them
+for each of their runs; otherwise they are dropped (e.g. the log of
+[`gt_snmf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_snmf.md),
+which is a single log for all the runs). `ref_pops`, the reference
+populations of supervised runs, is kept only if it is the same in all
+the objects.
+
 ## Examples
 
 ``` r
@@ -48,6 +58,4 @@ if (requireNamespace("LEA", quietly = TRUE)) {
 #> n 1 2 2 1
 #> with slots:
 #> $Q for Q matrices
-#> $P for  matrices
-#> $log for logs from the algorithm
 ```

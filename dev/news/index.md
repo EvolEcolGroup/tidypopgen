@@ -14,6 +14,12 @@
 - [`gt_set_chromosome_types()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_chromosome_types.md):
   fix custom `par` data frames to apply to `Z` chromosomes in ZW systems
   as well as `X`
+- [`c()`](https://rdrr.io/r/base/c.html) on `gt_admix` objects: keep
+  `converged`, `ref_pops` and `G`, and drop elements without one value
+  per run (e.g. the log of
+  [`gt_snmf()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_snmf.md))
+  instead of truncating them
+  ([\#296](https://github.com/EvolEcolGroup/tidypopgen/issues/296))
 
 ### New features and changes
 
