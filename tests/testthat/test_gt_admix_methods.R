@@ -68,6 +68,10 @@ test_that("combine drops elements that do not have one value per run", {
   comb <- c(admix_snmf, admix_snmf)
   expect_equal(sapply(comb$G, ncol), c(2, 2, 3, 3))
   expect_false(any(c("P", "log", "loglik") %in% names(comb)))
+
+  # also when the log happens to have as many lines as there are runs
+  admix_snmf$log <- paste("line", 1:2)
+  expect_null(c(admix_snmf, admix_snmf)$log)
 })
 
 # skip if admixture is not installed

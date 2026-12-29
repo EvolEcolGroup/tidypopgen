@@ -89,6 +89,11 @@ c.gt_admix <- function(..., match_attributes = TRUE) {
   run_elements <- c("Q", "P", "G", "log", "cv", "loglik", "converged")
   for (element in run_elements) {
     values <- lapply(admix_list, function(x) x[[element]])
+    # logs of single runs are in a list; a character vector is one log for all
+    # the runs (as in gt_snmf()), whatever its number of lines
+    if (element == "log" && !all(sapply(values, is.list))) {
+      next
+    }
     if (all(lengths(values) == n_runs)) {
       combined_obj[[element]] <- do.call(c, values)[order_index]
     }
