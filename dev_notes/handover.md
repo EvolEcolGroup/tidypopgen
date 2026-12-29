@@ -1,7 +1,8 @@
 # tidypopgen: handover
 
-Updated 2026-12-21 (laptopX1gen14): `dev` is 1.1.0.9031; five stacked
-sex-chromosome PRs (#290–#294, `1.1.0.9032`–`1.1.0.9036`) are open for review.
+Updated 2026-12-29 (laptopX1gen14): `dev` is 1.1.0.9037, with the
+sex-chromosome PRs (#290–#294) and the fix of `c()` on `gt_admix` objects
+(#297) merged; the only open PR is #295 (sex chromosome article).
 1.1.0 is on CRAN (27 Nov, tag
 `v1.1.0`; `main` is the release, #249). Note:
 `package_split.md`, `test_times_2026-11.md` and `article_timings/` remain
@@ -13,17 +14,12 @@ listed in `README.md`.
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `sex_chromosomes_cleanup` | PR #290 (`1.1.0.9032`): cleanup fixes for `gt_as_plink()`, `gt_as_vcf()`, ZW PAR, docs | `dev` | yes | no |
-| `sex_chromosomes_phase2b` | PR #291 (`1.1.0.9033`): Phase 2b (Graffelman & Weir HWE, `qc_report_loci()`, `loci_pi()`, `indiv_missingness()`, sex-aware imputation) | `sex_chromosomes_cleanup` | yes | no |
-| `sex_chromosomes_phase3a` | PR #292 (`1.1.0.9034`): Phase 3a (sex-aware Hudson Fst, PBS, Tajima's D, SFS + windows/jackknife/bootstrap) | `sex_chromosomes_phase2b` | yes | no |
-| `sex_chromosomes_phase3b` | PR #293 (`1.1.0.9035`): Phase 3b (pseudohaploid aDNA sex determination in `indiv_sex_check()` / `gt_assign_sex()`) | `sex_chromosomes_phase3a` | yes | no |
-| `sex_chromosomes_phase3c` | PR #294 (`1.1.0.9036`): Phase 3c (sex-aware LD pruning/clumping + homogametic X/Z ROH) | `sex_chromosomes_phase3b` | yes | no |
-| `fix_combine_admix` | fix for #296 (`1.1.0.9037`): `c()` on `gt_admix` objects keeps `converged`, `G` and `ref_pops`; review asked of Dominik | `dev` | yes | no |
+| `claude/happy-goodall-guvtst` | PR #295: `vignettes/articles/sex_chromosomes.Rmd` expanded with the features of #291–#294, on a simulated XY dataset; only that file changes | `dev` | yes | no |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
 
-(Merged on 21 Dec: `sex_check_assign_fix` #278 (`ac7c07b9`; remote/local branch and `wt_sex_check_assign_fix` deleted). Merged on 15 Dec: `fix_admix_cv_plot` #289 (`36777bb7`; remote branch deleted). Merged on 14 Dec: `fix_macos_wasm` #287 (`ea914456`; remote branch deleted). Merged on 11 Dec: `admix_prune` #284 (`fbc4ecf1`; remote branch deleted). Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
+(Merged on 29 Dec: `fix_combine_admix` #297 (`796c23f2`; branch and worktree deleted). Merged on 21–23 Dec: `sex_chromosomes_cleanup` #290 (`1705378f`; remote branch deleted), `sex_chromosomes_phase2b` #291 (`c01a226b`), `sex_chromosomes_phase3a` #292 (`f7b71801`), `sex_chromosomes_phase3b` #293 (`1d0f7d5d`), `sex_chromosomes_phase3c` #294 (`e860487f`); the last four are still on origin. Merged on 21 Dec: `sex_check_assign_fix` #278 (`ac7c07b9`; remote/local branch and `wt_sex_check_assign_fix` deleted). Merged on 15 Dec: `fix_admix_cv_plot` #289 (`36777bb7`; remote branch deleted). Merged on 14 Dec: `fix_macos_wasm` #287 (`ea914456`; remote branch deleted). Merged on 11 Dec: `admix_prune` #284 (`fbc4ecf1`; remote branch deleted). Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
 `pca_pseudohaploid_diag` #272, `speed_pcadapt_tail` #273, `speed_by_locus` #274,
 `speed_autosome_filter` #275, `speed_windows_tajima` #276,
 `sex_chromosomes_phase2` #277.
@@ -34,9 +30,9 @@ results live on `manica01` under
 
 ## Next tasks
 
-### 1. **P1** [review] Review and merge stacked sex-chromosome PRs (#290–#294)
+### 1. **P2** [review] Review and merge PR #295 (sex chromosome article)
 
-- Merge in order: #290 (`sex_chromosomes_cleanup`, CI already 12/12 green) → #291 (`sex_chromosomes_phase2b`) → #292 (`sex_chromosomes_phase3a`) → #293 (`sex_chromosomes_phase3b`) → #294 (`sex_chromosomes_phase3c`), re-targeting each PR base to `dev` after the previous merges. Full details and `-O2` + `perf stat` benchmarks are in `dev_notes/sex_chromosomes_plan.md`.
+- Branch `claude/happy-goodall-guvtst`, 23 Dec; CI passed, no review yet. It changes only `vignettes/articles/sex_chromosomes.Rmd`, which is left out of the built package, so it needs no version bump. Done when merged and the article is on the `dev` site.
 
 ### 2. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
 
@@ -56,6 +52,14 @@ results live on `manica01` under
 
 ### 4. **P3** [cleanup] Branches and scratch files
 
+- **Remote branches of merged PRs, to delete (each is at the head of its PR):**
+  `sex_chromosomes_phase2b`, `_phase3a`, `_phase3b`, `_phase3c` (#291–#294),
+  `sex_chromosomes_phase2` (#277), `bench_thread_mgmt` (#270),
+  `fix_bootstrap_sfs_autosomes` (#271), `pca_pseudohaploid_diag` (#272),
+  `speed_pcadapt_tail` (#273), `speed_by_locus` (#274),
+  `speed_autosome_filter` (#275), `perf/vcf-reader-gensel` (#283). To check
+  first: `ccr-41a73d03-u76yrv` (10 Dec, no PR). On laptopX1gen14 the main
+  checkout is still on `sex_chromosomes_phase3c`: move it to `dev` first.
 - **Done (21 Dec on laptopX1gen14):** deleted `wt_sex_check_assign_fix` and
   local/remote `sex_check_assign_fix` after #278 merged.
 - **Done (7 Dec on manica01):** deleted `articles_2026-11-30`, `check`,

@@ -368,6 +368,21 @@ Implemented as five stacked PRs on `laptopX1gen14`, each verified with unit test
    - `windows_indiv_roh()` gains `sex_chromosomes = FALSE` (and supports pure X/Z subsets) for homogametic X/Z runs while dropping Y/W/MT; `gt_roh_froh()`, `gt_roh_loci()` and `gt_roh_islands()` adjust per-individual genome lengths and eligible individual counts on X/Z.
    - `-O2` autosomal 400 × 200k `perf stat` insn ratios: `0.9974x` (`prune`), `0.9991x` (`prune_pca`), `1.0005x` (`clump`), `1.0000x` (`roh`), all `same = TRUE`.
 
+**Merged into `dev`** on 21 Dec (#290, `1705378f`) and 23 Dec (#291 `c01a226b`,
+#292 `f7b71801`, #293 `1d0f7d5d`, #294 `e860487f`). Changes made after
+crazynorthwest's review of 22 Dec, which replace what is said above:
+
+- LD on X/Z codes hemizygous genotypes as 0/2, not 0/1: with 0/1, r^2 depended
+  on which allele was the reference (Y, W and MT stay 0/1).
+- A declared PAR is never pooled with the X/Z loci, nor replaces them; windows
+  have separate ones for the PAR, whose runs of homozygosity are searched in
+  everyone.
+- HWE on X/Z is `NA` without homogametic genotypes.
+- Pseudohaploid males with low coverage are no longer called homogametic.
+- The jackknife and bootstrap functions warn on Y, W and MT, whose loci do not
+  recombine.
+- Genotypes of other packages are handed over to their methods again.
+
 ## Open questions
 
-- None for Phases 1–3; all sex-chromosome integration PRs (#290–#294) are open for review and sequential merge into `dev`.
+- None for Phases 1–3. PR #295 (the expanded article) is open.

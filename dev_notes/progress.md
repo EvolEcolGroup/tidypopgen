@@ -4,6 +4,12 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-29 (laptopX1gen14): #297 merged; notes brought up to date with #290–#294
+
+- **Done (Andrea: "merge if ok", then update the notes):** Dominik approved #297 after running their example of #296 on the branch, and agreed with its two open points (`converged` dropped when only some objects have it, the log of `gt_snmf()` dropped); squash-merged as `796c23f2` (`1.1.0.9037`), all CI passed on `dev`; branch and worktree deleted. After the entry below, one commit followed CodeRabbit's comment: `log` is combined only when it is a list of logs.
+- **Also recorded (from GitHub, not done in this session):** #290 merged on 21 Dec and #291–#294 on 23 Dec, after fixes for crazynorthwest's review of 22 Dec (`sex_chromosomes_plan.md`); PR #295 (the expanded sex chromosome article) is open with CI passed.
+- **Notes changed:** `handover.md`, `summary.md`, `sex_chromosomes_plan.md`.
+
 ## 2026-12-29 (laptopX1gen14): `c()` on `gt_admix` objects keeps `converged` (#296)
 
 - **Done (Andrea: propose a fix for #296, then open a PR):** branch `fix_combine_admix` (`1.1.0.9037`). `c.gt_admix()` now combines `Q`, `P`, `G`, `log`, `cv`, `loglik` and `converged` in one loop, each only if every object has one value per run, and keeps `ref_pops` if identical. Before, `converged`, `G` and `ref_pops` were lost, and the elements of `gt_snmf()` without one value per run were corrupted (log cut to its first lines, `loglik` all `NA`, `P` a list of `NULL`s).
