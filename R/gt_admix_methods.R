@@ -1,5 +1,13 @@
 #' Combine method for gt_admix objects
 #'
+#' The runs of all the objects are put together and ordered by `k`.
+#'
+#' @details The elements with one value per run (`Q`, `P`, `G`, `log`, `cv`,
+#'   `loglik` and `converged`) are combined only if all the objects have them
+#'   for each of their runs; otherwise they are dropped (e.g. the log of
+#'   [gt_snmf()], which is a single log for all the runs). `ref_pops`, the
+#'   reference populations of supervised runs, is kept only if it is the same
+#'   in all the objects.
 #' @param ... A list of `gt_admix` objects
 #' @param match_attributes boolean, determining whether all attributes (id,
 #'  group and algorithm) of the `gt_admix` objects to be combined must be an
@@ -70,28 +78,26 @@ c.gt_admix <- function(..., match_attributes = TRUE) {
 
   combined_obj <- list()
 
-  # combine all the elements from each list
-  combined_obj$k <- unlist(lapply(admix_list, function(x) x$k))
-  combined_obj$Q <- do.call(c, lapply(admix_list, function(x) x$Q))
+  # number of runs in each object, and order of all the runs by k
+  n_runs <- lengths(lapply(admix_list, function(x) x$k))
+  all_k <- unlist(lapply(admix_list, function(x) x$k))
+  order_index <- order(all_k)
+  combined_obj$k <- all_k[order_index]
 
-  # if we have a P element in all of the objects, combine it
-  if (all(sapply(admix_list, function(x) !is.null(x$P)))) {
-    combined_obj$P <- do.call(c, lapply(admix_list, function(x) x$P))
+  # combine the elements with one value per run, and order them by k; an
+  # element is kept only if all the objects have it for each of their runs
+  run_elements <- c("Q", "P", "G", "log", "cv", "loglik", "converged")
+  for (element in run_elements) {
+    values <- lapply(admix_list, function(x) x[[element]])
+    if (all(lengths(values) == n_runs)) {
+      combined_obj[[element]] <- do.call(c, values)[order_index]
+    }
   }
 
-  # if we have a log element in all of the objects, combine it
-  if (all(sapply(admix_list, function(x) !is.null(x$log)))) {
-    combined_obj$log <- do.call(c, lapply(admix_list, function(x) x$log))
-  }
-
-  # if we have a cv element in all of the objects, combine it
-  if (all(sapply(admix_list, function(x) !is.null(x$cv)))) {
-    combined_obj$cv <- unlist(lapply(admix_list, function(x) x$cv))
-  }
-
-  # if we have a log_lik element in any of the objects, combine it
-  if (all(sapply(admix_list, function(x) !is.null(x$loglik)))) {
-    combined_obj$loglik <- unlist(lapply(admix_list, function(x) x$loglik))
+  # keep the reference populations of supervised runs if they all match
+  ref_pops <- lapply(admix_list, function(x) x[["ref_pops"]])
+  if (all(sapply(ref_pops, identical, ref_pops[[1]]))) {
+    combined_obj$ref_pops <- ref_pops[[1]]
   }
 
   # handle id depending on match_attributes
@@ -213,28 +219,6 @@ c.gt_admix <- function(..., match_attributes = TRUE) {
       }
     }
   }
-
-  # reorder combined object by k
-  # get the order of k
-  order_index <- order(combined_obj$k)
-
-  # reorder all list elements by the new order
-  combined_obj$Q <- combined_obj$Q[order_index]
-  if (!is.null(combined_obj$P)) {
-    combined_obj$P <- combined_obj$P[order_index]
-  }
-  if (!is.null(combined_obj$log)) {
-    combined_obj$log <- combined_obj$log[order_index]
-  }
-  if (!is.null(combined_obj$cv)) {
-    combined_obj$cv <- combined_obj$cv[order_index]
-  }
-  if (!is.null(combined_obj$loglik)) {
-    combined_obj$loglik <- combined_obj$loglik[order_index]
-  }
-
-  # reorder k vector to match
-  combined_obj$k <- combined_obj$k[order_index]
 
   # set the class of the object
   class(combined_obj) <- c("gt_admix", "list")
