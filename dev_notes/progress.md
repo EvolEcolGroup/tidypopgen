@@ -4,6 +4,13 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-29 (laptopX1gen14): `c()` on `gt_admix` objects keeps `converged` (#296)
+
+- **Done (Andrea: propose a fix for #296, then open a PR):** branch `fix_combine_admix` (`1.1.0.9037`). `c.gt_admix()` now combines `Q`, `P`, `G`, `log`, `cv`, `loglik` and `converged` in one loop, each only if every object has one value per run, and keeps `ref_pops` if identical. Before, `converged`, `G` and `ref_pops` were lost, and the elements of `gt_snmf()` without one value per run were corrupted (log cut to its first lines, `loglik` all `NA`, `P` a list of `NULL`s).
+- **Checks:** the new tests come before the ADMIXTURE skip of `test_gt_admix_methods.R`, and fail without the fix; the whole file passes (304) with `tidygenclust::gt_radmix()` standing in for `gt_admixture()` (ADMIXTURE and LEA are not installed here); 0 lints.
+- **Open:** the log of `gt_snmf()` is dropped on combining; keeping it needs one log per run in `gt_snmf()`.
+- **Notes changed:** `handover.md`.
+
 ## 2026-12-21 (laptopX1gen14): Sex chromosomes cleanup, Phase 2b and Phases 3a–3c (PRs #290–#294)
 
 - **Done (Andrea asked for a cleanup PR first, then Phase 2b with Graffelman & Weir HWE and `indiv_missingness(sex_chromosomes = FALSE)` default, then Phases 3a, 3b, 3c as separate PRs with no major slowdowns):**
