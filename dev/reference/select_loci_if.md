@@ -65,7 +65,7 @@ example_gt_subset <- example_gt %>%
 show_loci(example_gt_subset)
 #> # A tibble: 2 × 7
 #>   big_index name  chromosome position genetic_dist allele_ref allele_alt
-#>       <int> <chr> <fct>         <int>        <dbl> <chr>      <chr>     
+#>       <int> <chr> <fct>         <int>        <dbl> <fct>      <fct>     
 #> 1         5 rs5   chr2             23            0 C          G         
 #> 2         6 rs6   chr2            456            0 T          A         
 
@@ -75,7 +75,7 @@ example_gt_subset <- example_gt %>%
 show_loci(example_gt_subset)
 #> # A tibble: 5 × 7
 #>   big_index name  chromosome position genetic_dist allele_ref allele_alt
-#>       <int> <chr> <fct>         <int>        <dbl> <chr>      <chr>     
+#>       <int> <chr> <fct>         <int>        <dbl> <fct>      <fct>     
 #> 1         1 rs1   chr1              3            0 A          T         
 #> 2         2 rs2   chr1              5            0 T          C         
 #> 3         4 rs4   chr1            343            0 G          C         
@@ -90,7 +90,7 @@ grouped_gt_subset <- grouped_gt %>%
 show_loci(grouped_gt_subset)
 #> # A tibble: 5 × 7
 #>   big_index name  chromosome position genetic_dist allele_ref allele_alt
-#>       <int> <chr> <fct>         <int>        <dbl> <chr>      <chr>     
+#>       <int> <chr> <fct>         <int>        <dbl> <fct>      <fct>     
 #> 1         1 rs1   chr1              3            0 A          T         
 #> 2         2 rs2   chr1              5            0 T          C         
 #> 3         4 rs4   chr1            343            0 G          C         
@@ -105,6 +105,6 @@ grouped_gt_subset <- grouped_gt %>%
 show_loci(grouped_gt_subset)
 #> # A tibble: 1 × 7
 #>   big_index name  chromosome position genetic_dist allele_ref allele_alt
-#>       <int> <chr> <fct>         <int>        <dbl> <chr>      <chr>     
+#>       <int> <chr> <fct>         <int>        <dbl> <fct>      <fct>     
 #> 1         5 rs5   chr2             23            0 C          G         
 ```

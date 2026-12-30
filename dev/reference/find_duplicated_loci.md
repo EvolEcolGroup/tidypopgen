@@ -56,7 +56,7 @@ show_loci(example_gt) <- test_loci <- data.frame(
 show_loci(example_gt)
 #> # A tibble: 6 × 7
 #>   big_index name  chromosome position genetic_dist allele_ref allele_alt
-#>       <int> <chr> <fct>         <int>        <dbl> <chr>      <chr>     
+#>       <int> <chr> <fct>         <int>        <dbl> <fct>      <fct>     
 #> 1         1 rs1   chr1              3            0 A          T         
 #> 2         2 rs2   chr1              3            0 T          C         
 #> 3         3 rs3   chr1              5            0 C          NA        

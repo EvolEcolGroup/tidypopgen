@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9037</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9038</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -64,7 +64,11 @@
 </ul></div>
 <div class="section level3">
 <h3 id="new-features-and-changes-development-version">New features and changes<a class="anchor" aria-label="anchor" href="#new-features-and-changes-development-version"></a></h3>
-<ul><li>
+<ul><li>the alleles in <code><a href="../reference/show_loci.html">show_loci()</a></code> are now factors with shared levels (“A”, “C”, “G”, “T”, then any others), which use less memory and make <code><a href="../reference/gt_save.html">gt_save()</a></code> and <code><a href="../reference/gt_load.html">gt_load()</a></code> faster; code that treats them as strings (e.g. <code><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse()</a></code>) may need <code><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character()</a></code>
+</li>
+<li>
+<code><a href="../reference/gt_load.html">gt_load()</a></code> converts the alleles of older <em>.gt</em> files to factors; older versions of tidypopgen do not fully support files saved by this version</li>
+<li>
 <code><a href="../reference/loci_ld_prune.html">loci_ld_prune()</a></code> and <code><a href="../reference/loci_ld_clump.html">loci_ld_clump()</a></code> (unadjusted and <code>pca</code>-adjusted) now use sex-specific / haploid genotype coding on X, Z, Y, W and MT (0/2 for hemizygous calls on X/Z and 0/1 on Y, W and MT, with heterozygotes missing, excluding unknown sex on sex chromosomes and homogametic individuals on Y/W; <code><a href="../reference/select_loci_if.html">select_loci_if()</a></code> also forwards <code>sex</code> to inner locus functions)</li>
 <li>
 <code><a href="../reference/windows_indiv_roh.html">windows_indiv_roh()</a></code> gains <code>sex_chromosomes = FALSE</code> (and supports pure X/Z subsets) to detect runs of homozygosity on X/Z for homogametic individuals only (and on its pseudo-autosomal regions for everyone); <code><a href="../reference/gt_roh_froh.html">gt_roh_froh()</a></code>, <code><a href="../reference/gt_roh_loci.html">gt_roh_loci()</a></code>, <code><a href="../reference/gt_roh_islands.html">gt_roh_islands()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/autoplot.html" class="external-link">autoplot()</a></code> (types <code>coverage</code> and <code>froh</code>) adjust per-individual genome lengths and eligible individual counts on X/Z</li>

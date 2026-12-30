@@ -63,7 +63,7 @@ data %>%
   show_loci()
 #> # A tibble: 5 × 7
 #>   big_index name       chromosome position genetic_dist allele_ref allele_alt
-#>       <int> <chr>      <fct>         <int>        <dbl> <chr>      <chr>     
+#>       <int> <chr>      <fct>         <int>        <dbl> <fct>      <fct>     
 #> 1         1 rs4477212  1             82154            0 A          NA        
 #> 2         2 rs3094315  1            752566            0 A          G         
 #> 3         3 rs3131972  1            752721            0 G          A         

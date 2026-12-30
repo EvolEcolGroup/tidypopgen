@@ -9,7 +9,7 @@ here the format"><meta property="og:image" content="https://evolecolgroup.github
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9037</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9038</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -247,7 +247,9 @@ directly from the files.</p></dd>
 <dd><p>a data.frame or tibble, with compulsory columns 'name',
 'chromosome', and 'position','genetic_dist', 'allele_ref' and 'allele_alt'.
 This is only used if <code>x</code> is a genotype matrix. Otherwise this information
-is extracted directly from the files.</p></dd>
+is extracted directly from the files. The alleles can be character vectors
+or factors; in the <code>gen_tibble</code>, they are stored as factors (see
+<code><a href="show_loci.html">show_loci()</a></code>).</p></dd>
 
 
 <dt id="arg-ploidy">ploidy<a class="anchor" aria-label="anchor" href="#arg-ploidy"></a></dt>

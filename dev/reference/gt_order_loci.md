@@ -70,7 +70,7 @@ example_gt <- load_example_gt("gen_tbl") %>% select_loci(c(1, 5, 2, 6, 4, 3))
 show_loci(example_gt)
 #> # A tibble: 6 × 7
 #>   big_index name  chromosome position genetic_dist allele_ref allele_alt
-#>       <int> <chr> <fct>         <int>        <dbl> <chr>      <chr>     
+#>       <int> <chr> <fct>         <int>        <dbl> <fct>      <fct>     
 #> 1         1 rs1   chr1              3            0 A          T         
 #> 2         5 rs5   chr2             23            0 C          G         
 #> 3         2 rs2   chr1              5            0 T          C         
@@ -82,17 +82,17 @@ show_loci(example_gt)
 example_gt_ordered <- gt_order_loci(example_gt, ignore_genetic_dist = TRUE)
 #> 
 #> gen_backing files updated, now
-#> using FBM RDS: /tmp/Rtmp4VS4EA/file1f577f9c0454_v2.rds
-#> with FBM backing file: /tmp/Rtmp4VS4EA/file1f577f9c0454_v2.bk
+#> using FBM RDS: /tmp/RtmpO6E9BL/file20094b7d7649_v2.rds
+#> with FBM backing file: /tmp/RtmpO6E9BL/file20094b7d7649_v2.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/Rtmp4VS4EA/file1f577f9c0454_v2.gt')
+#> gt_load('/tmp/RtmpO6E9BL/file20094b7d7649_v2.gt')
 
 # Loci are now in the correct order
 show_loci(example_gt_ordered)
 #> # A tibble: 6 × 7
 #>   big_index name  chromosome position genetic_dist allele_ref allele_alt
-#>       <int> <chr> <fct>         <int>        <dbl> <chr>      <chr>     
+#>       <int> <chr> <fct>         <int>        <dbl> <fct>      <fct>     
 #> 1         1 rs1   chr1              3            0 A          T         
 #> 2         2 rs2   chr1              5            0 T          C         
 #> 3         3 rs3   chr1             65            0 C          NA        

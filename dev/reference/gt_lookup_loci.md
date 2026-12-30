@@ -154,7 +154,7 @@ anole_gt <- gen_tibble(vcf_path,
 head(show_loci(anole_gt))
 #> # A tibble: 6 × 7
 #>   big_index  name chromosome position genetic_dist allele_ref allele_alt
-#>       <int> <int>      <int>    <int>        <dbl> <chr>      <chr>     
+#>       <int> <int>      <int>    <int>        <dbl> <fct>      <fct>     
 #> 1         1     1          1        2            0 G          A         
 #> 2         2     2          1       13            0 A          G         
 #> 3         3     3          1       16            0 T          C         
@@ -167,7 +167,7 @@ missing <- loci_missingness(anole_gt)
 gt_lookup_loci(anole_gt, which(missing > 0.6))
 #> # A tibble: 81 × 7
 #>    big_index name         chromosome position genetic_dist allele_ref allele_alt
-#>        <int> <chr>        <chr>         <int>        <dbl> <chr>      <chr>     
+#>        <int> <chr>        <chr>         <int>        <dbl> <fct>      <fct>     
 #>  1        25 locus_2327_… locus_2327       59            0 A          C         
 #>  2        71 locus_6428_… locus_6428       40            0 C          T         
 #>  3        73 locus_6428_… locus_6428       42            0 T          G         
@@ -187,7 +187,7 @@ hits <- show_loci(anole_gt) %>%
 gt_lookup_loci(anole_gt, hits)
 #> # A tibble: 81 × 8
 #>    big_index name         chromosome position genetic_dist allele_ref allele_alt
-#>        <int> <chr>        <chr>         <int>        <dbl> <chr>      <chr>     
+#>        <int> <chr>        <chr>         <int>        <dbl> <fct>      <fct>     
 #>  1        25 locus_2327_… locus_2327       59            0 A          C         
 #>  2        71 locus_6428_… locus_6428       40            0 C          T         
 #>  3        73 locus_6428_… locus_6428       42            0 T          G         
@@ -210,7 +210,7 @@ anole_gt <- gt_restore_loci(anole_gt)
 head(show_loci(anole_gt))
 #> # A tibble: 6 × 7
 #>   big_index name         chromosome position genetic_dist allele_ref allele_alt
-#>       <int> <chr>        <fct>         <int>        <dbl> <chr>      <chr>     
+#>       <int> <chr>        <fct>         <int>        <dbl> <fct>      <fct>     
 #> 1         1 locus_137_2  locus_137         2            0 G          A         
 #> 2         2 locus_137_13 locus_137        13            0 A          G         
 #> 3         3 locus_137_16 locus_137        16            0 T          C         

@@ -23,6 +23,19 @@
 
 ### New features and changes
 
+- the alleles in
+  [`show_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/show_loci.md)
+  are now factors with shared levels (“A”, “C”, “G”, “T”, then any
+  others), which use less memory and make
+  [`gt_save()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_save.md)
+  and
+  [`gt_load()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_load.md)
+  faster; code that treats them as strings
+  (e.g. [`ifelse()`](https://rdrr.io/r/base/ifelse.html)) may need
+  [`as.character()`](https://rdrr.io/r/base/character.html)
+- [`gt_load()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/gt_load.md)
+  converts the alleles of older *.gt* files to factors; older versions
+  of tidypopgen do not fully support files saved by this version
 - [`loci_ld_prune()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_prune.md)
   and
   [`loci_ld_clump()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/loci_ld_clump.md)

@@ -66,7 +66,7 @@ pca <- gt_pca(lobsters)
 augment_loci(pca, data = lobsters)
 #> # A tibble: 79 × 17
 #>    big_index name    chromosome position genetic_dist allele_ref allele_alt
-#>        <int> <chr>   <fct>         <int>        <dbl> <chr>      <chr>     
+#>        <int> <chr>   <fct>         <int>        <dbl> <fct>      <fct>     
 #>  1         1 rs3441  1                 1            1 G          A         
 #>  2         2 rs4173  2                 2            2 C          T         
 #>  3         3 rs6157  3                 3            3 G          C         

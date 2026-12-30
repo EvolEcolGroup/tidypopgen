@@ -19,7 +19,7 @@ combine files with different samples, use gt_merge_vcfs()."><meta property="og:i
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9037</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9038</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -214,18 +214,18 @@ the chromosome and the position, as in <code><a href="gen_tibble.html">gen_tibbl
 <span class="r-in"><span>  names_as_int <span class="op">=</span> <span class="cn">FALSE</span>,</span></span>
 <span class="r-in"><span>  backingfile <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"concat_"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the loci of /tmp/Rtmp4VS4EA/file1f57494cf7cd.vcf</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the loci of /tmp/Rtmp4VS4EA/file1f5740fea76c.vcf</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the loci of /tmp/RtmpO6E9BL/file20095166fbf0.vcf</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the loci of /tmp/RtmpO6E9BL/file200924cdfce1.vcf</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> concatenating 2 VCF files with 7 samples: 6 loci (biallelic SNPs)</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /tmp/Rtmp4VS4EA/file1f57494cf7cd.vcf</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /tmp/Rtmp4VS4EA/file1f5740fea76c.vcf</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /tmp/RtmpO6E9BL/file20095166fbf0.vcf</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> reading the genotypes of /tmp/RtmpO6E9BL/file200924cdfce1.vcf</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> gen_tibble saved to /tmp/Rtmp4VS4EA/concat_1f574d203dbe.gt</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> using FBM RDS: /tmp/Rtmp4VS4EA/concat_1f574d203dbe.rds</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> with FBM backing file: /tmp/Rtmp4VS4EA/concat_1f574d203dbe.bk</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> gen_tibble saved to /tmp/RtmpO6E9BL/concat_20094b675048.gt</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> using FBM RDS: /tmp/RtmpO6E9BL/concat_20094b675048.rds</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> with FBM backing file: /tmp/RtmpO6E9BL/concat_20094b675048.bk</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> make sure that you do NOT delete those files!</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> to reload the gen_tibble in another session, use:</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> gt_load('/tmp/Rtmp4VS4EA/concat_1f574d203dbe.gt')</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> gt_load('/tmp/RtmpO6E9BL/concat_20094b675048.gt')</span>
 <span class="r-in"><span><span class="va">concat_gt</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A gen_tibble: 6 loci</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble:     7 × 2</span></span>
@@ -241,7 +241,7 @@ the chromosome and the position, as in <code><a href="gen_tibble.html">gen_tibbl
 <span class="r-in"><span><span class="fu"><a href="show_loci.html">show_loci</a></span><span class="op">(</span><span class="va">concat_gt</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 6 × 7</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   big_index name  chromosome position genetic_dist allele_ref allele_alt</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>     </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span>         1 rs1   chr1              3            0 A          T         </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span>         2 rs2   chr1              5            0 T          C         </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span>         3 rs3   chr1             65            0 C          <span style="color: #BB0000;">NA</span>        </span>

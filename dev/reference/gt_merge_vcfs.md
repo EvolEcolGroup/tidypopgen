@@ -285,12 +285,12 @@ merged_gt <- gt_merge_vcfs(c(vcf_a, vcf_b),
 #> reading the genotypes of /home/runner/work/_temp/Library/tidypopgen/extdata/pop_a.vcf
 #> reading the genotypes of /home/runner/work/_temp/Library/tidypopgen/extdata/pop_b.vcf
 #> 
-#> gen_tibble saved to /tmp/Rtmp4VS4EA/merged_1f5777a3d5f3.gt
-#> using FBM RDS: /tmp/Rtmp4VS4EA/merged_1f5777a3d5f3.rds
-#> with FBM backing file: /tmp/Rtmp4VS4EA/merged_1f5777a3d5f3.bk
+#> gen_tibble saved to /tmp/RtmpO6E9BL/merged_200973dba3c0.gt
+#> using FBM RDS: /tmp/RtmpO6E9BL/merged_200973dba3c0.rds
+#> with FBM backing file: /tmp/RtmpO6E9BL/merged_200973dba3c0.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/Rtmp4VS4EA/merged_1f5777a3d5f3.gt')
+#> gt_load('/tmp/RtmpO6E9BL/merged_200973dba3c0.gt')
 merged_gt
 #> # A gen_tibble: 8 loci
 #> # A tibble:     8 × 2
@@ -307,7 +307,7 @@ merged_gt
 show_loci(merged_gt)
 #> # A tibble: 8 × 7
 #>   big_index name       chromosome position genetic_dist allele_ref allele_alt
-#>       <int> <chr>      <fct>         <int>        <dbl> <chr>      <chr>     
+#>       <int> <chr>      <fct>         <int>        <dbl> <fct>      <fct>     
 #> 1         1 rs3094315  1            752566            0 A          G         
 #> 2         2 rs3131972  1            752721            0 G          A         
 #> 3         3 rs12124819 1            776546            0 A          G         

@@ -86,7 +86,7 @@ example_gt_subset <- example_gt %>%
 show_loci(example_gt_subset)
 #> # A tibble: 3 × 7
 #>   big_index name  chromosome position genetic_dist allele_ref allele_alt
-#>       <int> <chr> <fct>         <int>        <dbl> <chr>      <chr>     
+#>       <int> <chr> <fct>         <int>        <dbl> <fct>      <fct>     
 #> 1         1 rs1   chr1              3            0 A          T         
 #> 2         2 rs2   chr1              5            0 T          C         
 #> 3         3 rs3   chr1             65            0 C          NA        
@@ -96,7 +96,7 @@ example_gt_subset <- example_gt %>% select_loci(all_of(c(4, 2, 1)))
 show_loci(example_gt_subset)
 #> # A tibble: 3 × 7
 #>   big_index name  chromosome position genetic_dist allele_ref allele_alt
-#>       <int> <chr> <fct>         <int>        <dbl> <chr>      <chr>     
+#>       <int> <chr> <fct>         <int>        <dbl> <fct>      <fct>     
 #> 1         4 rs4   chr1            343            0 G          C         
 #> 2         2 rs2   chr1              5            0 T          C         
 #> 3         1 rs1   chr1              3            0 A          T         

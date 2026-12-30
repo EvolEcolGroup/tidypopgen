@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidypopgen</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9037</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.1.0.9038</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -131,10 +131,12 @@ the locus name (a <code>character</code>, which must be unique),
 <code>integer</code>, if known, otherwise set to <code>NA</code>),
 <code>genetic_dist</code> for the genetic distance on the chromosome
 (<code>numeric</code>, if known, else set to 0), <code>allele_ref</code>
-for the the reference allele (a <code>character</code>), and
-<code>allele_alt</code> for the alternate allele (a
-<code>character</code>, which can be <code>0</code> for monomorphic
-loci, following the same convention as plink). Additional individual
+for the the reference allele, and <code>allele_alt</code> for the
+alternate allele (which is missing, <code>NA</code>, for monomorphic
+loci whose alternate allele is <code>0</code> in plink files). The two
+allele columns are factors with the same levels (A, C, G and T, followed
+by any other allele in the data), which take half the memory of
+character vectors (see <code><a href="../reference/show_loci.html">?show_loci</a></code>). Additional individual
 metadata can be stored as columns in the main <code>gen_tbl</code>,
 whilst additional loci information (such as the position in
 centimorgans) can be added as columns in the <code>loci</code> attribute
@@ -197,12 +199,12 @@ loci:</p>
 <span>  backingfile <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpVlJvkH/file2b115357b90a.gt</span></span>
-<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpVlJvkH/file2b115357b90a.rds</span></span>
-<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpVlJvkH/file2b115357b90a.bk</span></span>
+<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpuL3rjT/file2bc940581af.gt</span></span>
+<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpuL3rjT/file2bc940581af.rds</span></span>
+<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpuL3rjT/file2bc940581af.bk</span></span>
 <span><span class="co">#&gt; make sure that you do NOT delete those files!</span></span>
 <span><span class="co">#&gt; to reload the gen_tibble in another session, use:</span></span>
-<span><span class="co">#&gt; gt_load('/tmp/RtmpVlJvkH/file2b115357b90a.gt')</span></span></code></pre></div>
+<span><span class="co">#&gt; gt_load('/tmp/RtmpuL3rjT/file2bc940581af.gt')</span></span></code></pre></div>
 <p>We are provided information on where the three files underlying the
 genotype information are stored. As we don’t want to keep the files, we
 used the tmp directory; normally you will want to use your working
@@ -243,7 +245,7 @@ say:</p>
 <code class="sourceCode R"><span><span class="va">example_gt</span> <span class="op"><a href="../reference/pipe.html">%&gt;%</a></span> <span class="fu"><a href="../reference/show_loci.html">show_loci</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 6 × 7</span></span></span>
 <span><span class="co">#&gt;   big_index name  chromosome position genetic_dist allele_ref allele_alt</span></span>
-<span><span class="co">#&gt;       <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     </span></span>
+<span><span class="co">#&gt;       <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>     </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>         1 rs1   1                 3            0 A          T         </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>         2 rs2   1                 5            0 T          C         </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>         3 rs3   1                65            0 C          <span style="color: #BB0000;">NA</span>        </span></span>
@@ -387,7 +389,7 @@ heterozygosity</p>
 <span>  <span class="fu"><a href="../reference/show_loci.html">show_loci</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 3 × 7</span></span></span>
 <span><span class="co">#&gt;   big_index name  chromosome position genetic_dist allele_ref allele_alt</span></span>
-<span><span class="co">#&gt;       <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     </span></span>
+<span><span class="co">#&gt;       <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>     </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>         2 rs2   1                 5            0 T          C         </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>         6 x2    2               456            0 T          A         </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>         1 rs1   1                 3            0 A          T</span></span></code></pre></div>
@@ -420,7 +422,7 @@ frequency (MAF) larger than 0.2, and use it to select:</p>
 <span>  <span class="fu"><a href="../reference/show_loci.html">show_loci</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 4 × 7</span></span></span>
 <span><span class="co">#&gt;   big_index name  chromosome position genetic_dist allele_ref allele_alt</span></span>
-<span><span class="co">#&gt;       <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     </span></span>
+<span><span class="co">#&gt;       <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>     </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>         1 rs1   1                 3            0 A          T         </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>         2 rs2   1                 5            0 T          C         </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>         4 rs4   1               343            0 G          C         </span></span>
@@ -457,7 +459,7 @@ chromosome:</p>
 <span>  <span class="fu"><a href="../reference/show_loci.html">show_loci</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 1 × 7</span></span></span>
 <span><span class="co">#&gt;   big_index name  chromosome position genetic_dist allele_ref allele_alt</span></span>
-<span><span class="co">#&gt;       <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     </span></span>
+<span><span class="co">#&gt;       <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>     </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>         5 x1    2                23            0 C          G</span></span></code></pre></div>
 <p>Incidentally, <code><a href="../reference/loci_alt_freq.html">loci_maf()</a></code> is one of several functions
 that compute quantities by locus; they can be identified as they start
@@ -612,7 +614,7 @@ only the loci that are polymorphic in every population:</p>
 <span>  <span class="fu"><a href="../reference/show_loci.html">show_loci</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 4 × 7</span></span></span>
 <span><span class="co">#&gt;   big_index name  chromosome position genetic_dist allele_ref allele_alt</span></span>
-<span><span class="co">#&gt;       <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     </span></span>
+<span><span class="co">#&gt;       <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>     </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>         1 rs1   1                 3            0 A          T         </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>         2 rs2   1                 5            0 T          C         </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>         4 rs4   1               343            0 G          C         </span></span>
@@ -669,12 +671,12 @@ read a PLINK bed file, we can simply use:</p>
 <code class="sourceCode R"><span><span class="va">bed_path_pop_a</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata/pop_a.bed"</span>, package <span class="op">=</span> <span class="st">"tidypopgen"</span><span class="op">)</span></span>
 <span><span class="va">pop_a_gt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gen_tibble.html">gen_tibble</a></span><span class="op">(</span><span class="va">bed_path_pop_a</span>, backingfile <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"pop_a_"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpVlJvkH/pop_a_2b11213e2a2e.gt</span></span>
-<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpVlJvkH/pop_a_2b11213e2a2e.rds</span></span>
-<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpVlJvkH/pop_a_2b11213e2a2e.bk</span></span>
+<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpuL3rjT/pop_a_2bc91945c6.gt</span></span>
+<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpuL3rjT/pop_a_2bc91945c6.rds</span></span>
+<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpuL3rjT/pop_a_2bc91945c6.bk</span></span>
 <span><span class="co">#&gt; make sure that you do NOT delete those files!</span></span>
 <span><span class="co">#&gt; to reload the gen_tibble in another session, use:</span></span>
-<span><span class="co">#&gt; gt_load('/tmp/RtmpVlJvkH/pop_a_2b11213e2a2e.gt')</span></span></code></pre></div>
+<span><span class="co">#&gt; gt_load('/tmp/RtmpuL3rjT/pop_a_2bc91945c6.gt')</span></span></code></pre></div>
 <p>For this vignette, we don’t want to keep files, so we are using again
 a temporary path for the backing files, but in normal instances, we can
 simply omit the <code>backingfile</code> parameter, and the
@@ -690,7 +692,7 @@ and return the name of that file on completion. For example, to export
 to a PLINK .bed file, we simply use:</p>
 <div class="sourceCode" id="cb35"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/gt_as_plink.html">gt_as_plink</a></span><span class="op">(</span><span class="va">example_gt</span>, file <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"new_bed_"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] "/tmp/RtmpVlJvkH/new_bed_2b112bfd1a96.bed"</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] "/tmp/RtmpuL3rjT/new_bed_2bc97e546b5c.bed"</span></span></code></pre></div>
 <p>This will also write a .bim and .fam file and save them together with
 the .bed file. Note that, from the main tibble, only <code>id</code>,
 <code>population</code> and <code>sex</code> will be preserved in the
@@ -723,21 +725,21 @@ the bed file is stored):</p>
 <code class="sourceCode R"><span><span class="va">bed_path_pop_a</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata/pop_a.bed"</span>, package <span class="op">=</span> <span class="st">"tidypopgen"</span><span class="op">)</span></span>
 <span><span class="va">pop_a_gt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gen_tibble.html">gen_tibble</a></span><span class="op">(</span><span class="va">bed_path_pop_a</span>, backingfile <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"pop_a_"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpVlJvkH/pop_a_2b114e63e8d0.gt</span></span>
-<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpVlJvkH/pop_a_2b114e63e8d0.rds</span></span>
-<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpVlJvkH/pop_a_2b114e63e8d0.bk</span></span>
+<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpuL3rjT/pop_a_2bc94bdf6334.gt</span></span>
+<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpuL3rjT/pop_a_2bc94bdf6334.rds</span></span>
+<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpuL3rjT/pop_a_2bc94bdf6334.bk</span></span>
 <span><span class="co">#&gt; make sure that you do NOT delete those files!</span></span>
 <span><span class="co">#&gt; to reload the gen_tibble in another session, use:</span></span>
-<span><span class="co">#&gt; gt_load('/tmp/RtmpVlJvkH/pop_a_2b114e63e8d0.gt')</span></span>
+<span><span class="co">#&gt; gt_load('/tmp/RtmpuL3rjT/pop_a_2bc94bdf6334.gt')</span></span>
 <span><span class="va">bed_path_pop_b</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata/pop_b.bed"</span>, package <span class="op">=</span> <span class="st">"tidypopgen"</span><span class="op">)</span></span>
 <span><span class="va">pop_b_gt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gen_tibble.html">gen_tibble</a></span><span class="op">(</span><span class="va">bed_path_pop_b</span>, backingfile <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"pop_b_"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpVlJvkH/pop_b_2b113972e3ac.gt</span></span>
-<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpVlJvkH/pop_b_2b113972e3ac.rds</span></span>
-<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpVlJvkH/pop_b_2b113972e3ac.bk</span></span>
+<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpuL3rjT/pop_b_2bc976ecc0a2.gt</span></span>
+<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpuL3rjT/pop_b_2bc976ecc0a2.rds</span></span>
+<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpuL3rjT/pop_b_2bc976ecc0a2.bk</span></span>
 <span><span class="co">#&gt; make sure that you do NOT delete those files!</span></span>
 <span><span class="co">#&gt; to reload the gen_tibble in another session, use:</span></span>
-<span><span class="co">#&gt; gt_load('/tmp/RtmpVlJvkH/pop_b_2b113972e3ac.gt')</span></span></code></pre></div>
+<span><span class="co">#&gt; gt_load('/tmp/RtmpuL3rjT/pop_b_2bc976ecc0a2.gt')</span></span></code></pre></div>
 <p>And inspect them:</p>
 <div class="sourceCode" id="cb37"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">pop_a_gt</span></span>
@@ -808,12 +810,12 @@ retrieve the file at a later date!!!</p>
 <span><span class="co">#&gt; ( 5 were flipped to match the reference set)</span></span>
 <span><span class="co">#&gt; ( 2 are ambiguous, of which 2 were removed)</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpVlJvkH/gt_merged.gt</span></span>
-<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpVlJvkH/gt_merged.rds</span></span>
-<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpVlJvkH/gt_merged.bk</span></span>
+<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpuL3rjT/gt_merged.gt</span></span>
+<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpuL3rjT/gt_merged.rds</span></span>
+<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpuL3rjT/gt_merged.bk</span></span>
 <span><span class="co">#&gt; make sure that you do NOT delete those files!</span></span>
 <span><span class="co">#&gt; to reload the gen_tibble in another session, use:</span></span>
-<span><span class="co">#&gt; gt_load('/tmp/RtmpVlJvkH/gt_merged.gt')</span></span></code></pre></div>
+<span><span class="co">#&gt; gt_load('/tmp/RtmpuL3rjT/gt_merged.gt')</span></span></code></pre></div>
 <p>Let’s check the resulting <code>gen_tibble</code>:</p>
 <div class="sourceCode" id="cb41"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">merged_gt</span></span>
@@ -836,7 +838,7 @@ alleles):</p>
 <code class="sourceCode R"><span><span class="va">merged_gt</span> <span class="op"><a href="../reference/pipe.html">%&gt;%</a></span> <span class="fu"><a href="../reference/show_loci.html">show_loci</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 12 × 7</span></span></span>
 <span><span class="co">#&gt;    big_index name       chromosome  position genetic_dist allele_ref allele_alt</span></span>
-<span><span class="co">#&gt;        <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>          <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     </span></span>
+<span><span class="co">#&gt;        <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>          <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>     </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span>         1 rs3094315  1             <span style="text-decoration: underline;">752</span>566            0 A          G         </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span>         2 rs3131972  1             <span style="text-decoration: underline;">752</span>721            0 G          A         </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span>         3 rs12124819 1             <span style="text-decoration: underline;">776</span>546            0 A          G         </span></span>
@@ -878,12 +880,12 @@ when it is required.</p>
 <code class="sourceCode R"><span><span class="va">bed_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"example-missing.bed"</span>, package <span class="op">=</span> <span class="st">"bigsnpr"</span><span class="op">)</span></span>
 <span><span class="va">missing_gt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gen_tibble.html">gen_tibble</a></span><span class="op">(</span><span class="va">bed_file</span>, backingfile <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"missing_"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpVlJvkH/missing_2b117323dcc3.gt</span></span>
-<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpVlJvkH/missing_2b117323dcc3.rds</span></span>
-<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpVlJvkH/missing_2b117323dcc3.bk</span></span>
+<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpuL3rjT/missing_2bc95e66627f.gt</span></span>
+<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpuL3rjT/missing_2bc95e66627f.rds</span></span>
+<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpuL3rjT/missing_2bc95e66627f.bk</span></span>
 <span><span class="co">#&gt; make sure that you do NOT delete those files!</span></span>
 <span><span class="co">#&gt; to reload the gen_tibble in another session, use:</span></span>
-<span><span class="co">#&gt; gt_load('/tmp/RtmpVlJvkH/missing_2b117323dcc3.gt')</span></span>
+<span><span class="co">#&gt; gt_load('/tmp/RtmpuL3rjT/missing_2bc95e66627f.gt')</span></span>
 <span><span class="va">missing_gt</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A gen_tibble: 500 loci</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble:     200 × 3</span></span></span>
@@ -1022,22 +1024,20 @@ multiple gen_tibble objects to the same backingfile set</div>
 <div class="sourceCode" id="cb54"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">gt_file_name</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gt_save.html">gt_save</a></span><span class="op">(</span><span class="va">example_gt</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpVlJvkH/file2b115357b90a.gt</span></span>
-<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpVlJvkH/file2b115357b90a.rds</span></span>
-<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpVlJvkH/file2b115357b90a.bk</span></span>
+<span><span class="co">#&gt; gen_tibble saved to /tmp/RtmpuL3rjT/file2bc940581af.gt</span></span>
+<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpuL3rjT/file2bc940581af.rds</span></span>
+<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpuL3rjT/file2bc940581af.bk</span></span>
 <span><span class="co">#&gt; make sure that you do NOT delete those files!</span></span>
 <span><span class="co">#&gt; to reload the gen_tibble in another session, use:</span></span>
-<span><span class="co">#&gt; gt_load('/tmp/RtmpVlJvkH/file2b115357b90a.gt')</span></span>
+<span><span class="co">#&gt; gt_load('/tmp/RtmpuL3rjT/file2bc940581af.gt')</span></span>
 <span><span class="va">gt_file_name</span></span>
-<span><span class="co">#&gt; [1] "/tmp/RtmpVlJvkH/file2b115357b90a.gt" </span></span>
-<span><span class="co">#&gt; [2] "/tmp/RtmpVlJvkH/file2b115357b90a.rds"</span></span>
-<span><span class="co">#&gt; [3] "/tmp/RtmpVlJvkH/file2b115357b90a.bk"</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] "/tmp/RtmpuL3rjT/file2bc940581af.gt"  "/tmp/RtmpuL3rjT/file2bc940581af.rds"</span></span>
+<span><span class="co">#&gt; [3] "/tmp/RtmpuL3rjT/file2bc940581af.bk"</span></span></code></pre></div>
 <p>And if we ever need to retrieve the location of the <code>.bk</code>
 and <code>.rds</code> files for a gen_tibble, we can use:</p>
 <div class="sourceCode" id="cb55"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/gt_get_file_names.html">gt_get_file_names</a></span><span class="op">(</span><span class="va">example_gt</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] "/tmp/RtmpVlJvkH/file2b115357b90a.rds"</span></span>
-<span><span class="co">#&gt; [2] "/tmp/RtmpVlJvkH/file2b115357b90a.bk"</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] "/tmp/RtmpuL3rjT/file2bc940581af.rds" "/tmp/RtmpuL3rjT/file2bc940581af.bk"</span></span></code></pre></div>
 <p>In a later session, we could reload the data with:</p>
 <div class="sourceCode" id="cb56"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">new_example_gt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gt_load.html">gt_load</a></span><span class="op">(</span><span class="va">gt_file_name</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">)</span></span>
@@ -1091,11 +1091,11 @@ object:</p>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; gen_backing files updated, now</span></span>
-<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpVlJvkH/file2b117e266026.rds</span></span>
-<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpVlJvkH/file2b117e266026.bk</span></span>
+<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpuL3rjT/file2bc94b7dbd87.rds</span></span>
+<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpuL3rjT/file2bc94b7dbd87.bk</span></span>
 <span><span class="co">#&gt; make sure that you do NOT delete those files!</span></span>
 <span><span class="co">#&gt; to reload the gen_tibble in another session, use:</span></span>
-<span><span class="co">#&gt; gt_load('/tmp/RtmpVlJvkH/file2b117e266026.gt')</span></span></code></pre></div>
+<span><span class="co">#&gt; gt_load('/tmp/RtmpuL3rjT/file2bc94b7dbd87.gt')</span></span></code></pre></div>
 <p>And now we can impute without any problems:</p>
 <div class="sourceCode" id="cb60"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/gt_impute_simple.html">gt_impute_simple</a></span><span class="op">(</span><span class="va">new_example_gt</span><span class="op">)</span></span>
@@ -1161,11 +1161,11 @@ the new paths are stored in the <code>gen_tibble</code> object:</p>
 <code class="sourceCode R"><span><span class="va">reorder_test_gt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gt_order_loci.html">gt_order_loci</a></span><span class="op">(</span><span class="va">test_gt</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; gen_backing files updated, now</span></span>
-<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpVlJvkH/file2b113a70f449_v2.rds</span></span>
-<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpVlJvkH/file2b113a70f449_v2.bk</span></span>
+<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpuL3rjT/file2bc931bf666e_v2.rds</span></span>
+<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpuL3rjT/file2bc931bf666e_v2.bk</span></span>
 <span><span class="co">#&gt; make sure that you do NOT delete those files!</span></span>
 <span><span class="co">#&gt; to reload the gen_tibble in another session, use:</span></span>
-<span><span class="co">#&gt; gt_load('/tmp/RtmpVlJvkH/file2b113a70f449_v2.gt')</span></span></code></pre></div>
+<span><span class="co">#&gt; gt_load('/tmp/RtmpuL3rjT/file2bc931bf666e_v2.gt')</span></span></code></pre></div>
 <p>And we can check that the loci are now ordered:</p>
 <div class="sourceCode" id="cb65"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/is_loci_table_ordered.html">is_loci_table_ordered</a></span><span class="op">(</span><span class="va">reorder_test_gt</span><span class="op">)</span></span>
@@ -1180,11 +1180,11 @@ chromosome and position, we can set the parameter
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; gen_backing files updated, now</span></span>
-<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpVlJvkH/file2b113a70f449_v3.rds</span></span>
-<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpVlJvkH/file2b113a70f449_v3.bk</span></span>
+<span><span class="co">#&gt; using FBM RDS: /tmp/RtmpuL3rjT/file2bc931bf666e_v3.rds</span></span>
+<span><span class="co">#&gt; with FBM backing file: /tmp/RtmpuL3rjT/file2bc931bf666e_v3.bk</span></span>
 <span><span class="co">#&gt; make sure that you do NOT delete those files!</span></span>
 <span><span class="co">#&gt; to reload the gen_tibble in another session, use:</span></span>
-<span><span class="co">#&gt; gt_load('/tmp/RtmpVlJvkH/file2b113a70f449_v3.gt')</span></span></code></pre></div>
+<span><span class="co">#&gt; gt_load('/tmp/RtmpuL3rjT/file2bc931bf666e_v3.gt')</span></span></code></pre></div>
 <p>And, again, we can check that the loci are ordered with respect to
 genetic distance:</p>
 <div class="sourceCode" id="cb67"><pre class="downlit sourceCode r">

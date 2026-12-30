@@ -208,7 +208,10 @@ gen_tibble(
   a data.frame or tibble, with compulsory columns 'name', 'chromosome',
   and 'position','genetic_dist', 'allele_ref' and 'allele_alt'. This is
   only used if `x` is a genotype matrix. Otherwise this information is
-  extracted directly from the files.
+  extracted directly from the files. The alleles can be character
+  vectors or factors; in the `gen_tibble`, they are stored as factors
+  (see
+  [`show_loci()`](https://evolecolgroup.github.io/tidypopgen/dev/reference/show_loci.md)).
 
 - ploidy:
 
