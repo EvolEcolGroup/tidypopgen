@@ -37,7 +37,11 @@ test_that("fit_gt_pca_and_predict", {
     "loci used in object"
   )
   missing_gt_edited <- missing_gt
-  show_loci(missing_gt_edited)$allele_ref[3] <- "blah"
+  # (the alleles are factors: a new allele is assigned to a character copy)
+  edited_loci <- show_loci(missing_gt_edited)
+  edited_loci$allele_ref <- as.character(edited_loci$allele_ref)
+  edited_loci$allele_ref[3] <- "blah"
+  show_loci(missing_gt_edited) <- edited_loci
   expect_error(
     predict(missing_pca, new_data = missing_gt_edited),
     "ref and alt alleles differ"

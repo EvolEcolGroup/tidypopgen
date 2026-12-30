@@ -1,6 +1,6 @@
 # tidypopgen: summary
 
-Updated 2026-12-30 (laptopX1gen14: `dev` is 1.1.0.9037; PR #295 open). One
+Updated 2026-12-30 (laptopX1gen14: `dev` is 1.1.0.9037; PRs #295 and #298 open). One
 section: the package's issue in dramanica/claude_jobs, with the single list
 of its tasks. Its first paragraph, status and next steps are copied into the
 issue (`scripts/sync_issue.py`).
@@ -9,7 +9,7 @@ issue (`scripts/sync_issue.py`).
 
 Population genetics with `gen_tibble`s: faster input (VCF reading and merging), analyses with missing genotypes without imputation (PCA, DAPC, pcadapt, LD clumping and pruning, including ancestry-adjusted LD and pseudohaploids), fast kinship and inbreeding within groups, sex chromosomes and mtDNA, and a review of the C++ code.
 
-**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9037, with all CI passing, after merging the sex-chromosome PRs #290–#294 (21–23 Dec) and #297 (29 Dec: `c()` on `gt_admix` objects keeps `converged`, issue #296). The only open PR is #295, which expands the sex chromosome article. Handover: `dev_notes/handover.md`.
+**Status.** 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`); `dev` is 1.1.0.9037, with all CI passing, after merging the sex-chromosome PRs #290–#294 (21–23 Dec) and #297 (29 Dec: `c()` on `gt_admix` objects keeps `converged`, issue #296). Two PRs are open: #295 (sex chromosome article) and #298 (alleles of the loci table as factors, for less memory and faster `gt_load()`/`gt_save()`). Handover: `dev_notes/handover.md`.
 
 Sex chromosomes and mtDNA (21–23 Dec, PRs #290–#294, `sex_chromosomes_plan.md`):
 Hardy-Weinberg tests, quality control, missingness, imputation, allele-count
@@ -160,9 +160,9 @@ leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
 - [ ] **P2** [review] Review and merge PR #295 (`claude/happy-goodall-guvtst`, the expanded sex chromosome article; CI passed): done when the article is on the `dev` site.
+- [ ] **P2** [review] Review and merge PR #298 (`ccr-41a73d03-u76yrv`, alleles as factors, kept in the *.gt* file): the next release is then a new minor version (1.2.0).
 - [ ] **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD for `speed_windows_tajima` and `sex_chromosomes_phase2` (already verified at `-O2` + `perf stat` on `laptopX1gen14`).
-- [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 3): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
-- [ ] **P3** [decide] Open a PR for the branch `ccr-41a73d03-u76yrv` (alleles of the loci table as factors, 10 Dec, not reviewed), or drop it?
+- [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 4): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
 - [ ] **P3** [cleanup] Delete `manica01` `overnight_dec6/` (2.2 GB) after the optional P-core runs; check old scratch/branches on `laptopX1` (`codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, `threads/`).
 
 **Done**

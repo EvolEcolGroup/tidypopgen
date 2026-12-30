@@ -106,7 +106,9 @@
 #' @param loci a data.frame or tibble, with compulsory columns 'name',
 #'   'chromosome', and 'position','genetic_dist', 'allele_ref' and 'allele_alt'.
 #'   This is only used if `x` is a genotype matrix. Otherwise this information
-#'   is extracted directly from the files.
+#'   is extracted directly from the files. The alleles can be character vectors
+#'   or factors; in the `gen_tibble`, they are stored as factors (see
+#'   [show_loci()]).
 #' @param chunk_size the number of loci or individuals (depending on the format)
 #'   processed at a time (currently used if `x` is a vcf with parser "vcfR")
 #' @param ... if `x` is the name of a vcf file, additional arguments passed to
@@ -637,6 +639,9 @@ new_vctrs_bigsnp <- function(fbm_obj, fbm_file, loci, indiv_id, ploidy = 2,
     max_ploidy <- -2
   }
 
+  # alleles are factors with canonical levels (see R/loci_alleles.R); loci
+  # tables from validate_loci() already have them, and are not copied
+  loci <- loci_alleles_as_factors(loci)
   # add the big_index column
   loci <- loci %>% dplyr::mutate(big_index = dplyr::row_number(), .before = 1)
 
@@ -996,11 +1001,25 @@ check_allele_alphabet <- function(
   missing_alleles <- union(missing_alleles, "0")
   allowed_alleles <- as.character(c(valid_alleles, missing_alleles, NA))
   # all_in_cpp(x, table) is all(x %in% table), in a single pass that does not
-  # allocate vectors as long as the loci table
-  if (
-    !all_in_cpp(as.character(x$allele_ref), allowed_alleles) ||
-      !all_in_cpp(as.character(x$allele_alt), allowed_alleles)
-  ) {
+  # allocate vectors as long as the loci table; for factor alleles, only the
+  # levels in use are checked
+  all_allowed <- function(alleles) {
+    if (is.factor(alleles)) {
+      all(.alleles_used(alleles) %in% allowed_alleles)
+    } else {
+      all_in_cpp(as.character(alleles), allowed_alleles)
+    }
+  }
+  if (!all_allowed(x$allele_ref) || !all_allowed(x$allele_alt)) {
+    found <- function(alleles) {
+      if (is.factor(alleles)) {
+        values <- .alleles_used(alleles)
+        if (anyNA(alleles)) values <- c(values, NA)
+        values
+      } else {
+        unique(alleles)
+      }
+    }
     stop(
       "valid alleles are ",
       paste(c(valid_alleles, missing_alleles), collapse = " "),
@@ -1009,8 +1028,8 @@ check_allele_alphabet <- function(
         # the same as unique(c(allele_ref, allele_alt)), without
         # concatenating the two columns
         unique(c(
-          unique(x$allele_ref),
-          unique(x$allele_alt)
+          found(x$allele_ref),
+          found(x$allele_alt)
         )),
         collapse = " "
       ),
@@ -1025,6 +1044,11 @@ harmonise_missing_values <- function(loci_info, missing_alleles = c("0", ".")) {
   # 0 is always considered as a missing value
   if (!"0" %in% missing_alleles) {
     missing_alleles <- c(missing_alleles, "0")
+  }
+  # factor alleles (see R/loci_alleles.R): the missing alleles are dropped
+  # from the levels, recoding both columns at once
+  if (is.factor(loci_info$allele_ref) || is.factor(loci_info$allele_alt)) {
+    return(loci_alleles_as_factors(loci_info, missing = missing_alleles))
   }
   for (allele_col in c("allele_ref", "allele_alt")) {
     # which_in_cpp(x, table) is which(x %in% table), in a single pass that

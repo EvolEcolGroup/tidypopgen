@@ -4,6 +4,13 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-30 (laptopX1gen14): PR #298 opened (alleles of the loci table as factors)
+
+- **Done (Andrea: check that it is not implemented yet, then open a PR):** `dev` had no factor alleles; merged `dev` (1.1.0.9037) into `ccr-41a73d03-u76yrv` (conflicts only in `DESCRIPTION`, `NEWS.md` and this file; now 1.1.0.9038), shortened its NEWS items, and opened #298.
+- **Checks:** full suite on the merged code (`-O2` install, 4 GB cap): 7,180 expectations pass, 0 fail, 11 errors for lack of ADMIXTURE; the test of the readers needed vcfR, fixed (`5605ac88`). Tests that need vcfR, admixtools or LEA were skipped here (CI runs them). `tidygenf` reads the alleles through `toupper()`, fine with factors (code read, not run).
+- **Decision (Andrea):** factors stay in the *.gt* file, with a new minor version at the next release (older versions' `rbind()` drops loci with a missing allele from such files).
+- **Notes changed:** `alleles_as_factors.md`, `handover.md`, `summary.md`.
+
 ## 2026-12-30 (laptopX1gen14): merged branches and worktrees deleted
 
 - **Done (Andrea agreed to each step):** after checking that each was contained in its merged PR, deleted 12 branches on GitHub, 14 local ones and the worktrees `wt_admix_prune`, `wt_fix284` and `wt_perf_vcf_gensel`; the main checkout moved from `sex_chromosomes_phase3c` to `dev`.
@@ -110,6 +117,25 @@ files, SFS, CRAN checks) is described in the topic documents listed in
   functions (`gt_pca` or score/`Q` matrix), `min_shared = 2`, pooled MAF tie-breaker.
 - **Notes changed:** `ld_pca.md` (new), `code_review_2026-12_admix_prune.md`
   (new), `README.md`, `handover.md`, `summary.md`.
+
+## 2026-12-10 (cloud session): alleles of the loci table as factors
+
+- **Done:** `allele_ref` and `allele_alt` are factors with shared, canonical
+  levels (A, C, G, T, then others in C-locale order) by default; validated
+  loci tables and `gt_load()` (old *.gt* files) give them, and the internal
+  code also accepts character alleles (the request was to explore it as the
+  default, upgrading old objects on load).
+- **Where:** branch `ccr-41a73d03-u76yrv` (from `dev` at `cc72855`), version
+  1.1.0.9028, no PR yet.
+- **Result:** on a synthetic 10M-locus bed with integer names (-O2, A B B A A
+  B, 4-core cloud container): `gt_load()` 3.9x and `gt_save()` 2.3x faster,
+  loci table 25% smaller, `gen_tibble()` 1.46x and `rbind()` 1.5x faster
+  (both save a *.gt*), identical outputs. Full suite: 0 failures.
+- **Decisions:** for the maintainers: keep factors in the *.gt* file (older versions'
+  `rbind()` then drops loci with a missing allele) or save characters; a new
+  minor version if kept. Shared canonical levels, the helpers (Claude).
+- **Notes changed:** `alleles_as_factors.md` (new), `README.md`,
+  `gt_save_speed.md`, `speed_review_2026-11.md`.
 
 ## 2026-12-07 (manica01): `gt_pseudohaploid()` tests all the loci
 

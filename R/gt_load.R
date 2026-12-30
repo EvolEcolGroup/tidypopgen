@@ -56,6 +56,16 @@ gt_load <- function(file = NULL, reattach_to = NULL) {
   x <- readRDS(file)
   # update if we have old objects
   x <- update_old_bigsnp(x)
+  # gen_tibbles saved before the alleles were factors (or with factors whose
+  # levels are not canonical) get factor alleles (see R/loci_alleles.R); this
+  # only changes the object in memory (the .gt file is updated by the next
+  # gt_save())
+  loci <- attr(x$genotypes, "loci")
+  new_loci <- loci_alleles_as_factors(loci)
+  if (!identical(new_loci, loci)) {
+    attr(x$genotypes, "loci") <- new_loci
+  }
+  rm(loci, new_loci)
   # objects saved before "fbm_ploidy_single" existed get it (see
   # .gt_set_fbm_ploidy())
   if (is.null(attr(x$genotypes, "fbm_ploidy_single"))) {

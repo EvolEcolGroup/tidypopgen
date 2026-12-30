@@ -208,7 +208,7 @@ test_that("missing vcf alleles are missing with custom missing_alleles", {
       parser = this_parser, backingfile = tempfile(), quiet = TRUE,
       missing_alleles = "N"
     )
-    expect_equal(show_loci(n_gt)$allele_alt, c("T", NA, "A"))
+    expect_equal(as.character(show_loci(n_gt)$allele_alt), c("T", NA, "A"))
     expect_identical(show_loci(n_gt), show_loci(default_gt))
     expect_identical(show_genotypes(n_gt), show_genotypes(default_gt))
   }

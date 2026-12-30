@@ -364,8 +364,14 @@ test_that("rbind of loci with unobserved alleles gives a complete object", {
     merged_loci <- show_loci(merged)
     expected_loci <- expected[[as.character(flip_strand)]]
     expect_equal(merged_loci$name, expected_loci$name)
-    expect_equal(merged_loci$allele_ref, expected_loci$allele_ref)
-    expect_equal(merged_loci$allele_alt, expected_loci$allele_alt)
+    expect_equal(
+      as.character(merged_loci$allele_ref),
+      expected_loci$allele_ref
+    )
+    expect_equal(
+      as.character(merged_loci$allele_alt),
+      expected_loci$allele_alt
+    )
     # the genotypes are recoded exactly for the loci flagged as to_swap in the
     # report (the two datasets have the same loci, in the same order)
     kept <- unobs_kept_loci %in% expected_loci$name
@@ -411,8 +417,8 @@ test_that("a flipped locus missing allele_ref in both datasets is swapped", {
     flip_strand = TRUE, quiet = TRUE,
     backingfile = tempfile("test_unobserved_allele_")
   )
-  expect_equal(show_loci(merged)$allele_ref, c("G", "A"))
-  expect_equal(show_loci(merged)$allele_alt, c(NA, "G"))
+  expect_equal(as.character(show_loci(merged)$allele_ref), c("G", "A"))
+  expect_equal(as.character(show_loci(merged)$allele_alt), c(NA, "G"))
   merged_geno <- show_genotypes(merged)
   dimnames(merged_geno) <- NULL
   # s1 is recoded (2 - g) in both datasets, s2 in neither

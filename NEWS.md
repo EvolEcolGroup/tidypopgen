@@ -15,6 +15,12 @@
 
 ## New features and changes
 
+* the alleles in `show_loci()` are now factors with shared levels ("A", "C",
+  "G", "T", then any others), which use less memory and make `gt_save()` and
+  `gt_load()` faster; code that treats them as strings (e.g. `ifelse()`) may
+  need `as.character()`
+* `gt_load()` converts the alleles of older *.gt* files to factors; older
+  versions of tidypopgen do not fully support files saved by this version
 * `loci_ld_prune()` and `loci_ld_clump()` (unadjusted and `pca`-adjusted) now
   use sex-specific / haploid genotype coding on X, Z, Y, W and MT (0/2 for
   hemizygous calls on X/Z and 0/1 on Y, W and MT, with heterozygotes missing,

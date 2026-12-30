@@ -709,8 +709,14 @@ test_that("rbind keeps the phase of two phased gen_tibbles", {
   merged <- rbind(x_a, x_b, quiet = TRUE, backingfile = tempfile())
   expect_true(is_phased(merged))
   expect_identical(unname(show_haplotypes(merged)), unname(rb_expected))
-  expect_identical(show_loci(merged)$allele_ref, rb_loci$allele_ref)
-  expect_identical(show_loci(merged)$allele_alt, rb_loci$allele_alt)
+  expect_identical(
+    as.character(show_loci(merged)$allele_ref),
+    rb_loci$allele_ref
+  )
+  expect_identical(
+    as.character(show_loci(merged)$allele_alt),
+    rb_loci$allele_alt
+  )
   # only the loci in common are kept
   x_b_sub <- x_b %>% select_loci(c(1:10, 15))
   merged_sub <- rbind(x_a, x_b_sub, quiet = TRUE, backingfile = tempfile())

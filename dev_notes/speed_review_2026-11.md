@@ -212,7 +212,8 @@ at 40M loci):
 With integer names (`gen_tibble(<vcf>, names_as_int = TRUE)`), the table
 costs 36–40 bytes per locus (about 1.5 GB at 40M). A 1M-loci `gen_tibble`
 takes 117 MB with character names and 49 MB with integer names. Storing the
-alleles as factors would save another 8 bytes per locus (not done).
+alleles as factors would save another 8 bytes per locus (done in December
+2026, see `alleles_as_factors.md`).
 
 **dplyr verbs on individuals** (`filter()`, `arrange()`, `mutate()`,
 `group_by()`, `select()`, `slice()`, `left_join()`, `[`, `$<-`) take
@@ -456,7 +457,8 @@ After the merge of `speed_extra` (`af93029d`), the full test suite passes (4246 
    could point users of large datasets to `type = "matrix"`, `as_matrix = TRUE`
    and `augment_loci()`.
 7. **Integer names and factor alleles by default for large data.** Integer
-   names save about 65 bytes per locus; factor alleles would save 8 more.
+   names save about 65 bytes per locus; factor alleles would save 8 more
+   (factor alleles: done in December 2026, see `alleles_as_factors.md`).
 8. **Nei87/WC84 per-group precomputation** in `pairwise_pop_fst()` was
    implemented and gave identical results, but only gained 2–3%, so it was
    not committed.
