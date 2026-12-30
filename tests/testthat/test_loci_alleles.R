@@ -110,18 +110,25 @@ test_that("new gen_tibbles have factor alleles", {
     system.file("extdata/pop_a.vcf", package = "tidypopgen"),
     backingfile = tempfile(), quiet = TRUE
   )
-  vcfr_gt <- gen_tibble(
-    system.file("extdata/pop_a.vcf", package = "tidypopgen"),
-    backingfile = tempfile(), quiet = TRUE, parser = "vcfR"
-  )
-  for (gt in list(bed_gt, vcf_gt, vcfr_gt)) {
+  reader_gts <- list(bed_gt, vcf_gt)
+  if (requireNamespace("vcfR", quietly = TRUE)) {
+    vcfr_gt <- gen_tibble(
+      system.file("extdata/pop_a.vcf", package = "tidypopgen"),
+      backingfile = tempfile(), quiet = TRUE, parser = "vcfR"
+    )
+    reader_gts <- c(reader_gts, list(vcfr_gt))
+  }
+  for (gt in reader_gts) {
     loci <- show_loci(gt)
     expect_true(.is_allele_factor(loci$allele_ref))
     expect_identical(levels(loci$allele_ref), c("A", "C", "G", "T"))
     expect_identical(levels(loci$allele_alt), c("A", "C", "G", "T"))
   }
   expect_identical(show_loci(vcf_gt)$allele_ref, show_loci(bed_gt)$allele_ref)
-  expect_identical(show_loci(vcfr_gt)$allele_alt, show_loci(vcf_gt)$allele_alt)
+  # (the parser "vcfR" gives the same alleles as the default one)
+  for (gt in reader_gts[-1]) {
+    expect_identical(show_loci(gt)$allele_alt, show_loci(vcf_gt)$allele_alt)
+  }
 })
 
 test_that("other alleles and missing alleles", {
