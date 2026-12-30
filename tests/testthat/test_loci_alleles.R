@@ -82,6 +82,63 @@ test_that(".alleles_as_factors() gives canonical, shared levels", {
   expect_identical(as.integer(res$ref), c(5L, 5L))
 })
 
+test_that("alleles are coded correctly when there are many of them", {
+  # (more distinct alleles than the initial size of the hash table)
+  indels <- sprintf("A%s", strrep("C", 1:200))
+  ref <- c(indels, "T", NA, rev(indels))
+  alt <- c(rev(indels), NA, "G", indels)
+  res <- .alleles_as_factors(ref, alt)
+  lvls <- c("A", "C", "G", "T", sort(indels, method = "radix"))
+  expect_allele_factor(res$ref, ref, levels = lvls)
+  expect_allele_factor(res$alt, alt, levels = lvls)
+  # alleles of other types are refused
+  expect_error(.alleles_as_factors(1:2, c("A", "C")), "character vector or a")
+  bad_loci <- test_loci
+  bad_loci$allele_ref <- seq_len(nrow(bad_loci))
+  expect_error(validate_loci(bad_loci), "allele_ref must be a character or")
+  bad_loci <- test_loci
+  bad_loci$allele_alt <- seq_len(nrow(bad_loci))
+  expect_error(validate_loci(bad_loci), "allele_alt must be a character or")
+})
+
+test_that("A, C, G and T can be given as missing alleles", {
+  # they stay among the levels, but the alleles become NA
+  res <- .alleles_as_factors(c("T", "A"), c("C", "T"), missing = "T")
+  expect_allele_factor(res$ref, c(NA, "A"))
+  expect_allele_factor(res$alt, c("C", NA))
+  # also from factors that are already canonical
+  res <- .alleles_as_factors(c("T", "A"), c("C", "T"))
+  res <- .alleles_as_factors(res$ref, res$alt, missing = "T")
+  expect_allele_factor(res$ref, c(NA, "A"))
+  expect_allele_factor(res$alt, c("C", NA))
+  test_gt <- gen_tibble(
+    x = test_genotypes, loci = test_loci, indiv_meta = test_indiv_meta,
+    missing_alleles = "T", quiet = TRUE
+  )
+  expected <- test_loci$allele_ref
+  expected[expected == "T"] <- NA
+  expect_allele_factor(show_loci(test_gt)$allele_ref, expected)
+})
+
+test_that("ped files are correct when factors have very many levels", {
+  # the number of pairs of levels is above the largest integer
+  lvls <- c("A", "C", "G", "T", sprintf("X%05d", 1:50000))
+  loci <- test_loci[1:2, ]
+  loci$allele_ref <- factor(c("A", "C"), levels = lvls)
+  loci$allele_alt <- factor(c("X49999", "X50000"), levels = lvls)
+  test_gt <- gen_tibble(
+    x = matrix(c(0L, 1L, 1L, 2L), nrow = 2), loci = loci,
+    indiv_meta = data.frame(id = c("a", "b"), population = "p"),
+    valid_alleles = c("A", "C", "X49999", "X50000"), quiet = TRUE
+  )
+  ped_file <- tempfile(fileext = ".ped")
+  gt_as_plink(test_gt, file = ped_file, type = "ped")
+  expect_identical(
+    sub(".* -9 ", "", readLines(ped_file)),
+    c("A A C X50000", "A X49999 X50000 X50000")
+  )
+})
+
 test_that("new gen_tibbles have factor alleles", {
   test_gt <- gen_tibble(
     x = test_genotypes, loci = test_loci, indiv_meta = test_indiv_meta,

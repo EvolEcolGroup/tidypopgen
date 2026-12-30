@@ -60,10 +60,13 @@
 }
 
 # an allele factor with levels `new_levels`, from the codes into the levels of
-# `raw` (see .allele_raw_codes()); alleles that are not in `new_levels` (e.g.
-# missing alleles, such as "0") become NA
-.allele_remap <- function(raw, new_levels) {
-  remap_allele_codes_cpp(raw$codes, match(raw$levels, new_levels),
+# `raw` (see .allele_raw_codes()); alleles that are not in `new_levels`, and
+# those in `missing` (which can be one of A, C, G and T, that are always
+# levels), become NA
+.allele_remap <- function(raw, new_levels, missing = NULL) {
+  lut <- match(raw$levels, new_levels)
+  lut[raw$levels %in% missing] <- NA_integer_
+  remap_allele_codes_cpp(raw$codes, lut,
     levels = new_levels, in_place = isTRUE(raw$fresh)
   )
 }
@@ -91,8 +94,8 @@
   values <- values[!is.na(values) & !values %in% missing]
   new_levels <- .allele_levels(values)
   list(
-    ref = .allele_remap(raw_ref, new_levels),
-    alt = .allele_remap(raw_alt, new_levels)
+    ref = .allele_remap(raw_ref, new_levels, missing = missing),
+    alt = .allele_remap(raw_alt, new_levels, missing = missing)
   )
 }
 
