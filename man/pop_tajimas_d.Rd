@@ -79,6 +79,14 @@ missing data, all loci have the same sample size and the statistic is
 identical to the classic Tajima's D. Loci with no genotyped individuals
 are ignored. Tajima's D is \code{NA} when there are no segregating sites, or
 when the mean sample size is smaller than 2.
+
+When the dataset includes both autosomes and sex chromosomes / MT, only
+autosomal (and PAR) loci are used so different effective-population-size
+classes are not pooled. To compute Tajima's D on a single non-autosomal
+class (X, Z, Y, W or MT), subset to that class first (e.g.
+\code{select_loci_if(loci_chromosome_types(genotypes) == "X")}): allele counts
+and sample sizes then use sex-specific / haploid ploidy (see
+\code{\link[=gt_chromosome_types]{gt_chromosome_types()}}).
 }
 \examples{
 \dontshow{if (all(rlang::is_installed(c("RhpcBLASctl", "data.table")))) withAutoprint(\{ # examplesIf}

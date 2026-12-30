@@ -12,7 +12,8 @@
 #' @param type type of object to return. One of "tidy" or "matrix".
 #'   Default is "tidy".
 #' @param fst_method the method to use for calculating Fst, one of 'Hudson',
-#'   'Nei87', and 'WC84'. See [pairwise_pop_fst()] for details.
+#'   'Nei87', and 'WC84'. See [pairwise_pop_fst()] for details (including
+#'   sex-chromosome and MT support with `'Hudson'`).
 #' @param return_fst A logical value indicating whether to return the Fst values
 #'   along with the PBS values. Default is `FALSE`.
 #' @return Either a [matrix_int_names] with locus ID as row names (use
@@ -59,9 +60,6 @@ nwise_pop_pbs.gen_tbl <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x, loci_cols = c("big_index", "name"))
   rlang::check_dots_empty()
   # Check if the input is a grouped gen_tibble
   if (!inherits(.x, "gen_tbl") || !inherits(.x, "grouped_df")) {
@@ -81,7 +79,8 @@ nwise_pop_pbs.gen_tbl <- function(
     stop("At least 3 populations are required to compute PBS.")
   }
 
-  # Compute pairwise Fst values
+  # Compute pairwise Fst values (handles autosomal filtering and sex-aware
+  # Hudson ploidy once)
   fst_values <- pairwise_pop_fst(.x,
     method = fst_method,
     by_locus = TRUE,

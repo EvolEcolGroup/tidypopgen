@@ -156,34 +156,55 @@
 #' @keywords internal
 #' @noRd
 .jackknife_fst_blocks <- function(.x, method, block_id,
-                                  n_cores = tidypopgen_cores()) {
+                                  n_cores = tidypopgen_cores(),
+                                  plan = NULL) {
   # the same checks as in pairwise_pop_fst()
   if (!inherits(.x, "grouped_df")) {
     stop(".x should be a grouped df")
   }
   .check_fst_ploidy(.x, method)
+  .check_fst_sex_method(plan, method)
   # get the populations, and all pairs of populations
   groups <- .group_info(.x)
   pairwise_combn <- utils::combn(groups$n, 2)
   n_blocks <- max(block_id)
   # sum the numerators and denominators of each pair in each block, with
   # memory n_blocks x n_pairs (rather than n_loci x n_pairs)
-  block_sums <- windows_pairwise_pop_fst_cpp(
-    .gt_get_fbm(.x),
-    rowInd = .gt_fbm_rows(.x),
-    colInd = .gt_fbm_cols(.x),
-    groupIds = groups$ids,
-    ngroups = groups$n,
-    ploidy = indiv_ploidy(.x),
-    pairwise_combn = pairwise_combn,
-    method = method,
-    locus_first = block_id - 1L,
-    locus_last = block_id - 1L,
-    n_windows = n_blocks,
-    both_valid = TRUE,
-    block_size = 1024,
-    ncores = n_cores
-  )
+  if (is.null(plan)) {
+    block_sums <- windows_pairwise_pop_fst_cpp(
+      .gt_get_fbm(.x),
+      rowInd = .gt_fbm_rows(.x),
+      colInd = .gt_fbm_cols(.x),
+      groupIds = groups$ids,
+      ngroups = groups$n,
+      ploidy = indiv_ploidy(.x),
+      pairwise_combn = pairwise_combn,
+      method = method,
+      locus_first = block_id - 1L,
+      locus_last = block_id - 1L,
+      n_windows = n_blocks,
+      both_valid = TRUE,
+      block_size = 1024,
+      ncores = n_cores
+    )
+  } else {
+    block_sums <- windows_pairwise_pop_fst_hudson_classes_cpp(
+      .gt_get_fbm(.x),
+      rowInd = .gt_fbm_rows(.x),
+      colInd = .gt_fbm_cols(.x),
+      groupIds = groups$ids,
+      ngroups = groups$n,
+      locusClass = plan$locus_class,
+      indivMode = plan$indiv_mode,
+      pairwise_combn = pairwise_combn,
+      locus_first = block_id - 1L,
+      locus_last = block_id - 1L,
+      n_windows = n_blocks,
+      both_valid = TRUE,
+      block_size = 1024,
+      ncores = n_cores
+    )
+  }
   # name the statistics after the pairs of populations
   stat_names <- paste0("fst_", .pair_labels(groups$labels, pairwise_combn))
   # Fst on all loci, and leaving each block out in turn

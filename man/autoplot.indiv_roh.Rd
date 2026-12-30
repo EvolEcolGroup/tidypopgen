@@ -68,6 +68,11 @@ the runs of each individual, by group (as \code{\link[detectRUNS:plot_ViolinRuns
 Individuals with no runs count in \code{coverage}, \code{froh} and \code{violin} (with no
 runs, or a length of 0).
 
+If X or Z was searched for runs (see \code{sex_chromosomes} in
+\code{\link[=windows_indiv_roh]{windows_indiv_roh()}}), \code{coverage} and \code{froh} only count, outside its
+pseudo-autosomal regions, the individuals that were searched there (females
+on X, males on Z), as \code{\link[=gt_roh_loci]{gt_roh_loci()}} and \code{\link[=gt_roh_froh]{gt_roh_froh()}} do.
+
 \code{autoplot} produces simple plots to quickly inspect an object. They are not
 customisable; we recommend that you use \code{ggplot2} to produce publication
 ready plots.

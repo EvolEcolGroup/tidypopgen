@@ -104,3 +104,56 @@ NumericVector gt_grouped_pi(Environment BM,
 }
 
 /******************************************************************************/
+
+/**
+ * @brief Class-aware nucleotide diversity (pi) at each locus, for each group.
+ *
+ * @details Reuses alt_valid_counts_by_class() from fbm_byte_acc.h so sex
+ *   chromosomes (X, Y, Z, W) and MT use sex-specific / haploid allele counts,
+ *   ignoring excluded individuals (mode == 0). Loci or groups with fewer than
+ *   2 valid allele copies receive NA.
+ */
+// [[Rcpp::export]]
+NumericVector gt_grouped_pi_classes_cpp(Environment BM,
+                                        const IntegerVector& rowInd,
+                                        const IntegerVector& colInd,
+                                        const IntegerVector& groupIds,
+                                        int ngroups,
+                                        const IntegerVector& locusClass,
+                                        const IntegerMatrix& indivMode,
+                                        int ncores,
+                                        int block_size = 100000,
+                                        bool by_locus = false) {
+  FBMByteAcc acc(BM, rowInd, colInd);
+
+  size_t n = acc.nrow();
+  size_t m = acc.ncol();
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+
+  NumericVector pi = by_locus ? NumericVector(m * ngroups, NA_REAL) :
+    NumericVector(NumericMatrix(m, ngroups));
+  if (!by_locus) {
+    std::fill(pi.begin(), pi.end(), NA_REAL);
+  }
+  double* p_pi = pi.begin();
+
+  if (by_locus) {
+    size_t n_grp = static_cast<size_t>(ngroups);
+    alt_valid_counts_by_class(
+      acc, locusClass, indivMode, group_ids, ngroups, ncores, block_size,
+      [&](size_t j, size_t g, double alt, double valid) {
+        p_pi[j * n_grp + g] = pi_from_counts(alt, valid, NA_REAL);
+      });
+    return pi;
+  }
+
+  alt_valid_counts_by_class(
+    acc, locusClass, indivMode, group_ids, ngroups, ncores, block_size,
+    [&](size_t j, size_t g, double alt, double valid) {
+      p_pi[j + g * m] = pi_from_counts(alt, valid, NA_REAL);
+    });
+
+  return pi;
+}
+
+/******************************************************************************/

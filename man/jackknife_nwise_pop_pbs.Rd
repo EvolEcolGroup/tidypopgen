@@ -78,7 +78,9 @@ more than one chromosome, and pairwise Fst (and thus PBS) is recomputed
 leaving out one block at a time. The standard error is computed with the
 weighted delete-m jackknife of Busing et al. (1999), where each block is
 weighted by the number of loci it contains. See \code{\link[=jackknife_stats_generic]{jackknife_stats_generic()}}
-for details.
+for details. On sex chromosomes and MT, only \code{fst_method = "Hudson"} is
+supported, on a subset containing a single non-autosomal class (see
+\code{\link[=pairwise_pop_fst]{pairwise_pop_fst()}}).
 }
 \examples{
 example_gt <- load_example_gt("grouped_gen_tbl")

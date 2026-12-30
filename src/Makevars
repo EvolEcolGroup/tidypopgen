@@ -1,5 +1,8 @@
-
-LIBDEFLATE_LIB = "`\"${R_HOME}/bin${R_ARCH_BIN}/Rscript\" -e 'cat(system.file("lib", Sys.info()[["machine"]], "libdeflate.a", package = "libdeflate", mustWork = TRUE))'`"
+# the static libdeflate of the libdeflate package; when compiling for
+# WebAssembly with Emscripten (webR) there is none, so line_reader.h uses zlib
+# and this gives -lz instead (the quotes keep paths with spaces whole, and an
+# empty "" would be taken as a file name)
+LIBDEFLATE_LIB = "`\"${R_HOME}/bin${R_ARCH_BIN}/Rscript\" -e 'cat(if (grepl(\"emcc|em[+][+]\", commandArgs(TRUE)[1])) \"-lz\" else system.file(\"lib\", Sys.info()[[\"machine\"]], \"libdeflate.a\", package = \"libdeflate\", mustWork = TRUE))' '$(CXX)'`"
 PKG_LIBS = $(LIBDEFLATE_LIB) $(SHLIB_OPENMP_CXXFLAGS) $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS) -lz
 # Eigen's matrix products run on the thread that calls them, inside the
 # package's own OpenMP regions: otherwise Eigen runs large products on

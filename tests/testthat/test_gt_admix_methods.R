@@ -5,6 +5,75 @@ if (rlang::is_installed("RhpcBLASctl")) {
   RhpcBLASctl::omp_set_num_threads(2)
 }
 
+# these tests use small objects made by hand, so they come before the skip below
+test_that("combine keeps and orders all the elements with one value per run", {
+  # object with the elements returned by tidygenclust::gt_radmix(), where the
+  # values of each run are identified by `label`
+  make_admix <- function(k, label, converged) {
+    structure(
+      list(
+        k = k,
+        Q = lapply(k, function(x) q_matrix(matrix(1 / x, nrow = 4, ncol = x))),
+        P = lapply(label, function(x) matrix(x, nrow = 3, ncol = 2)),
+        log = as.list(paste("run", label)),
+        loglik = -label,
+        converged = converged,
+        cv = label / 10,
+        id = letters[1:4],
+        ref_pops = c("A", "B"),
+        algorithm = "radmix"
+      ),
+      class = c("gt_admix", "list")
+    )
+  }
+  admix_a <- make_admix(k = c(2L, 3L), label = 1:2, converged = c(TRUE, FALSE))
+  admix_b <- make_admix(k = c(2L, 3L), label = 3:4, converged = c(FALSE, TRUE))
+  comb <- c(admix_a, admix_b)
+  # runs 1 and 3 have k = 2, runs 2 and 4 have k = 3
+  expect_identical(comb$k, c(2L, 2L, 3L, 3L))
+  expect_identical(comb$converged, c(TRUE, FALSE, FALSE, TRUE))
+  expect_equal(comb$loglik, -c(1, 3, 2, 4))
+  expect_equal(comb$cv, c(1, 3, 2, 4) / 10)
+  expect_identical(comb$log, as.list(paste("run", c(1, 3, 2, 4))))
+  expect_equal(sapply(comb$P, function(x) x[1, 1]), c(1, 3, 2, 4))
+  expect_equal(sapply(comb$Q, ncol), comb$k)
+  # the reference populations match, so they are kept
+  expect_identical(comb$ref_pops, c("A", "B"))
+
+  # an element missing from one of the objects is dropped, and so are
+  # reference populations that differ
+  admix_b$converged <- NULL
+  admix_b$ref_pops <- c("A", "C")
+  comb <- c(admix_a, admix_b)
+  expect_false(any(c("converged", "ref_pops") %in% names(comb)))
+  expect_equal(comb$loglik, -c(1, 3, 2, 4))
+})
+
+test_that("combine drops elements that do not have one value per run", {
+  # object with the elements returned by gt_snmf(): a single log for all the
+  # runs, and empty P and loglik
+  admix_snmf <- structure(
+    list(
+      k = 2:3,
+      Q = lapply(2:3, function(x) q_matrix(matrix(1 / x, nrow = 4, ncol = x))),
+      P = list(),
+      log = paste("line", 1:10),
+      loglik = numeric(),
+      G = lapply(2:3, function(x) matrix(x, nrow = 3, ncol = x)),
+      id = letters[1:4],
+      algorithm = "SNMF"
+    ),
+    class = c("gt_admix", "list")
+  )
+  comb <- c(admix_snmf, admix_snmf)
+  expect_equal(sapply(comb$G, ncol), c(2, 2, 3, 3))
+  expect_false(any(c("P", "log", "loglik") %in% names(comb)))
+
+  # also when the log happens to have as many lines as there are runs
+  admix_snmf$log <- paste("line", 1:2)
+  expect_null(c(admix_snmf, admix_snmf)$log)
+})
+
 # skip if admixture is not installed
 skip_if(
   (system2("which", args = "admixture", stdout = NULL) != 0) &&
@@ -913,4 +982,32 @@ test_that("autoplot cv works for gt_admix without algorithm", {
   admix_obj$algorithm <- "SNMF"
   plt <- autoplot(admix_obj, type = "cv")
   expect_true(plt$labels$y == "Cross-Entropy")
+})
+
+test_that("autoplot cv connects the mean per k across multiple runs", {
+  admix_multi <- structure(
+    list(
+      k = rep(2:4, each = 3L),
+      cv = c(0.42, 0.40, 0.44, 0.36, 0.38, 0.34, 0.39, 0.37, 0.41),
+      algorithm = "ADMIXTURE"
+    ),
+    class = c("gt_admix", "list")
+  )
+  plt <- autoplot(admix_multi, type = "cv")
+  pts <- ggplot2::layer_data(plt, 1)
+  line <- ggplot2::layer_data(plt, 2)
+  # every run is plotted as a point
+  expect_identical(nrow(pts), 9L)
+  # the line connects the mean cv of each k (not individual runs)
+  expect_equal(line$x, c(2, 3, 4))
+  expect_equal(line$y, c(0.42, 0.36, 0.39))
+
+  # a single k value with multiple runs: points only, and no warning
+  admix_one_k <- structure(
+    list(k = c(3L, 3L), cv = c(0.36, 0.38), algorithm = "ADMIXTURE"),
+    class = c("gt_admix", "list")
+  )
+  plt_one <- autoplot(admix_one_k, type = "cv")
+  expect_length(plt_one$layers, 1L)
+  expect_no_warning(ggplot2::ggplot_build(plt_one))
 })

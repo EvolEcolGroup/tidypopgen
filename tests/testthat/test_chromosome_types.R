@@ -701,3 +701,94 @@ test_that("chromosome_name_candidates_cpp filters short ASCII contig names", {
     )
   )
 })
+
+test_that("custom par regions apply to Z chromosomes in ZW systems", {
+  geno <- rbind(
+    c(0, 1, 0, 2, 0),
+    c(1, 0, 2, 0, 2),
+    c(2, 1, 0, 2, 0),
+    c(0, 1, 2, 0, 2)
+  )
+  loci <- data.frame(
+    name = paste0("s", 1:5),
+    chromosome = c("1", "Z", "Z", "Z", "W"),
+    position = c(100L, 500L, 5000L, 9000L, 100L),
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  gt_zw <- gen_tibble(
+    geno,
+    loci = loci,
+    indiv_meta = data.frame(
+      id = paste0("b", 1:4),
+      sex = c("male", "male", "female", "female")
+    ),
+    backingfile = tempfile("zw_par_"),
+    quiet = TRUE
+  )
+  gt_zw <- gt_set_chromosome_types(
+    gt_zw,
+    par = data.frame(chromosome = "Z", start = 1, end = 1000)
+  )
+  expect_identical(
+    as.character(loci_chromosome_types(gt_zw)),
+    c("autosome", "PAR", "Z", "Z", "W")
+  )
+  # .gt_autosomes_only() keeps both autosome and the Z PAR locus
+  auto_only <- suppressMessages(.gt_autosomes_only(gt_zw))
+  expect_identical(show_loci(auto_only)$name, c("s1", "s2"))
+  # unused "X" factor level does not break Z PAR detection
+  gt_zw_unused_x <- gt_zw
+  show_loci(gt_zw_unused_x)$chromosome <- factor(
+    as.character(show_loci(gt_zw)$chromosome),
+    levels = c("1", "X", "Z", "W")
+  )
+  auto_unused_x <- suppressMessages(.gt_autosomes_only(gt_zw_unused_x))
+  expect_identical(show_loci(auto_unused_x)$name, c("s1", "s2"))
+  # human build names (chromosome = NA) apply only to X, never to Z
+  gt_zw_b37 <- gt_set_chromosome_types(gt_zw, par = "b37")
+  expect_identical(
+    as.character(loci_chromosome_types(gt_zw_b37)),
+    c("autosome", "Z", "Z", "Z", "W")
+  )
+})
+
+test_that("gt_as_vcf writes extended phased codes on X as haploid", {
+  # two individuals (female and male), two loci (chr 1 and chr X), phased with
+  # an extended 2-block phased code (bytes 5..9 encode a second ancestry block)
+  haps <- rbind(
+    c(0, 0), c(1, 1),
+    c(1, 1), c(1, 1)
+  )
+  loci <- data.frame(
+    name = c("a1", "x1"),
+    chromosome = c("1", "X"),
+    position = c(100L, 200L),
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  meta <- data.frame(id = c("f1", "m1"), sex = c("female", "male"))
+  gt <- gen_tibble(
+    haps,
+    loci = loci, indiv_meta = meta, phased = TRUE,
+    backingfile = tempfile("ext_phased_sex_"), quiet = TRUE
+  )
+  # switch to a 2-block extended phased code and shift raw bytes into block 2
+  # (bytes 5 = 0|0, 6 = 0|1, 7 = 1|1, 8 = NA, 9 = 1|0)
+  ext_code <- c(rep(code_phased[1:5], 2), rep(NA_real_, 246))
+  fbm <- .gt_get_fbm(gt)
+  raw_fbm <- fbm$copy(code = as.numeric(0:255))
+  raw_fbm[1, 1] <- 6 # female chr 1: 0|1 (block 2)
+  raw_fbm[1, 2] <- 9 # female chr X: 1|0 (block 2)
+  raw_fbm[2, 1] <- 7 # male chr 1: 1|1 (block 2)
+  raw_fbm[2, 2] <- 7 # male chr X: 1|1 (block 2 -> haploid "1")
+  fbm$code256 <- ext_code
+  vcf_path <- gt_as_vcf(gt, file = tempfile(fileext = ".vcf"))
+  vcf_lines <- readLines(vcf_path)
+  body <- vcf_lines[!startsWith(vcf_lines, "#")]
+  fields <- strsplit(body, "\t")
+  expect_identical(fields[[1]][10:11], c("0|1", "1|1"))
+  expect_identical(fields[[2]][10:11], c("1|0", "1"))
+})

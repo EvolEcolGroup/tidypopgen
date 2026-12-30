@@ -27,33 +27,45 @@
 #'   among the autosomes (e.g. `types = c(X = "autosome")`).
 #'
 #'   Functions that pool loci and assume that they are on diploid autosomes
-#'   only use the autosomal loci and the pseudo-autosomal regions, as PLINK
-#'   does (e.g. for KING), and say how many loci they left out: the
-#'   individual statistics [indiv_het_obs()], [indiv_inbreeding()] and
-#'   [qc_report_indiv()]; the pairwise statistics [pairwise_king()],
-#'   [pairwise_ibs()], [pairwise_dist()], [pairwise_allele_sharing()] and
-#'   [pairwise_grm()]; [gt_pca()] (and the deprecated `gt_pca_*SVD()`) and
-#'   [gt_pcadapt()]; [gt_extract_f2()], [gt_admixture()] and [gt_snmf()];
-#'   [windows_indiv_roh()]; and the population statistics ([pop_fst()],
-#'   [pop_fis()], [pop_het_obs()], [pop_het_exp()], [pop_gene_div()],
-#'   [pop_global_stats()], [pairwise_pop_fst()], [nwise_pop_pbs()],
+#'   only use the autosomal loci and the pseudo-autosomal regions, and say how
+#'   many loci they left out: the individual statistics [indiv_het_obs()],
+#'   [indiv_inbreeding()], [indiv_missingness()] (by default; pass
+#'   `sex_chromosomes = TRUE` to include sex chromosomes and mtDNA with
+#'   sex-specific eligibility), and [qc_report_indiv()]; the pairwise
+#'   statistics [pairwise_king()], [pairwise_ibs()], [pairwise_dist()],
+#'   [pairwise_allele_sharing()] and [pairwise_grm()]; [gt_pca()] (and the
+#'   deprecated `gt_pca_*SVD()`) and [gt_pcadapt()]; [gt_extract_f2()],
+#'   [gt_admixture()] and [gt_snmf()]; [windows_indiv_roh()] (by default; pass
+#'   `sex_chromosomes = TRUE` to include homogametic X/Z runs); and the
+#'   population statistics ([pop_fst()], [pop_fis()], [pop_het_obs()],
+#'   [pop_het_exp()], [pop_gene_div()] and [pop_global_stats()]). The
+#'   allele-count population statistics ([pairwise_pop_fst()] with
+#'   `method = "Hudson"`, [nwise_pop_pbs()] with `fst_method = "Hudson"`,
 #'   [pop_tajimas_d()], the site frequency spectra [pop_sfs()],
-#'   [pairwise_pop_sfs()], [nwise_pop_sfs()], [bootstrap_pop_sfs()], and their
-#'   `windows_*()` and `jackknife_*()` versions), whose results by locus or by
-#'   window then cover the autosomal loci only. [gt_pseudohaploid()] also
-#'   tests autosomal loci. [loci_alt_freq()], [loci_maf()] and
-#'   [loci_missingness()] use sex-specific ploidy on X, Y, Z and W (ignoring
-#'   individuals with unknown sex, with a message; see [indiv_sex_check()]) and
-#'   haploid ploidy on MT (see their help pages). When sex chromosomes (X, Y, Z
-#'   or W) are present and `sex` is missing or incomplete,
-#'   `gt_set_chromosome_types()` and [gen_tibble()] (unless `quiet = TRUE`) emit
-#'   an informative message. The other functions that return one
-#'   value per locus (`loci_*()`, [qc_report_loci()]), LD clumping and
-#'   pruning, and imputation use all loci without treating the sex chromosomes
-#'   of males as haploid. To include a sex chromosome or the mitochondrial
-#'   genome in the analyses that use autosomes only, or to treat them as
-#'   autosomes in frequency and missingness calculations, declare them as
-#'   autosomes.
+#'   [pop_sfs_preview()], [pairwise_pop_sfs()], [nwise_pop_sfs()],
+#'   [bootstrap_pop_sfs()], and their `windows_*()` and `jackknife_*()`
+#'   versions) also default to autosomal (and PAR) loci when autosomes are
+#'   present so distinct effective-population-size classes are not pooled,
+#'   but run with sex-specific / haploid ploidy on any single-class subset
+#'   (X, Z, Y, W or MT); [windows_pairwise_pop_fst()],
+#'   [windows_nwise_pop_pbs()] and [windows_pop_tajimas_d()] also accept
+#'   `sex_chromosomes = TRUE` to scan all chromosomes in one call.
+#'   [gt_pseudohaploid()] also tests autosomal loci.
+#'   [loci_alt_freq()], [loci_maf()], [loci_missingness()], [loci_pi()],
+#'   [loci_hwe()] (Graffelman & Weir exact test on X/Z; `NA` on Y/W/MT),
+#'   [qc_report_loci()], [gt_impute_simple()] and [gt_impute_xgboost()] use
+#'   sex-specific ploidy on X, Y, Z and W (ignoring individuals with unknown
+#'   sex, with a message; see [indiv_sex_check()]) and haploid ploidy on MT
+#'   (see their help pages). When sex chromosomes (X, Y, Z or W) are present
+#'   and `sex` is missing or incomplete, `gt_set_chromosome_types()` and
+#'   [gen_tibble()] (unless `quiet = TRUE`) emit an informative message.
+#'   [loci_ld_prune()] and [loci_ld_clump()] are sex-aware on X, Y, Z, W and
+#'   MT (coding hemizygous genotypes as haploid, with heterozygous calls as
+#'   missing, and excluding unknown-sex individuals on sex chromosomes). To
+#'   include a
+#'   sex chromosome or the mitochondrial genome in the analyses that use
+#'   autosomes only, or to treat them as autosomes in frequency, missingness,
+#'   diversity and HWE calculations, declare them as autosomes.
 #'
 #'   PLINK codes chromosomes with numbers: with n autosomes, X is n+1, Y is
 #'   n+2, the pseudo-autosomal region of X ("XY") is n+3, and MT is n+4 (23
@@ -84,12 +96,12 @@
 #' @param chr_set the number of autosomes, as in PLINK's `--chr-set`, to
 #'   declare the numeric codes of X, Y, XY and MT (see details), or "human".
 #'   The types given in `types` take precedence.
-#' @param par the pseudo-autosomal regions of the X chromosome: either a build
-#'   of the human genome ("b36", "b37", "b38", or their names "hg18", "hg19",
-#'   "hg38"), whose boundaries apply to the chromosome of type "X", or a data
-#'   frame with columns `chromosome`, `start` and `end` (positions, both
-#'   included) giving the regions of each chromosome of type "X" that are
-#'   pseudo-autosomal.
+#' @param par the pseudo-autosomal regions of the X (or Z) chromosome: either a
+#'   build of the human genome ("b36", "b37", "b38", or their names "hg18",
+#'   "hg19", "hg38"), whose boundaries apply to the chromosome of type "X", or
+#'   a data frame with columns `chromosome`, `start` and `end` (positions, both
+#'   included) giving the regions of each chromosome of type "X" or "Z" that
+#'   are pseudo-autosomal.
 #' @returns `gt_set_chromosome_types()` returns the `gen_tibble` with the
 #'   declared types; `gt_chromosome_types()` returns a tibble with columns
 #'   `chromosome`, `type` and `n_loci` (the number of loci), with one row for
@@ -508,20 +520,26 @@ loci_type_index <- function(.x) {
     }
     locus_chr_names <- function(i) chr$names[chr$index[i]]
   }
-  # loci of the X chromosome in a pseudo-autosomal region
+  # loci of the X (or Z, for explicit par data frames) chromosome in a
+  # pseudo-autosomal region
   par <- chr_types$par
   x_code <- match("X", chromosome_type_levels)
-  if (!is.null(par) && any(chr_type_codes == x_code)) {
-    on_x <- which(types == x_code)
-    x_chr <- locus_chr_names(on_x)
+  z_code <- match("Z", chromosome_type_levels)
+  if (!is.null(par) && any(chr_type_codes %in% c(x_code, z_code))) {
+    on_xz <- which(types %in% c(x_code, z_code))
+    xz_chr <- locus_chr_names(on_xz)
+    xz_is_x <- types[on_xz] == x_code
     for (i in seq_len(nrow(par))) {
-      # a region applies to its chromosome, or to any chromosome of type X
-      in_region <- loci$position[on_x] >= par$start[i] &
-        loci$position[on_x] <= par$end[i]
+      # a region with a chromosome name applies to that X or Z chromosome; a
+      # human build (chromosome = NA) applies only to chromosomes of type X
+      in_region <- loci$position[on_xz] >= par$start[i] &
+        loci$position[on_xz] <= par$end[i]
       if (!is.na(par$chromosome[i])) {
-        in_region <- in_region & (x_chr == par$chromosome[i])
+        in_region <- in_region & (xz_chr == par$chromosome[i])
+      } else {
+        in_region <- in_region & xz_is_x
       }
-      types[on_x[which(in_region)]] <- match("PAR", chromosome_type_levels)
+      types[on_xz[which(in_region)]] <- match("PAR", chromosome_type_levels)
     }
   }
   types
@@ -716,25 +734,38 @@ non_autosomal_locus_types <- function(.x) {
     other_names <- chr$names[other_codes]
   }
 
-  # pseudo-autosomal regions (only relevant when a chromosome of type X is
+  # pseudo-autosomal regions (relevant when a chromosome of type X or Z is
   # among the non-autosomal chromosomes)
   x_code <- match("X", chromosome_type_levels)
+  z_code <- match("Z", chromosome_type_levels)
   par <- chr_types$par
   par_start <- numeric(0)
   par_end <- numeric(0)
   par_chr_code <- integer(0)
   position <- NULL
-  if (!is.null(par) && any(other_types == x_code)) {
-    x_mask <- other_types == x_code
-    x_codes <- other_codes[x_mask]
-    x_names <- other_names[x_mask]
+  par_target_code <- x_code
+  if (!is.null(par) && any(other_types %in% c(x_code, z_code))) {
+    has_x <- any(other_types == x_code)
+    has_z <- any(other_types == z_code)
+    # XY and ZW cannot coexist among actual loci; if both appear (e.g. an
+    # unused factor level), check whether any X locus is actually present
+    x_present <- has_x && any(chr_codes %in% other_codes[other_types == x_code])
+    if (has_z && !x_present) {
+      par_target_code <- z_code
+    }
+    xz_mask <- other_types == par_target_code
+    xz_codes <- other_codes[xz_mask]
+    xz_names <- other_names[xz_mask]
     for (i in seq_len(nrow(par))) {
       if (is.na(par$chromosome[i])) {
-        par_start <- c(par_start, par$start[i])
-        par_end <- c(par_end, par$end[i])
-        par_chr_code <- c(par_chr_code, NA_integer_)
+        # human build boundaries apply only to X
+        if (par_target_code == x_code) {
+          par_start <- c(par_start, par$start[i])
+          par_end <- c(par_end, par$end[i])
+          par_chr_code <- c(par_chr_code, NA_integer_)
+        }
       } else {
-        matched <- x_codes[x_names == par$chromosome[i]]
+        matched <- xz_codes[xz_names == par$chromosome[i]]
         if (length(matched) > 0L) {
           par_start <- c(par_start, rep(par$start[i], length(matched)))
           par_end <- c(par_end, rep(par$end[i], length(matched)))
@@ -758,7 +789,7 @@ non_autosomal_locus_types <- function(.x) {
     chr = chr_codes,
     other_codes = other_codes,
     other_types = other_types,
-    x_code = x_code,
+    x_code = par_target_code,
     position_sexp = position,
     par_start = par_start,
     par_end = par_end,
@@ -1019,9 +1050,16 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
   y_mode <- integer(n_indiv)
   if (has_x || has_y) {
     if (is.null(tbl)) {
-      sex <- rep(NA_integer_, n_indiv)
-      is_column_only <- TRUE
-      has_sex_col <- FALSE
+      indiv_sex <- attr(geno, "indiv_sex")
+      if (!is.null(indiv_sex) && length(indiv_sex) == n_indiv) {
+        is_column_only <- FALSE
+        has_sex_col <- TRUE
+        sex <- .gt_sex(list(sex = indiv_sex))
+      } else {
+        sex <- rep(NA_integer_, n_indiv)
+        is_column_only <- TRUE
+        has_sex_col <- FALSE
+      }
     } else {
       is_column_only <- FALSE
       has_sex_col <- "sex" %in% names(tbl)
@@ -1106,4 +1144,135 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
       " (see indiv_sex_check() and gt_assign_sex())."
     )
   }
+}
+
+# Resolve which loci and sex-aware ploidy plan to use for allele-count
+# population genetics functions (Hudson Fst, PBS, Tajima's D, SFS and their
+# windowed/jackknife/bootstrap variants).
+#
+# - Purely autosomal / PAR inputs take the fast O(levels) path and return
+#   `plan = NULL` (the caller runs its existing autosomal C++ kernel with zero
+#   overhead).
+# - When `sex_chromosomes = TRUE` (for chromosome-separated windowed scans),
+#   all chromosomes are kept and a class-partitioned `.sex_class_plan()` is
+#   returned.
+# - When `sex_chromosomes = FALSE` and both autosomal and non-autosomal loci
+#   are present, loci are restricted to autosomes + PAR via
+#   `.gt_autosomes_only()` (with its standard message) and `plan = NULL`.
+# - When no autosomal/PAR loci are present and all loci belong to a single
+#   non-autosomal class (X, Z, Y, W or MT), a `.sex_class_plan()` is returned.
+# - When multiple classes (PAR included) are mixed without autosomes and
+#   `sex_chromosomes = FALSE`, an informative error is raised so distinct
+#   effective-population-size classes are never silently pooled.
+.gt_allele_count_loci <- function(.x, loci_cols = NULL,
+                                  sex_chromosomes = FALSE,
+                                  allow_sex_arg = FALSE) {
+  if (!is.logical(sex_chromosomes) || length(sex_chromosomes) != 1L ||
+        is.na(sex_chromosomes)) {
+    stop("`sex_chromosomes` must be TRUE or FALSE")
+  }
+  if (inherits(.x, "vctrs_bigSNP")) {
+    geno <- .x
+    tbl <- NULL
+  } else if (is.data.frame(.x) && ("genotypes" %in% names(.x)) &&
+               inherits(.x$genotypes, "vctrs_bigSNP")) {
+    geno <- .x$genotypes
+    tbl <- .x
+  } else {
+    return(list(x = .x, plan = NULL))
+  }
+  if (isTRUE(attr(geno, "autosomes_only"))) {
+    return(list(x = .x, plan = NULL))
+  }
+  locus_types <- non_autosomal_locus_types(geno)
+  if (is.null(locus_types)) {
+    return(list(x = .set_autosomes_only(.x), plan = NULL))
+  }
+  present <- tabulate(locus_types, nbins = length(chromosome_type_levels)) > 0L
+  if (sex_chromosomes) {
+    plan <- .sex_class_plan(geno, locus_types, tbl = tbl)
+    return(list(x = .x, plan = plan))
+  }
+  if (present[1L]) {
+    return(list(
+      x = .gt_autosomes_only(.x, loci_cols = loci_cols),
+      plan = NULL
+    ))
+  }
+  # without autosomes, PAR loci are a class of their own (e.g. chromosome X
+  # with a declared PAR: neither drop its X loci nor pool them with the PAR)
+  non_auto_codes <- which(present)
+  if (length(non_auto_codes) == 1L) {
+    plan <- .sex_class_plan(geno, locus_types, tbl = tbl)
+    return(list(x = .x, plan = plan))
+  }
+  extra <- if (allow_sex_arg) " or set `sex_chromosomes = TRUE`" else ""
+  stop(
+    "loci belong to multiple non-autosomal chromosome types (",
+    paste(chromosome_type_levels[non_auto_codes], collapse = ", "),
+    "): select a single chromosome type with select_loci_if() ",
+    "(e.g. loci_chromosome_types(genotypes) == 'X')", extra
+  )
+}
+
+# Give the PAR loci on a chromosome of type X or Z their own chromosome names
+# (PAR1, PAR2, ... for the first, second, ... region declared in `par`, see
+# gt_set_chromosome_types()), so that no window pools diploid PAR loci with
+# sex-linked loci, or the loci of two regions. Integer chromosomes are then
+# replaced by their names (see gt_lookup_chromosomes()).
+.split_par_chromosomes <- function(loci_table, genotypes, plan) {
+  chr_types <- attr(genotypes, "chr_types")
+  par <- chr_types$par
+  if (is.null(plan) || is.null(par)) {
+    return(loci_table)
+  }
+  par_code <- match("PAR", chromosome_type_levels)
+  loci <- attr(genotypes, "loci")
+  chr <- chromosome_index(genotypes, loci$chromosome)
+  # the PAR loci by position (not those of a chromosome that is all PAR)
+  chr_type <- chromosome_name_type_index(chr$names, chr_types)[chr$index]
+  is_par <- which(loci_type_index(genotypes) == par_code &
+                    chr_type != par_code)
+  if (length(is_par) == 0L) {
+    return(loci_table)
+  }
+  chromosome <- chr$names[chr$index]
+  region <- integer(length(is_par))
+  for (i in seq_len(nrow(par))) {
+    in_region <- loci$position[is_par] >= par$start[i] &
+      loci$position[is_par] <= par$end[i]
+    if (!is.na(par$chromosome[i])) {
+      in_region <- in_region & chromosome[is_par] == par$chromosome[i]
+    }
+    region[in_region & region == 0L] <- i
+  }
+  chromosome[is_par] <- paste0("PAR", region)
+  loci_table$chromosome <- chromosome
+  loci_table
+}
+
+# Warn that blocks of loci are not independent on chromosomes that do not
+# recombine (Y, W and MT), where all the loci share a single genealogy.
+.warn_nonrecombining_blocks <- function(plan) {
+  if (!is.null(plan) && any(plan$locus_class >= 2L)) {
+    warning(
+      "Y, W and MT do not recombine, so blocks of their loci are not ",
+      "independent: the standard errors (or the spread of the bootstrap ",
+      "replicates) are underestimated",
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
+}
+
+# Reject diploid-only Fst methods (Nei87, WC84) when computing on sex
+# chromosomes or MT.
+.check_fst_sex_method <- function(plan, method) {
+  if (!is.null(plan) && method != "Hudson") {
+    stop(
+      "only `method = 'Hudson'` is supported on sex chromosomes and MT ",
+      "(Nei87 and WC84 assume diploid genotypes for all individuals)"
+    )
+  }
+  invisible(TRUE)
 }

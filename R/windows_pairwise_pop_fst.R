@@ -24,6 +24,16 @@
 #' @param complete Should the function be evaluated on complete windows only? If
 #'   FALSE, the default, then partial computations will be allowed at the end of
 #'   the chromosome.
+#' @param sex_chromosomes logical, whether to include sex chromosomes (X, Y, Z,
+#'   W) and MT alongside autosomes in the scan (only supported with
+#'   `method = "Hudson"`). Default is `FALSE`, which uses autosomal and PAR
+#'   loci when autosomes are present (a dataset containing only a single
+#'   non-autosomal class such as X, Y, Z, W or MT is always computed with
+#'   sex-aware ploidy; see [pairwise_pop_fst()] and [gt_chromosome_types()]).
+#'   If `TRUE`, loci in the pseudo-autosomal regions declared on X or Z (see
+#'   `par` in [gt_set_chromosome_types()]) have windows of their own, on
+#'   chromosomes named `PAR1`, `PAR2`, ... (in the order of the regions in
+#'   `par`), so that they are not pooled with the other loci of X or Z.
 #' @returns either a data frame with the following columns:
 #' - `chromosome`: the chromosome for the window
 #' - `start`: the starting locus of the window
@@ -69,14 +79,12 @@ windows_pairwise_pop_fst.gen_tbl <- function(
   size_unit = c("snp", "bp"),
   min_loci = 1,
   complete = FALSE,
+  sex_chromosomes = FALSE,
   n_cores = tidypopgen_cores(),
   ...
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x, loci_cols = .block_autosome_cols(size_unit))
   rlang::check_dots_empty()
   # Check if the input is a gen_tibble
   stopifnot_gen_tibble(.x)
@@ -90,12 +98,22 @@ windows_pairwise_pop_fst.gen_tbl <- function(
   }
   # only operate on diploids or, if pseudohaploids, Hudson
   .check_fst_ploidy(.x, method)
+  # autosomal fast path, or sex-aware Hudson when scanning sex chromosomes/MT
+  sel <- .gt_allele_count_loci(
+    .x,
+    loci_cols = .block_autosome_cols(size_unit),
+    sex_chromosomes = sex_chromosomes,
+    allow_sex_arg = TRUE
+  )
+  .x <- sel$x
+  plan <- sel$plan
+  .check_fst_sex_method(plan, method)
   # get the populations, and all pairs of populations
   groups <- .group_info(.x)
   pairwise_combn <- utils::combn(groups$n, 2)
 
   # define the windows, and find the windows that include each locus
-  loci_table <- show_loci(.x)
+  loci_table <- .split_par_chromosomes(show_loci(.x), .x$genotypes, plan)
   .check_window_args(
     loci_table,
     n_values = nrow(loci_table),
@@ -115,22 +133,41 @@ windows_pairwise_pop_fst.gen_tbl <- function(
   # sum the numerators and denominators of Fst of each pair of populations
   # in each window, in a single pass over the genotypes (without storing
   # them by locus)
-  win_sums <- windows_pairwise_pop_fst_cpp(
-    .gt_get_fbm(.x),
-    rowInd = .gt_fbm_rows(.x),
-    colInd = .gt_fbm_cols(.x),
-    groupIds = groups$ids,
-    ngroups = groups$n,
-    ploidy = indiv_ploidy(.x),
-    pairwise_combn = pairwise_combn,
-    method = method,
-    locus_first = win$locus_first,
-    locus_last = win$locus_last,
-    n_windows = nrow(win$windows),
-    both_valid = FALSE,
-    block_size = 1024,
-    ncores = n_cores
-  )
+  if (is.null(plan)) {
+    win_sums <- windows_pairwise_pop_fst_cpp(
+      .gt_get_fbm(.x),
+      rowInd = .gt_fbm_rows(.x),
+      colInd = .gt_fbm_cols(.x),
+      groupIds = groups$ids,
+      ngroups = groups$n,
+      ploidy = indiv_ploidy(.x),
+      pairwise_combn = pairwise_combn,
+      method = method,
+      locus_first = win$locus_first,
+      locus_last = win$locus_last,
+      n_windows = nrow(win$windows),
+      both_valid = FALSE,
+      block_size = 1024,
+      ncores = n_cores
+    )
+  } else {
+    win_sums <- windows_pairwise_pop_fst_hudson_classes_cpp(
+      .gt_get_fbm(.x),
+      rowInd = .gt_fbm_rows(.x),
+      colInd = .gt_fbm_cols(.x),
+      groupIds = groups$ids,
+      ngroups = groups$n,
+      locusClass = plan$locus_class,
+      indivMode = plan$indiv_mode,
+      pairwise_combn = pairwise_combn,
+      locus_first = win$locus_first,
+      locus_last = win$locus_last,
+      n_windows = nrow(win$windows),
+      both_valid = FALSE,
+      block_size = 1024,
+      ncores = n_cores
+    )
+  }
 
   # mean of the numerators (or denominators) in each window, as computed by
   # windows_stats_generic() with operator = "mean": NA if the window has

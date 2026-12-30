@@ -92,6 +92,14 @@ This corresponds to the unbiased gene diversity estimator of
 Nei and Roychoudhury (1974) and is applicable to diploid, polyploid
 mixed-ploidy, and pseudohaploid \code{gen_tibble} objects alike.
 
+On sex chromosomes (X, Y, Z, W) and the mitochondrial genome (MT; see
+\code{\link[=gt_chromosome_types]{gt_chromosome_types()}}), allele counts use sex-specific / haploid ploidy:
+homogametic individuals contribute their full ploidy on X/Z and are excluded
+on Y/W, heterogametic individuals contribute one allele on X/Z and Y/W
+(with heterozygous haploid calls treated as missing), and all individuals
+contribute one allele on MT. Individuals with unknown \code{sex} are excluded on
+X, Y, Z and W (with a message).
+
 Pi is computed from the allele counts however small the sample, so it is
 defined whenever there are at least two valid allele copies at a locus
 (\eqn{n \ge 2}), and \code{NA} otherwise (e.g. at a locus where the only

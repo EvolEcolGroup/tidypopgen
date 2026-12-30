@@ -56,8 +56,22 @@ select_loci_if <- function(.data, .sel_logical) {
   # defuse the boolean argument
   sel_defused <- rlang::enquo(.sel_logical)
 
+  # Pass `.data$id` and `.data$sex` on the evaluation copy of `genotypes` so
+  # functions taking per-individual metadata (such as `pca` in
+  # `loci_ld_prune()`, or sex-aware stats/LD) can access them inside
+  # `select_loci_if()` without altering `.data`.
+  eval_data <- .data
+  if ("genotypes" %in% names(eval_data)) {
+    if ("id" %in% names(eval_data)) {
+      attr(eval_data$genotypes, "indiv_id") <- eval_data$id
+    }
+    if ("sex" %in% names(eval_data)) {
+      attr(eval_data$genotypes, "indiv_sex") <- eval_data$sex
+    }
+  }
+
   # and now evaluate it, allowing it to see the data
-  loci_sel <- rlang::eval_tidy(sel_defused, data = .data)
+  loci_sel <- rlang::eval_tidy(sel_defused, data = eval_data)
   if (!inherits(loci_sel, "logical")) {
     stop(".sel_logical should be a logical boolean vector")
   }

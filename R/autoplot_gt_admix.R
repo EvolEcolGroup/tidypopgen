@@ -1,7 +1,9 @@
 #' Autoplots for `gt_admix` objects
 #'
 #' For `gt_admix`, the following types of plots are available:
-#' - `cv`: the cross-validation error for each value of `k`
+#' - `cv`: the cross-validation error for each value of `k` (each run is
+#'   plotted as a point, with a line connecting the mean across runs for each
+#'   `k`)
 #' - `barplot` a standard barplot of the admixture proportions
 #'
 #' `autoplot` produces simple plots to quickly inspect an object. They are not
@@ -55,24 +57,24 @@ autoplot.gt_admix <- function(
       stop("No cross validation error available")
     }
 
+    cv_df <- data.frame(k = object$k, cv = object$cv)
+    # connect the mean across runs for each k (rather than raw rows, which
+    # draws vertical bars within k and connects arbitrary runs between k)
+    k_mean <- stats::aggregate(cv ~ k, data = cv_df, FUN = mean)
     # the algorithm can be missing (e.g. after combining objects)
-    if (identical(object$algorithm, "SNMF")) {
-      ggplot2::ggplot(
-        data.frame(k = object$k, cv = object$cv),
-        ggplot2::aes(x = .data$k, y = .data$cv)
-      ) +
-        ggplot2::geom_point() +
-        ggplot2::geom_line() +
-        ggplot2::labs(x = "k", y = "Cross-Entropy")
+    y_lab <- if (identical(object$algorithm, "SNMF")) {
+      "Cross-Entropy"
     } else {
-      ggplot2::ggplot(
-        data.frame(k = object$k, cv = object$cv),
-        ggplot2::aes(x = .data$k, y = .data$cv)
-      ) +
-        ggplot2::geom_point() +
-        ggplot2::geom_line() +
-        ggplot2::labs(x = "k", y = "Cross validation error")
+      "Cross validation error"
     }
+    plt <- ggplot2::ggplot(cv_df, ggplot2::aes(x = .data$k, y = .data$cv)) +
+      ggplot2::geom_point() +
+      ggplot2::scale_x_continuous(breaks = k_mean$k) +
+      ggplot2::labs(x = "k", y = y_lab)
+    if (nrow(k_mean) > 1L) {
+      plt <- plt + ggplot2::geom_line(data = k_mean)
+    }
+    plt
   } else if (type == "barplot") {
     # check that k is specified
     if (is.null(k)) {

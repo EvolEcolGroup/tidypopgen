@@ -75,12 +75,6 @@ pairwise_pop_sfs.gen_tbl <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(
-    .x,
-    loci_cols = .sfs_autosome_cols(ancestral, folded)
-  )
   rlang::check_dots_empty()
   if (!inherits(.x, "gen_tbl") || !inherits(.x, "grouped_df")) {
     stop(".x should be a grouped gen_tibble")
@@ -88,7 +82,14 @@ pairwise_pop_sfs.gen_tbl <- function(
   type <- match.arg(type)
   fastest <- match.arg(fastest)
   .sfs_check_folded(folded)
-  data <- .sfs_set_ancestral(.sfs_data(.x), ancestral, folded = folded)
+  sel <- .gt_allele_count_loci(
+    .x,
+    loci_cols = .sfs_autosome_cols(ancestral, folded)
+  )
+  data <- .sfs_set_ancestral(
+    .sfs_data(sel$x, plan = sel$plan), ancestral,
+    folded = folded
+  )
   if (data$n_groups < 2) {
     stop("at least 2 groups are needed to compute pairwise spectra")
   }

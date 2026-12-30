@@ -14,8 +14,60 @@
 #include <cstring>
 #include <cstdio>
 #include <cstdint>
-#include <libdeflate.h>
 #include <zlib.h>
+#ifndef __EMSCRIPTEN__
+#include <libdeflate.h>
+#else
+// WebAssembly (webR): the libdeflate package gives no libdeflate.a built for
+// wasm (a cross-compile finds only the host's), so src/Makevars does not link
+// it, and the four libdeflate functions used here are replaced by zlib ones
+// (slower, but BGZF files are rarely read in a browser)
+struct libdeflate_decompressor {
+  z_stream strm;
+};
+enum libdeflate_result {
+  LIBDEFLATE_SUCCESS = 0,
+  LIBDEFLATE_BAD_DATA = 1
+};
+// a decompressor of raw deflate data (no zlib or gzip wrapper)
+static inline libdeflate_decompressor* libdeflate_alloc_decompressor() {
+  libdeflate_decompressor* d = new libdeflate_decompressor();
+  if (inflateInit2(&d->strm, -15) != Z_OK) {
+    delete d;
+    return NULL;
+  }
+  return d;
+}
+static inline void libdeflate_free_decompressor(libdeflate_decompressor* d) {
+  inflateEnd(&d->strm);
+  delete d;
+}
+// decompress one whole deflate stream, reporting the bytes it read and wrote
+static inline libdeflate_result libdeflate_deflate_decompress_ex(
+    libdeflate_decompressor* d, const void* in, size_t in_nbytes, void* out,
+    size_t out_nbytes_avail, size_t* actual_in_nbytes_ret,
+    size_t* actual_out_nbytes_ret) {
+  z_stream &s = d->strm;
+  if (inflateReset(&s) != Z_OK) {
+    return LIBDEFLATE_BAD_DATA;
+  }
+  s.next_in = (Bytef*) in;
+  s.avail_in = (uInt) in_nbytes;
+  s.next_out = (Bytef*) out;
+  s.avail_out = (uInt) out_nbytes_avail;
+  // (Z_STREAM_END: the end of the deflate stream was reached)
+  if (inflate(&s, Z_FINISH) != Z_STREAM_END) {
+    return LIBDEFLATE_BAD_DATA;
+  }
+  *actual_in_nbytes_ret = in_nbytes - s.avail_in;
+  *actual_out_nbytes_ret = out_nbytes_avail - s.avail_out;
+  return LIBDEFLATE_SUCCESS;
+}
+static inline uint32_t libdeflate_crc32(uint32_t crc, const void* buf,
+                                        size_t len) {
+  return (uint32_t) crc32((uLong) crc, (const Bytef*) buf, (uInt) len);
+}
+#endif
 #ifdef _OPENMP
 #include <omp.h>
 #endif

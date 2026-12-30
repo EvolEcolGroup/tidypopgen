@@ -1,66 +1,44 @@
 # tidypopgen: handover
 
-Updated 2026-12-07 (manica01): `dev` is 1.1.0.9024 with PRs #270-#277
-merged; PRs #278 (`sex_check_assign_fix`) and #279 (`pseudohaploid_all_loci`)
-are open (tasks 1 and 2). 1.1.0 is on CRAN (27 Nov, tag `v1.1.0`; `main` is
-the release, #249). Note: `package_split.md`, `test_times_2026-11.md` and
-`article_timings/` remain only on `split_plan`. For the next session: read
-this and `summary.md` first. History is in `progress.md`; designs are in the
-topic documents listed in `README.md`.
+Updated 2026-12-30 (laptopX1gen14): `dev` is 1.1.0.9037, with the
+sex-chromosome PRs (#290–#294) and the fix of `c()` on `gt_admix` objects
+(#297) merged; the only open PR is #295 (sex chromosome article).
+1.1.0 is on CRAN (27 Nov, tag
+`v1.1.0`; `main` is the release, #249). Note:
+`package_split.md`, `test_times_2026-11.md` and `article_timings/` remain
+only on `split_plan`. For the next session: read this and `summary.md`
+first. History is in `progress.md`; designs are in the topic documents
+listed in `README.md`.
 
 ## Branches
 
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
-| `pseudohaploid_all_loci` | `gt_pseudohaploid()` tests all the autosomal loci by default, takes `n_cores`, and says how many individuals stay diploid for lack of genotypes (`dev_notes/pseudohaploid_detection.md`); 1.1.0.9025, `origin/dev` merged in on 7 Dec (after #277) | `dev` at `eb35e82b` | yes | open (#279) |
-| `sex_check_assign_fix` | Extended `indiv_sex_check()` coherence diagnostics + new `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests, `758f89bb`) | `dev` at `eb35e82b` | yes | open (#278) |
+| `claude/happy-goodall-guvtst` | PR #295: `vignettes/articles/sex_chromosomes.Rmd` expanded with the features of #291–#294, on a simulated XY dataset; only that file changes | `dev` | yes | no |
+| `ccr-41a73d03-u76yrv` | alleles of the loci table stored as factors with shared, canonical levels (code, tests, dev notes; 2 commits, 10 Dec, from a cloud session); no PR (backlog) | `dev` at 10 Dec | yes | no |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
 
-(Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
+(Merged on 29 Dec: `fix_combine_admix` #297 (`796c23f2`; branch and worktree deleted). Merged on 21–23 Dec: `sex_chromosomes_cleanup` #290 (`1705378f`; remote branch deleted), `sex_chromosomes_phase2b` #291 (`c01a226b`), `sex_chromosomes_phase3a` #292 (`f7b71801`), `sex_chromosomes_phase3b` #293 (`1d0f7d5d`), `sex_chromosomes_phase3c` #294 (`e860487f`); remote and local branches deleted on 30 Dec. Merged on 21 Dec: `sex_check_assign_fix` #278 (`ac7c07b9`; remote/local branch and `wt_sex_check_assign_fix` deleted). Merged on 15 Dec: `fix_admix_cv_plot` #289 (`36777bb7`; remote branch deleted). Merged on 14 Dec: `fix_macos_wasm` #287 (`ea914456`; remote branch deleted). Merged on 11 Dec: `admix_prune` #284 (`fbc4ecf1`; remote branch deleted). Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
 `pca_pseudohaploid_diag` #272, `speed_pcadapt_tail` #273, `speed_by_locus` #274,
 `speed_autosome_filter` #275, `speed_windows_tajima` #276,
 `sex_chromosomes_phase2` #277.
-Remaining 4 worktrees live on `laptopX1gen14` under
-`~/project_temp/claude/tidypopgen/wt_<branch>`; `-O2` libraries and benchmark
+No worktrees are left on `laptopX1gen14`; `-O2` libraries and benchmark
 results live on `manica01` under
 `~/project_temp/claude/tidypopgen/overnight_dec6/`, 2.2 GB.)
 
 ## Next tasks
 
-### 1. **P2** [review] Review and merge PR #278 (`sex_check_assign_fix`)
+### 1. **P2** [review] Review and merge PR #295 (sex chromosome article)
 
-- PRs #275 (`speed_autosome_filter`), #276 (`speed_windows_tajima`) and #277
-  (`sex_chromosomes_phase2`) are merged (`dev` 1.1.0.9024).
-- PR #278 (`758f89bb` and later): extended `indiv_sex_check()` coherence
-  diagnostics, `gt_assign_sex()` and `gt_fix_sex_genotypes()` (6,033 tests).
-- #278 and #279 both set 1.1.0.9025 and add NEWS items at the top: whichever
-  merges second merges `origin/dev` in, takes 1.1.0.9026, and keeps both
-  NEWS items.
+- Branch `claude/happy-goodall-guvtst`, 23 Dec; CI passed, no review yet. It changes only `vignettes/articles/sex_chromosomes.Rmd`, which is left out of the built package, so it needs no version bump. Done when merged and the article is on the `dev` site.
 
-### 2. **P2** [review] Review and merge PR #279 (`pseudohaploid_all_loci`)
-
-- Three commits, a test-comment fix and a version bump (1.1.0.9025, after
-  merging `origin/dev` with #275-#277) on `R/gt_pseudohaploid.R`, its test
-  file, `NEWS.md` and the aDNA article (text and call only; its 286
-  pseudohaploids are the same with all the loci, so it is not re-knitted).
-  Numbers and decisions in `dev_notes/pseudohaploid_detection.md`.
-- To confirm: no heterozygosity threshold (no AADR pseudohaploid has a stray
-  heterozygote), the message for individuals without genotypes on the tested
-  loci, and `n_cores`.
-
-### 3. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
+### 2. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
 
 - Both `speed_windows_tajima` and `sex_chromosomes_phase2` are already benchmarked at `-O2` (+ `perf stat`) on `laptopX1gen14`. If desired once `manica01` is idle, run the optional real-data confirmation from `B=~/project_temp/claude/tidypopgen/overnight_dec6` (rebuilding `lib_sex_chromosomes_phase2` from `736a04ca`).
 
-### 4. **P2** [claude] Sex chromosomes Phase 2 next step
-
-- Sex-aware `qc_report_loci()` (making `loci_qc_cpp()` class-aware, adding
-  het-haploid count + Graffelman & Weir exact HWE on X) and `loci_pi()`
-  (reusing `alt_valid_counts_by_class()` from `sex_chromosomes_phase2`).
-
-### 5. **P3** [claude] Remaining lower-priority speed-up leads
+### 3. **P3** [claude] Remaining lower-priority speed-up leads
 
 - Leads 1–4 from the 30 Nov list are implemented on the four `speed_*`
   branches above. Remaining leads (5–8):
@@ -72,14 +50,25 @@ results live on `manica01` under
   - Small: time AADR shared-loci count with #257+#259; KING's E-core kernel
     (-5%, `speed_avx2_hybrid.md`); `indiv_*()` counter layout (backlog).
 
-### 6. **P3** [cleanup] Branches and scratch files
+### 4. **P3** [cleanup] Branches and scratch files
 
+- **Done (30 Dec on laptopX1gen14):** deleted the 12 remote and 14 local
+  branches of merged PRs (#270–#277, #283, #284, #291–#294; none had a commit
+  beyond its PR) and the worktrees `wt_admix_prune`, `wt_fix284` and
+  `wt_perf_vcf_gensel`; the main checkout is on `dev`.
+- **Done (21 Dec on laptopX1gen14):** deleted `wt_sex_check_assign_fix` and
+  local/remote `sex_check_assign_fix` after #278 merged.
 - **Done (7 Dec on manica01):** deleted `articles_2026-11-30`, `check`,
   `parser_ab`, `merge_vcf`, `pr_timing`, `king`, `plink_king`,
   `articles_2026-11-22`, `vignette_grouping`, `lib_e3b2b69c` (~10 GB freed;
   41 GB free on `/`).
-- **On laptopX1gen14:** `~/project_temp/claude/tidypopgen/wt_*` (4 remaining
-  worktrees — 5 merged ones removed on 7 Dec; delete remaining after merging).
+- **Done (11 Dec on manica01, after #284):** the remote branches `admix_prune` and `notes_pr284_merged`
+  deleted; the local branches `grouping` (#235), `pca_missing` (#231) and
+  `pseudohaploid_all_loci` (#279), all merged and with no commit beyond their
+  PR, deleted; the main checkout `~/git/tidypopgen` is on `dev` (3 old stashes
+  kept); the review worktree and benchmark scratch deleted.
+- **On laptopX1gen14:** `~/project_temp/claude/tidypopgen/review_pr284.md`
+  (6 kB, the review of merged #284), to delete if Andrea does not want it.
 - **On manica01:** keep `~/project_temp/claude/tidypopgen/overnight_dec6/`
   (2.2 GB, needed for the 2 queued P-core windows), `grm_single/` (25 GB),
   `pca_speed/` (4.0 GB), and `vignettes/articles/data/NearEastPublic/`.
@@ -147,6 +136,9 @@ The job `vcf_merge_king` ran them on 20 Nov (results in `vcf_merge.md` and
 
 ## Backlog
 
+- [decide] Open a PR for `ccr-41a73d03-u76yrv` (alleles of the loci table as
+  factors, 10 Dec), or drop it? Not reviewed; it is behind `dev`, so it needs
+  a merge of `dev` and a version bump first.
 - [decide] Warn when `loci_ld_prune()` or `loci_ld_clump()` is run on a
   `gen_tibble` with many pseudohaploids that was not marked via
   `gt_pseudohaploid()` (`ld_pseudohaploid.md`, open questions)?

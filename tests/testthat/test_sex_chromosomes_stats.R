@@ -967,4 +967,678 @@ test_that("qc_report_loci() matches sex-aware MAF and missingness", {
   qc1 <- qc_report_loci(gt1, hwe = FALSE)
   expect_equal(qc1$maf, loci_maf(gt1))
   expect_equal(qc1$missingness, loci_missingness(gt1))
+  # n_het_haploid: a1=0, x1=1 (m1 het), y1=0, m1=1 (m1 het)
+  expect_identical(qc$n_het_haploid, c(0L, 1L, 0L, 1L))
+  expect_identical(qc_g$n_het_haploid, c(0L, 1L, 0L, 1L))
+})
+
+test_that("loci_hwe uses Graffelman & Weir on X/Z and NA on Y/W/MT", {
+  # independent brute-force exact oracle for Graffelman & Weir (2016)
+  oracle_hwe_x <- function(f0, f1, f2, m0, m2, midp = TRUE) {
+    nf <- f0 + f1 + f2
+    nm <- m0 + m2
+    n_a <- 2 * f0 + f1 + m0
+    n_b <- 2 * f2 + f1 + m2
+    n_t <- 2 * nf + nm
+    if (nf == 0 || n_a == 0 || n_b == 0) {
+      return(if (midp) 0.5 else 1.0)
+    }
+    log_c <- lfactorial(n_a) + lfactorial(n_b) + lfactorial(nf) +
+      lfactorial(nm) - lfactorial(n_t)
+    log_p <- function(ma, fab) {
+      mb <- nm - ma
+      faa <- (n_a - ma - fab) / 2
+      fbb <- nf - faa - fab
+      log_c + fab * log(2) - lfactorial(ma) - lfactorial(mb) -
+        lfactorial(faa) - lfactorial(fab) - lfactorial(fbb)
+    }
+    lp_obs <- log_p(m0, f1)
+    ma_min <- max(0L, n_a - 2L * nf)
+    ma_max <- min(nm, n_a)
+    probs <- numeric(0)
+    for (ma in ma_min:ma_max) {
+      nfa <- n_a - ma
+      nfb <- 2L * nf - nfa
+      f1_vals <- seq(nfa %% 2L, min(nfa, nfb), by = 2L)
+      probs <- c(probs, log_p(ma, f1_vals))
+    }
+    p_all <- exp(probs - max(probs))
+    p_obs <- exp(lp_obs - max(probs))
+    tol <- 1e-11 * p_obs
+    tail_p <- sum(p_all[p_all <= p_obs + tol])
+    tie_p <- sum(p_all[abs(p_all - p_obs) <= tol])
+    tot <- sum(p_all)
+    if (midp) (tail_p - 0.5 * tie_p) / tot else tail_p / tot
+  }
+
+  # 6 females, 4 males, 1 unknown sex across autosome, PAR, X (3 loci), Y, MT
+  geno <- rbind(
+    c(0, 1, 0, 2, 1, NA, 0), # f1
+    c(1, 0, 1, 2, 1, NA, 2), # f2
+    c(2, 2, 1, 2, 0, NA, 0), # f3
+    c(1, 1, 2, 2, 2, 2, 2),  # f4 (spurious Y call ignored)
+    c(0, 1, 1, 2, 1, NA, 0), # f5
+    c(2, 0, 0, 2, 2, NA, 2), # f6
+    c(1, 2, 0, 0, 1, 0, 0),  # m1 (het haploid on x3 -> ignored)
+    c(0, 1, 2, 0, 2, 2, 1),  # m2 (het haploid on MT)
+    c(2, 0, 0, 0, 0, 0, 2),  # m3
+    c(1, 1, 2, 0, 2, 2, 0),  # m4
+    c(1, 1, 1, 1, 1, 2, 2)   # u1 (unknown sex: excluded on X/Y)
+  )
+  loci <- data.frame(
+    name = c("a1", "par1", "x1", "x2", "x3", "y1", "mt1"),
+    chromosome = c("1", "PAR1", "X", "X", "X", "Y", "MT"),
+    position = seq_len(7) * 100L,
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  meta <- data.frame(
+    id = paste0("i", 1:11),
+    population = c(
+      rep("p1", 3), rep("p2", 3), rep("p1", 2), rep("p2", 2), "p2"
+    ),
+    sex = c(rep("female", 6), rep("male", 4), NA)
+  )
+  gt <- gen_tibble(
+    geno,
+    loci = loci, indiv_meta = meta,
+    backingfile = tempfile(), quiet = TRUE
+  )
+
+  for (mp in c(TRUE, FALSE)) {
+    expect_message(
+      h <- loci_hwe(gt, mid_p = mp, n_cores = 1),
+      "1 of 11 individuals has unknown sex and was ignored on X/Y"
+    )
+    expect_identical(
+      suppressMessages(loci_hwe(gt, mid_p = mp, n_cores = 2)),
+      h
+    )
+    # autosome & PAR match diploid autosomal test across all 11 individuals
+    auto_par <- gt |> select_loci(1:2)
+    expect_equal(h[1:2], loci_hwe(auto_par, mid_p = mp))
+    # X loci match Graffelman & Weir oracle (f1..f6 + m1..m4, m1 het on x3 excl)
+    expect_equal(
+      h[3], oracle_hwe_x(2, 3, 1, 2, 2, midp = mp),
+      tolerance = 1e-12
+    )
+    expect_equal(
+      h[4], oracle_hwe_x(0, 0, 6, 4, 0, midp = mp),
+      tolerance = 1e-12
+    )
+    expect_equal(
+      h[5], oracle_hwe_x(1, 3, 2, 1, 2, midp = mp),
+      tolerance = 1e-12
+    )
+    # Y and MT are NA
+    expect_true(is.na(h[6]))
+    expect_true(is.na(h[7]))
+  }
+
+  # grouped loci_hwe matches per-group ungrouped calls (tidy, list, matrix)
+  gt_g <- dplyr::group_by(gt, population)
+  h_mat <- suppressMessages(loci_hwe(gt_g, type = "matrix"))
+  h_tidy <- suppressMessages(loci_hwe(gt_g, type = "tidy"))
+  h_list <- suppressMessages(loci_hwe(gt_g, type = "list"))
+  p1_h <- suppressMessages(loci_hwe(gt |> dplyr::filter(population == "p1")))
+  p2_h <- suppressMessages(loci_hwe(gt |> dplyr::filter(population == "p2")))
+  expect_equal(unname(h_mat[, "p1"]), p1_h)
+  expect_equal(unname(h_mat[, "p2"]), p2_h)
+  expect_equal(h_list[[1]], p1_h)
+  expect_equal(h_list[[2]], p2_h)
+  expect_equal(h_tidy$value[h_tidy$group == "p1"], p1_h)
+  expect_equal(h_tidy$value[h_tidy$group == "p2"], p2_h)
+
+  # ZW symmetry: swapping X->Z, Y->W and female<->male gives identical p-values
+  loci_zw <- loci
+  loci_zw$chromosome <- c("1", "PAR1", "Z", "Z", "Z", "W", "MT")
+  meta_zw <- meta
+  meta_zw$sex <- ifelse(
+    is.na(meta$sex), NA,
+    ifelse(meta$sex == "female", "male", "female")
+  )
+  gt_zw <- gen_tibble(
+    geno,
+    loci = loci_zw, indiv_meta = meta_zw,
+    backingfile = tempfile(), quiet = TRUE
+  )
+  expect_equal(
+    suppressMessages(loci_hwe(gt_zw)),
+    suppressMessages(loci_hwe(gt))
+  )
+
+  # all unknown sex on X -> NA
+  gt_na <- gt |> dplyr::mutate(sex = NA_character_)
+  h_na <- suppressMessages(loci_hwe(gt_na))
+  expect_true(all(is.na(h_na[3:7])))
+  expect_false(anyNA(h_na[1:2]))
+})
+
+test_that("qc_report_loci single-pass sex-aware HWE, het-haploid, autoplot", {
+  geno <- rbind(
+    c(0, 1, 0, 2, NA, 0), # f1
+    c(1, 0, 1, 2, NA, 2), # f2
+    c(2, 2, 1, 0, NA, 0), # f3
+    c(1, 1, 2, 1, 2, 2),  # f4 (spurious Y call excluded, NOT het-haploid)
+    c(1, 2, 0, 1, 0, 0),  # m1 (het haploid on x2)
+    c(0, 1, 2, 0, 1, 1),  # m2 (het haploid on y1 and mt1)
+    c(2, 0, 0, 2, 2, 2),  # m3
+    c(1, 1, 1, 1, 0, 0)   # u1 (unknown sex: excluded on X/Y)
+  )
+  loci <- data.frame(
+    name = c("a1", "par1", "x1", "x2", "y1", "mt1"),
+    chromosome = c("1", "PAR1", "X", "X", "Y", "MT"),
+    position = seq_len(6) * 100L,
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  meta <- data.frame(
+    id = paste0("i", 1:8),
+    population = c("p1", "p1", "p2", "p2", "p1", "p2", "p2", "p3"),
+    sex = c(rep("female", 4), rep("male", 3), NA)
+  )
+  gt <- gen_tibble(
+    geno,
+    loci = loci, indiv_meta = meta,
+    backingfile = tempfile(), quiet = TRUE
+  )
+
+  # ungrouped: emits unknown-sex message once (plus ungrouped HWE info message)
+  msgs <- testthat::capture_messages(qc <- qc_report_loci(gt))
+  expect_equal(sum(grepl("unknown sex", msgs)), 1L)
+  expect_equal(qc$maf, suppressMessages(loci_maf(gt)))
+  expect_equal(qc$missingness, suppressMessages(loci_missingness(gt)))
+  expect_equal(qc$hwe_p, suppressMessages(loci_hwe(gt)))
+  expect_identical(qc$n_het_haploid, c(0L, 0L, 0L, 1L, 1L, 1L))
+
+  # grouped: p3 has only unknown sex -> 3 groups tested on autosomes/PAR,
+  # 2 groups tested on X, 0 on Y/MT (NA)
+  gt_g <- dplyr::group_by(gt, population)
+  qc_g <- suppressMessages(qc_report_loci(gt_g))
+  h_list <- suppressMessages(loci_hwe(gt_g, type = "list"))
+  n_tested <- Reduce(`+`, lapply(h_list, function(v) !is.na(v)))
+  min_p <- do.call(pmin, c(h_list, na.rm = TRUE))
+  expected_hwe <- ifelse(n_tested > 0L, pmin(1, min_p * n_tested), NA_real_)
+  expect_equal(qc_g$hwe_p, expected_hwe)
+  expect_identical(qc_g$n_het_haploid, c(0L, 0L, 0L, 1L, 1L, 1L))
+
+  # purely autosomal dataset does NOT add n_het_haploid column
+  auto_qc <- suppressMessages(qc_report_loci(gt |> select_loci(1:2)))
+  expect_false("n_het_haploid" %in% names(auto_qc))
+
+  # autoplots succeed without error when Y/MT have hwe_p = NA
+  expect_s3_class(autoplot(qc, type = "overview"), "patchwork")
+  expect_s3_class(autoplot(qc, type = "hwe"), "ggplot")
+  expect_s3_class(autoplot(qc, type = "all"), "ggplot")
+})
+
+test_that("loci_pi is sex-aware on X, Y, Z, W and MT", {
+  geno <- rbind(
+    c(0, 1, 2, NA, 0), # f1
+    c(2, 0, 1, 2, 2),  # f2 (spurious Y call excluded)
+    c(1, 2, 0, 2, 0),  # m1
+    c(0, 0, 1, 0, 1),  # m2 (het haploid on X and MT -> excluded)
+    c(2, 2, 2, 2, 2)   # u1 (unknown sex -> excluded on X/Y, included on MT)
+  )
+  loci <- data.frame(
+    name = c("a1", "par1", "x1", "y1", "mt1"),
+    chromosome = c("1", "PAR", "X", "Y", "MT"),
+    position = seq_len(5) * 100L,
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  meta <- data.frame(
+    id = paste0("i", 1:5),
+    population = c("p1", "p1", "p1", "p2", "p2"),
+    sex = c("female", "female", "male", "male", NA)
+  )
+  gt <- gen_tibble(
+    geno,
+    loci = loci, indiv_meta = meta,
+    backingfile = tempfile(), quiet = TRUE
+  )
+
+  # exact match with Nei & Roychoudhury pi from sex-aware allele counts
+  counts <- suppressMessages(loci_alt_freq(gt, as_counts = TRUE))
+  p <- counts[, "n_alt"] / counts[, "n_valid"]
+  n_v <- counts[, "n_valid"]
+  expected_pi <- ifelse(n_v >= 2, 2 * p * (1 - p) * n_v / (n_v - 1), NA_real_)
+  expect_message(
+    got_pi <- loci_pi(gt, n_cores = 1),
+    "1 of 5 individuals has unknown sex and was ignored on X/Y"
+  )
+  expect_equal(got_pi, expected_pi)
+  expect_identical(suppressMessages(loci_pi(gt, n_cores = 2)), got_pi)
+
+  # grouped (tidy, matrix, list) matches per-group ungrouped
+  gt_g <- dplyr::group_by(gt, population)
+  pi_mat <- suppressMessages(loci_pi(gt_g, type = "matrix"))
+  pi_tidy <- suppressMessages(loci_pi(gt_g, type = "tidy"))
+  pi_p1 <- suppressMessages(loci_pi(gt |> dplyr::filter(population == "p1")))
+  pi_p2 <- suppressMessages(loci_pi(gt |> dplyr::filter(population == "p2")))
+  expect_equal(unname(pi_mat[, "p1"]), pi_p1)
+  expect_equal(unname(pi_mat[, "p2"]), pi_p2)
+  expect_equal(pi_tidy$value[pi_tidy$group == "p1"], pi_p1)
+  expect_equal(pi_tidy$value[pi_tidy$group == "p2"], pi_p2)
+  # p2 has only 1 male on Y -> n_valid = 1 (< 2) -> NA
+  expect_true(is.na(pi_p2[4]))
+})
+
+test_that("indiv_missingness excludes sex chrs by default and has opt-in", {
+  geno <- rbind(
+    c(0, NA, 1, NA, 0),  # f1: auto 1/2 NA; all elig (a1,a2,x1,mt1): 1/4 NA
+    c(1, 2, 1, 2, 1),    # m1: auto 0/2; x1 het->NA, mt1 het->NA => 2/5 NA
+    c(0, 0, NA, NA, NA), # m2: auto 0/2; x1,y1,mt1 NA => 3/5 NA
+    c(NA, 0, 2, 2, 0)    # u1 (unknown): auto 1/2; elig (a1,a2,mt1): 1/3 NA
+  )
+  loci <- data.frame(
+    name = c("a1", "a2", "x1", "y1", "mt1"),
+    chromosome = c("1", "PAR1", "X", "Y", "MT"),
+    position = seq_len(5) * 100L,
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  meta <- data.frame(
+    id = c("f1", "m1", "m2", "u1"),
+    population = c("p1", "p1", "p2", "p2"),
+    sex = c("female", "male", "male", NA)
+  )
+  gt <- gen_tibble(
+    geno,
+    loci = loci, indiv_meta = meta,
+    backingfile = tempfile(), quiet = TRUE
+  )
+
+  # default (sex_chromosomes = FALSE): autosomes + PAR only, matches qc_report
+  expect_message(
+    miss_def <- indiv_missingness(gt),
+    "3 loci on X, Y, MT are left out"
+  )
+  expect_equal(miss_def, c(0.5, 0, 0, 0.5))
+  expect_equal(
+    miss_def,
+    suppressMessages(qc_report_indiv(gt)$missingness)
+  )
+  expect_identical(
+    suppressMessages(indiv_missingness(gt, as_counts = TRUE)),
+    c(1L, 0L, 0L, 1L)
+  )
+
+  # sex_chromosomes = TRUE: sex-specific denominators + het-haploid as missing
+  expect_message(
+    miss_sex <- indiv_missingness(gt, sex_chromosomes = TRUE, n_cores = 1),
+    "1 of 4 individuals has unknown sex and was ignored on X/Y"
+  )
+  expect_equal(miss_sex, c(1 / 4, 2 / 5, 3 / 5, 1 / 3))
+  expect_identical(
+    suppressMessages(
+      indiv_missingness(gt, sex_chromosomes = TRUE, n_cores = 2)
+    ),
+    miss_sex
+  )
+  expect_identical(
+    suppressMessages(
+      indiv_missingness(gt, as_counts = TRUE, sex_chromosomes = TRUE)
+    ),
+    c(1L, 2L, 3L, 1L)
+  )
+  # grouped gen_tibble gives identical results
+  expect_equal(
+    suppressMessages(
+      indiv_missingness(dplyr::group_by(gt, population), sex_chromosomes = TRUE)
+    ),
+    miss_sex
+  )
+  # Y-only dataset: female and unknown have 0 eligible loci -> NaN rate, 0 count
+  y_only <- gt |> select_loci(4)
+  miss_y <- suppressMessages(indiv_missingness(y_only, sex_chromosomes = TRUE))
+  expect_true(is.nan(miss_y[1]))
+  expect_equal(miss_y[2:3], c(0, 1))
+  expect_true(is.nan(miss_y[4]))
+  expect_identical(
+    suppressMessages(
+      indiv_missingness(y_only, as_counts = TRUE, sex_chromosomes = TRUE)
+    ),
+    c(0L, 0L, 1L, 0L)
+  )
+  # invalid argument check
+  expect_error(
+    indiv_missingness(gt, sex_chromosomes = "yes"),
+    "'sex_chromosomes' should be TRUE or FALSE"
+  )
+})
+
+test_that("gt_impute_simple and gt_impute_xgboost are sex-aware", {
+  # 6 females, 6 males, 1 unknown sex across autosome, PAR, X, Y, MT
+  geno <- rbind(
+    c(0, 0, 0, NA, 0),
+    c(0, 1, 1, NA, 0),
+    c(1, 2, 1, NA, 2),
+    c(2, 1, 2, NA, 2),
+    c(2, 2, NA, NA, NA),
+    c(NA, 0, 1, NA, 2),
+    c(0, 0, 2, 2, 2),
+    c(1, 1, 2, 2, 2),
+    c(2, 2, 0, 0, 0),
+    c(0, 1, 2, 2, 2),
+    c(NA, 2, NA, NA, NA),
+    c(2, NA, 2, 2, 2),
+    c(NA, 1, NA, NA, NA) # unknown sex
+  )
+  loci <- data.frame(
+    name = c("a1", "par1", "x1", "y1", "mt1"),
+    chromosome = c("1", "PAR1", "X", "Y", "MT"),
+    position = seq_len(5) * 100L,
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  meta <- data.frame(
+    id = paste0("i", 1:13),
+    sex = c(rep("female", 6), rep("male", 6), NA)
+  )
+
+  for (meth in c("mode", "mean0", "random")) {
+    gt <- gen_tibble(
+      geno,
+      loci = loci, indiv_meta = meta,
+      backingfile = tempfile(paste0("imp_", meth, "_")), quiet = TRUE
+    )
+    set.seed(42)
+    gt_imp <- suppressMessages(gt_impute_simple(gt, method = meth))
+    gt_set_imputed(gt_imp, set = TRUE)
+    m <- show_genotypes(gt_imp)
+    # autosome and PAR are imputed for everyone (including unknown sex)
+    expect_false(anyNA(m[, 1:2]))
+    # females on Y stay NA
+    expect_true(all(is.na(m[1:6, 4])))
+    # unknown sex stays NA on X and Y, but gets haploid 0/2 on MT
+    expect_true(all(is.na(m[13, 3:4])))
+    expect_true(m[13, 5] %in% c(0, 2))
+    # males on X, Y, and MT are strictly homozygous (never 1)
+    expect_true(all(m[7:12, 3:5] %in% c(0, 2)))
+    # females on MT are strictly homozygous (never 1)
+    expect_true(all(m[1:6, 5] %in% c(0, 2)))
+    # females on X are imputed to valid 0/1/2
+    expect_true(all(m[1:6, 3] %in% c(0, 1, 2)))
+  }
+
+  # gt_impute_xgboost: respects female Y NA, unknown sex NA, and no male hets
+  if (rlang::is_installed("xgboost")) {
+    set.seed(7)
+    n_f <- 10L
+    n_m <- 10L
+    g_auto <- matrix(sample(c(0L, 1L, 2L), (n_f + n_m + 1L) * 10L, TRUE),
+      nrow = n_f + n_m + 1L
+    )
+    g_x <- rbind(
+      matrix(sample(c(0L, 1L, 2L), n_f * 10L, TRUE), nrow = n_f),
+      matrix(sample(c(0L, 2L), n_m * 10L, TRUE), nrow = n_m),
+      rep(NA_integer_, 10L)
+    )
+    g_y <- rbind(
+      matrix(NA_integer_, nrow = n_f, ncol = 6L),
+      matrix(sample(c(0L, 2L), n_m * 6L, TRUE), nrow = n_m),
+      rep(NA_integer_, 6L)
+    )
+    g_mt <- matrix(sample(c(0L, 2L), (n_f + n_m + 1L) * 4L, TRUE),
+      nrow = n_f + n_m + 1L
+    )
+    g_all <- cbind(g_auto, g_x, g_y, g_mt)
+    # inject missing values across classes
+    g_all[1, 1] <- NA
+    g_all[n_f + 1L, c(11L, 12L, 21L, 27L)] <- NA
+    g_all[2L, c(11L, 27L)] <- NA
+    loci_x <- data.frame(
+      name = paste0("s", seq_len(ncol(g_all))),
+      chromosome = c(rep("1", 10L), rep("X", 10L), rep("Y", 6L), rep("MT", 4L)),
+      position = c(
+        seq_len(10L) * 100L, seq_len(10L) * 1e6,
+        seq_len(6L) * 100L, seq_len(4L) * 100L
+      ),
+      genetic_dist = 0,
+      allele_ref = "A",
+      allele_alt = "G"
+    )
+    meta_x <- data.frame(
+      id = paste0("ind", seq_len(n_f + n_m + 1L)),
+      sex = c(rep("female", n_f), rep("male", n_m), NA)
+    )
+    gt_x <- gen_tibble(
+      g_all,
+      loci = loci_x, indiv_meta = meta_x,
+      backingfile = tempfile("imp_xgb_"), quiet = TRUE
+    ) |>
+      gt_set_chromosome_types(par = "b37")
+    gt_x_imp <- suppressMessages(
+      gt_impute_xgboost(gt_x, seed = 42, n_cores = 1)
+    )
+    gt_set_imputed(gt_x_imp, set = TRUE)
+    mx <- show_genotypes(gt_x_imp)
+    # females on Y remain NA; unknown sex on non-PAR X (cols 13..20) & Y NA
+    expect_true(all(is.na(mx[seq_len(n_f), 21:26])))
+    expect_true(all(is.na(mx[n_f + n_m + 1L, 13:26])))
+    # males on non-PAR X, Y, and everyone on MT never have imputed hets (1)
+    expect_false(any(mx[(n_f + 1L):(n_f + n_m), 13:26] == 1, na.rm = TRUE))
+    expect_false(any(mx[, 27:30] == 1, na.rm = TRUE))
+  }
+})
+
+test_that("HWE on X is NA without homogametic genotypes", {
+  # X loci in 20 females and 20 males
+  set.seed(1)
+  sex <- rep(c("female", "male"), each = 20)
+  mat <- rbind(
+    matrix(stats::rbinom(20 * 5, 2, 0.4), 20),
+    matrix(2L * stats::rbinom(20 * 5, 1, 0.4), 20)
+  )
+  mat[21, 1:2] <- 1L # het haploid calls
+  gt <- suppressMessages(gen_tibble(
+    mat,
+    loci = tibble::tibble(
+      name = paste0("x", 1:5), chromosome = "X", position = 1:5 * 100L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = tibble::tibble(id = paste0("i", 1:40), sex = sex),
+    backingfile = tempfile("hwe_x_"), quiet = TRUE
+  ))
+  males <- gt[21:40, ]
+  females <- gt[1:20, ]
+  expect_true(all(is.na(loci_hwe(males))))
+  expect_true(all(is.na(suppressMessages(qc_report_loci(males))$hwe_p)))
+  # males alone are not a tested group: no Bonferroni correction for them
+  expect_equal(
+    qc_report_loci(gt %>% dplyr::group_by(sex))$hwe_p, loci_hwe(females)
+  )
+  # het haploid calls are also counted for a single individual
+  expect_identical(
+    suppressMessages(qc_report_loci(gt[21, ], hwe = FALSE))$n_het_haploid,
+    c(1L, 1L, 0L, 0L, 0L)
+  )
+  # a locus missing in all males (or females) has no test in that group
+  mat[21:40, 3] <- NA
+  mat[1:20, 4] <- NA
+  gt_na <- suppressMessages(gen_tibble(
+    mat,
+    loci = tibble::tibble(
+      name = paste0("x", 1:5), chromosome = "X", position = 1:5 * 100L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = tibble::tibble(id = paste0("i", 1:40), sex = sex),
+    backingfile = tempfile("hwe_x_na_"), quiet = TRUE
+  ))
+  expect_true(all(is.na(loci_hwe(gt_na[21:40, ]))))
+  expect_equal(is.na(loci_hwe(gt_na[1:20, ])), 1:5 == 4)
+  expect_equal(
+    qc_report_loci(gt_na %>% dplyr::group_by(sex))$hwe_p,
+    loci_hwe(gt_na[1:20, ])
+  )
+})
+
+test_that("n_het_haploid counts hard calls, not dosages of 1.00", {
+  # X loci in 2 males: hard-called heterozygotes (byte 1) at the first locus,
+  # dosages of 1.00 (byte 107 of CODE_DOSAGE) at the second one
+  gt <- suppressMessages(gen_tibble(
+    matrix(c(1L, 1L, 0L, 0L, 2L, 0L), 2),
+    loci = tibble::tibble(
+      name = paste0("x", 1:3), chromosome = "X", position = 1:3 * 100L,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = tibble::tibble(id = c("i1", "i2"), sex = "male"),
+    backingfile = tempfile("hh_dosage_"), quiet = TRUE
+  ))
+  fbm <- attr(gt$genotypes, "fbm")
+  fbm[, 2] <- as.raw(107)
+  attr(gt$genotypes, "fbm") <- fbm$copy(code = bigsnpr::CODE_DOSAGE)
+  report <- qc_report_loci(gt, hwe = FALSE)
+  expect_identical(report$n_het_haploid, c(2L, 0L, 0L))
+  expect_equal(report$missingness, c(1, 0, 0))
+})
+
+test_that("HWE on X keeps the whole tail when the p-value is tiny", {
+  # exact and mid p-values computed with integer arithmetic; the centre of the
+  # distribution is up to 1e37 times more likely than the observed genotypes
+  tables <- list(
+    list(f = c(350, 300, 350), m = c(500, 500),
+         p = 1.59902723971328e-36, mid_p = 1.59770485333668e-36),
+    list(f = c(97, 50, 3), m = c(26, 94),
+         p = 7.02014669987526e-30, mid_p = 6.92997321356842e-30)
+  )
+  for (tab in tables) {
+    n_f <- sum(tab$f)
+    n_m <- sum(tab$m)
+    gt <- gen_tibble(
+      matrix(c(rep(0:2, tab$f), rep(c(0, 2), tab$m)), ncol = 1),
+      loci = data.frame(
+        name = "x1", chromosome = "X", position = 100L, genetic_dist = 0,
+        allele_ref = "A", allele_alt = "G"
+      ),
+      indiv_meta = data.frame(
+        id = paste0("i", seq_len(n_f + n_m)),
+        sex = rep(c("female", "male"), c(n_f, n_m))
+      ),
+      backingfile = tempfile("hwe_tail_"), quiet = TRUE
+    )
+    # as ratios: expect_equal() compares values this small as absolute numbers
+    expect_equal(loci_hwe(gt, mid_p = FALSE) / tab$p, 1)
+    expect_equal(loci_hwe(gt) / tab$mid_p, 1)
+    expect_equal(qc_report_loci(gt)$hwe_p / tab$mid_p, 1)
+  }
+})
+
+test_that("indiv_missingness counts hard het haploids, not dosages of 1.00", {
+  # 2 males on X, Y and MT: hard-called heterozygotes (byte 1) in the first,
+  # dosages of 1.00 (byte 107 of CODE_DOSAGE) in the second
+  gt <- gen_tibble(
+    matrix(1L, nrow = 2, ncol = 3),
+    loci = data.frame(
+      name = c("x1", "y1", "mt1"), chromosome = c("X", "Y", "MT"),
+      position = 100L, genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = data.frame(id = c("i1", "i2"), sex = "male"),
+    backingfile = tempfile("miss_dosage_"), quiet = TRUE
+  )
+  fbm <- attr(gt$genotypes, "fbm")
+  fbm[2, ] <- as.raw(107)
+  attr(gt$genotypes, "fbm") <- fbm$copy(code = bigsnpr::CODE_DOSAGE)
+  expect_equal(
+    indiv_missingness(gt, sex_chromosomes = TRUE, as_counts = TRUE), c(3, 0)
+  )
+  # as in loci_missingness()
+  expect_equal(loci_missingness(gt, as_counts = TRUE), c(1, 1, 1))
+})
+
+test_that("gt_impute_xgboost keeps PARs apart, even without predictors", {
+  skip_if_not_installed("xgboost")
+  # 4 PAR1 loci, 6 X loci and 1 PAR2 locus in 30 females
+  set.seed(3)
+  geno <- matrix(sample(0:2, 30 * 11, TRUE), nrow = 30)
+  geno[, 11] <- rep(c(2, 1), c(20, 10))
+  geno[c(1, 25), 11] <- NA
+  geno[3, c(2, 7)] <- NA
+  impute_par <- function(chromosome, position, par = NULL) {
+    gt <- gen_tibble(
+      geno,
+      loci = data.frame(
+        name = paste0("l", 1:11), chromosome = chromosome,
+        position = as.integer(position), genetic_dist = 0,
+        allele_ref = "A", allele_alt = "G"
+      ),
+      indiv_meta = data.frame(id = paste0("i", 1:30), sex = "female"),
+      backingfile = tempfile("imp_par_"), quiet = TRUE
+    )
+    if (!is.null(par)) {
+      gt <- gt_set_chromosome_types(gt, par = par)
+    }
+    # the only PAR2 locus has no predictors, although PAR1 has loci: it is
+    # given its most common genotype
+    expect_message(
+      gt <- gt_impute_xgboost(gt, seed = 1, n_cores = 1),
+      "of 1 locus without neighbours"
+    )
+    errors <- attr(gt$genotypes, "imputed_errors")
+    expect_equal(errors[1, 11], 2 / 30)
+    expect_equal(is.na(errors[2, ]), !(1:11 %in% c(2, 7)))
+    gt_set_imputed(gt, TRUE)
+    imputed <- show_genotypes(gt)
+    expect_false(anyNA(imputed))
+    expect_equal(imputed[c(1, 25), 11], c(2, 2))
+  }
+  # PARs named as chromosomes
+  impute_par(rep(c("PAR1", "X", "PAR2"), c(4, 6, 1)), 1:11 * 100)
+  # a PAR declared by position on X, with a single locus
+  impute_par(
+    rep(c("1", "X", "X"), c(4, 6, 1)), c(1:4 * 100, 1:7 * 1e6),
+    par = data.frame(chromosome = "X", start = 6.5e6, end = 8e6)
+  )
+})
+
+test_that("gt_impute_xgboost fills lone loci as gt_impute_simple does", {
+  skip_if_not_installed("xgboost")
+  # one locus on each of a contig, X, Y and MT, after 6 loci on chromosome 1;
+  # on X the most common genotype is 1 in females and 0 in males (and overall)
+  sex <- rep(c("female", "male"), each = 20)
+  set.seed(5)
+  geno <- cbind(
+    matrix(sample(0:2, 40 * 6, TRUE), nrow = 40),
+    rep(c(2, 1), c(25, 15)),
+    c(rep(0:2, c(6, 10, 4)), rep(c(0, 2), c(15, 5))),
+    c(rep(NA, 20), rep(c(0, 2), c(5, 15))),
+    rep(c(0, 2), c(25, 15))
+  )
+  geno[c(20, 40), 7:10] <- NA
+  impute <- function(fun, ...) {
+    gt <- gen_tibble(
+      geno,
+      loci = data.frame(
+        name = paste0("l", 1:10),
+        chromosome = c(rep("1", 6), "contig", "X", "Y", "MT"),
+        position = 1:10 * 100L, genetic_dist = 0,
+        allele_ref = "A", allele_alt = "G"
+      ),
+      indiv_meta = data.frame(id = paste0("i", 1:40), sex = sex),
+      backingfile = tempfile("imp_lone_"), quiet = TRUE
+    )
+    gt <- suppressMessages(fun(gt, ...))
+    gt_set_imputed(gt, TRUE)
+    show_genotypes(gt)
+  }
+  imputed <- impute(gt_impute_xgboost, seed = 1, n_cores = 1)
+  expect_equal(imputed[c(20, 40), 8], c(1, 0))
+  expect_true(all(is.na(imputed[sex == "female", 9])))
+  expect_equal(imputed, impute(gt_impute_simple, method = "mode"))
+})
+
+test_that("loci_without_predictors finds loci without close neighbours", {
+  # chromosome 1 in columns 1, 2 and 7; chromosome 2 only in column 3
+  codes <- c(1L, 1L, 2L, 3L, 3L, 3L, 1L)
+  expect_identical(loci_without_predictors(codes, size = 2), c(3L, 7L))
+  expect_identical(loci_without_predictors(codes, size = 5), 3L)
+  expect_identical(loci_without_predictors(1L, size = 5), 1L)
+  # columns without a chromosome are ignored
+  expect_identical(loci_without_predictors(c(2L, NA, 1L, 1L), size = 5), 1L)
 })

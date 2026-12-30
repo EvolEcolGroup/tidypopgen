@@ -197,8 +197,11 @@ vcf_haploid_luts <- function(x, lut) {
   indiv_lut <- rep(list(integer(0)), n_types)
   # the haploid strings, from the decoded genotypes of each raw value
   if (is_phased(x)) {
-    hom <- phased_bytes[, 1] == phased_bytes[, 2]
-    haploid_lut <- ifelse(!is.na(hom) & hom, phased_bytes[, 1], ".")
+    bytes_table <- phased_bytes_table(
+      phased_code_blocks(.gt_get_fbm(x)$code256)
+    )
+    hom <- bytes_table[, 1] == bytes_table[, 2]
+    haploid_lut <- ifelse(!is.na(hom) & hom, bytes_table[, 1], ".")
     het <- !is.na(hom) & !hom
   } else {
     dosage <- .gt_get_fbm(x)$code256

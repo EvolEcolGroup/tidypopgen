@@ -32,12 +32,12 @@ its values their types, one of "autosome", "X", "Y", "Z", "W", "PAR" and
 declare the numeric codes of X, Y, XY and MT (see details), or "human".
 The types given in \code{types} take precedence.}
 
-\item{par}{the pseudo-autosomal regions of the X chromosome: either a build
-of the human genome ("b36", "b37", "b38", or their names "hg18", "hg19",
-"hg38"), whose boundaries apply to the chromosome of type "X", or a data
-frame with columns \code{chromosome}, \code{start} and \code{end} (positions, both
-included) giving the regions of each chromosome of type "X" that are
-pseudo-autosomal.}
+\item{par}{the pseudo-autosomal regions of the X (or Z) chromosome: either a
+build of the human genome ("b36", "b37", "b38", or their names "hg18",
+"hg19", "hg38"), whose boundaries apply to the chromosome of type "X", or
+a data frame with columns \code{chromosome}, \code{start} and \code{end} (positions, both
+included) giving the regions of each chromosome of type "X" or "Z" that
+are pseudo-autosomal.}
 
 \item{.col}{the column to be used when a tibble (or grouped tibble is passed
 directly to the function). This defaults to "genotypes" and can only take
@@ -83,33 +83,45 @@ removes it. A declaration can also bring a recognised chromosome back
 among the autosomes (e.g. \code{types = c(X = "autosome")}).
 
 Functions that pool loci and assume that they are on diploid autosomes
-only use the autosomal loci and the pseudo-autosomal regions, as PLINK
-does (e.g. for KING), and say how many loci they left out: the
-individual statistics \code{\link[=indiv_het_obs]{indiv_het_obs()}}, \code{\link[=indiv_inbreeding]{indiv_inbreeding()}} and
-\code{\link[=qc_report_indiv]{qc_report_indiv()}}; the pairwise statistics \code{\link[=pairwise_king]{pairwise_king()}},
-\code{\link[=pairwise_ibs]{pairwise_ibs()}}, \code{\link[=pairwise_dist]{pairwise_dist()}}, \code{\link[=pairwise_allele_sharing]{pairwise_allele_sharing()}} and
-\code{\link[=pairwise_grm]{pairwise_grm()}}; \code{\link[=gt_pca]{gt_pca()}} (and the deprecated \code{gt_pca_*SVD()}) and
-\code{\link[=gt_pcadapt]{gt_pcadapt()}}; \code{\link[=gt_extract_f2]{gt_extract_f2()}}, \code{\link[=gt_admixture]{gt_admixture()}} and \code{\link[=gt_snmf]{gt_snmf()}};
-\code{\link[=windows_indiv_roh]{windows_indiv_roh()}}; and the population statistics (\code{\link[=pop_fst]{pop_fst()}},
-\code{\link[=pop_fis]{pop_fis()}}, \code{\link[=pop_het_obs]{pop_het_obs()}}, \code{\link[=pop_het_exp]{pop_het_exp()}}, \code{\link[=pop_gene_div]{pop_gene_div()}},
-\code{\link[=pop_global_stats]{pop_global_stats()}}, \code{\link[=pairwise_pop_fst]{pairwise_pop_fst()}}, \code{\link[=nwise_pop_pbs]{nwise_pop_pbs()}},
+only use the autosomal loci and the pseudo-autosomal regions, and say how
+many loci they left out: the individual statistics \code{\link[=indiv_het_obs]{indiv_het_obs()}},
+\code{\link[=indiv_inbreeding]{indiv_inbreeding()}}, \code{\link[=indiv_missingness]{indiv_missingness()}} (by default; pass
+\code{sex_chromosomes = TRUE} to include sex chromosomes and mtDNA with
+sex-specific eligibility), and \code{\link[=qc_report_indiv]{qc_report_indiv()}}; the pairwise
+statistics \code{\link[=pairwise_king]{pairwise_king()}}, \code{\link[=pairwise_ibs]{pairwise_ibs()}}, \code{\link[=pairwise_dist]{pairwise_dist()}},
+\code{\link[=pairwise_allele_sharing]{pairwise_allele_sharing()}} and \code{\link[=pairwise_grm]{pairwise_grm()}}; \code{\link[=gt_pca]{gt_pca()}} (and the
+deprecated \code{gt_pca_*SVD()}) and \code{\link[=gt_pcadapt]{gt_pcadapt()}}; \code{\link[=gt_extract_f2]{gt_extract_f2()}},
+\code{\link[=gt_admixture]{gt_admixture()}} and \code{\link[=gt_snmf]{gt_snmf()}}; \code{\link[=windows_indiv_roh]{windows_indiv_roh()}} (by default; pass
+\code{sex_chromosomes = TRUE} to include homogametic X/Z runs); and the
+population statistics (\code{\link[=pop_fst]{pop_fst()}}, \code{\link[=pop_fis]{pop_fis()}}, \code{\link[=pop_het_obs]{pop_het_obs()}},
+\code{\link[=pop_het_exp]{pop_het_exp()}}, \code{\link[=pop_gene_div]{pop_gene_div()}} and \code{\link[=pop_global_stats]{pop_global_stats()}}). The
+allele-count population statistics (\code{\link[=pairwise_pop_fst]{pairwise_pop_fst()}} with
+\code{method = "Hudson"}, \code{\link[=nwise_pop_pbs]{nwise_pop_pbs()}} with \code{fst_method = "Hudson"},
 \code{\link[=pop_tajimas_d]{pop_tajimas_d()}}, the site frequency spectra \code{\link[=pop_sfs]{pop_sfs()}},
-\code{\link[=pairwise_pop_sfs]{pairwise_pop_sfs()}}, \code{\link[=nwise_pop_sfs]{nwise_pop_sfs()}}, \code{\link[=bootstrap_pop_sfs]{bootstrap_pop_sfs()}}, and their
-\verb{windows_*()} and \verb{jackknife_*()} versions), whose results by locus or by
-window then cover the autosomal loci only. \code{\link[=gt_pseudohaploid]{gt_pseudohaploid()}} also
-tests autosomal loci. \code{\link[=loci_alt_freq]{loci_alt_freq()}}, \code{\link[=loci_maf]{loci_maf()}} and
-\code{\link[=loci_missingness]{loci_missingness()}} use sex-specific ploidy on X, Y, Z and W (ignoring
-individuals with unknown sex, with a message; see \code{\link[=indiv_sex_check]{indiv_sex_check()}}) and
-haploid ploidy on MT (see their help pages). When sex chromosomes (X, Y, Z
-or W) are present and \code{sex} is missing or incomplete,
-\code{gt_set_chromosome_types()} and \code{\link[=gen_tibble]{gen_tibble()}} (unless \code{quiet = TRUE}) emit
-an informative message. The other functions that return one
-value per locus (\verb{loci_*()}, \code{\link[=qc_report_loci]{qc_report_loci()}}), LD clumping and
-pruning, and imputation use all loci without treating the sex chromosomes
-of males as haploid. To include a sex chromosome or the mitochondrial
-genome in the analyses that use autosomes only, or to treat them as
-autosomes in frequency and missingness calculations, declare them as
-autosomes.
+\code{\link[=pop_sfs_preview]{pop_sfs_preview()}}, \code{\link[=pairwise_pop_sfs]{pairwise_pop_sfs()}}, \code{\link[=nwise_pop_sfs]{nwise_pop_sfs()}},
+\code{\link[=bootstrap_pop_sfs]{bootstrap_pop_sfs()}}, and their \verb{windows_*()} and \verb{jackknife_*()}
+versions) also default to autosomal (and PAR) loci when autosomes are
+present so distinct effective-population-size classes are not pooled,
+but run with sex-specific / haploid ploidy on any single-class subset
+(X, Z, Y, W or MT); \code{\link[=windows_pairwise_pop_fst]{windows_pairwise_pop_fst()}},
+\code{\link[=windows_nwise_pop_pbs]{windows_nwise_pop_pbs()}} and \code{\link[=windows_pop_tajimas_d]{windows_pop_tajimas_d()}} also accept
+\code{sex_chromosomes = TRUE} to scan all chromosomes in one call.
+\code{\link[=gt_pseudohaploid]{gt_pseudohaploid()}} also tests autosomal loci.
+\code{\link[=loci_alt_freq]{loci_alt_freq()}}, \code{\link[=loci_maf]{loci_maf()}}, \code{\link[=loci_missingness]{loci_missingness()}}, \code{\link[=loci_pi]{loci_pi()}},
+\code{\link[=loci_hwe]{loci_hwe()}} (Graffelman & Weir exact test on X/Z; \code{NA} on Y/W/MT),
+\code{\link[=qc_report_loci]{qc_report_loci()}}, \code{\link[=gt_impute_simple]{gt_impute_simple()}} and \code{\link[=gt_impute_xgboost]{gt_impute_xgboost()}} use
+sex-specific ploidy on X, Y, Z and W (ignoring individuals with unknown
+sex, with a message; see \code{\link[=indiv_sex_check]{indiv_sex_check()}}) and haploid ploidy on MT
+(see their help pages). When sex chromosomes (X, Y, Z or W) are present
+and \code{sex} is missing or incomplete, \code{gt_set_chromosome_types()} and
+\code{\link[=gen_tibble]{gen_tibble()}} (unless \code{quiet = TRUE}) emit an informative message.
+\code{\link[=loci_ld_prune]{loci_ld_prune()}} and \code{\link[=loci_ld_clump]{loci_ld_clump()}} are sex-aware on X, Y, Z, W and
+MT (coding hemizygous genotypes as haploid, with heterozygous calls as
+missing, and excluding unknown-sex individuals on sex chromosomes). To
+include a
+sex chromosome or the mitochondrial genome in the analyses that use
+autosomes only, or to treat them as autosomes in frequency, missingness,
+diversity and HWE calculations, declare them as autosomes.
 
 PLINK codes chromosomes with numbers: with n autosomes, X is n+1, Y is
 n+2, the pseudo-autosomal region of X ("XY") is n+3, and MT is n+4 (23

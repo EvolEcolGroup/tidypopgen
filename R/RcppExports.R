@@ -57,8 +57,16 @@ gt_grouped_pi <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseu
     .Call(`_tidypopgen_gt_grouped_pi`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size, by_locus)
 }
 
+gt_grouped_pi_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, block_size = 100000L, by_locus = FALSE) {
+    .Call(`_tidypopgen_gt_grouped_pi_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, block_size, by_locus)
+}
+
 gt_ind_hetero <- function(BM, rowInd, colInd, ploidy, ncores, block_size) {
     .Call(`_tidypopgen_gt_ind_hetero`, BM, rowInd, colInd, ploidy, ncores, block_size)
+}
+
+gt_ind_missingness_classes_cpp <- function(BM, rowInd, colInd, locusClass, indivMode, ncores, block_size) {
+    .Call(`_tidypopgen_gt_ind_missingness_classes_cpp`, BM, rowInd, colInd, locusClass, indivMode, ncores, block_size)
 }
 
 pca_project_cpp <- function(BM, rowInd, colInd, center, scale, V, lsq_pcs, block_size, use_blas, ncores) {
@@ -77,16 +85,32 @@ gt_grouped_hwe <- function(BM, rowInd, colInd, groupIds, ngroups, midp, ncores =
     .Call(`_tidypopgen_gt_grouped_hwe`, BM, rowInd, colInd, groupIds, ngroups, midp, ncores, block_size, by_locus)
 }
 
-ld_r2_pairs_cpp <- function(BM, rowInd, colInd, pairs, pseudohaploid = FALSE) {
-    .Call(`_tidypopgen_ld_r2_pairs_cpp`, BM, rowInd, colInd, pairs, pseudohaploid)
+gt_grouped_hwe_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, midp, ncores = 1L, block_size = 100000L, by_locus = FALSE) {
+    .Call(`_tidypopgen_gt_grouped_hwe_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, midp, ncores, block_size, by_locus)
 }
 
-ld_clump_cpp <- function(BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, ncores, pseudohaploid = FALSE) {
-    .Call(`_tidypopgen_ld_clump_cpp`, BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, ncores, pseudohaploid)
+ld_r2_pairs_cpp <- function(BM, rowInd, colInd, pairs, pseudohaploid = FALSE, locus_class = NULL, indiv_mode = NULL) {
+    .Call(`_tidypopgen_ld_r2_pairs_cpp`, BM, rowInd, colInd, pairs, pseudohaploid, locus_class, indiv_mode)
 }
 
-ld_prune_cpp <- function(BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, ncores, pseudohaploid = FALSE) {
-    .Call(`_tidypopgen_ld_prune_cpp`, BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, ncores, pseudohaploid)
+ld_clump_cpp <- function(BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, ncores, pseudohaploid = FALSE, locus_class = NULL, indiv_mode = NULL) {
+    .Call(`_tidypopgen_ld_clump_cpp`, BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, ncores, pseudohaploid, locus_class, indiv_mode)
+}
+
+ld_prune_cpp <- function(BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, ncores, pseudohaploid = FALSE, locus_class = NULL, indiv_mode = NULL) {
+    .Call(`_tidypopgen_ld_prune_cpp`, BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, ncores, pseudohaploid, locus_class, indiv_mode)
+}
+
+ld_r2_pairs_pca_cpp <- function(BM, rowInd, colInd, pairs, C, ph_ind = integer(0), locus_class = NULL, indiv_mode = NULL) {
+    .Call(`_tidypopgen_ld_r2_pairs_pca_cpp`, BM, rowInd, colInd, pairs, C, ph_ind, locus_class, indiv_mode)
+}
+
+ld_clump_pca_cpp <- function(BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, C, ph_ind, ncores, locus_class = NULL, indiv_mode = NULL) {
+    .Call(`_tidypopgen_ld_clump_pca_cpp`, BM, rowInd, colInd, chrom_size, ordInd, pos, size, thr, min_shared, remove_insufficient, C, ph_ind, ncores, locus_class, indiv_mode)
+}
+
+ld_prune_pca_cpp <- function(BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, C, ph_ind, ncores, locus_class = NULL, indiv_mode = NULL) {
+    .Call(`_tidypopgen_ld_prune_pca_cpp`, BM, rowInd, colInd, chrom_start, chrom_size, pos, window_size, window_kb, step, thr, maf, min_shared, remove_insufficient, C, ph_ind, ncores, locus_class, indiv_mode)
 }
 
 unsorted_by_chromosome_cpp <- function(x, chromosome, level_group) {
@@ -103,6 +127,10 @@ chromosome_level_group_cpp <- function(levels) {
 
 loci_qc_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, hwe, midp, ncores, block_size = 100000L) {
     .Call(`_tidypopgen_loci_qc_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, hwe, midp, ncores, block_size)
+}
+
+loci_qc_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, hwe, midp, ncores, block_size = 100000L) {
+    .Call(`_tidypopgen_loci_qc_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, hwe, midp, ncores, block_size)
 }
 
 sidecar_index <- function(path, header, block) {
@@ -139,6 +167,14 @@ pairwise_pop_fst_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, 
 
 windows_pairwise_pop_fst_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, pairwise_combn, method, locus_first, locus_last, n_windows, both_valid, block_size, ncores) {
     .Call(`_tidypopgen_windows_pairwise_pop_fst_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, pairwise_combn, method, locus_first, locus_last, n_windows, both_valid, block_size, ncores)
+}
+
+pairwise_pop_fst_hudson_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, by_locus, return_num_dem, block_size, ncores) {
+    .Call(`_tidypopgen_pairwise_pop_fst_hudson_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, by_locus, return_num_dem, block_size, ncores)
+}
+
+windows_pairwise_pop_fst_hudson_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, locus_first, locus_last, n_windows, both_valid, block_size, ncores) {
+    .Call(`_tidypopgen_windows_pairwise_pop_fst_hudson_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, locus_first, locus_last, n_windows, both_valid, block_size, ncores)
 }
 
 pcadapt_tscores_cpp <- function(BM, rowInd, colInd, U, max_missing, ncores) {
@@ -199,6 +235,10 @@ roh_sliding_cpp <- function(BM, rowInd, colInd, chrom, position, window_size, ma
 
 sfs_config_counts_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, spectra, min_n, polarise, block_ids, n_blocks, ncores, block_size) {
     .Call(`_tidypopgen_sfs_config_counts_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, spectra, min_n, polarise, block_ids, n_blocks, ncores, block_size)
+}
+
+sfs_config_counts_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, max_n_group, spectra, min_n, polarise, block_ids, n_blocks, ncores, block_size) {
+    .Call(`_tidypopgen_sfs_config_counts_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, max_n_group, spectra, min_n, polarise, block_ids, n_blocks, ncores, block_size)
 }
 
 sfs_project_cpp <- function(configs, spectra, n_proj, weights, ncores) {
@@ -279,6 +319,10 @@ remap_allele_codes_cpp <- function(codes, lut, levels = NULL, in_place = FALSE) 
 
 tajimas_d_window_sums_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, locus_first, locus_last, n_windows, ncores, block_size) {
     .Call(`_tidypopgen_tajimas_d_window_sums_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, locus_first, locus_last, n_windows, ncores, block_size)
+}
+
+tajimas_d_window_sums_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, locus_first, locus_last, n_windows, ncores, block_size) {
+    .Call(`_tidypopgen_tajimas_d_window_sums_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, locus_first, locus_last, n_windows, ncores, block_size)
 }
 
 tajimas_d_windows_stat_cpp <- function(k_hat, seg, theta_w, n_sum, n_loci, lo, hi, win_complete, complete_only, min_loci, return_group_n_loci, ncores) {

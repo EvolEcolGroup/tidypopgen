@@ -101,7 +101,11 @@ from 0, and compare groups with different sample sizes with caution. The
 z score tests whether genome-wide Tajima's D differs from 0, which most
 demographic histories other than a constant population size will cause.
 Blocks should be larger than the extent of linkage disequilibrium, or
-the standard error will be underestimated.
+the standard error will be underestimated. On a subset containing a single
+non-autosomal class (X, Z, Y, W or MT), allele counts and sample sizes use
+sex-specific / haploid ploidy (see \code{\link[=pop_tajimas_d]{pop_tajimas_d()}}). Y, W and MT do not
+recombine, so no block size makes their blocks independent: the estimate
+is right, but its standard error is underestimated (with a warning).
 }
 \examples{
 example_gt <- load_example_gt("grouped_gen_tbl")

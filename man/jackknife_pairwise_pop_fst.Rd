@@ -71,7 +71,9 @@ of Busing et al. (1999), where each block is weighted by the number of loci
 it contains. Fst is computed as the ratio of the sum of the per locus
 numerators and denominators, so leaving out a block is achieved by
 subtracting its sums, without having to rescan the genotypes. See
-\code{\link[=jackknife_stats_generic]{jackknife_stats_generic()}} for details.
+\code{\link[=jackknife_stats_generic]{jackknife_stats_generic()}} for details. On sex chromosomes and MT, only
+\code{method = "Hudson"} is supported, on a subset containing a single
+non-autosomal class (see \code{\link[=pairwise_pop_fst]{pairwise_pop_fst()}}).
 }
 \examples{
 example_gt <- load_example_gt("gen_tbl")

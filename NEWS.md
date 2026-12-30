@@ -1,17 +1,84 @@
 # tidypopgen (development version)
 
+## Bug fixes
+
+* `gt_as_plink()`: fix export of `sex` column encoded as `"M"`/`"F"`, mixed-case
+  `"Male"`/`"Female"`, or PLINK numeric codes `1`/`2` (previously written as
+  unknown `0`)
+* `gt_as_vcf()`: fix haploid genotype export on sex chromosomes and mtDNA for
+  extended phased codes (blocks beyond bytes 0–4 were written as missing)
+* `gt_set_chromosome_types()`: fix custom `par` data frames to apply to `Z`
+  chromosomes in ZW systems as well as `X`
+* `c()` on `gt_admix` objects: keep `converged`, `ref_pops` and `G`, and drop
+  elements without one value per run (e.g. the log of `gt_snmf()`) instead of
+  truncating them (#296)
+
 ## New features and changes
 
-* the alleles of the loci table (`allele_ref` and `allele_alt`, see
-  `show_loci()`) are now factors that share the same levels ("A", "C", "G",
-  "T", then any other allele), rather than character vectors: they take half
-  the memory, and *.gt* files with millions of loci are saved and loaded
-  faster. `gen_tibble()` and `show_loci<-` accept alleles as character
-  vectors or factors, and `gt_load()` turns the alleles of `gen_tibble`s
-  saved by older versions into factors. Code that uses the alleles as
-  strings may need `as.character()` (e.g. `ifelse()` gives the codes of a
-  factor). *.gt* files saved by this version have factor alleles, which
-  older versions of tidypopgen do not expect
+* the alleles in `show_loci()` are now factors with shared levels ("A", "C",
+  "G", "T", then any others), which use less memory and make `gt_save()` and
+  `gt_load()` faster; code that treats them as strings (e.g. `ifelse()`) may
+  need `as.character()`
+* `gt_load()` converts the alleles of older *.gt* files to factors; older
+  versions of tidypopgen do not fully support files saved by this version
+* `loci_ld_prune()` and `loci_ld_clump()` (unadjusted and `pca`-adjusted) now
+  use sex-specific / haploid genotype coding on X, Z, Y, W and MT (0/2 for
+  hemizygous calls on X/Z and 0/1 on Y, W and MT, with heterozygotes missing,
+  excluding unknown sex on sex chromosomes and homogametic individuals on Y/W;
+  `select_loci_if()` also forwards `sex` to inner locus functions)
+* `windows_indiv_roh()` gains `sex_chromosomes = FALSE` (and supports pure X/Z
+  subsets) to detect runs of homozygosity on X/Z for homogametic individuals
+  only (and on its pseudo-autosomal regions for everyone); `gt_roh_froh()`,
+  `gt_roh_loci()`, `gt_roh_islands()` and `autoplot()` (types `coverage` and
+  `froh`) adjust per-individual genome lengths and eligible individual counts
+  on X/Z
+* `indiv_sex_check()` and `gt_assign_sex()` now support pseudohaploid (aDNA)
+  and mixed diploid + pseudohaploid datasets using Y/W-to-autosome call-rate
+  ratios (`auto_call_rate`, `y_auto_ratio`, `max_female_y_ratio`,
+  `min_male_y_ratio`), or Y/W-to-X/Z ratios when autosomes are absent
+* allele-count population statistics — `pairwise_pop_fst()` and
+  `nwise_pop_pbs()` (with Hudson Fst), `pop_tajimas_d()`, `pop_sfs()`,
+  `pop_sfs_preview()`, `pairwise_pop_sfs()`, `nwise_pop_sfs()`, and their
+  `jackknife_*()` and `bootstrap_*()` variants — now support single-class X, Z,
+  Y, W and MT subsets using sex-specific / haploid ploidy, and
+  `windows_pairwise_pop_fst()`, `windows_nwise_pop_pbs()` and
+  `windows_pop_tajimas_d()` gain `sex_chromosomes = TRUE` to scan all
+  chromosomes in one call (the pseudo-autosomal regions declared on X or Z have
+  windows of their own, on `PAR1`, `PAR2`, ...); the `jackknife_*()` and
+  `bootstrap_*()` functions warn on Y, W and MT, whose loci do not recombine
+* `loci_hwe()` now uses the Graffelman & Weir (2016) exact test on X and Z
+  chromosomes (excluding unknown sex, with a message) and returns `NA` on
+  haploid Y, W and MT loci, and on X and Z in groups without homogametic
+  genotypes
+* `qc_report_loci()` now runs in a single sex-aware C++ pass when sex
+  chromosomes or mtDNA are present, uses Graffelman & Weir HWE on X/Z, and
+  adds `n_het_haploid` per locus
+* `loci_pi()` now uses sex-specific ploidy on X, Y, Z and W and haploid ploidy
+  on MT
+* `indiv_missingness()` now excludes sex chromosomes and mtDNA by default
+  (matching `qc_report_indiv()`), with `sex_chromosomes = TRUE` to include them
+  using sex-specific denominators and counting heterozygous haploid calls as
+  missing
+* `gt_impute_simple()` and `gt_impute_xgboost()` now respect sex-specific
+  ploidy on X, Y, Z, W and MT (never imputing heterozygotes onto hemizygous
+  cells or calls onto homogametic Y/W or unknown-sex sex chromosomes)
+* `gt_impute_xgboost()` gives loci without neighbours on the same chromosome
+  (e.g. contigs with a single locus) their most common genotype, with a
+  message, rather than stopping with an error
+* `indiv_sex_check()` now reports per-individual sex-chromosome coherence
+  diagnostics (`n_x_called`, `n_x_het`, `n_y_called`, `n_y_het`, `y_call_rate`,
+  `n_mt_het`, and `coherence`), supports `ycount = "auto"` and Y/W-only
+  datasets, and flags X/Z loci with >5% heterozygosity in heterogametic
+  individuals via attribute `"suspicious_x_loci"`
+* new `gt_assign_sex()` infers and assigns the `sex` column from X/Z and Y/W
+  genotypes with a configurable mismatch gate (`on_mismatch`) and optional
+  cleanup of sporadic incoherent calls (`fix_incoherent = TRUE`)
+* new `gt_fix_sex_genotypes()` sets sporadic incoherent sex-chromosome and
+  mtDNA genotypes to `NA` in a new backing file (never mutating the original),
+  guarded by `max_incoherent_rate`, with haploid-safe `reimpute_method` for
+  imputed `gen_tibble`s
+* `loci_ld_prune()` and `loci_ld_clump()` gain `pca` and `n_pca` to adjust r^2
+  for population structure and admixture (with missing data and pseudohaploids)
 * `gt_pseudohaploid()` tests all the autosomal loci by default, rather than
   the first 10,000 (`test_n_loci` still tests fewer), on `n_cores` cores
 * `gt_pseudohaploid()` says how many individuals it keeps as diploid because
@@ -198,9 +265,13 @@
 
 ## Bug fixes
 
+* fix installation for WebAssembly (webR), broken since the faster VCF reader
+  linked libdeflate (the bgzipped files are then read with zlib)
 * `gen_tibble()`: fix genetic distances of `.bim`, `.map` and `.snp` files
   read one unit in the last place off (about 0.03% of an interpolated map);
   they now match those read by PLINK and selscan
+* `autoplot()` of `gt_admix` (`type = "cv"`): fix the line with several runs
+  per `k`, which now joins the mean of each `k`
 * `bootstrap_pairwise_pop_sfs()` and `bootstrap_nwise_pop_sfs()`: fix missing
   autosome-only filter so sex chromosomes and mtDNA are left out as in
   `bootstrap_pop_sfs()`

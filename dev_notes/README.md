@@ -20,6 +20,7 @@ They were in `data-raw/dev_notes/` until 19 Nov 2026. Start with
 | `ld_pseudohaploid.md` | r^2 for pseudohaploid individuals in `loci_ld_prune()` and `loci_ld_clump()`: the estimator (squared covariance over the expected variances), why PLINK's r^2 is divided by 4, the validation on present-day genomes made pseudohaploid (`ld_pseudohaploid/`). |
 | `pseudohaploid_detection.md` | `gt_pseudohaploid()`: how pseudohaploid individuals are found (no heterozygote on the autosomal loci tested, all of them by default since 1.1.0.9025), the calls on the AADR v62 with the first 1k, 10k, 100k and all loci against its labels, and the timings (`pseudohaploid_detection/`). |
 | `ld_missing.md` | `loci_ld_clump()` and `loci_ld_prune()` with missing genotypes (r^2 over the individuals genotyped at both loci, as PLINK): decisions, the bit-packed kernel, the chromosomes in parallel (one C++ call, ring buffer for pruning), validation against PLINK and bigsnpr, HGDP650, SGDP and RAD numbers. |
+| `ld_pca.md` | Ancestry-adjusted LD pruning and clumping (`pca`, `n_pca` in `loci_ld_prune()` and `loci_ld_clump()`, Bercovich et al. 2025): adaptation to pairwise-complete GRMs (`gt_pca()`), missing genotypes without mean-imputation, pseudohaploid and mixed-ploidy variance weighting, bit-packed complete fast path and 64 MB residual cache, validation against `PCAone v0.9.0`, and `manica01` P-core benchmarks. |
 
 ## Reviews
 
@@ -31,6 +32,7 @@ They were in `data-raw/dev_notes/` until 19 Nov 2026. Start with
 | `code_review_2026-11_pca_missing.md` | The review of #232 and #233 (DAPC, pcadapt, LD clumping and pruning with missing genotypes): checks, a bug, decisions and test gaps, not fixed yet. |
 | `code_review_2026-11_indiv_grouping.md` | The review of the `indiv_*` and `loci_*` families on grouped `gen_tibble`s (21 Nov, branch `indiv_grouping`): the fixes, with a checkbox for each commit, and the findings not fixed. |
 | `code_review_2026-11_cpp.md` | The review of the whole C++ code (28-29 Nov, branch `codereview_cpp`, PR #253): diploid, polyploid and pseudohaploid paths unified with no cost on the diploid path, speed fixes from the benchmarks, the maintainer's decisions, and the follow-ups (PCA, ploidy label, parallel `indiv_*`); a checkbox for each commit, the changes in behaviour and the findings not fixed. |
+| `code_review_2026-12_admix_prune.md` | The review of `admix_prune` (10-11 Dec): 8 atomic fix, performance/memory, test-coverage, and documentation commits verified by an independent subagent, `PCAone v0.9.0` parity, and `manica01` P-core timings. |
 | `ploidy_stress/` | The stress harness of the ploidy handling (29 Nov): random sequences of ~65 operations on 11 kinds of data against an independent oracle, targeted cases and reproducible examples; how to run it in its `README.md`. |
 | `open_issues_2026-11.md` | What is still open after the review and the speed work, and what was resolved. |
 

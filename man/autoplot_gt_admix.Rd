@@ -25,7 +25,9 @@ a \code{ggplot2} object
 \description{
 For \code{gt_admix}, the following types of plots are available:
 \itemize{
-\item \code{cv}: the cross-validation error for each value of \code{k}
+\item \code{cv}: the cross-validation error for each value of \code{k} (each run is
+plotted as a point, with a line connecting the mean across runs for each
+\code{k})
 \item \code{barplot} a standard barplot of the admixture proportions
 }
 }

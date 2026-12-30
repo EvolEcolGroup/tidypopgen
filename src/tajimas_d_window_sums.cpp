@@ -296,6 +296,145 @@ List tajimas_d_window_sums_cpp(Environment BM,
 }
 
 /******************************************************************************/
+
+/**
+ * @brief Class-aware sums, in windows, of the quantities used to estimate
+ *   Tajima's D for each group, reusing alt_valid_counts_by_class_blocks().
+ */
+// [[Rcpp::export]]
+List tajimas_d_window_sums_classes_cpp(Environment BM,
+                                       const IntegerVector& rowInd,
+                                       const IntegerVector& colInd,
+                                       const IntegerVector& groupIds,
+                                       int ngroups,
+                                       const IntegerVector& locusClass,
+                                       const IntegerMatrix& indivMode,
+                                       const IntegerVector& locus_first,
+                                       const IntegerVector& locus_last,
+                                       int n_windows,
+                                       int ncores,
+                                       int block_size) {
+  FBMByteAcc acc(BM, rowInd, colInd);
+  const size_t n = acc.nrow();
+  const size_t m = acc.ncol();
+  if (static_cast<size_t>(indivMode.nrow()) != n || indivMode.ncol() < 4) {
+    stop("indivMode must have nrow == length(rowInd) and 4 columns");
+  }
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  if (block_size < 1) stop("block_size should be a positive integer");
+  if (n_windows < 1) stop("n_windows should be a positive integer");
+
+  bool single_window = (locus_first.size() == 0 && locus_last.size() == 0);
+  if (!single_window) {
+    if (static_cast<size_t>(locus_first.size()) != m ||
+        static_cast<size_t>(locus_last.size()) != m) {
+      stop("locus_first and locus_last should have one value per locus");
+    }
+    for (size_t j = 0; j < m; j++) {
+      if (locus_last[j] >= locus_first[j] &&
+          (locus_first[j] < 0 || locus_last[j] >= n_windows)) {
+        stop("invalid windows for a locus");
+      }
+    }
+  }
+  const int* p_first = locus_first.begin();
+  const int* p_last = locus_last.begin();
+
+  // largest possible allele copy count across all groups and classes
+  size_t n_max = 0;
+  for (int c = 0; c < indivMode.ncol(); c++) {
+    std::vector<size_t> gc(ngroups, 0);
+    for (size_t i = 0; i < n; i++) {
+      int mode = indivMode(i, c);
+      if (mode > 0) gc[group_ids[i]] += static_cast<size_t>(mode);
+      else if (mode < 0) gc[group_ids[i]] += 1;
+    }
+    for (int g = 0; g < ngroups; g++) n_max = std::max(n_max, gc[g]);
+  }
+  std::vector<double> inv_a1(n_max + 1, 0.0);
+  long double a1 = 0.0;
+  for (size_t k = 2; k <= n_max; k++) {
+    a1 += 1.0 / static_cast<double>(k - 1);
+    inv_a1[k] = 1.0 / static_cast<double>(a1);
+  }
+
+  size_t n_cells = static_cast<size_t>(n_windows) * ngroups;
+  std::vector<long double> k_hat(n_cells, 0.0), theta_w(n_cells, 0.0);
+  NumericMatrix seg_mat(n_windows, ngroups), n_mat(n_windows, ngroups),
+    n_loci_mat(n_windows, ngroups);
+  double* p_seg = seg_mat.begin();
+  double* p_n = n_mat.begin();
+  double* p_nloci = n_loci_mat.begin();
+
+  size_t bs = std::min(static_cast<size_t>(block_size),
+                       std::max(m, static_cast<size_t>(1)));
+
+  alt_valid_counts_by_class_blocks(
+    acc, locusClass, indivMode, group_ids, ngroups, ncores, bs,
+    [&](const size_t* orig_j, size_t nb, const double* b_alt,
+        const double* b_valid) {
+#pragma omp parallel for num_threads(ncores) schedule(dynamic, 1) \
+      if (ngroups > 1)
+      for (int g = 0; g < ngroups; g++) {
+        const size_t g_off = static_cast<size_t>(g) * static_cast<size_t>(n_windows);
+        if (single_window) {
+          long double s_k = k_hat[g_off], s_tw = theta_w[g_off];
+          double s_seg = p_seg[g_off], s_n = p_n[g_off], s_nl = p_nloci[g_off];
+          for (size_t jj = 0; jj < nb; jj++) {
+            size_t slot = jj * static_cast<size_t>(ngroups) + g;
+            double n_x = b_valid[slot];
+            if (!(n_x > 0.0)) continue;
+            double pi = pi_from_counts(b_alt[slot], n_x, 0.0);
+            s_k += pi;
+            if (pi > 0.0) {
+              s_seg += 1.0;
+              s_tw += inv_a1[static_cast<size_t>(n_x)];
+            }
+            s_n += n_x;
+            s_nl += 1.0;
+          }
+          k_hat[g_off] = s_k;
+          theta_w[g_off] = s_tw;
+          p_seg[g_off] = s_seg;
+          p_n[g_off] = s_n;
+          p_nloci[g_off] = s_nl;
+          continue;
+        }
+        for (size_t jj = 0; jj < nb; jj++) {
+          size_t j = orig_j[jj];
+          int w_first = p_first[j], w_last = p_last[j];
+          if (w_last < w_first) continue;
+          size_t slot = jj * static_cast<size_t>(ngroups) + g;
+          double n_x = b_valid[slot];
+          if (!(n_x > 0.0)) continue;
+          double pi = pi_from_counts(b_alt[slot], n_x, 0.0);
+          double is_seg = (pi > 0.0) ? 1.0 : 0.0;
+          double tw = (pi > 0.0) ? inv_a1[static_cast<size_t>(n_x)] : 0.0;
+          for (int w = w_first; w <= w_last; w++) {
+            size_t cell = g_off + w;
+            k_hat[cell] += pi;
+            p_seg[cell] += is_seg;
+            theta_w[cell] += tw;
+            p_n[cell] += n_x;
+            p_nloci[cell] += 1.0;
+          }
+        }
+      }
+    });
+
+  NumericMatrix k_hat_mat(n_windows, ngroups), theta_w_mat(n_windows, ngroups);
+  double* p_k_hat = k_hat_mat.begin();
+  double* p_theta_w = theta_w_mat.begin();
+  for (size_t cell = 0; cell < n_cells; cell++) {
+    p_k_hat[cell] = static_cast<double>(k_hat[cell]);
+    p_theta_w[cell] = static_cast<double>(theta_w[cell]);
+  }
+  return List::create(_["k_hat"] = k_hat_mat, _["seg"] = seg_mat,
+                      _["theta_w"] = theta_w_mat, _["n"] = n_mat,
+                      _["n_loci"] = n_loci_mat);
+}
+
+/******************************************************************************/
 // Precompute Tajima (1989) variance coefficients e1(n) and e2(n) = e2_num /
 // e2_den for integer sample sizes n = 2 .. n_max, accumulating a1 and a2 in
 // long double to match R's harmonic_sum() (which uses cumsum()).
