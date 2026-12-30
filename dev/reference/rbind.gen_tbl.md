@@ -170,12 +170,12 @@ merged_gt <- rbind(ref = example_gt, target = test_gt, flip_strand = TRUE)
 #> ( 0 were flipped to match the reference set)
 #> ( 4 are ambiguous, of which 4 were removed)
 #> 
-#> gen_tibble saved to /tmp/RtmpwVHp5H/gt_merged_220386683e9.gt
-#> using FBM RDS: /tmp/RtmpwVHp5H/gt_merged_220386683e9.rds
-#> with FBM backing file: /tmp/RtmpwVHp5H/gt_merged_220386683e9.bk
+#> gen_tibble saved to /tmp/Rtmp4VS4EA/gt_merged_1f572f42b6f1.gt
+#> using FBM RDS: /tmp/Rtmp4VS4EA/gt_merged_1f572f42b6f1.rds
+#> with FBM backing file: /tmp/Rtmp4VS4EA/gt_merged_1f572f42b6f1.bk
 #> make sure that you do NOT delete those files!
 #> to reload the gen_tibble in another session, use:
-#> gt_load('/tmp/RtmpwVHp5H/gt_merged_220386683e9.gt')
+#> gt_load('/tmp/Rtmp4VS4EA/gt_merged_1f572f42b6f1.gt')
 
 merged_gt
 #> # A gen_tibble: 2 loci
