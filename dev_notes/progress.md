@@ -8,8 +8,7 @@ files, SFS, CRAN checks) is described in the topic documents listed in
 
 - **Done (Andrea: check that it is not implemented yet, then open a PR):** `dev` had no factor alleles; merged `dev` (1.1.0.9037) into `ccr-41a73d03-u76yrv` (conflicts only in `DESCRIPTION`, `NEWS.md` and this file; now 1.1.0.9038), shortened its NEWS items, and opened #298.
 - **Checks:** full suite on the merged code (`-O2` install, 4 GB cap): 7,180 expectations pass, 0 fail, 11 errors for lack of ADMIXTURE; the test of the readers needed vcfR, fixed (`5605ac88`). Tests that need vcfR, admixtools or LEA were skipped here (CI runs them). `tidygenf` reads the alleles through `toupper()`, fine with factors (code read, not run).
-- **Open (Andrea):** factors or characters in the *.gt* file (older versions' `rbind()` drops loci with a missing allele from files with factors).
-- **Also:** `review_pr284.md` deleted (Andrea).
+- **Decision (Andrea):** factors stay in the *.gt* file, with a new minor version at the next release (older versions' `rbind()` drops loci with a missing allele from such files).
 - **Notes changed:** `alleles_as_factors.md`, `handover.md`, `summary.md`.
 
 ## 2026-12-30 (laptopX1gen14): merged branches and worktrees deleted

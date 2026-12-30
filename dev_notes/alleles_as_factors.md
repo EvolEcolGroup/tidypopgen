@@ -18,6 +18,7 @@ prototyped saving the alleles as codes in the *.gt* file only (not adopted,
 | Factors in memory (and so in the *.gt* file), on by default, with no option to keep characters | codes on disk only (`gt_save_speed.md`); an option | codes on disk only save no memory and do not spare the garbage collector; an option doubles the paths to test | 2026-12-10 | Claude, for review (the request of 10 Dec asked to explore it as the default) |
 | The two columns share their levels | a factor per column, each with its own levels | the alleles of the two columns can be compared (`==` stops on factors with different level sets) and swapped (rbind) without new levels | 2026-12-10 | Claude |
 | The levels are always "A", "C", "G", "T" first (even if absent), then any other allele in C-locale order (`sort(method = "radix")`) | the alleles found, sorted; in order of appearance | two SNP datasets get identical levels, so `==` and `identical()` work across loci tables, `flip()` of A/C/G/T stays in the levels, and users can assign A/C/G/T; C-locale order does not depend on the locale | 2026-12-10 | Claude |
+| Keep factors in the *.gt* file, and release them with a new minor version | save characters and convert on load (memory gains only) | keeps the faster save and load; `rbind()` of older versions drops loci with a missing allele from such files (see Compatibility) | 2026-12-30 | Andrea |
 | Missing alleles are NA, not a level; unused levels are kept | "0" as a level; drop unused levels when subsetting | as before for missing alleles; dropping levels would recode every subset | 2026-12-10 | Claude |
 | Upgrade old objects in `gt_load()` (and `show_loci<-`, `new_vctrs_bigsnp()`); the internal code also accepts character alleles | upgrade only; accept only | the request preferred upgrading on load; accepting characters as well costs little and covers gen_tibbles saved with `saveRDS()` or in an *.RData* file, and the loci of `gt_pca` objects of older versions | 2026-12-10 | request (upgrade), Claude (both) |
 | Character columns are coded in C++ by the address of their CHARSXPs (`encode_strings_cpp()`), then recoded into the canonical levels (`remap_allele_codes_cpp()`, in place for the encoder's own vectors) | `factor()` / `match()` in R | one pass, no strings compared, no extra copy; `factor()` would sort and match every element | 2026-12-10 | Claude |
@@ -154,11 +155,8 @@ results in `results/`.
 
 ## Open questions
 
-- **Forward compatibility (for the maintainers):** keep factors in the *.gt* file
-  (the save/load gains, and older versions mostly work, but their `rbind()`
-  drops loci with a missing allele), or save characters and convert on load
-  (memory gains only; `gt_load()` then pays the conversion). If factors are
-  kept, release them with a new minor version and say so in NEWS.
+- (Decided by Andrea, 30 Dec 2026: factors stay in the *.gt* file; release them
+  with a new minor version and say so in NEWS.)
 - Time on manica01 with the SGDP and RAD datasets (17-21M loci), and the
   readers suite: here only a synthetic dataset on a 4-core cloud container.
 - The readers still create the allele strings and convert them: the cpp VCF

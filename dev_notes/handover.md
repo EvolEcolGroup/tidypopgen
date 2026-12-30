@@ -35,13 +35,13 @@ results live on `manica01` under
 
 - Branch `claude/happy-goodall-guvtst`, 23 Dec; CI passed, no review yet. It changes only `vignettes/articles/sex_chromosomes.Rmd`, which is left out of the built package, so it needs no version bump. Done when merged and the article is on the `dev` site.
 
-### 2. **P2** [decide] PR #298 (alleles as factors): what goes in the *.gt* file
+### 2. **P2** [review] Review and merge PR #298 (alleles as factors)
 
-- Options in `alleles_as_factors.md` (Open questions): keep factors in the
-  file and release a new minor version (recommended), or save characters and
-  convert on load. If characters: change `gt_save()`, and time both again.
-- Then review and merge #298 (bump again if another PR takes 1.1.0.9038), and
-  delete its branch.
+- Factors stay in the *.gt* file (Andrea, 30 Dec), so the next release from
+  `dev` is a new minor version (1.2.0), with this in NEWS.
+- Bump again if another PR takes 1.1.0.9038 first; after merging, delete the
+  branch and the worktree `~/project_temp/claude/tidypopgen/wt_alleles`
+  (laptopX1gen14).
 
 ### 3. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
 
@@ -76,6 +76,8 @@ results live on `manica01` under
   `pseudohaploid_all_loci` (#279), all merged and with no commit beyond their
   PR, deleted; the main checkout `~/git/tidypopgen` is on `dev` (3 old stashes
   kept); the review worktree and benchmark scratch deleted.
+- **On laptopX1gen14:** `~/project_temp/claude/tidypopgen/review_pr284.md`
+  (6 kB, the review of merged #284), to delete if Andrea does not want it.
 - **On manica01:** keep `~/project_temp/claude/tidypopgen/overnight_dec6/`
   (2.2 GB, needed for the 2 queued P-core windows), `grm_single/` (25 GB),
   `pca_speed/` (4.0 GB), and `vignettes/articles/data/NearEastPublic/`.

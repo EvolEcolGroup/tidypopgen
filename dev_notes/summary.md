@@ -160,7 +160,7 @@ leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 
 **Next steps**
 - [ ] **P2** [review] Review and merge PR #295 (`claude/happy-goodall-guvtst`, the expanded sex chromosome article; CI passed): done when the article is on the `dev` site.
-- [ ] **P2** [decide] PR #298: keep factor alleles in the *.gt* file and release a new minor version (recommended; `rbind()` in older versions drops loci with a missing allele from such files), or save characters (memory gain only)? Then review and merge #298.
+- [ ] **P2** [review] Review and merge PR #298 (`ccr-41a73d03-u76yrv`, alleles as factors, kept in the *.gt* file): the next release is then a new minor version (1.2.0).
 - [ ] **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD for `speed_windows_tajima` and `sex_chromosomes_phase2` (already verified at `-O2` + `perf stat` on `laptopX1gen14`).
 - [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 4): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
 - [ ] **P3** [cleanup] Delete `manica01` `overnight_dec6/` (2.2 GB) after the optional P-core runs; check old scratch/branches on `laptopX1` (`codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, `threads/`).
