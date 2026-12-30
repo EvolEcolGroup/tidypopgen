@@ -2,7 +2,8 @@
 
 Updated 2026-12-30 (laptopX1gen14): `dev` is 1.1.0.9037, with the
 sex-chromosome PRs (#290–#294) and the fix of `c()` on `gt_admix` objects
-(#297) merged; the only open PR is #295 (sex chromosome article).
+(#297) merged; the open PRs are #295 (sex chromosome article) and #298
+(alleles as factors, 1.1.0.9038).
 1.1.0 is on CRAN (27 Nov, tag
 `v1.1.0`; `main` is the release, #249). Note:
 `package_split.md`, `test_times_2026-11.md` and `article_timings/` remain
@@ -15,7 +16,7 @@ listed in `README.md`.
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
 | `claude/happy-goodall-guvtst` | PR #295: `vignettes/articles/sex_chromosomes.Rmd` expanded with the features of #291–#294, on a simulated XY dataset; only that file changes | `dev` | yes | no |
-| `ccr-41a73d03-u76yrv` | alleles of the loci table stored as factors with shared, canonical levels (code, tests, dev notes; 2 commits, 10 Dec, from a cloud session); no PR (backlog) | `dev` at 10 Dec | yes | no |
+| `ccr-41a73d03-u76yrv` | PR #298: alleles of the loci table stored as factors with shared, canonical levels (`alleles_as_factors.md`) | `dev` at 1.1.0.9037 | yes | no |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
@@ -34,11 +35,19 @@ results live on `manica01` under
 
 - Branch `claude/happy-goodall-guvtst`, 23 Dec; CI passed, no review yet. It changes only `vignettes/articles/sex_chromosomes.Rmd`, which is left out of the built package, so it needs no version bump. Done when merged and the article is on the `dev` site.
 
-### 2. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
+### 2. **P2** [decide] PR #298 (alleles as factors): what goes in the *.gt* file
+
+- Options in `alleles_as_factors.md` (Open questions): keep factors in the
+  file and release a new minor version (recommended), or save characters and
+  convert on load. If characters: change `gt_save()`, and time both again.
+- Then review and merge #298 (bump again if another PR takes 1.1.0.9038), and
+  delete its branch.
+
+### 3. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
 
 - Both `speed_windows_tajima` and `sex_chromosomes_phase2` are already benchmarked at `-O2` (+ `perf stat`) on `laptopX1gen14`. If desired once `manica01` is idle, run the optional real-data confirmation from `B=~/project_temp/claude/tidypopgen/overnight_dec6` (rebuilding `lib_sex_chromosomes_phase2` from `736a04ca`).
 
-### 3. **P3** [claude] Remaining lower-priority speed-up leads
+### 4. **P3** [claude] Remaining lower-priority speed-up leads
 
 - Leads 1–4 from the 30 Nov list are implemented on the four `speed_*`
   branches above. Remaining leads (5–8):
@@ -50,7 +59,7 @@ results live on `manica01` under
   - Small: time AADR shared-loci count with #257+#259; KING's E-core kernel
     (-5%, `speed_avx2_hybrid.md`); `indiv_*()` counter layout (backlog).
 
-### 4. **P3** [cleanup] Branches and scratch files
+### 5. **P3** [cleanup] Branches and scratch files
 
 - **Done (30 Dec on laptopX1gen14):** deleted the 12 remote and 14 local
   branches of merged PRs (#270–#277, #283, #284, #291–#294; none had a commit
@@ -67,8 +76,6 @@ results live on `manica01` under
   `pseudohaploid_all_loci` (#279), all merged and with no commit beyond their
   PR, deleted; the main checkout `~/git/tidypopgen` is on `dev` (3 old stashes
   kept); the review worktree and benchmark scratch deleted.
-- **On laptopX1gen14:** `~/project_temp/claude/tidypopgen/review_pr284.md`
-  (6 kB, the review of merged #284), to delete if Andrea does not want it.
 - **On manica01:** keep `~/project_temp/claude/tidypopgen/overnight_dec6/`
   (2.2 GB, needed for the 2 queued P-core windows), `grm_single/` (25 GB),
   `pca_speed/` (4.0 GB), and `vignettes/articles/data/NearEastPublic/`.

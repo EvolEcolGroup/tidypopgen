@@ -3,8 +3,8 @@
 `allele_ref` and `allele_alt` were character vectors (8 bytes per locus each,
 a call per locus to save and load them, and a pointer per locus for the
 garbage collector to follow). They are now factors that share the same,
-canonical levels. Branch `ccr-41a73d03-u76yrv` (from `dev` at `cc72855`),
-December 2026, in a cloud session (Claude); not timed on manica01 yet.
+canonical levels. PR #298, branch `ccr-41a73d03-u76yrv` (from `dev` at `cc72855`; `dev` at
+1.1.0.9037 merged in on 30 Dec), December 2026, in a cloud session (Claude); not timed on manica01 yet.
 
 Earlier: the speed review of November (`speed_review_2026-11.md`, item 7)
 noted that factor alleles would save 8 bytes per locus; `gt_save_speed.md`
@@ -66,6 +66,9 @@ prototyped saving the alleles as codes in the *.gt* file only (not adopted,
   (`cc72855`, installed) had 3 failures in `test_chromosome_types.R` only
   because the container's locale was not UTF-8; they pass with
   `LANG=C.UTF-8`.
+- After merging `dev` (1.1.0.9037; laptopX1gen14, 30 Dec): 0 failures, 7180
+  passed, 11 errors because ADMIXTURE is not installed there; the tests that
+  need vcfR, admixtools or LEA were skipped.
 - `test_loci_alleles.R`: the invariants, all readers, other and missing
   alleles, `show_loci<-`, the upgrade in `gt_load()`, the same outputs with
   character alleles (PLINK bed/ped/raw, VCF, transversions, polarised SFS),

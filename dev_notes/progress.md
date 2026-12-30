@@ -4,6 +4,14 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-30 (laptopX1gen14): PR #298 opened (alleles of the loci table as factors)
+
+- **Done (Andrea: check that it is not implemented yet, then open a PR):** `dev` had no factor alleles; merged `dev` (1.1.0.9037) into `ccr-41a73d03-u76yrv` (conflicts only in `DESCRIPTION`, `NEWS.md` and this file; now 1.1.0.9038), shortened its NEWS items, and opened #298.
+- **Checks:** full suite on the merged code (`-O2` install, 4 GB cap): 7,180 expectations pass, 0 fail, 11 errors for lack of ADMIXTURE; the test of the readers needed vcfR, fixed (`5605ac88`). Tests that need vcfR, admixtools or LEA were skipped here (CI runs them). `tidygenf` reads the alleles through `toupper()`, fine with factors (code read, not run).
+- **Open (Andrea):** factors or characters in the *.gt* file (older versions' `rbind()` drops loci with a missing allele from files with factors).
+- **Also:** `review_pr284.md` deleted (Andrea).
+- **Notes changed:** `alleles_as_factors.md`, `handover.md`, `summary.md`.
+
 ## 2026-12-30 (laptopX1gen14): merged branches and worktrees deleted
 
 - **Done (Andrea agreed to each step):** after checking that each was contained in its merged PR, deleted 12 branches on GitHub, 14 local ones and the worktrees `wt_admix_prune`, `wt_fix284` and `wt_perf_vcf_gensel`; the main checkout moved from `sex_chromosomes_phase3c` to `dev`.
