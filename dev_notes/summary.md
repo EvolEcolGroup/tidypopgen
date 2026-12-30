@@ -1,6 +1,6 @@
 # tidypopgen: summary
 
-Updated 2026-12-29 (laptopX1gen14: `dev` is 1.1.0.9037; PR #295 open). One
+Updated 2026-12-30 (laptopX1gen14: `dev` is 1.1.0.9037; PR #295 open). One
 section: the package's issue in dramanica/claude_jobs, with the single list
 of its tasks. Its first paragraph, status and next steps are copied into the
 issue (`scripts/sync_issue.py`).
@@ -162,9 +162,11 @@ leave out X/Y/MT with a message; sex-aware statistics are phase 2.
 - [ ] **P2** [review] Review and merge PR #295 (`claude/happy-goodall-guvtst`, the expanded sex chromosome article; CI passed): done when the article is on the `dev` site.
 - [ ] **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD for `speed_windows_tajima` and `sex_chromosomes_phase2` (already verified at `-O2` + `perf stat` on `laptopX1gen14`).
 - [ ] **P3** [claude] Remaining lower-priority speed-up leads (handover task 3): VCF reading/merging (matching while reading, parallel per chromosome), pairwise cache tiling for AADR n = 17k, AVX2/FMA single-precision internal PCA engine for Windows/macOS.
-- [ ] **P3** [cleanup] Delete the 12 remote branches of merged PRs (list in the handover, task 4) and the remaining merged `laptopX1gen14` worktrees (`~/project_temp/claude/tidypopgen/wt_admix_prune`, `wt_fix284`, `review_pr284.md`, and check `wt_perf_vcf_gensel`, ~395 MB total) and `manica01` `overnight_dec6/` (2.2 GB); check old scratch/branches on `laptopX1` (`codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, `threads/`).
+- [ ] **P3** [decide] Open a PR for the branch `ccr-41a73d03-u76yrv` (alleles of the loci table as factors, 10 Dec, not reviewed), or drop it?
+- [ ] **P3** [cleanup] Delete `manica01` `overnight_dec6/` (2.2 GB) after the optional P-core runs; check old scratch/branches on `laptopX1` (`codereview_cpp`, `cr_cpp_*`, `wt_cr`, `revdep/`, `threads/`).
 
 **Done**
+- Merged branches deleted (12 on GitHub, 14 on `laptopX1gen14`) with their 3 worktrees: 30 Dec.
 - PR #297 (`c()` on `gt_admix` objects keeps `converged`, `G` and `ref_pops`, #296) approved by Dominik and squash-merged into `dev` as `796c23f2` (`1.1.0.9037`): 29 Dec.
 - PRs #290 (`1705378f`), #291 (`c01a226b`), #292 (`f7b71801`), #293 (`1d0f7d5d`) and #294 (`e860487f`) (sex chromosomes, `1.1.0.9032`–`1.1.0.9036`) merged into `dev` after the fixes from crazynorthwest's review: 21–23 Dec.
 - PR #278 (`sex_check_assign_fix`: `indiv_sex_check()` coherence diagnostics, `gt_assign_sex()`, `gt_fix_sex_genotypes()` with haploid-safe `reimpute_method` for imputed data) reviewed, fixed (9 verified commits), and squash-merged into `dev` as `ac7c07b9` (`1.1.0.9031`); branch and `wt_sex_check_assign_fix` deleted: 21 Dec.

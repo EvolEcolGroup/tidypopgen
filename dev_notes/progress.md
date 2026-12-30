@@ -4,6 +4,12 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-30 (laptopX1gen14): merged branches and worktrees deleted
+
+- **Done (Andrea agreed to each step):** after checking that each was contained in its merged PR, deleted 12 branches on GitHub, 14 local ones and the worktrees `wt_admix_prune`, `wt_fix284` and `wt_perf_vcf_gensel`; the main checkout moved from `sex_chromosomes_phase3c` to `dev`.
+- **Kept:** `ccr-41a73d03-u76yrv`, which has unmerged work (alleles as factors) and no PR: Andrea to decide.
+- **Notes changed:** `handover.md`, `summary.md`.
+
 ## 2026-12-29 (laptopX1gen14): #297 merged; notes brought up to date with #290–#294
 
 - **Done (Andrea: "merge if ok", then update the notes):** Dominik approved #297 after running their example of #296 on the branch, and agreed with its two open points (`converged` dropped when only some objects have it, the log of `gt_snmf()` dropped); squash-merged as `796c23f2` (`1.1.0.9037`), all CI passed on `dev`; branch and worktree deleted. After the entry below, one commit followed CodeRabbit's comment: `log` is combined only when it is a list of logs.
