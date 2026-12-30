@@ -300,7 +300,11 @@ gt_write_ped_raw <- function(
     # combination (from the codes of the alleles, which for factors are
     # those of their levels, so no strings are matched)
     allele_codes <- .allele_codes(loci$allele_ref, loci$allele_alt)
-    n_values <- max(0L, allele_codes[[1]], allele_codes[[2]], na.rm = TRUE)
+    # (as a double, since the number of pairs can be above the largest integer
+    # when factors have many levels)
+    n_values <- as.numeric(
+      max(0L, allele_codes[[1]], allele_codes[[2]], na.rm = TRUE)
+    )
     allele_pair <- allele_codes[[1]] + n_values * (allele_codes[[2]] - 1L)
     rm(allele_codes)
     unique_pairs <- unique(allele_pair)
