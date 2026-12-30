@@ -4,6 +4,14 @@ Log of major activity, newest first. Earlier work (reviews, speed, sidecar
 files, SFS, CRAN checks) is described in the topic documents listed in
 `README.md`.
 
+## 2026-12-30 (laptopX1gen14): PR #298 merged (alleles of the loci table as factors)
+
+- **Done (Andrea agreed):** #298 squash-merged into `dev` as `771eada6` (1.1.0.9038) with all CI passing; branch and worktree deleted.
+- **Fixed first (found by CodeRabbit, both reproduced; `dev` was right):** a real base given in `missing_alleles` stayed an allele (`eb07de4c`); ped files got the alleles of another locus when factors have tens of thousands of levels (`e1102070`). Each new test fails without its fix.
+- **Checks:** full suite 7,213 expectations pass, 0 fail (11 errors: no ADMIXTURE). *.gt* files really saved by 1.1.0.9037 (character alleles) load with the same alleles and genotypes, and give the same `rbind()` and PLINK bed output.
+- **Not done:** no human review; timings not repeated on manica01 or real data.
+- **Notes changed:** `alleles_as_factors.md`, `handover.md`, `summary.md`.
+
 ## 2026-12-30 (laptopX1gen14): PR #298 opened (alleles of the loci table as factors)
 
 - **Done (Andrea: check that it is not implemented yet, then open a PR):** `dev` had no factor alleles; merged `dev` (1.1.0.9037) into `ccr-41a73d03-u76yrv` (conflicts only in `DESCRIPTION`, `NEWS.md` and this file; now 1.1.0.9038), shortened its NEWS items, and opened #298.

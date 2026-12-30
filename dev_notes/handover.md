@@ -1,9 +1,10 @@
 # tidypopgen: handover
 
-Updated 2026-12-30 (laptopX1gen14): `dev` is 1.1.0.9037, with the
+Updated 2026-12-30 (laptopX1gen14): `dev` is 1.1.0.9038, with factor alleles (#298), the
 sex-chromosome PRs (#290–#294) and the fix of `c()` on `gt_admix` objects
-(#297) merged; the open PRs are #295 (sex chromosome article) and #298
-(alleles as factors, 1.1.0.9038).
+(#297) merged; the only open PR is #295 (sex chromosome article).
+The next release from `dev` is a new minor version (1.2.0), as *.gt* files
+now hold factor alleles (Andrea, 30 Dec; `alleles_as_factors.md`).
 1.1.0 is on CRAN (27 Nov, tag
 `v1.1.0`; `main` is the release, #249). Note:
 `package_split.md`, `test_times_2026-11.md` and `article_timings/` remain
@@ -16,12 +17,11 @@ listed in `README.md`.
 | branch | purpose | base | pushed | merged |
 |---|---|---|---|---|
 | `claude/happy-goodall-guvtst` | PR #295: `vignettes/articles/sex_chromosomes.Rmd` expanded with the features of #291–#294, on a simulated XY dataset; only that file changes | `dev` | yes | no |
-| `ccr-41a73d03-u76yrv` | PR #298: alleles of the loci table stored as factors with shared, canonical levels (`alleles_as_factors.md`) | `dev` at 1.1.0.9037 | yes | no |
 | `split_plan` | dev notes only: the plan for the package split (`package_split.md`, `package_split/`) and older living documents | `dev` at `e20145a2` | yes | no |
 | `ploidy_roadmap` | Max Brown's dev notes: roadmap to arbitrary ploidy and the ploidy audit (`dev_notes/ploidy/`) | `dev` | yes | no |
 | `as_fbm` | `gt_as_fbm()` (Aug); kept (Andrea, 21 Nov) | old `dev` | yes | no |
 
-(Merged on 29 Dec: `fix_combine_admix` #297 (`796c23f2`; branch and worktree deleted). Merged on 21–23 Dec: `sex_chromosomes_cleanup` #290 (`1705378f`; remote branch deleted), `sex_chromosomes_phase2b` #291 (`c01a226b`), `sex_chromosomes_phase3a` #292 (`f7b71801`), `sex_chromosomes_phase3b` #293 (`1d0f7d5d`), `sex_chromosomes_phase3c` #294 (`e860487f`); remote and local branches deleted on 30 Dec. Merged on 21 Dec: `sex_check_assign_fix` #278 (`ac7c07b9`; remote/local branch and `wt_sex_check_assign_fix` deleted). Merged on 15 Dec: `fix_admix_cv_plot` #289 (`36777bb7`; remote branch deleted). Merged on 14 Dec: `fix_macos_wasm` #287 (`ea914456`; remote branch deleted). Merged on 11 Dec: `admix_prune` #284 (`fbc4ecf1`; remote branch deleted). Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
+(Merged on 30 Dec: `ccr-41a73d03-u76yrv` #298 (`771eada6`; branch and worktree deleted). Merged on 29 Dec: `fix_combine_admix` #297 (`796c23f2`; branch and worktree deleted). Merged on 21–23 Dec: `sex_chromosomes_cleanup` #290 (`1705378f`; remote branch deleted), `sex_chromosomes_phase2b` #291 (`c01a226b`), `sex_chromosomes_phase3a` #292 (`f7b71801`), `sex_chromosomes_phase3b` #293 (`1d0f7d5d`), `sex_chromosomes_phase3c` #294 (`e860487f`); remote and local branches deleted on 30 Dec. Merged on 21 Dec: `sex_check_assign_fix` #278 (`ac7c07b9`; remote/local branch and `wt_sex_check_assign_fix` deleted). Merged on 15 Dec: `fix_admix_cv_plot` #289 (`36777bb7`; remote branch deleted). Merged on 14 Dec: `fix_macos_wasm` #287 (`ea914456`; remote branch deleted). Merged on 11 Dec: `admix_prune` #284 (`fbc4ecf1`; remote branch deleted). Merged on 7 Dec: `bench_thread_mgmt` #270, `fix_bootstrap_sfs_autosomes` #271,
 `pca_pseudohaploid_diag` #272, `speed_pcadapt_tail` #273, `speed_by_locus` #274,
 `speed_autosome_filter` #275, `speed_windows_tajima` #276,
 `sex_chromosomes_phase2` #277.
@@ -35,19 +35,11 @@ results live on `manica01` under
 
 - Branch `claude/happy-goodall-guvtst`, 23 Dec; CI passed, no review yet. It changes only `vignettes/articles/sex_chromosomes.Rmd`, which is left out of the built package, so it needs no version bump. Done when merged and the article is on the `dev` site.
 
-### 2. **P2** [review] Review and merge PR #298 (alleles as factors)
-
-- Factors stay in the *.gt* file (Andrea, 30 Dec), so the next release from
-  `dev` is a new minor version (1.2.0), with this in NEWS.
-- Bump again if another PR takes 1.1.0.9038 first; after merging, delete the
-  branch and the worktree `~/project_temp/claude/tidypopgen/wt_alleles`
-  (laptopX1gen14).
-
-### 3. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
+### 2. **P3** [desktop] Optional manica01 P-core confirmation on real HGDP/SGDP/RAD
 
 - Both `speed_windows_tajima` and `sex_chromosomes_phase2` are already benchmarked at `-O2` (+ `perf stat`) on `laptopX1gen14`. If desired once `manica01` is idle, run the optional real-data confirmation from `B=~/project_temp/claude/tidypopgen/overnight_dec6` (rebuilding `lib_sex_chromosomes_phase2` from `736a04ca`).
 
-### 4. **P3** [claude] Remaining lower-priority speed-up leads
+### 3. **P3** [claude] Remaining lower-priority speed-up leads
 
 - Leads 1–4 from the 30 Nov list are implemented on the four `speed_*`
   branches above. Remaining leads (5–8):
@@ -59,7 +51,7 @@ results live on `manica01` under
   - Small: time AADR shared-loci count with #257+#259; KING's E-core kernel
     (-5%, `speed_avx2_hybrid.md`); `indiv_*()` counter layout (backlog).
 
-### 5. **P3** [cleanup] Branches and scratch files
+### 4. **P3** [cleanup] Branches and scratch files
 
 - **Done (30 Dec on laptopX1gen14):** deleted the 12 remote and 14 local
   branches of merged PRs (#270–#277, #283, #284, #291–#294; none had a commit
