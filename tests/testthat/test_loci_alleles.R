@@ -21,9 +21,9 @@ test_loci <- data.frame(
 
 # whether x is an allele factor with the expected labels and levels
 expect_allele_factor <- function(x, labels, levels = c("A", "C", "G", "T")) {
-  expect_s3_class(x, "factor", exact = TRUE)
-  expect_identical(levels(x), levels)
-  expect_identical(as.character(x), labels)
+  testthat::expect_s3_class(x, "factor", exact = TRUE)
+  testthat::expect_identical(levels(x), levels)
+  testthat::expect_identical(as.character(x), labels)
 }
 
 # a copy of a gen_tibble whose alleles are character vectors, as in the
