@@ -122,13 +122,17 @@ jackknife_pop_tajimas_d.gen_tbl <- function(
   type <- match.arg(type)
   size_unit <- match.arg(size_unit)
   # autosomal fast path, or sex-aware Tajima's D on a pure X/Z/Y/W/MT subset
-  sel <- .gt_allele_count_loci(.x, loci_cols = .block_autosome_cols(size_unit))
+  sel <- .gt_allele_count_loci(
+    .x,
+    loci_cols = .block_autosome_cols(size_unit, .x$genotypes)
+  )
   .x <- sel$x
   .warn_nonrecombining_blocks(sel$plan)
 
-  # assign each locus to a block
+  # assign each locus to a block (splitting PAR stretches on X/Z)
+  loci_table <- .split_par_chromosomes(show_loci(.x), .x$genotypes, sel$plan)
   block_id <- .jackknife_block_ids(
-    loci_table = show_loci(.x),
+    loci_table = loci_table,
     block_size = block_size,
     size_unit = size_unit
   )

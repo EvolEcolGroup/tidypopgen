@@ -339,8 +339,8 @@ loci_ld_clump_vec <- function(
   used[exclude] <- FALSE
   used_id <- which(used)
   # the chromosomes, as runs of adjacent loci (checked above), each in
-  # increasing position
-  chrom_runs <- vctrs::vec_unrep(loci$chromosome[used_id])
+  # increasing position, split at PAR/non-PAR and PAR1/PAR2 boundaries
+  chrom_runs <- .ld_chrom_runs(.x, loci, plan = plan, used_id = used_id)
   # the loci of each chromosome in order of importance (as bigsnpr, ties in
   # their order): one radix sort of all the loci, by chromosome and then by
   # decreasing importance

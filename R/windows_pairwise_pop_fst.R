@@ -30,10 +30,11 @@
 #'   loci when autosomes are present (a dataset containing only a single
 #'   non-autosomal class such as X, Y, Z, W or MT is always computed with
 #'   sex-aware ploidy; see [pairwise_pop_fst()] and [gt_chromosome_types()]).
-#'   If `TRUE`, loci in the pseudo-autosomal regions declared on X or Z (see
-#'   `par` in [gt_set_chromosome_types()]) have windows of their own, on
+#'   Loci in the pseudo-autosomal regions declared on X or Z (see `par` in
+#'   [gt_set_chromosome_types()]) always have windows of their own, on
 #'   chromosomes named `PAR1`, `PAR2`, ... (in the order of the regions in
-#'   `par`), so that they are not pooled with the other loci of X or Z.
+#'   `par`), so that they are not pooled with the other loci of X or Z or
+#'   across separate PAR regions.
 #' @returns either a data frame with the following columns:
 #' - `chromosome`: the chromosome for the window
 #' - `start`: the starting locus of the window
@@ -101,7 +102,7 @@ windows_pairwise_pop_fst.gen_tbl <- function(
   # autosomal fast path, or sex-aware Hudson when scanning sex chromosomes/MT
   sel <- .gt_allele_count_loci(
     .x,
-    loci_cols = .block_autosome_cols(size_unit),
+    loci_cols = .block_autosome_cols(size_unit, .x$genotypes),
     sex_chromosomes = sex_chromosomes,
     allow_sex_arg = TRUE
   )
@@ -146,7 +147,7 @@ windows_pairwise_pop_fst.gen_tbl <- function(
       locus_first = win$locus_first,
       locus_last = win$locus_last,
       n_windows = nrow(win$windows),
-      both_valid = FALSE,
+      both_valid = TRUE,
       block_size = 1024,
       ncores = n_cores
     )
@@ -163,7 +164,7 @@ windows_pairwise_pop_fst.gen_tbl <- function(
       locus_first = win$locus_first,
       locus_last = win$locus_last,
       n_windows = nrow(win$windows),
-      both_valid = FALSE,
+      both_valid = TRUE,
       block_size = 1024,
       ncores = n_cores
     )

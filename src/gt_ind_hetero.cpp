@@ -134,6 +134,9 @@ IntegerMatrix gt_ind_missingness_classes_cpp(Environment BM,
     bool any_active = false;
     for (std::size_t i = 0; i < n; i++) {
       int mode = indivMode(i, c);
+      if (mode == NA_INTEGER) {
+        Rcpp::stop("indivMode cannot contain missing values.");
+      }
       if (mode != 0) {
         out(1, i) += static_cast<int>(loci.size());
         any_active = true;

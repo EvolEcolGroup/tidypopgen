@@ -256,16 +256,37 @@ windows_indiv_roh.gen_tbl <- function(
     )
   }
 
+  # positional PAR region index (0 outside PAR, 1..nrow(par) inside PAR),
+  # NULL when no positional PAR loci are present
+  par_info <- .par_region_ids(.x$genotypes, loci = loci)
+  par_region <- if (is.null(par_info)) NULL else par_info$region
+  par_df <- attr(.x$genotypes, "chr_types")$par
+
+  # integer 1..n chromosome codes (unclassing avoids Ops.factor on diff())
+  chrom_codes_int <- unclass(chromosome_groups$codes)
+
   # find the runs of all individuals in C++, in a single pass over the loci;
   # kb are converted to bp as in PLINK (integers for the length and the gap,
   # with a small tolerance for the density)
   plink_epsilon <- 2^-30
   if (is.null(xz_chrom_info)) {
+    # When sex_chromosomes = FALSE and PAR1/PAR2 loci share chromosome "X"/"Z",
+    # give each (chromosome, PAR region) stretch its own scan code so sliding
+    # windows never bridge across the non-PAR gap between PAR1 and PAR2.
+    scan_chrom <- chrom_codes_int
+    split_par_scan <- FALSE
+    if (!is.null(par_region) && nrow(loci) > 1L) {
+      brk <- (diff(scan_chrom) != 0L) | (diff(par_region) != 0L)
+      if (any(brk & (diff(scan_chrom) == 0L))) {
+        scan_chrom <- cumsum(c(TRUE, brk))
+        split_par_scan <- TRUE
+      }
+    }
     runs <- roh_sliding_cpp(
       BM = .gt_get_fbm(.x),
       rowInd = .gt_fbm_rows(.x),
       colInd = .gt_fbm_cols(.x),
-      chrom = chromosome_groups$codes,
+      chrom = scan_chrom,
       position = loci$position,
       window_size = as.integer(window_snp),
       max_het_window = as.integer(min(window_het, .Machine$integer.max)),
@@ -280,16 +301,19 @@ windows_indiv_roh.gen_tbl <- function(
       ncores = n_cores,
       block_size = 10000L
     )
+    if (split_par_scan && length(runs$start) > 0L) {
+      runs$chrom <- chrom_codes_int[runs$start]
+    }
     xz_chromosomes <- NULL
     xz_eligible <- NULL
   } else {
-    xz_codes <- unique(chromosome_groups$codes[xz_chrom_info$is_xz_locus])
-    auto_idx <- which(!(chromosome_groups$codes %in% xz_codes))
-    xz_idx <- which(chromosome_groups$codes %in% xz_codes)
+    xz_codes <- unique(chrom_codes_int[xz_chrom_info$is_xz_locus])
+    auto_idx <- which(!(chrom_codes_int %in% xz_codes))
+    xz_idx <- which(chrom_codes_int %in% xz_codes)
     xz_eligible <- xz_chrom_info$xz_eligible
     hom_idx <- which(xz_eligible)
     # the runs of some individuals (rows) on some loci, as indices of .x
-    scan_runs <- function(rows, cols) {
+    scan_runs <- function(rows, cols, chrom_override = NULL) {
       if (length(rows) == 0L || length(cols) == 0L) {
         return(NULL)
       }
@@ -297,7 +321,11 @@ windows_indiv_roh.gen_tbl <- function(
         BM = .gt_get_fbm(.x),
         rowInd = .gt_fbm_rows(.x)[rows],
         colInd = .gt_fbm_cols(.x)[cols],
-        chrom = chromosome_groups$codes[cols],
+        chrom = if (is.null(chrom_override)) {
+          chrom_codes_int[cols]
+        } else {
+          chrom_override
+        },
         position = loci$position[cols],
         window_size = as.integer(window_snp),
         max_het_window = as.integer(min(window_het, .Machine$integer.max)),
@@ -315,21 +343,38 @@ windows_indiv_roh.gen_tbl <- function(
       r$indiv <- rows[r$indiv]
       r$start <- cols[r$start]
       r$end <- cols[r$end]
+      if (!is.null(chrom_override) && length(r$start) > 0L) {
+        r$chrom <- chrom_codes_int[r$start]
+      }
       r
     }
     # PAR loci stored on X/Z are diploid in everyone, so they are also searched
-    # in the individuals that are skipped on X/Z
+    # in the individuals that are skipped on X/Z; split separate PAR stretches
+    # (by chromosome, PAR region, and locus-index gap) so windows never bridge
+    # across PAR1 and PAR2.
     par_idx <- xz_idx[!xz_chrom_info$is_xz_locus[xz_idx]]
+    par_scan_chrom <- if (length(par_idx) <= 1L) {
+      seq_along(par_idx)
+    } else {
+      brk <- (diff(chrom_codes_int[par_idx]) != 0L) |
+        (diff(par_idx) != 1L)
+      if (!is.null(par_region)) {
+        brk <- brk | (diff(par_region[par_idx]) != 0L)
+      }
+      cumsum(c(TRUE, brk))
+    }
     run_parts <- Filter(Negate(is.null), list(
       scan_runs(seq_along(xz_eligible), auto_idx),
       scan_runs(hom_idx, xz_idx),
-      scan_runs(which(!xz_eligible), par_idx)
+      scan_runs(which(!xz_eligible), par_idx, chrom_override = par_scan_chrom)
     ))
     xz_par_length <- vapply(xz_codes, function(code) {
-      roh_par_length(
-        loci$position[chromosome_groups$codes == code],
-        !xz_chrom_info$is_xz_locus[chromosome_groups$codes == code]
-      )
+      on_c <- chrom_codes_int == code
+      if (!is.null(par_region)) {
+        roh_par_length(loci$position[on_c], par_region[on_c], par = par_df)
+      } else {
+        roh_par_length(loci$position[on_c], !xz_chrom_info$is_xz_locus[on_c])
+      }
     }, numeric(1))
     runs <- if (length(run_parts) == 0L) {
       list(
@@ -351,15 +396,21 @@ windows_indiv_roh.gen_tbl <- function(
     }
     # the first and last position of each PAR region of X/Z
     xz_par <- dplyr::bind_rows(lapply(seq_along(xz_codes), function(i) {
-      on_chrom <- chromosome_groups$codes == xz_codes[i]
+      on_chrom <- chrom_codes_int == xz_codes[i]
       position <- loci$position[on_chrom]
-      stretches <- rle(!xz_chrom_info$is_xz_locus[on_chrom])
+      if (!is.null(par_region)) {
+        stretches <- rle(par_region[on_chrom])
+        keep_st <- stretches$values > 0L
+      } else {
+        stretches <- rle(!xz_chrom_info$is_xz_locus[on_chrom])
+        keep_st <- stretches$values
+      }
       last <- cumsum(stretches$lengths)
       first <- last - stretches$lengths + 1L
       tibble::tibble(
         chromosome = xz_chromosomes[i],
-        start = position[first[stretches$values]],
-        end = position[last[stretches$values]]
+        start = position[first[keep_st]],
+        end = position[last[keep_st]]
       )
     }))
   }
@@ -410,11 +461,31 @@ windows_indiv_roh.gen_tbl <- function(
     )
   }
   # the length of each chromosome, as in detectRUNS: its largest position,
-  # i.e. the position of its last locus (loci are sorted); used for F_ROH
+  # i.e. the position of its last locus (loci are sorted); used for F_ROH.
+  # When sex_chromosomes = FALSE drops non-PAR X/Z loci and leaves only PAR
+  # stretches on X/Z, use the sum of the PAR stretch lengths rather than the
+  # full chromosome span across the dropped non-PAR gap.
   chrom_runs <- vctrs::vec_unrep(chromosome)
+  chrom_ends <- cumsum(chrom_runs$times)
+  raw_last_positions <- loci$position[chrom_ends]
+  length_bp <- raw_last_positions
+  par_adjusted_length <- FALSE
+  if (is.null(xz_chrom_info) && !is.null(par_region)) {
+    chrom_starts <- chrom_ends - chrom_runs$times + 1L
+    for (i_c in seq_len(nrow(chrom_runs))) {
+      idx_c <- seq.int(chrom_starts[i_c], chrom_ends[i_c])
+      reg_c <- par_region[idx_c]
+      if (any(reg_c > 0L)) {
+        length_bp[i_c] <- roh_par_length(
+          loci$position[idx_c], reg_c, par = par_df
+        )
+        par_adjusted_length <- TRUE
+      }
+    }
+  }
   chromosome_length <- tibble::tibble(
     chromosome = chrom_runs$key,
-    length_bp = loci$position[cumsum(chrom_runs$times)]
+    length_bp = length_bp
   )
   out <- structure(res,
     individuals = individuals,
@@ -422,6 +493,9 @@ windows_indiv_roh.gen_tbl <- function(
     n_loci = nrow(loci),
     class = c("indiv_roh", class(res))
   )
+  if (par_adjusted_length) {
+    attr(out, "chrom_last_positions") <- raw_last_positions
+  }
   if (!is.null(xz_chromosomes)) {
     attr(out, "xz_chromosomes") <- xz_chromosomes
     attr(out, "xz_eligible") <- xz_eligible
@@ -433,10 +507,29 @@ windows_indiv_roh.gen_tbl <- function(
 }
 
 # The length (bp) covered by the PAR loci of an X/Z chromosome, given the
-# (sorted) positions of its loci and which of them are PAR: the largest
-# position of a region at the start of the chromosome (as for the length of a
-# chromosome), and the distance between its first and last loci for the others.
-roh_par_length <- function(position, is_par) {
+# (sorted) positions of its loci and either a logical PAR indicator or integer
+# PAR region indices (0 outside PAR, 1..nrow(par) inside PAR): the largest
+# position of a region starting at the start of the chromosome (as for the
+# length of a chromosome), and the distance between its first and last loci
+# for the others.
+roh_par_length <- function(position, is_par, par = NULL) {
+  if (is.integer(is_par)) {
+    region <- vctrs::vec_unrep(is_par)
+    keep <- region$key > 0L
+    if (!any(keep)) {
+      return(0)
+    }
+    last <- cumsum(region$times)[keep]
+    first <- (cumsum(region$times) - region$times + 1L)[keep]
+    reg_id <- region$key[keep]
+    at_start <- if (!is.null(par)) {
+      par$start[reg_id] <= 1
+    } else {
+      first == 1L
+    }
+    first_position <- ifelse(at_start, 1, position[first])
+    return(sum(position[last] - first_position + 1))
+  }
   region <- vctrs::vec_unrep(is_par)
   last <- cumsum(region$times)
   first <- last - region$times + 1L
@@ -559,8 +652,12 @@ roh_loci_chromosomes <- function(roh, loci) {
   }
   chrom_runs <- vctrs::vec_unrep(loci$chromosome)
   last_positions <- as.numeric(loci$position[cumsum(chrom_runs$times)])
+  expected_last <- attr(roh, "chrom_last_positions")
+  if (is.null(expected_last)) {
+    expected_last <- chromosome_length$length_bp
+  }
   if (nrow(chrom_runs) != nrow(chromosome_length) ||
-        !identical(last_positions, as.numeric(chromosome_length$length_bp))) {
+        !identical(last_positions, as.numeric(expected_last))) {
     stop(
       "loci should be the loci table (show_loci()) of the gen_tibble ",
       "used to find the runs"

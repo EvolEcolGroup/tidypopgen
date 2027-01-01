@@ -213,6 +213,9 @@ List loci_qc_classes_cpp(Environment BM,
 
     for (size_t i = 0; i < n; i++) {
       int mode = indivMode(i, c);
+      if (mode == NA_INTEGER) {
+        Rcpp::stop("indivMode cannot contain missing values.");
+      }
       if (mode == 0) continue;
       size_t sub = sub_modes.size();
       for (size_t k = 0; k < sub_modes.size(); k++) {

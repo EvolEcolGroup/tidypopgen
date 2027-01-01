@@ -920,11 +920,21 @@ find_suspicious_x_loci <- function(.x, x_loci, hetero_mask, n_x_het) {
     return(NULL)
   }
   loci_tbl <- show_loci(.x)
+  sub_loci <- loci_tbl[susp_idx, c("name", "chromosome", "position"),
+    drop = FALSE
+  ]
+  if (is_int_column(sub_loci$name) && file.exists(loci_sidecar_path(.x))) {
+    sub_loci$name <- loci_sidecar_names(.x, sub_loci$name, sub_loci$position)
+  }
+  if (is_int_column(sub_loci$chromosome) &&
+        file.exists(chromosomes_sidecar_path(.x))) {
+    sub_loci$chromosome <- chromosome_sidecar_names(.x, sub_loci$chromosome)
+  }
   tibble::tibble(
     index = as.integer(susp_idx),
-    name = as.character(loci_tbl$name[susp_idx]),
-    chromosome = as.character(loci_tbl$chromosome[susp_idx]),
-    position = loci_tbl$position[susp_idx],
+    name = as.character(sub_loci$name),
+    chromosome = as.character(sub_loci$chromosome),
+    position = sub_loci$position,
     n_het = susp_het,
     n_called = susp_called,
     het_rate = susp_het / susp_called

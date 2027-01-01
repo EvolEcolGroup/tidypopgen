@@ -336,9 +336,9 @@ loci_ld_prune_vec <- function(
     suppressMessages(loci_maf(dplyr::ungroup(tbl), n_cores = n_cores))
   }
   # the chromosomes, as runs of adjacent loci (checked above), each in
-  # increasing position; loci with a missing chromosome are in none, so they
-  # are not kept
-  chrom_runs <- vctrs::vec_unrep(loci$chromosome)
+  # increasing position, split at PAR/non-PAR and PAR1/PAR2 boundaries;
+  # loci with a missing chromosome are in none, so they are not kept
+  chrom_runs <- .ld_chrom_runs(.x, loci, plan = plan)
   chrom_end <- cumsum(chrom_runs$times)
   has_chrom <- !is.na(chrom_runs$key)
   # prune each chromosome, the chromosomes in parallel
@@ -502,7 +502,7 @@ ld_pca_basis <- function(x, pca, n_pca) {
   # Also check individual IDs when dispatched on `genotypes` by the gen_tibble
   # methods or inside `select_loci_if()` (which attach the current ids as
   # `attr(genotypes, "indiv_id")`), or on a named `vctrs_bigSNP`.
-  x_ids <- attr(x, "indiv_id")
+  x_ids <- .resolve_attached_indiv_attr(x, "indiv_id")
   if (is.null(x_ids)) {
     x_ids <- names(x)
   }

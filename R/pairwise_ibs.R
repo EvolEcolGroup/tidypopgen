@@ -149,7 +149,15 @@ pairwise_ibs.tbl_df <- function(
   }
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  x <- .gt_autosomes_only(x, loci_cols = "big_index")
+  if (!is.null(allele_freqs)) {
+    sel <- .gt_autosomes_only(x, loci_cols = "big_index", return_keep = TRUE)
+    x <- sel$x
+    if (!is.null(sel$keep) && length(allele_freqs) == sel$keep$orig_n_loci) {
+      allele_freqs <- .slice_keep_vec(allele_freqs, sel$keep)
+    }
+  } else {
+    x <- .gt_autosomes_only(x, loci_cols = "big_index")
+  }
   stopifnot_has_genotypes(x)
   # hand the genotypes column over to its method, which returns a
   # pairwise_matrix (or a list of two count matrices for "raw_counts"), and
@@ -206,7 +214,15 @@ pairwise_ibs.vctrs_bigSNP <- function(
   }
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
-  x <- .gt_autosomes_only(x, loci_cols = "big_index")
+  if (!is.null(allele_freqs)) {
+    sel <- .gt_autosomes_only(x, loci_cols = "big_index", return_keep = TRUE)
+    x <- sel$x
+    if (!is.null(sel$keep) && length(allele_freqs) == sel$keep$orig_n_loci) {
+      allele_freqs <- .slice_keep_vec(allele_freqs, sel$keep)
+    }
+  } else {
+    x <- .gt_autosomes_only(x, loci_cols = "big_index")
+  }
   rlang::check_dots_empty()
   stopifnot_diploid(x)
   type <- match.arg(type)

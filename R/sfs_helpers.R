@@ -27,6 +27,29 @@
   cols
 }
 
+# Restrict loci via `.gt_allele_count_loci()` for SFS functions and slice an
+# external per-locus `ancestral` vector when non-autosomal loci are dropped.
+.sfs_select_loci <- function(.x, ancestral = NULL, folded = FALSE,
+                             extra_cols = NULL) {
+  geno <- if (inherits(.x, "vctrs_bigSNP")) .x else .x$genotypes
+  orig_names <- names(attr(geno, "loci"))
+  is_col_name <- is.character(ancestral) && length(ancestral) == 1L &&
+    ancestral %in% orig_names
+  is_vec_anc <- !is.null(ancestral) && !isTRUE(folded) && !is_col_name
+  loci_cols <- unique(c(.sfs_autosome_cols(ancestral, folded), extra_cols))
+  sel <- .gt_allele_count_loci(
+    .x,
+    loci_cols = loci_cols,
+    return_keep = is_vec_anc
+  )
+  if (is_vec_anc && !is.null(sel$keep) &&
+        length(ancestral) == sel$keep$orig_n_loci) {
+    ancestral <- .slice_keep_vec(ancestral, sel$keep)
+  }
+  sel$ancestral <- ancestral
+  sel
+}
+
 #' The genotypes and groups used to compute site frequency spectra
 #'
 #' @param .x a gen_tibble (grouped or not), or a vctrs_bigSNP

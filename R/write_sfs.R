@@ -296,7 +296,22 @@ write_sfs.default <- function(x, ...) {
       "used in file names"
     )
   }
-  data <- .sfs_set_ancestral(.sfs_data(.x), ancestral, folded = folded)
+  extra_cols <- if (n_bootstrap > 0) {
+    .block_autosome_cols(bootstrap_size_unit, .x$genotypes)
+  } else {
+    NULL
+  }
+  sel <- .sfs_select_loci(
+    .x,
+    ancestral = ancestral, folded = folded, extra_cols = extra_cols
+  )
+  if (n_bootstrap > 0) {
+    .warn_nonrecombining_blocks(sel$plan)
+  }
+  data <- .sfs_set_ancestral(
+    .sfs_data(sel$x, plan = sel$plan), sel$ancestral,
+    folded = folded
+  )
   labels <- data$labels
   if (any(grepl("[/\\\\]", labels))) {
     stop(
@@ -401,7 +416,8 @@ write_sfs.default <- function(x, ...) {
   # draw the blocks of the bootstrap replicates before writing any file, so
   # that we stop early if they cannot be drawn
   if (n_bootstrap > 0) {
-    blocks <- bootstrap_blocks(data$loci,
+    boot_loci <- .split_par_chromosomes(data$loci, data$genotypes, data$plan)
+    blocks <- bootstrap_blocks(boot_loci,
       n_bootstrap = n_bootstrap,
       block_size = bootstrap_block_size,
       size_unit = bootstrap_size_unit

@@ -82,11 +82,19 @@ struct LdAdjBasis {
   // for MIXED_PSEUDO: bitplane of pseudohaploid individuals and their indices
   std::vector<uint64_t> ph_mask;
   std::vector<uint32_t> ph_list;
+  // for X/Z (locus_class == 1): only homogametic pseudohaploids carry 2 copies
+  // sampled independently per locus (0.5x variance scaling); heterogametic
+  // individuals carry 1 copy (1.0x). Y/W/MT (locus_class >= 2) always use 1.0x.
+  LdAdjPloidyMode mode_xz = LD_ADJ_ALL_DIPLOID;
+  bool cap_at_one_xz = false;
+  std::vector<uint64_t> ph_mask_xz;
+  std::vector<uint32_t> ph_list_xz;
 };
 
 static LdAdjBasis ld_adj_make_basis(const NumericMatrix& C,
                                     const IntegerVector& ph_ind,
-                                    std::size_t n) {
+                                    std::size_t n,
+                                    const LdSource& src) {
   if (static_cast<std::size_t>(C.nrow()) != n || C.ncol() < 1) {
     Rcpp::stop("C should have n rows and at least one column.");
   }
@@ -221,6 +229,36 @@ static LdAdjBasis ld_adj_make_basis(const NumericMatrix& C,
     } else {
       B.mode = LD_ADJ_MIXED_PSEUDO;
       B.cap_at_one = true;
+    }
+    // Build X/Z homogametic-pseudohaploid mask directly from ph_ind and
+    // src.indiv_class_mode (independent of B.ph_mask which is cleared when
+    // n_ph == n).
+    if (n_ph > 0 && !src.indiv_class_mode.empty()) {
+      const uint8_t* mode_xz = src.indiv_class_mode.data() + n;
+      std::size_t n_elig_xz = 0, n_homo_ph = 0;
+      B.ph_mask_xz.assign(B.nw, 0);
+      for (std::size_t i = 0; i < n; i++) {
+        if (mode_xz[i] != 0) n_elig_xz++;
+        if (p_ph[i] != 0 && mode_xz[i] == 1) {
+          n_homo_ph++;
+          B.ph_mask_xz[i >> 6] |= (uint64_t(1) << (i & 63u));
+          B.ph_list_xz.push_back(static_cast<uint32_t>(i));
+        }
+      }
+      if (n_homo_ph == 0) {
+        B.mode_xz = LD_ADJ_ALL_DIPLOID;
+        B.cap_at_one_xz = false;
+        B.ph_mask_xz.clear();
+        B.ph_list_xz.clear();
+      } else if (n_homo_ph == n_elig_xz) {
+        B.mode_xz = LD_ADJ_ALL_PSEUDO;
+        B.cap_at_one_xz = true;
+        B.ph_mask_xz.clear();
+        B.ph_list_xz.clear();
+      } else {
+        B.mode_xz = LD_ADJ_MIXED_PSEUDO;
+        B.cap_at_one_xz = true;
+      }
     }
   }
   return B;
@@ -541,6 +579,9 @@ struct LdAdjPlanesT {
   std::vector<double> beta;
   std::vector<double> var_complete;
   std::vector<unsigned char> estimable;
+  // non-empty only when B.mode != LD_ADJ_ALL_DIPLOID && !src.locus_class.empty():
+  // 0 = auto/PAR, 1 = X/Z, 2/3 = Y/W/MT
+  std::vector<uint8_t> locus_class;
 
   std::size_t slot(std::size_t k) const {
     return Ring ? (k & mask) : k;
@@ -614,18 +655,23 @@ static void ld_adj_pack_locus(const LdSource& src, std::size_t l_global,
     // (ld_r2()); the weighted variance is at most sse, so a locus with sse
     // under the cutoff has no variance in any mode
     const double zero_tol = 1e-11 * static_cast<double>(n);
+    const uint8_t cls = src.locus_class.empty() ? 0 : src.locus_class[l_global];
+    const LdAdjPloidyMode eff_mode = (cls == 0) ? B.mode :
+      ((cls == 1) ? B.mode_xz : LD_ADJ_ALL_DIPLOID);
     if (sse <= zero_tol) {
       var_complete_out = 0.0;
-    } else if (B.mode == LD_ADJ_ALL_DIPLOID) {
+    } else if (eff_mode == LD_ADJ_ALL_DIPLOID) {
       var_complete_out = sse;
-    } else if (B.mode == LD_ADJ_ALL_PSEUDO) {
+    } else if (eff_mode == LD_ADJ_ALL_PSEUDO) {
       const double vc = 0.5 * sse;
       var_complete_out = (vc <= zero_tol) ? 0.0 : vc;
     } else {
+      const std::vector<uint32_t>& eff_ph_list =
+        (cls == 0) ? B.ph_list : B.ph_list_xz;
       const double* Cr = B.Cr.data();
       const std::size_t q2 = B.q2;
       double sse_ph = 0.0;
-      for (uint32_t idx : B.ph_list) {
+      for (uint32_t idx : eff_ph_list) {
         const std::size_t w = idx >> 6;
         const unsigned sh = idx & 63u;
         const double g = static_cast<double>(((ge1[w] >> sh) & 1ULL) +
@@ -723,6 +769,9 @@ static LdAdjPlanes ld_adj_pack(const LdSource& src, const LdAdjBasis& B,
   lp.beta.assign(m * lp.q, 0.0);
   lp.var_complete.assign(m, 0.0);
   lp.estimable.assign(m, 0);
+  const bool track_cls =
+    (B.mode != LD_ADJ_ALL_DIPLOID) && !src.locus_class.empty();
+  if (track_cls) lp.locus_class.assign(m, 0);
   const std::size_t nw = lp.nw;
   const std::size_t q = lp.q;
   #pragma omp parallel num_threads(ncores)
@@ -739,6 +788,7 @@ static LdAdjPlanes ld_adj_pack(const LdSource& src, const LdAdjBasis& B,
                         lp.n_valid[l], lp.sum[l], lp.ssq[l],
                         lp.beta.data() + l * q, lp.var_complete[l],
                         lp.estimable[l]);
+      if (track_cls) lp.locus_class[l] = src.locus_class[l0 + l];
     }
   }
   return lp;
@@ -949,7 +999,17 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdAdjView<Ring, ClumpScratch>& v,
       cov = static_cast<double>(sxy) - dot_b;
     }
     double r2 = (cov * cov) / (va * vb);
-    if (B.cap_at_one && r2 > 1.0) r2 = 1.0;
+    bool cap = B.cap_at_one;
+    if (!lp.locus_class.empty()) {
+      const uint8_t ca = lp.locus_class[sa];
+      const uint8_t cb = lp.locus_class[sb];
+      const bool cap_a = (ca == 0) ? B.cap_at_one :
+        ((ca == 1) ? B.cap_at_one_xz : false);
+      const bool cap_b = (cb == 0) ? B.cap_at_one :
+        ((cb == 1) ? B.cap_at_one_xz : false);
+      cap = cap_a || cap_b;
+    }
+    if (cap && r2 > 1.0) r2 = 1.0;
     return LdR2{r2, n};
   }
 
@@ -1004,15 +1064,43 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdAdjView<Ring, ClumpScratch>& v,
   double var_x = sxx - sx * mean_x;
   double var_y = syy - sy * mean_y;
 
-  if (B.mode == LD_ADJ_ALL_PSEUDO) {
+  LdAdjPloidyMode mode_a = B.mode, mode_b = B.mode;
+  const uint64_t* mask_a = B.ph_mask.data();
+  const uint64_t* mask_b = B.ph_mask.data();
+  bool cap = B.cap_at_one;
+  if (!lp.locus_class.empty()) {
+    const uint8_t ca = lp.locus_class[sa];
+    const uint8_t cb = lp.locus_class[sb];
+    if (ca == 1) {
+      mode_a = B.mode_xz;
+      mask_a = B.ph_mask_xz.data();
+    } else if (ca >= 2) {
+      mode_a = LD_ADJ_ALL_DIPLOID;
+      mask_a = nullptr;
+    }
+    if (cb == 1) {
+      mode_b = B.mode_xz;
+      mask_b = B.ph_mask_xz.data();
+    } else if (cb >= 2) {
+      mode_b = LD_ADJ_ALL_DIPLOID;
+      mask_b = nullptr;
+    }
+    const bool cap_a = (ca == 0) ? B.cap_at_one :
+      ((ca == 1) ? B.cap_at_one_xz : false);
+    const bool cap_b = (cb == 0) ? B.cap_at_one :
+      ((cb == 1) ? B.cap_at_one_xz : false);
+    cap = cap_a || cap_b;
+  }
+
+  if (mode_a == LD_ADJ_ALL_PSEUDO && mode_b == LD_ADJ_ALL_PSEUDO) {
     var_x *= 0.5;
     var_y *= 0.5;
-  } else if (B.mode == LD_ADJ_MIXED_PSEUDO) {
-    const uint64_t* phm = B.ph_mask.data();
+  } else if (mode_a == LD_ADJ_MIXED_PSEUDO && mode_b == LD_ADJ_MIXED_PSEUDO &&
+             mask_a == mask_b) {
     int64_t nj_ph = 0;
     double sx_ph = 0.0, sxx_ph = 0.0, sy_ph = 0.0, syy_ph = 0.0;
     for (std::size_t w = 0; w < nw; w++) {
-      uint64_t sh_ph = a[w] & b[w] & phm[w];
+      uint64_t sh_ph = a[w] & b[w] & mask_a[w];
       if (!sh_ph) continue;
       nj_ph += ld_pop(sh_ph);
       const std::size_t i0 = w * 64;
@@ -1033,6 +1121,37 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdAdjView<Ring, ClumpScratch>& v,
       var_x -= 0.5 * (sxx_ph - 2.0 * mean_x * sx_ph + dnj_ph * mean_x * mean_x);
       var_y -= 0.5 * (syy_ph - 2.0 * mean_y * sy_ph + dnj_ph * mean_y * mean_y);
     }
+  } else if (mode_a != LD_ADJ_ALL_DIPLOID || mode_b != LD_ADJ_ALL_DIPLOID) {
+    auto adjust_var = [&](LdAdjPloidyMode md, const uint64_t* phm,
+                          const float* e_vec, double mean_v, double& var_v) {
+      if (md == LD_ADJ_ALL_PSEUDO) {
+        var_v *= 0.5;
+      } else if (md == LD_ADJ_MIXED_PSEUDO) {
+        int64_t nj_ph = 0;
+        double s_ph = 0.0, ss_ph = 0.0;
+        for (std::size_t w = 0; w < nw; w++) {
+          uint64_t sh_ph = a[w] & b[w] & phm[w];
+          if (!sh_ph) continue;
+          nj_ph += ld_pop(sh_ph);
+          const std::size_t i0 = w * 64;
+          while (sh_ph) {
+            const std::size_t idx =
+              i0 + static_cast<std::size_t>(__builtin_ctzll(sh_ph));
+            sh_ph &= sh_ph - 1;
+            const double xv = static_cast<double>(e_vec[idx]);
+            s_ph += xv;
+            ss_ph += xv * xv;
+          }
+        }
+        if (nj_ph > 0) {
+          const double dnj_ph = static_cast<double>(nj_ph);
+          var_v -= 0.5 * (ss_ph - 2.0 * mean_v * s_ph +
+                          dnj_ph * mean_v * mean_v);
+        }
+      }
+    };
+    adjust_var(mode_a, mask_a, ea, mean_x, var_x);
+    adjust_var(mode_b, mask_b, eb, mean_y, var_y);
   }
 
   const double zero_tol = 1e-11 * dnj;
@@ -1040,7 +1159,7 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdAdjView<Ring, ClumpScratch>& v,
     return LdR2{R_NaN, nj};
   }
   double r2 = (cov * cov) / (var_x * var_y);
-  if (B.cap_at_one && r2 > 1.0) r2 = 1.0;
+  if (cap && r2 > 1.0) r2 = 1.0;
   return LdR2{r2, nj};
 }
 
@@ -1065,9 +1184,9 @@ List ld_r2_pairs_pca_cpp(
   }
   const std::size_t n = rowInd.size();
   const int m = colInd.size();
-  const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n);
-  const LdSource src = ld_source(BM, rowInd, colInd, B.cap_at_one, locus_class,
-                                 indiv_mode);
+  const LdSource src = ld_source(BM, rowInd, colInd, ph_ind.size() > 0,
+                                 locus_class, indiv_mode);
+  const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n, src);
   std::vector<LdLsqSolver> solvers(1, LdLsqSolver(B, std::max(m, 1)));
   const LdAdjPlanes lp = ld_adj_pack(src, B, 0, m, solvers, 1);
   LdResidCache rcache(n, std::max(m, 16), 1, false);
@@ -1201,9 +1320,9 @@ IntegerVector ld_clump_pca_cpp(
 #endif
 
   const std::size_t n_u = rowInd.size();
-  const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n_u);
-  const LdSource src = ld_source(BM, rowInd, colInd, B.cap_at_one, locus_class,
-                                 indiv_mode);
+  const LdSource src = ld_source(BM, rowInd, colInd, ph_ind.size() > 0,
+                                 locus_class, indiv_mode);
+  const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n_u, src);
   const int64_t n = rowInd.size();
   const std::size_t nw = B.nw;
   const std::size_t q = B.q;
@@ -1319,6 +1438,9 @@ IntegerVector ld_clump_pca_cpp(
       small_lp[th].beta.resize(max_small * q);
       small_lp[th].var_complete.resize(max_small);
       small_lp[th].estimable.resize(max_small);
+      if (B.mode != LD_ADJ_ALL_DIPLOID && !src.locus_class.empty()) {
+        small_lp[th].locus_class.resize(max_small);
+      }
       small_pos[th].resize(max_small);
       if (to_check[th].size() < max_small) to_check[th].resize(max_small);
     }
@@ -1351,6 +1473,9 @@ IntegerVector ld_clump_pca_cpp(
                             lp.n_valid[l], lp.sum[l], lp.ssq[l],
                             lp.beta.data() + l * q, lp.var_complete[l],
                             lp.estimable[l]);
+          if (!lp.locus_class.empty()) {
+            lp.locus_class[l] = src.locus_class[l0 + l];
+          }
           cpos[l] = lpos[l0 + l];
         }
         const LdAdjClumpView view(lp, B, &rcache, min_shared);
@@ -1460,6 +1585,9 @@ PW_ALWAYS_INLINE int ld_adj_prune_ring_impl(const LdSource& src,
                       ring.n_valid[s], ring.sum[s], ring.ssq[s],
                       ring.beta.data() + s * q, ring.var_complete[s],
                       ring.estimable[s]);
+    if (!ring.locus_class.empty()) {
+      ring.locus_class[s] = src.locus_class[l0 + l];
+    }
     return true;
   };
   auto stop = [&]() {
@@ -1594,9 +1722,9 @@ IntegerVector ld_prune_pca_cpp(
 #endif
 
   const std::size_t n_u = rowInd.size();
-  const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n_u);
-  const LdSource src = ld_source(BM, rowInd, colInd, B.cap_at_one, locus_class,
-                                 indiv_mode);
+  const LdSource src = ld_source(BM, rowInd, colInd, ph_ind.size() > 0,
+                                 locus_class, indiv_mode);
+  const LdAdjBasis B = ld_adj_make_basis(C, ph_ind, n_u, src);
   const int64_t n = rowInd.size();
   LdPos lpos;
   if (TYPEOF(pos) == INTSXP) {
@@ -1654,6 +1782,9 @@ IntegerVector ld_prune_pca_cpp(
       rings[th].beta.resize(max_slots * q);
       rings[th].var_complete.resize(max_slots);
       rings[th].estimable.resize(max_slots);
+      if (B.mode != LD_ADJ_ALL_DIPLOID && !src.locus_class.empty()) {
+        rings[th].locus_class.resize(max_slots);
+      }
       lives[th].resize(max_slots + 1);
       starts[th].resize(max_slots + 1);
     }

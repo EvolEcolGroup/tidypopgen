@@ -79,7 +79,8 @@ gt_impute_xgboost <- function(
     on.exit(options(bigstatsr.check.parallel.blas = .old_opt), add = TRUE)
   }
 
-  if (nrow(x) != nrow(attr(x$genotypes, "fbm"))) {
+  if (nrow(x) != nrow(attr(x$genotypes, "fbm")) ||
+        anyDuplicated(.gt_fbm_rows(x)) > 0) {
     stop(
       "The number of individuals in the gen_tibble does not match the",
       " number of rows in the file backing matrix. Before imputing, use",
@@ -87,7 +88,8 @@ gt_impute_xgboost <- function(
     )
   }
 
-  if (count_loci(x) != ncol(attr(x$genotypes, "fbm"))) {
+  if (count_loci(x) != ncol(attr(x$genotypes, "fbm")) ||
+        anyDuplicated(.gt_fbm_cols(x)) > 0) {
     stop(
       "The number of loci in the gen_tibble does not match the number of ",
       "columns in the file backing matrix. Before imputing, use ",
@@ -140,30 +142,92 @@ gt_impute_xgboost <- function(
   } else {
     NULL
   }
+  fbm_rows <- .gt_fbm_rows(x)
+  fbm_cols <- .gt_fbm_cols(x)
+  has_pseudo <- is_pseudohaploid(x) &&
+    any(attr(x$genotypes, "fbm_ploidy")[fbm_rows] == 1)
 
   # the chromosomes need to be in the order of the columns of the FBM, which
-  # is not necessarily the order of the loci table; when PAR loci share a
-  # chromosome name with X/Z, give PAR a distinct integer code so local models
-  # do not mix PAR and non-PAR loci (one code per chromosome name, so that
-  # e.g. PAR1 and PAR2 are not mixed either)
+  # is not necessarily the order of the loci table; when positional PAR regions
+  # are declared on X/Z, give each (chromosome, PAR region) a distinct integer
+  # code so local models never mix PAR and non-PAR loci or PAR1 and PAR2
+  loci_tbl <- show_loci(x)
   infos_chr <- integer(count_loci(x))
-  chr_int <- cast_chromosome_to_int(show_loci(x)$chromosome)
-  if (!is.null(locus_types)) {
-    par_code <- match("PAR", chromosome_type_levels)
-    is_par <- locus_types == par_code
-    if (any(is_par)) {
-      par_chr <- chr_int[is_par]
-      chr_int[is_par] <- max(c(0L, chr_int), na.rm = TRUE) +
-        match(par_chr, unique(par_chr))
+  chr_int <- cast_chromosome_to_int(loci_tbl$chromosome)
+  par_info <- .par_region_ids(x$genotypes, loci = loci_tbl)
+  if (!is.null(par_info)) {
+    is_par <- which(par_info$region > 0L)
+    par_key <- paste(par_info$chr$index[is_par], par_info$region[is_par],
+      sep = ":"
+    )
+    chr_int[is_par] <- max(c(0L, chr_int), na.rm = TRUE) +
+      match(par_key, unique(par_key))
+  }
+  infos_chr[fbm_cols] <- chr_int
+
+  # bigsnpr::snp_fastImpute() crashes in xgboost when a locus has too few
+  # observed (non-NA) genotypes for both train and validation splits
+  # (floor(p_train * n_obs) < 1 or n_obs - floor(p_train * n_obs) < 1), e.g.
+  # Y/W loci on an all-female dataset. Identify such loci before calling
+  # snp_fastImpute(), and also skip whole chromosomes with zero eligible
+  # missing genotypes (never masking individual complete predictor loci on a
+  # chromosome where neighbours do have eligible missing genotypes).
+  fbm <- attr(x$genotypes, "fbm")
+  n_fbm_rows <- nrow(fbm)
+  bs_fbm <- as.integer(min(bigstatsr::block_size(n_fbm_rows, 1), 1e7))
+  n_miss_all <- .loci_n_missing(
+    fbm,
+    rows = seq_len(n_fbm_rows),
+    cols = seq_len(ncol(fbm)),
+    n_cores = n_cores,
+    block_size = bs_fbm
+  )
+  miss_rate_all <- n_miss_all / n_fbm_rows
+  n_obs_all <- n_fbm_rows - n_miss_all
+  n_train_all <- floor(p_train * n_obs_all)
+  too_few_obs <- which(
+    !is.na(infos_chr) &
+      (n_obs_all < 2L | n_train_all < 1 | (n_obs_all - n_train_all) < 1)
+  )
+  # whole chromosomes with zero eligible missing cells need no xgboost training
+  skip_complete_cols <- integer(0)
+  if (!is.null(plan)) {
+    bs_elig <- as.integer(min(bigstatsr::block_size(length(fbm_rows), 1), 1e7))
+    elig_miss_loci <- grouped_missingness_classes_cpp(
+      BM = fbm,
+      rowInd = fbm_rows,
+      colInd = fbm_cols,
+      groupIds = integer(length(fbm_rows)),
+      ngroups = 1L,
+      locusClass = plan$locus_class,
+      indivMode = plan$indiv_mode,
+      ncores = n_cores,
+      as_counts = TRUE,
+      block_size = bs_elig,
+      int_counts = TRUE
+    )
+    elig_miss_fbm <- integer(ncol(fbm))
+    elig_miss_fbm[fbm_cols] <- as.integer(elig_miss_loci)
+    # group active chromosomes (excluding already-masked too_few_obs)
+    active_chr <- infos_chr
+    active_chr[too_few_obs] <- NA_integer_
+    valid_chr_vals <- unique(active_chr[!is.na(active_chr)])
+    for (cv in valid_chr_vals) {
+      c_cols <- which(active_chr == cv)
+      c_miss <- elig_miss_fbm[c_cols]
+      if (!any(!is.na(c_miss) & c_miss > 0L)) {
+        skip_complete_cols <- c(skip_complete_cols, c_cols)
+      }
     }
   }
-  infos_chr[show_loci(x)$big_index] <- chr_int
+  infos_chr[c(too_few_obs, skip_complete_cols)] <- NA_integer_
+
   # xgboost stops without predictors: leave out the loci that have none (bigsnpr
   # ignores loci whose chromosome is NA), and impute them separately below
   no_predictors <- loci_without_predictors(infos_chr, size)
-  infos_chr[no_predictors] <- NA
+  infos_chr[no_predictors] <- NA_integer_
   infos <- bigsnpr::snp_fastImpute(
-    attr(x$genotypes, "fbm"), # this needs subsetting
+    fbm, # this needs subsetting
     infos.chr = infos_chr,
     alpha = alpha,
     size = size,
@@ -172,29 +236,74 @@ gt_impute_xgboost <- function(
     seed = seed,
     ncores = n_cores
   )
-  if (length(no_predictors) > 0L) {
-    fill_most_common_genotype(attr(x$genotypes, "fbm"), infos, no_predictors)
-    if (!is.null(plan)) {
-      # on X, Y, Z, W and MT, use the most common genotype of each sex instead
-      alone <- which(.gt_fbm_cols(x) %in% no_predictors)
-      impute_sex_loci_simple(
-        fbm = attr(x$genotypes, "fbm"),
-        fbm_rows = .gt_fbm_rows(x),
-        fbm_cols = .gt_fbm_cols(x)[alone],
-        locus_class = plan$locus_class[alone],
-        indiv_mode = plan$indiv_mode,
-        method = "mode"
+  # record missingness proportions in infos[1, ] for skipped complete chroms
+  if (length(skip_complete_cols) > 0L) {
+    infos[1, skip_complete_cols] <- miss_rate_all[skip_complete_cols]
+  }
+  fallback_cols <- sort(unique(c(no_predictors, too_few_obs)))
+  if (length(fallback_cols) > 0L) {
+    if (is.null(plan) && !has_pseudo) {
+      fill_most_common_genotype(
+        fbm, infos, fallback_cols,
+        report_cols = no_predictors
       )
+    } else {
+      infos[1, fallback_cols] <- miss_rate_all[fallback_cols]
+      if (is.null(plan)) {
+        base_mode <- ifelse(
+          attr(x$genotypes, "fbm_ploidy")[fbm_rows] == 1, -1L, 2L
+        )
+        cls_vec <- integer(count_loci(x))
+        im_mat <- matrix(base_mode, nrow = length(fbm_rows), ncol = 1L)
+        fb_classes <- 0L
+      } else {
+        cls_vec <- plan$locus_class
+        im_mat <- plan$indiv_mode
+        fb_classes <- c(0L, 1L, 2L, 3L)
+      }
+      alone <- which(fbm_cols %in% fallback_cols)
+      no_pred_mask <- fbm_cols[alone] %in% no_predictors
+      n_filled <- impute_sex_loci_simple(
+        fbm = fbm,
+        fbm_rows = fbm_rows,
+        fbm_cols = fbm_cols[alone],
+        locus_class = cls_vec[alone],
+        indiv_mode = im_mat,
+        method = "mode",
+        classes = fb_classes,
+        report_mask = no_pred_mask
+      )
+      if (n_filled > 0L) {
+        message(
+          "The missing genotypes of ", n_filled,
+          if (n_filled == 1L) " locus" else " loci",
+          " without neighbours on the same chromosome were imputed with the ",
+          "most common genotype"
+        )
+      }
     }
   }
 
-  if (!is.null(plan)) {
+  if (!is.null(plan) || has_pseudo) {
+    if (is.null(plan)) {
+      base_mode <- ifelse(
+        attr(x$genotypes, "fbm_ploidy")[fbm_rows] == 1, -1L, 2L
+      )
+      cls_vec <- integer(count_loci(x))
+      im_mat <- matrix(base_mode, nrow = length(fbm_rows), ncol = 1L)
+      clean_classes <- 0L
+    } else {
+      cls_vec <- plan$locus_class
+      im_mat <- plan$indiv_mode
+      clean_classes <- if (has_pseudo) c(0L, 1L, 2L, 3L) else c(1L, 2L, 3L)
+    }
     clean_imputed_sex_loci_xgboost(
-      fbm = attr(x$genotypes, "fbm"),
-      fbm_rows = .gt_fbm_rows(x),
-      fbm_cols = .gt_fbm_cols(x),
-      locus_class = plan$locus_class,
-      indiv_mode = plan$indiv_mode
+      fbm = fbm,
+      fbm_rows = fbm_rows,
+      fbm_cols = fbm_cols,
+      locus_class = cls_vec,
+      indiv_mode = im_mat,
+      classes = clean_classes
     )
   }
 
@@ -235,7 +344,7 @@ loci_without_predictors <- function(infos_chr, size) {
 # @returns NULL, invisibly
 # @keywords internal
 # @noRd
-fill_most_common_genotype <- function(fbm, infos, cols) {
+fill_most_common_genotype <- function(fbm, infos, cols, report_cols = cols) {
   n_filled <- 0L
   for (block in split_in_blocks(cols, bigstatsr::block_size(nrow(fbm)))) {
     geno <- fbm[, block, drop = FALSE]
@@ -257,7 +366,7 @@ fill_most_common_genotype <- function(fbm, infos, cols) {
     raw_bytes <- as.raw(geno)
     dim(raw_bytes) <- dim(geno)
     fbm[, block[hit]] <- raw_bytes
-    n_filled <- n_filled + length(hit)
+    n_filled <- n_filled + sum(block[hit] %in% report_cols)
   }
   if (n_filled > 0L) {
     message(
@@ -270,19 +379,21 @@ fill_most_common_genotype <- function(fbm, infos, cols) {
   invisible(NULL)
 }
 
-# Post-clean non-autosomal imputed cells after bigsnpr::snp_fastImpute():
+# Post-clean non-autosomal (and pseudohaploid autosomal/PAR) imputed cells
+# after bigsnpr::snp_fastImpute():
 # - reset excluded rows (mode == 0: homogametic Y/W, unknown sex X/Y/Z/W) back
 #   to byte 3 (NA);
-# - replace any imputed heterozygote (byte 5) on hemizygous rows (mode <= -2:
-#   heterogametic X/Z, Y/W, and all MT) with the modal homozygote (byte 4 or 6)
-#   from sex-aware observed allele counts.
+# - replace any imputed heterozygote (byte 5) on hemizygous or pseudohaploid
+#   rows (mode <= -2 or mode == -1) with the modal homozygote (byte 4 or 6)
+#   from sex/ploidy-aware observed allele counts.
 clean_imputed_sex_loci_xgboost <- function(fbm, fbm_rows, fbm_cols,
-                                           locus_class, indiv_mode) {
+                                           locus_class, indiv_mode,
+                                           classes = c(1L, 2L, 3L)) {
   obs_fbm <- fbm$copy(code = bigsnpr::CODE_012)
   raw_fbm <- fbm$copy(code = as.numeric(0:255))
   na_byte <- as.raw(3L)
 
-  for (cls in c(1L, 2L, 3L)) {
+  for (cls in classes) {
     loci_idx <- which(locus_class == cls)
     if (length(loci_idx) == 0L) {
       next
@@ -292,6 +403,7 @@ clean_imputed_sex_loci_xgboost <- function(fbm, fbm_rows, fbm_cols,
     hemi_idx <- which(modes <= -2L)
     homo_dip_idx <- which(modes == 2L)
     homo_pseudo_idx <- which(modes == -1L)
+    haploid_idx <- c(hemi_idx, homo_pseudo_idx)
 
     for (block in split_in_blocks(
       loci_idx, bigstatsr::block_size(length(fbm_rows))
@@ -314,9 +426,10 @@ clean_imputed_sex_loci_xgboost <- function(fbm, fbm_rows, fbm_cols,
         }
       }
 
-      # 2. Replace imputed heterozygotes (byte 5) on hemizygous cells
-      if (length(hemi_idx) > 0L) {
-        het_mask <- raw_mat[hemi_idx, , drop = FALSE] == 5L
+      # 2. Replace imputed heterozygotes (byte 5) on hemizygous and
+      #    pseudohaploid cells
+      if (length(haploid_idx) > 0L) {
+        het_mask <- raw_mat[haploid_idx, , drop = FALSE] == 5L
         if (any(het_mask)) {
           if (is.null(raw_bytes)) {
             raw_bytes <- as.raw(raw_mat)
@@ -336,12 +449,14 @@ clean_imputed_sex_loci_xgboost <- function(fbm, fbm_rows, fbm_cols,
             n_alt <- n_alt + colSums(g_hp, na.rm = TRUE) * 0.5
             n_ref <- n_ref + colSums(2 - g_hp, na.rm = TRUE) * 0.5
           }
-          g_he <- obs_sub[hemi_idx, , drop = FALSE]
-          n_alt <- n_alt + colSums(g_he == 2, na.rm = TRUE)
-          n_ref <- n_ref + colSums(g_he == 0, na.rm = TRUE)
+          if (length(hemi_idx) > 0L) {
+            g_he <- obs_sub[hemi_idx, , drop = FALSE]
+            n_alt <- n_alt + colSums(g_he == 2, na.rm = TRUE)
+            n_ref <- n_ref + colSums(g_he == 0, na.rm = TRUE)
+          }
           for (k in seq_along(hit_cols)) {
             j <- hit_cols[k]
-            h_rows <- hemi_idx[which(het_mask[, j])]
+            h_rows <- haploid_idx[which(het_mask[, j])]
             raw_bytes[h_rows, j] <- impute_haploid_bytes(
               n_ref = n_ref[k],
               n_alt = n_alt[k],

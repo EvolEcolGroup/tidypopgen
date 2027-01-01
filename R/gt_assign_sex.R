@@ -291,8 +291,28 @@ assign_sex_column <- function(.x, new_sex) {
       dplyr::across(dplyr::all_of(grp_vars)),
       .drop = grp_drop
     )
+  } else if (dplyr::is_grouped_df(.x)) {
+    # replace or append on the underlying list so dplyr's `$<-.grouped_df` does
+    # not recompute groups and drop empty groups (e.g. filter(.preserve = TRUE))
+    attrs <- attributes(.x)
+    .x <- unclass(.x)
+    .x[["sex"]] <- new_sex
+    attrs[["names"]] <- names(.x)
+    attributes(.x) <- attrs
   } else {
     .x$sex <- new_sex
+  }
+  # prioritise grouped_gen_tbl/gen_tbl class over sf if sf is present
+  obj_class <- class(.x)
+  if ("sf" %in% obj_class) {
+    if ("grouped_gen_tbl" %in% obj_class) {
+      lead <- c("grouped_gen_tbl", "grouped_df", "gen_tbl", "sf")
+      class(.x) <- c(lead, obj_class[!obj_class %in% lead])
+    } else {
+      class(.x) <- c(
+        "gen_tbl", "sf", obj_class[!obj_class %in% c("gen_tbl", "sf")]
+      )
+    }
   }
   .x
 }

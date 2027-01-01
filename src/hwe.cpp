@@ -644,7 +644,11 @@ NumericVector gt_grouped_hwe_classes_cpp(Environment BM,
     active_rows.reserve(n);
     active_groups.reserve(n);
     for (size_t i = 0; i < n; i++) {
-      if (indivMode(i, 0) != 0) {
+      int mode = indivMode(i, 0);
+      if (mode == NA_INTEGER) {
+        Rcpp::stop("indivMode cannot contain missing values.");
+      }
+      if (mode != 0) {
         active_rows.push_back(all_rows[i]);
         active_groups.push_back(group_ids[i]);
         grp_elig[group_ids[i]]++;
@@ -677,6 +681,9 @@ NumericVector gt_grouped_hwe_classes_cpp(Environment BM,
     active_counts.reserve(n);
     for (size_t i = 0; i < n; i++) {
       int mode = indivMode(i, 1);
+      if (mode == NA_INTEGER) {
+        Rcpp::stop("indivMode cannot contain missing values.");
+      }
       if (mode == 0) continue;
       size_t sub = (mode > 0) ? 0 : 1; // 0 = homogametic, 1 = heterogametic
       active_rows.push_back(all_rows[i]);

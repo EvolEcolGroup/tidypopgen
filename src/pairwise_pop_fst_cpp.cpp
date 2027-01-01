@@ -92,7 +92,7 @@ FST_ALWAYS_INLINE void fst_nei87_n_terms(double inv1, double inv2,
   // or infinite if n = 0)
   double inv_nsum = inv1 + inv2;
   double mn = 2.0 / inv_nsum;
-  mn_ratio = mn / (mn - 1.0);
+  mn_ratio = (mn > 1.0) ? (mn / (mn - 1.0)) : R_NaN;
   two_mn = 2.0 * mn;
 }
 
@@ -149,8 +149,8 @@ FST_ALWAYS_INLINE void fst_wc84_n_terms(double n1, double n2, double n_sq1,
   // (r - 1) is 1
   double n_c = sum_n - sum_sq / sum_n;
   nbar_nc = n_bar / n_c;
-  inv_nbar1 = 1.0 / (n_bar - 1.0);
-  nbar_nbar1 = n_bar / (n_bar - 1.0);
+  inv_nbar1 = (n_bar > 1.0) ? (1.0 / (n_bar - 1.0)) : R_NaN;
+  nbar_nbar1 = (n_bar > 1.0) ? (n_bar / (n_bar - 1.0)) : R_NaN;
   h_coef = (2.0 * n_bar - 1.0) / (4.0 * n_bar);
 }
 
@@ -276,7 +276,9 @@ void fst_block_terms(const GroupedSummariesDipPseudo& summ, size_t j0,
           // (freq_alt * freq_ref) / (n - 1)
           t[0] = freq_alt;
           t[ts] = freq_ref;
-          t[2 * ts] = (freq_alt * freq_ref) / (n_alleles[g] - 1);
+          t[2 * ts] = (n_alleles[g] > 1.0)
+            ? ((freq_alt * freq_ref) / (n_alleles[g] - 1.0))
+            : R_NaN;
         } else if (METHOD == 1) {
           // Nei87: the inverse of the number of individuals, the observed
           // heterozygosity, the frequencies and their squares
@@ -583,8 +585,8 @@ List pairwise_pop_fst_cpp(Environment BM,
       }
       double s_num = sum_num[k], s_den = sum_den[k];
       for (size_t jj = 0; jj < nb; jj++) {
-        // only use loci for which both numerator and denominator are valid
-        if (!std::isnan(num[jj]) && !std::isnan(den[jj])) {
+        // only use loci for which both numerator and denominator are finite
+        if (std::isfinite(num[jj]) && std::isfinite(den[jj])) {
           s_num += num[jj];
           s_den += den[jj];
         }
@@ -692,8 +694,8 @@ List windows_pairwise_pop_fst_cpp(Environment BM,
           double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
           double s_den = p_sum_den[offset + w], c_den = p_n_den[offset + w];
           for (size_t i = jj; i < run_end; i++) {
-            bool num_valid = !std::isnan(num[i]);
-            bool den_valid = !std::isnan(den[i]);
+            bool num_valid = std::isfinite(num[i]);
+            bool den_valid = std::isfinite(den[i]);
             if (both_valid) {
               num_valid = den_valid = num_valid && den_valid;
             }
@@ -763,7 +765,9 @@ void pairwise_fst_hudson_class_blocks(const FBMByteAcc& acc,
           double freq_ref = 1.0 - freq_alt;
           t_fa[jj] = freq_alt;
           t_fr[jj] = freq_ref;
-          t_h[jj] = (freq_alt * freq_ref) / (n_al - 1.0);
+          t_h[jj] = (n_al > 1.0)
+            ? ((freq_alt * freq_ref) / (n_al - 1.0))
+            : R_NaN;
         }
       }
 
@@ -838,7 +842,7 @@ List pairwise_pop_fst_hudson_classes_cpp(Environment BM,
       }
       double s_num = sum_num[k], s_den = sum_den[k];
       for (size_t jj = 0; jj < nb; jj++) {
-        if (!std::isnan(num[jj]) && !std::isnan(den[jj])) {
+        if (std::isfinite(num[jj]) && std::isfinite(den[jj])) {
           s_num += num[jj];
           s_den += den[jj];
         }
@@ -923,8 +927,8 @@ List windows_pairwise_pop_fst_hudson_classes_cpp(
           double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
           double s_den = p_sum_den[offset + w], c_den = p_n_den[offset + w];
           for (size_t i = jj; i < run_end; i++) {
-            bool num_valid = !std::isnan(num[i]);
-            bool den_valid = !std::isnan(den[i]);
+            bool num_valid = std::isfinite(num[i]);
+            bool den_valid = std::isfinite(den[i]);
             if (both_valid) {
               num_valid = den_valid = num_valid && den_valid;
             }

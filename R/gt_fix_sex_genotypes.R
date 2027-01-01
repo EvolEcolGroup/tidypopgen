@@ -275,10 +275,25 @@ gt_fix_sex_genotypes_impl <- function(
     reimpute_method = if (reimpute_active) reimpute_method else "none"
   )
 
-  # if the input was imputed and reimpute_method == "none", drop imputation
-  # metadata, reset code256 to CODE_012, and resave .rds and .gt
+  # if the input was imputed and reimpute_method == "none", normalize any
+  # stale imputed bytes (>= 4) back to observed missing (byte 3), drop
+  # imputation metadata, reset code256 to CODE_012, and resave .rds and .gt
   if (was_imputed && !reimpute_active) {
     new_fbm <- .gt_get_fbm(new_gt)
+    raw_fbm <- new_fbm$copy(code = as.numeric(0:255))
+    na_byte <- as.raw(3L)
+    for (block in split_in_blocks(
+      seq_len(ncol(new_fbm)), bigstatsr::block_size(nrow(new_fbm))
+    )) {
+      raw_mat <- raw_fbm[, block, drop = FALSE]
+      stale <- raw_mat >= 4L
+      if (any(stale)) {
+        raw_bytes <- as.raw(raw_mat)
+        dim(raw_bytes) <- dim(raw_mat)
+        raw_bytes[stale] <- na_byte
+        new_fbm[, block] <- raw_bytes
+      }
+    }
     new_fbm$code256 <- bigsnpr::CODE_012
     attr(new_gt$genotypes, "imputed") <- NULL
     attr(new_gt$genotypes, "imputed_errors") <- NULL
@@ -573,16 +588,29 @@ erase_incoherent_blocks <- function(new_gt, sys, recorded_sex, totals,
       if (do_reimpute) {
         raw_mat <- raw_fbm[t_rows, b_cols, drop = FALSE]
         mask <- mask | (raw_mat == 5L)
-        # sex-aware observed allele counts on X/Z: homogametic count 2 alleles,
-        # heterogametic count 1 allele on valid homozygotes (0 or 2)
+        # sex-aware observed allele counts on X/Z: homogametic diploids count
+        # 2 alleles, homogametic pseudohaploids count 1 allele (0.5 * dosage),
+        # and heterogametic individuals count 1 allele on valid homozygotes
+        is_pseudo <- if (is_pseudohaploid(new_gt)) {
+          attr(new_gt$genotypes, "fbm_ploidy")[new_rows] == 1
+        } else {
+          rep(FALSE, length(new_rows))
+        }
+        is_homo_dip <- is_homo & !is_pseudo
+        is_homo_ph <- is_homo & is_pseudo
         x_counts_fn <- function(h_cols) {
           g_all <- obs_fbm[new_rows, h_cols, drop = FALSE]
           n_alt <- numeric(length(h_cols))
           n_ref <- numeric(length(h_cols))
-          if (any(is_homo)) {
-            g_hom <- g_all[is_homo, , drop = FALSE]
+          if (any(is_homo_dip)) {
+            g_hom <- g_all[is_homo_dip, , drop = FALSE]
             n_alt <- n_alt + colSums(g_hom, na.rm = TRUE)
             n_ref <- n_ref + colSums(2 - g_hom, na.rm = TRUE)
+          }
+          if (any(is_homo_ph)) {
+            g_hp <- g_all[is_homo_ph, , drop = FALSE]
+            n_alt <- n_alt + colSums(g_hp, na.rm = TRUE) * 0.5
+            n_ref <- n_ref + colSums(2 - g_hp, na.rm = TRUE) * 0.5
           }
           if (any(is_hetero)) {
             g_het <- g_all[is_hetero, , drop = FALSE]

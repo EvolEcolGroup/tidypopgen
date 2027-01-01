@@ -133,6 +133,9 @@ inline LdSource ld_source(
     for (std::size_t c = 0; c < 4; c++) {
       for (std::size_t i = 0; i < src.n; i++) {
         const int mode = im(i, c);
+        if (mode == NA_INTEGER) {
+          Rcpp::stop("indiv_mode cannot contain missing values.");
+        }
         uint8_t code = 0;
         if (mode == 0) {
           code = 0;

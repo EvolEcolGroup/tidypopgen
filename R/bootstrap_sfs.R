@@ -109,16 +109,14 @@ bootstrap_pop_sfs.gen_tbl <- function(
   size_unit <- match.arg(size_unit)
   .sfs_check_folded(folded)
   .sfs_check_bootstrap_args(n_bootstrap, block_size)
-  sel <- .gt_allele_count_loci(
+  sel <- .sfs_select_loci(
     .x,
-    loci_cols = unique(c(
-      .sfs_autosome_cols(ancestral, folded),
-      .block_autosome_cols(size_unit)
-    ))
+    ancestral = ancestral, folded = folded,
+    extra_cols = .block_autosome_cols(size_unit, .x$genotypes)
   )
   .warn_nonrecombining_blocks(sel$plan)
   data <- .sfs_set_ancestral(
-    .sfs_data(sel$x, plan = sel$plan), ancestral,
+    .sfs_data(sel$x, plan = sel$plan), sel$ancestral,
     folded = folded
   )
   n_proj <- .sfs_n_proj(n_proj, data,
@@ -187,16 +185,14 @@ bootstrap_pairwise_pop_sfs.gen_tbl <- function(
   fastest <- match.arg(fastest)
   .sfs_check_folded(folded)
   .sfs_check_bootstrap_args(n_bootstrap, block_size)
-  sel <- .gt_allele_count_loci(
+  sel <- .sfs_select_loci(
     .x,
-    loci_cols = unique(c(
-      .sfs_autosome_cols(ancestral, folded),
-      .block_autosome_cols(size_unit)
-    ))
+    ancestral = ancestral, folded = folded,
+    extra_cols = .block_autosome_cols(size_unit, .x$genotypes)
   )
   .warn_nonrecombining_blocks(sel$plan)
   data <- .sfs_set_ancestral(
-    .sfs_data(sel$x, plan = sel$plan), ancestral,
+    .sfs_data(sel$x, plan = sel$plan), sel$ancestral,
     folded = folded
   )
   if (data$n_groups < 2) {
@@ -273,16 +269,14 @@ bootstrap_nwise_pop_sfs.gen_tbl <- function(
   fastest <- match.arg(fastest)
   .sfs_check_folded(folded)
   .sfs_check_bootstrap_args(n_bootstrap, block_size)
-  sel <- .gt_allele_count_loci(
+  sel <- .sfs_select_loci(
     .x,
-    loci_cols = unique(c(
-      .sfs_autosome_cols(ancestral, folded),
-      .block_autosome_cols(size_unit)
-    ))
+    ancestral = ancestral, folded = folded,
+    extra_cols = .block_autosome_cols(size_unit, .x$genotypes)
   )
   .warn_nonrecombining_blocks(sel$plan)
   data <- .sfs_set_ancestral(
-    .sfs_data(sel$x, plan = sel$plan), ancestral,
+    .sfs_data(sel$x, plan = sel$plan), sel$ancestral,
     folded = folded
   )
   if (data$n_groups < 2) {
@@ -370,7 +364,8 @@ bootstrap_nwise_pop_sfs.gen_tbl <- function(
 #' @noRd
 .sfs_bootstrap <- function(data, spectra, n_proj, folded, n_bootstrap,
                            block_size, size_unit, n_cores) {
-  blocks <- bootstrap_blocks(data$loci,
+  boot_loci <- .split_par_chromosomes(data$loci, data$genotypes, data$plan)
+  blocks <- bootstrap_blocks(boot_loci,
     n_bootstrap = n_bootstrap,
     block_size = block_size, size_unit = size_unit
   )

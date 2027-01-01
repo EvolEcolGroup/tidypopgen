@@ -62,11 +62,18 @@ select_loci_if <- function(.data, .sel_logical) {
   # `select_loci_if()` without altering `.data`.
   eval_data <- .data
   if ("genotypes" %in% names(eval_data)) {
+    attach_meta <- FALSE
     if ("id" %in% names(eval_data)) {
       attr(eval_data$genotypes, "indiv_id") <- eval_data$id
+      attach_meta <- TRUE
     }
     if ("sex" %in% names(eval_data)) {
       attr(eval_data$genotypes, "indiv_sex") <- eval_data$sex
+      attach_meta <- TRUE
+    }
+    if (attach_meta) {
+      attr(eval_data$genotypes, "indiv_rows") <-
+        vctrs::vec_data(eval_data$genotypes)
     }
   }
 

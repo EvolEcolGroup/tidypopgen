@@ -139,14 +139,30 @@ gt_impute_simple <- function(
     ncores = n_cores
   )
 
-  if (!is.null(plan)) {
+  has_pseudo <- is_pseudohaploid(x) &&
+    any(attr(x$genotypes, "fbm_ploidy")[fbm_rows] == 1)
+
+  if (!is.null(plan) || has_pseudo) {
+    if (is.null(plan)) {
+      base_mode <- ifelse(
+        attr(x$genotypes, "fbm_ploidy")[fbm_rows] == 1, -1L, 2L
+      )
+      cls_vec <- integer(count_loci(x))
+      im_mat <- matrix(base_mode, nrow = length(fbm_rows), ncol = 1L)
+      classes <- 0L
+    } else {
+      cls_vec <- plan$locus_class
+      im_mat <- plan$indiv_mode
+      classes <- if (has_pseudo) c(0L, 1L, 2L, 3L) else c(1L, 2L, 3L)
+    }
     impute_sex_loci_simple(
       fbm = attr(x$genotypes, "fbm"),
       fbm_rows = fbm_rows,
       fbm_cols = .gt_fbm_cols(x),
-      locus_class = plan$locus_class,
-      indiv_mode = plan$indiv_mode,
-      method = method
+      locus_class = cls_vec,
+      indiv_mode = im_mat,
+      method = method,
+      classes = classes
     )
   }
 
@@ -162,23 +178,28 @@ gt_impute_simple <- function(
   x
 }
 
-# Re-impute non-autosomal loci (X/Z, Y/W, MT) in-place after
-# bigsnpr::snp_fastImputeSimple() so sex-specific ploidy is respected:
+# Re-impute non-autosomal loci (X/Z, Y/W, MT) — and autosomal/PAR loci when
+# pseudohaploid individuals are present — in-place after
+# bigsnpr::snp_fastImputeSimple() so sex-specific and pseudohaploid ploidy
+# are respected:
 # - excluded individuals (mode == 0: homogametic Y/W, unknown sex on X/Y/Z/W)
 #   have imputed bytes (>= 4) reset to missing (byte 3);
-# - hemizygous individuals (mode <= -2: heterogametic X/Z, Y/W, and all MT)
-#   are imputed strictly to homozygous bytes 4 or 6 from sex-aware observed
-#   allele counts (never heterozygote byte 5);
-# - homogametic individuals on X/Z (mode > 0 or -1) are imputed from sex-aware
-#   observed frequencies (homogametic genotype counts for "mode", sex-aware
-#   allele frequency for "mean0" and "random").
+# - hemizygous and pseudohaploid individuals (mode <= -2 or -1) are imputed
+#   strictly to homozygous bytes 4 or 6 from sex/ploidy-aware observed allele
+#   counts (never heterozygote byte 5);
+# - diploid individuals (mode == 2) are imputed from sex/ploidy-aware observed
+#   frequencies (diploid genotype counts for "mode", allele frequency for
+#   "mean0" and "random").
 impute_sex_loci_simple <- function(fbm, fbm_rows, fbm_cols, locus_class,
-                                   indiv_mode, method) {
+                                   indiv_mode, method,
+                                   classes = c(1L, 2L, 3L),
+                                   report_mask = NULL) {
   obs_fbm <- fbm$copy(code = bigsnpr::CODE_012)
   raw_fbm <- fbm$copy(code = as.numeric(0:255))
   na_byte <- as.raw(3L)
+  n_filled <- 0L
 
-  for (cls in c(1L, 2L, 3L)) {
+  for (cls in classes) {
     loci_idx <- which(locus_class == cls)
     if (length(loci_idx) == 0L) {
       next
@@ -232,25 +253,30 @@ impute_sex_loci_simple <- function(fbm, fbm_rows, fbm_cols, locus_class,
         n_alt <- n_alt + colSums(g_he == 2, na.rm = TRUE)
         n_ref <- n_ref + colSums(g_he == 0, na.rm = TRUE)
       }
+      filled_col <- logical(n_b)
 
-      # 3. Hemizygous (and pseudohaploid X/Z) rows: strictly homozygous {4, 6}
+      # 3. Hemizygous (and pseudohaploid X/Z/auto) rows: strictly {4, 6}
       haploid_idx <- c(hemi_idx, homo_pseudo_idx)
       if (length(haploid_idx) > 0L) {
         for (k in seq_len(n_b)) {
           h_miss <- which(was_miss[haploid_idx, k])
           if (length(h_miss) > 0L) {
-            raw_bytes[haploid_idx[h_miss], k] <- impute_haploid_bytes(
+            imp_b <- impute_haploid_bytes(
               n_ref = n_ref[k],
               n_alt = n_alt[k],
               n_fill = length(h_miss),
               method = method,
               na_byte = na_byte
             )
+            raw_bytes[haploid_idx[h_miss], k] <- imp_b
+            if (any(imp_b != na_byte)) {
+              filled_col[k] <- TRUE
+            }
           }
         }
       }
 
-      # 4. Homogametic diploid rows on X/Z: diploid {4, 5, 6}
+      # 4. Homogametic diploid rows: diploid {4, 5, 6}
       if (length(homo_dip_idx) > 0L) {
         g_hd <- obs_mat[homo_dip_idx, , drop = FALSE]
         for (k in seq_len(n_b)) {
@@ -286,11 +312,17 @@ impute_sex_loci_simple <- function(fbm, fbm_rows, fbm_cols, locus_class,
             draws <- stats::rbinom(length(d_miss), size = 2L, prob = p_alt)
             raw_bytes[homo_dip_idx[d_miss], k] <- as.raw(4L + draws)
           }
+          filled_col[k] <- TRUE
         }
       }
 
       fbm[fbm_rows, b_cols] <- raw_bytes
+      if (is.null(report_mask)) {
+        n_filled <- n_filled + sum(filled_col)
+      } else {
+        n_filled <- n_filled + sum(filled_col & report_mask[block])
+      }
     }
   }
-  invisible(NULL)
+  invisible(n_filled)
 }
