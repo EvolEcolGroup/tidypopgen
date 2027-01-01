@@ -132,7 +132,11 @@ inline void chrom_window_params(double min_pos, double max_pos,
     double del = to - from;
     double denom = std::max(std::abs(to), std::abs(from));
     if (denom > 0.0 && (std::abs(del) / denom) >= 100.0 * DBL_EPSILON) {
-      n_steps = static_cast<int64_t>(del / step_size + 1e-10);
+      double steps_d = del / step_size + 1e-10;
+      if (!std::isfinite(steps_d) || steps_d > static_cast<double>(INT_MAX)) {
+        stop("too many windows (exceeds integer limit)");
+      }
+      n_steps = static_cast<int64_t>(steps_d);
       if (from + static_cast<double>(n_steps) * step_size > to) {
         n_steps--;
       }
@@ -651,14 +655,18 @@ List window_definitions_cpp(SEXP position,
     int orig = get_orig(q_off);
     return pos_is_int ? static_cast<double>(p_pos_i[orig]) : p_pos_d[orig];
   };
-  auto get_idx_int = [&](int q_off) -> int {
+  auto get_pos_valid = [&](int q_off, double& out) -> bool {
     int orig = get_orig(q_off);
-    if (pos_is_int) return p_pos_i[orig];
-    double v = p_pos_d[orig];
-    if (ISNA(v) || std::isnan(v) || v < INT_MIN || v > INT_MAX) {
-      return NA_INTEGER;
+    if (pos_is_int) {
+      int v = p_pos_i[orig];
+      if (v == NA_INTEGER) return false;
+      out = static_cast<double>(v);
+      return true;
     }
-    return static_cast<int>(v);
+    double v = p_pos_d[orig];
+    if (!std::isfinite(v)) return false;
+    out = v;
+    return true;
   };
 
   // Pass 1: validate bp positions (sorted, non-NA) and count windows per chrom
@@ -672,27 +680,19 @@ List window_definitions_cpp(SEXP position,
     const int n_c = p_clast[c] - p_cfirst[c] + 1;
     double min_pos, max_pos;
     if (is_bp) {
-      int prev_idx = get_idx_int(off);
-      if (prev_idx == NA_INTEGER) {
+      double prev_pos = 0.0;
+      if (!get_pos_valid(off, prev_pos)) {
         stop("loci must be sorted by position within each chromosome");
       }
-      double v0 = get_pos_double(off);
-      min_pos = v0;
-      max_pos = v0;
+      min_pos = prev_pos;
+      max_pos = prev_pos;
       for (int q = 1; q < n_c; q++) {
-        int cur_idx = get_idx_int(off + q);
-        if (cur_idx == NA_INTEGER || cur_idx < prev_idx) {
+        double cur_pos = 0.0;
+        if (!get_pos_valid(off + q, cur_pos) || cur_pos < prev_pos) {
           stop("loci must be sorted by position within each chromosome");
         }
-        prev_idx = cur_idx;
-        if (pos_is_real) {
-          double vd = get_pos_double(off + q);
-          if (vd < min_pos) min_pos = vd;
-          if (vd > max_pos) max_pos = vd;
-        }
-      }
-      if (pos_is_int) {
-        max_pos = static_cast<double>(prev_idx);
+        prev_pos = cur_pos;
+        if (cur_pos > max_pos) max_pos = cur_pos;
       }
     } else {
       min_pos = 1.0;
@@ -734,7 +734,6 @@ List window_definitions_cpp(SEXP position,
     p_llast = locus_last.begin();
   }
 
-  const int k = static_cast<int>(window_size);
   int win_offset = 0;
 
   // Pass 2: fill window boundaries, locus ranges and reverse locus->window map
@@ -743,19 +742,8 @@ List window_definitions_cpp(SEXP position,
     const int n_c = p_clast[c] - p_cfirst[c] + 1;
     double min_pos, max_pos;
     if (is_bp) {
-      if (pos_is_int) {
-        min_pos = static_cast<double>(get_idx_int(loci_offset));
-        max_pos = static_cast<double>(get_idx_int(loci_offset + n_c - 1));
-      } else {
-        double v0 = get_pos_double(loci_offset);
-        min_pos = v0;
-        max_pos = v0;
-        for (int q = 1; q < n_c; q++) {
-          double vd = get_pos_double(loci_offset + q);
-          if (vd < min_pos) min_pos = vd;
-          if (vd > max_pos) max_pos = vd;
-        }
-      }
+      min_pos = get_pos_double(loci_offset);
+      max_pos = get_pos_double(loci_offset + n_c - 1);
     } else {
       min_pos = 1.0;
       max_pos = static_cast<double>(n_c);
@@ -769,6 +757,7 @@ List window_definitions_cpp(SEXP position,
     const int n_w = static_cast<int>(n_win_c);
 
     if (!is_bp) {
+      const double nc_d = static_cast<double>(n_c);
       for (int t = 0; t < n_w; t++) {
         const double w_at = (extra && t == n_w - 1)
           ? (last_at + step_size)
@@ -777,21 +766,22 @@ List window_definitions_cpp(SEXP position,
         p_end[w] = w_at;
         p_start[w] = w_at - window_size + 1.0;
         p_wchrom[w] = c + 1;
-        const int at_t = static_cast<int>(w_at);
-        int lo_c = at_t - k;
-        if (lo_c < 0) lo_c = 0;
-        else if (lo_c > n_c) lo_c = n_c;
-        int hi_c = at_t;
-        if (hi_c < 0) hi_c = 0;
-        else if (hi_c > n_c) hi_c = n_c;
+        const double lo_d = w_at - window_size;
+        int lo_c;
+        if (lo_d <= 0.0) lo_c = 0;
+        else if (lo_d >= nc_d) lo_c = n_c;
+        else lo_c = static_cast<int>(lo_d);
+        int hi_c;
+        if (w_at <= 0.0) hi_c = 0;
+        else if (w_at >= nc_d) hi_c = n_c;
+        else hi_c = static_cast<int>(w_at);
         p_lo[w] = loci_offset + lo_c;
         p_hi[w] = loci_offset + hi_c;
-        p_comp[w] = (static_cast<int64_t>(at_t) - k + 1 >= 1) &&
-                    (at_t <= n_c);
+        p_comp[w] = (w_at - window_size + 1.0 >= 1.0) && (w_at <= nc_d);
       }
     } else {
-      const int idx_first = get_idx_int(loci_offset);
-      const int idx_last = get_idx_int(loci_offset + n_c - 1);
+      const double pos_first = get_pos_double(loci_offset);
+      const double pos_last = get_pos_double(loci_offset + n_c - 1);
       int lo_ptr = 0;
       int hi_ptr = 0;
       for (int t = 0; t < n_w; t++) {
@@ -802,18 +792,17 @@ List window_definitions_cpp(SEXP position,
         p_end[w] = w_at;
         p_start[w] = w_at - window_size + 1.0;
         p_wchrom[w] = c + 1;
-        const int at_t = static_cast<int>(w_at);
-        const int64_t start_m1 = static_cast<int64_t>(at_t) - k;
+        const double start_m1 = w_at - window_size;
         while (lo_ptr < n_c &&
-               static_cast<int64_t>(get_idx_int(loci_offset + lo_ptr)) <= start_m1) {
+               get_pos_double(loci_offset + lo_ptr) <= start_m1) {
           lo_ptr++;
         }
-        while (hi_ptr < n_c && get_idx_int(loci_offset + hi_ptr) <= at_t) {
+        while (hi_ptr < n_c && get_pos_double(loci_offset + hi_ptr) <= w_at) {
           hi_ptr++;
         }
         p_lo[w] = loci_offset + lo_ptr;
         p_hi[w] = loci_offset + hi_ptr;
-        p_comp[w] = (start_m1 + 1 >= idx_first) && (at_t <= idx_last);
+        p_comp[w] = (start_m1 + 1.0 >= pos_first) && (w_at <= pos_last);
       }
     }
 

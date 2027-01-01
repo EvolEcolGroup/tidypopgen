@@ -37,20 +37,22 @@ ListOf<NumericMatrix> grouped_het_obs_polyploid(Environment BM,
                                    const IntegerVector& rowInd,
                                    const IntegerVector& colInd,
                                    const IntegerVector& groupIds,
-                                   size_t ngroups,
+                                   int ngroups,
                                    const NumericVector& ploidy,
                                    int ncores,
-                                   int block_size = 100000) {
+                                   double block_size = 100000) {
 
   FBMByteAcc acc(BM, rowInd, colInd);
 
   size_t n = acc.nrow(); // number of individuals
   size_t m = acc.ncol(); // number of loci
+  size_t n_grp = check_ngroups(ngroups);
+  size_t bs = sanitize_block_size(block_size, m);
 
   if (static_cast<size_t>(ploidy.size()) != n) {
     stop("ploidy must have one entry per individual (rowInd)");
   }
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
 
   // one lookup table per distinct ploidy (class), whose first individual
   // is first[c]: the low 32 bits count valid genotypes and the high 32 bits
@@ -67,14 +69,14 @@ ListOf<NumericMatrix> grouped_het_obs_polyploid(Environment BM,
   GroupedRows grouped(acc.rows(), group_ids, lut_ids,
                       max_run_length<2>(luts));
 
-  NumericMatrix het_obs(no_init(m, ngroups));
-  NumericMatrix n_valid(no_init(m, ngroups));
+  NumericMatrix het_obs(no_init(m, n_grp));
+  NumericMatrix n_valid(no_init(m, n_grp));
   double* p_het = het_obs.begin();
   double* p_valid = n_valid.begin();
 
-  lut_sums<2>(acc, grouped, luts, ngroups, ncores, block_size,
+  lut_sums<2>(acc, grouped, luts, n_grp, ncores, bs,
               [&](size_t j, const uint64_t* tot) {
-                for (size_t g = 0; g < ngroups; g++) {
+                for (size_t g = 0; g < n_grp; g++) {
                   double this_valid = static_cast<double>(tot[2 * g]);
                   p_het[j + g * m] =
                     static_cast<double>(tot[2 * g + 1]) / this_valid;

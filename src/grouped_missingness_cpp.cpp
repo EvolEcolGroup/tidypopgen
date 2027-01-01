@@ -57,7 +57,7 @@ SEXP grouped_missingness_cpp(Environment BM,
                              int ngroups,
                              int ncores,
                              bool as_counts = true,
-                             int block_size = 100000,
+                             double block_size = 100000,
                              bool int_counts = false,
                              bool by_locus = false) {
 
@@ -65,10 +65,12 @@ SEXP grouped_missingness_cpp(Environment BM,
 
   size_t n = acc.nrow(); // number of individuals
   size_t m = acc.ncol(); // number of loci
+  size_t n_grp = check_ngroups(ngroups);
+  size_t bs = sanitize_block_size(block_size, m);
 
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
   // number of individuals in each group (to compute proportions)
-  std::vector<double> group_sizes(ngroups, 0);
+  std::vector<double> group_sizes(n_grp, 0);
   for (size_t i = 0; i < n; i++) group_sizes[group_ids[i]] += 1;
 
   std::vector<uint64_t> lut = missing_lut(acc);
@@ -81,23 +83,23 @@ SEXP grouped_missingness_cpp(Environment BM,
   }
   if (as_counts && int_counts) {
     // integer counts (the number of individuals is below 2^31)
-    IntegerMatrix na_counts(m, ngroups);
+    IntegerMatrix na_counts(m, n_grp);
     int* out = na_counts.begin();
-    if (ngroups == 1) {
+    if (n_grp == 1) {
       // A single group (ungrouped data, the use of int_counts): one count
       // per locus, without the loop over the groups. In the general loop
       // below, out (int *) may alias ngroups (an int captured by reference),
       // so the compiler reloads the bound after every store: it ran 20 more
       // instructions per locus, which made loci_missingness() 9% slower than
       // dev's dedicated ungrouped kernel (benchmark of November 2026).
-      lut_sums<1>(acc, grouped, lut, 1, ncores, block_size,
+      lut_sums<1>(acc, grouped, lut, 1, ncores, bs,
                   [&](size_t j, const uint64_t* tot) {
                     out[j] = static_cast<int>(tot[0]);
                   });
     } else {
-      lut_sums<1>(acc, grouped, lut, ngroups, ncores, block_size,
+      lut_sums<1>(acc, grouped, lut, n_grp, ncores, bs,
                   [&](size_t j, const uint64_t* tot) {
-                    for (int g = 0; g < ngroups; g++) {
+                    for (size_t g = 0; g < n_grp; g++) {
                       out[j + g * m] = static_cast<int>(tot[g]);
                     }
                   });
@@ -107,14 +109,13 @@ SEXP grouped_missingness_cpp(Environment BM,
 
   // a loci x groups matrix or, with by_locus, a plain vector (in the order
   // of the tidy output: the groups of each locus next to each other)
-  NumericVector na_counts = by_locus ? NumericVector(m * ngroups) :
-    NumericVector(NumericMatrix(m, ngroups));
+  NumericVector na_counts = by_locus ? NumericVector(m * n_grp) :
+    NumericVector(NumericMatrix(m, n_grp));
   double* out = na_counts.begin();
 
   if (by_locus) {
     // a separate call, so that the code of the matrix layout does not change
-    size_t n_grp = ngroups;
-    lut_sums<1>(acc, grouped, lut, ngroups, ncores, block_size,
+    lut_sums<1>(acc, grouped, lut, n_grp, ncores, bs,
                 [&](size_t j, const uint64_t* tot) {
                   for (size_t g = 0; g < n_grp; g++) {
                     double n_na = static_cast<double>(tot[g]);
@@ -125,9 +126,9 @@ SEXP grouped_missingness_cpp(Environment BM,
     return na_counts;
   }
 
-  lut_sums<1>(acc, grouped, lut, ngroups, ncores, block_size,
+  lut_sums<1>(acc, grouped, lut, n_grp, ncores, bs,
               [&](size_t j, const uint64_t* tot) {
-                for (int g = 0; g < ngroups; g++) {
+                for (size_t g = 0; g < n_grp; g++) {
                   double n_na = static_cast<double>(tot[g]);
                   out[j + g * m] = as_counts ? n_na : n_na / group_sizes[g];
                 }
@@ -180,7 +181,7 @@ SEXP grouped_missingness_classes_cpp(Environment BM,
                                      const IntegerMatrix& indivMode,
                                      int ncores,
                                      bool as_counts = true,
-                                     int block_size = 100000,
+                                     double block_size = 100000,
                                      bool int_counts = false,
                                      bool by_locus = false) {
 
@@ -196,12 +197,13 @@ SEXP grouped_missingness_classes_cpp(Environment BM,
     stop("by_locus is not available with integer counts");
   }
 
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  const size_t n_grp = check_ngroups(ngroups);
+  const size_t bs = sanitize_block_size(block_size, m);
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
   std::vector<std::vector<size_t>> class_loci =
     partition_loci_by_class(locusClass, m, nclasses);
   const std::vector<size_t>& all_rows = acc.rows();
   const bool int_codes = acc.has_int_codes(255);
-  const size_t n_grp = static_cast<size_t>(ngroups);
 
   // preallocate the output in the requested layout
   IntegerMatrix int_out;
@@ -209,11 +211,11 @@ SEXP grouped_missingness_classes_cpp(Environment BM,
   int* p_int = nullptr;
   double* p_num = nullptr;
   if (as_counts && int_counts) {
-    int_out = IntegerMatrix(m, ngroups);
+    int_out = IntegerMatrix(m, n_grp);
     p_int = int_out.begin();
   } else {
-    num_out = by_locus ? NumericVector(m * ngroups) :
-      NumericVector(NumericMatrix(m, ngroups));
+    num_out = by_locus ? NumericVector(m * n_grp) :
+      NumericVector(NumericMatrix(m, n_grp));
     p_num = num_out.begin();
   }
 
@@ -301,13 +303,12 @@ SEXP grouped_missingness_classes_cpp(Environment BM,
 
     if (as_counts && int_counts) {
       if (n_grp == 1) {
-        lut_sums_indexed<1>(acc, loci, grouped, luts, 1, ncores, block_size,
+        lut_sums_indexed<1>(acc, loci, grouped, luts, 1, ncores, bs,
                             [&](size_t j, const uint64_t* tot) {
                               p_int[j] = static_cast<int>(tot[0]);
                             });
       } else {
-        lut_sums_indexed<1>(acc, loci, grouped, luts, n_grp, ncores,
-                            block_size,
+        lut_sums_indexed<1>(acc, loci, grouped, luts, n_grp, ncores, bs,
                             [&](size_t j, const uint64_t* tot) {
                               for (size_t g = 0; g < n_grp; g++) {
                                 p_int[j + g * m] = static_cast<int>(tot[g]);
@@ -315,7 +316,7 @@ SEXP grouped_missingness_classes_cpp(Environment BM,
                             });
       }
     } else if (by_locus) {
-      lut_sums_indexed<1>(acc, loci, grouped, luts, n_grp, ncores, block_size,
+      lut_sums_indexed<1>(acc, loci, grouped, luts, n_grp, ncores, bs,
                           [&](size_t j, const uint64_t* tot) {
                             for (size_t g = 0; g < n_grp; g++) {
                               double n_na = static_cast<double>(tot[g]);
@@ -324,7 +325,7 @@ SEXP grouped_missingness_classes_cpp(Environment BM,
                             }
                           });
     } else {
-      lut_sums_indexed<1>(acc, loci, grouped, luts, n_grp, ncores, block_size,
+      lut_sums_indexed<1>(acc, loci, grouped, luts, n_grp, ncores, bs,
                           [&](size_t j, const uint64_t* tot) {
                             for (size_t g = 0; g < n_grp; g++) {
                               double n_na = static_cast<double>(tot[g]);

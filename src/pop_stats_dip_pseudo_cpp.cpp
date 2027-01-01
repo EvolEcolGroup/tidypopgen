@@ -280,25 +280,27 @@ static void run_pop_stats_mode(
     }
   }
 
+  const int n_threads = omp_n_threads(ncores);
+  const size_t scratch_stride = pad_cache_line<double>(7 * ngroups);
+  std::vector<double> thread_scratch(
+    static_cast<size_t>(n_threads) * scratch_stride);
+
   for (size_t j0 = 0; j0 < m; j0 += bs) {
     size_t nb = std::min(bs, m - j0);
 
     // Summarise the loci of the block by group (in parallel), and compute
     // only the statistics required by MODE.
-    summ.block_sums(j0, nb, ncores, [&]() {
-      return [&,
-              freq_alt = std::vector<double>(MODE == STAT_HO ? 0 : ngroups),
-              freq_ref = std::vector<double>(MODE == STAT_HO ? 0 : ngroups),
-              n_ind = std::vector<double>(MODE == STAT_HO ? 0 : ngroups),
-              sp2 = std::vector<double>(MODE == STAT_HO ? 0 : ngroups),
-              ho = std::vector<double>(ngroups),
-              hs = std::vector<double>(
-                (MODE == STAT_ALL || MODE == STAT_HS || MODE == STAT_FIS)
-                  ? ngroups : 0),
-              fis = std::vector<double>(
-                (MODE == STAT_ALL || MODE == STAT_FIS) ? ngroups : 0)](
-                size_t jj, const double* alt_sum, const double* n_alleles,
-                const double* het2) mutable {
+    summ.block_sums(j0, nb, n_threads, [&]() {
+      double* base = thread_scratch.data() + omp_thread_id() * scratch_stride;
+      double* freq_alt = base;
+      double* freq_ref = freq_alt + ngroups;
+      double* n_ind = freq_ref + ngroups;
+      double* sp2 = n_ind + ngroups;
+      double* ho = sp2 + ngroups;
+      double* hs = ho + ngroups;
+      double* fis = hs + ngroups;
+      return [=](size_t jj, const double* alt_sum, const double* n_alleles,
+                 const double* het2) {
         size_t j = j0 + jj;
 
         // Per-group statistics (exact same operation order as original).
@@ -328,7 +330,7 @@ static void run_pop_stats_mode(
           (MODE == STAT_ALL) || (MODE == STAT_GLOBAL) || include_global;
 
         if (need_any_global) {
-          mHo = mean_na_rm(ho.data(), ngroups);
+          mHo = mean_na_rm(ho, ngroups);
           if (MODE != STAT_HO) {
             double np = 0.0, denom = 0.0;
             for (size_t g = 0; g < ngroups; g++) {
@@ -339,14 +341,14 @@ static void run_pop_stats_mode(
             }
             if (denom > 0.0) {
               double mn = np / denom;
-              double msp2 = mean_na_rm(sp2.data(), ngroups);
+              double msp2 = mean_na_rm(sp2, ngroups);
               mHs = (mn / (mn - 1)) * ((1 - msp2) - ((mHo / 2) / mn));
               if (MODE == STAT_FIS && by_locus_fis) {
                 mFis = 1 - mHo / mHs;
               }
               if (MODE == STAT_ALL || MODE == STAT_GLOBAL) {
-                double mfreq_alt = mean_na_rm(freq_alt.data(), ngroups);
-                double mfreq_ref = mean_na_rm(freq_ref.data(), ngroups);
+                double mfreq_alt = mean_na_rm(freq_alt, ngroups);
+                double mfreq_ref = mean_na_rm(freq_ref, ngroups);
                 double mp2 = mfreq_alt * mfreq_alt + mfreq_ref * mfreq_ref;
                 double Ht = ((1 - mp2) + ((mHs / mn) / np)) -
                   (((mHo / 2) / mn) / np);
@@ -440,7 +442,7 @@ static void run_pop_stats_mode(
       const size_t chunk = 4096;
       const size_t n_chunks = (nb + chunk - 1) / chunk;
       const size_t n_copy = copy_cols.size() * n_chunks;
-#pragma omp parallel num_threads(ncores)
+#pragma omp parallel num_threads(n_threads)
 {
       if (n_copy > 0) {
 #pragma omp for schedule(static)
@@ -594,24 +596,27 @@ List pop_stats_dip_pseudo_cpp(Environment BM,
                               const IntegerVector& rowInd,
                               const IntegerVector& colInd,
                               const IntegerVector& groupIds,
-                              size_t ngroups,
+                              int ngroups,
                               const NumericVector& ploidy,
                               bool by_locus_ho,
                               bool by_locus_hs,
                               bool by_locus_fis,
                               bool by_locus_global,
-                              int block_size,
+                              double block_size,
                               int ncores,
                               bool include_global = false,
                               bool global_as_df = false,
                               bool compute_means = true,
                               int stat_mode = 0) {
 
+  size_t n_grp = check_ngroups(ngroups);
   // lookup tables and per-individual constants
-  GroupedSummariesDipPseudo summ(BM, rowInd, colInd, groupIds, ngroups,
+  GroupedSummariesDipPseudo summ(BM, rowInd, colInd, groupIds, n_grp,
                                  ploidy);
   size_t m = summ.ncol(); // number of loci
-  if (block_size < 1) stop("block_size should be a positive integer");
+  size_t bs = sanitize_block_size(
+    block_size, m, false,
+    std::max<size_t>(1, 4000000 / std::max<size_t>(n_grp, 1)));
 
   // Fall back to STAT_ALL if stat_mode does not match the requested outputs
   // (guarantees every allocated no_init output column is always filled).
@@ -629,10 +634,10 @@ List pop_stats_dip_pseudo_cpp(Environment BM,
 
   // Statistics by locus, allocated without zero-filling (every element of
   // every allocated matrix/vector is unconditionally overwritten below).
-  const size_t ho_cols = by_locus_ho ? (ngroups + (include_global ? 1 : 0)) : 0;
-  const size_t hs_cols = by_locus_hs ? (ngroups + (include_global ? 1 : 0)) : 0;
+  const size_t ho_cols = by_locus_ho ? (n_grp + (include_global ? 1 : 0)) : 0;
+  const size_t hs_cols = by_locus_hs ? (n_grp + (include_global ? 1 : 0)) : 0;
   const size_t fis_cols =
-    by_locus_fis ? (ngroups + (include_global ? 1 : 0)) : 0;
+    by_locus_fis ? (n_grp + (include_global ? 1 : 0)) : 0;
   NumericMatrix ho_locus = by_locus_ho
     ? NumericMatrix(no_init(m, ho_cols)) : NumericMatrix(0, 0);
   NumericMatrix hs_locus = by_locus_hs
@@ -668,43 +673,41 @@ List pop_stats_dip_pseudo_cpp(Environment BM,
   }
 
   // running sums for the genome-wide means of the group and global statistics
-  std::vector<RunningSum> group_sums(3 * ngroups);
+  std::vector<RunningSum> group_sums(3 * n_grp);
   std::vector<RunningSum> global_sums(n_global), global_sums_finite(n_global);
-
-  size_t bs = std::min((size_t) block_size, std::max(m, (size_t) 1));
 
   switch (stat_mode) {
     case STAT_HO:
       run_pop_stats_mode<STAT_HO>(
-        summ, m, ngroups, bs, ncores, by_locus_ho, by_locus_hs, by_locus_fis,
+        summ, m, n_grp, bs, ncores, by_locus_ho, by_locus_hs, by_locus_fis,
         by_locus_global, include_global, compute_means, p_ho_locus, p_hs_locus,
         p_fis_locus, p_global_cols, group_sums, global_sums,
         global_sums_finite);
       break;
     case STAT_HS:
       run_pop_stats_mode<STAT_HS>(
-        summ, m, ngroups, bs, ncores, by_locus_ho, by_locus_hs, by_locus_fis,
+        summ, m, n_grp, bs, ncores, by_locus_ho, by_locus_hs, by_locus_fis,
         by_locus_global, include_global, compute_means, p_ho_locus, p_hs_locus,
         p_fis_locus, p_global_cols, group_sums, global_sums,
         global_sums_finite);
       break;
     case STAT_FIS:
       run_pop_stats_mode<STAT_FIS>(
-        summ, m, ngroups, bs, ncores, by_locus_ho, by_locus_hs, by_locus_fis,
+        summ, m, n_grp, bs, ncores, by_locus_ho, by_locus_hs, by_locus_fis,
         by_locus_global, include_global, compute_means, p_ho_locus, p_hs_locus,
         p_fis_locus, p_global_cols, group_sums, global_sums,
         global_sums_finite);
       break;
     case STAT_GLOBAL:
       run_pop_stats_mode<STAT_GLOBAL>(
-        summ, m, ngroups, bs, ncores, by_locus_ho, by_locus_hs, by_locus_fis,
+        summ, m, n_grp, bs, ncores, by_locus_ho, by_locus_hs, by_locus_fis,
         by_locus_global, include_global, compute_means, p_ho_locus, p_hs_locus,
         p_fis_locus, p_global_cols, group_sums, global_sums,
         global_sums_finite);
       break;
     default:
       run_pop_stats_mode<STAT_ALL>(
-        summ, m, ngroups, bs, ncores, by_locus_ho, by_locus_hs, by_locus_fis,
+        summ, m, n_grp, bs, ncores, by_locus_ho, by_locus_hs, by_locus_fis,
         by_locus_global, include_global, compute_means, p_ho_locus, p_hs_locus,
         p_fis_locus, p_global_cols, group_sums, global_sums,
         global_sums_finite);
@@ -712,11 +715,11 @@ List pop_stats_dip_pseudo_cpp(Environment BM,
   }
 
   // the genome-wide means of the group statistics
-  NumericVector mean_ho(ngroups), mean_hs(ngroups), mean_fis(ngroups);
-  for (size_t g = 0; g < ngroups; g++) {
+  NumericVector mean_ho(n_grp), mean_hs(n_grp), mean_fis(n_grp);
+  for (size_t g = 0; g < n_grp; g++) {
     mean_ho[g] = group_sums[g].mean();
-    mean_hs[g] = group_sums[ngroups + g].mean();
-    mean_fis[g] = group_sums[2 * ngroups + g].mean();
+    mean_hs[g] = group_sums[n_grp + g].mean();
+    mean_fis[g] = group_sums[2 * n_grp + g].mean();
   }
   // and of the global statistics
   NumericVector mean_global(n_global), mean_global_finite(n_global);

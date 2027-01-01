@@ -139,10 +139,11 @@ jackknife_pop_tajimas_d.gen_tbl <- function(
   # sum the quantities needed to compute tajimas d in each block (each block
   # is a non-overlapping window), for each group, in a single pass over the
   # genotypes
+  n_blocks <- if (length(block_id) == 0L) 0L else max(block_id)
   term_sums <- .tajimas_d_sums_by_group(.x,
     locus_first = block_id - 1L,
     locus_last = block_id - 1L,
-    n_windows = max(block_id),
+    n_windows = n_blocks,
     n_cores = n_cores,
     plan = sel$plan
   )

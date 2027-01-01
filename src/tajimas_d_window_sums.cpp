@@ -123,7 +123,9 @@ List tajimas_d_window_sums_cpp(Environment BM,
                                const IntegerVector& locus_last,
                                int n_windows,
                                int ncores,
-                               int block_size) {
+                               double block_size) {
+  const size_t ng = check_ngroups(ngroups);
+  const int n_threads = omp_n_threads(ncores);
 
   FBMByteAcc acc(BM, rowInd, colInd);
 
@@ -133,12 +135,15 @@ List tajimas_d_window_sums_cpp(Environment BM,
   if (static_cast<size_t>(ploidy.size()) != n) {
     stop("ploidy must have one entry per individual (rowInd)");
   }
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
-  if (block_size < 1) stop("block_size should be a positive integer");
-  if (n_windows < 1) stop("n_windows should be a positive integer");
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ng);
+  const size_t bs = sanitize_block_size(
+    block_size, m, false,
+    std::max<size_t>(1, 4000000 / std::max<size_t>(ng, 1)));
+  if (n_windows < 0) stop("n_windows must be non-negative");
 
   // the windows of each locus (or a single window for all loci)
-  bool single_window = (locus_first.size() == 0 && locus_last.size() == 0);
+  bool single_window = (n_windows == 1 &&
+                        locus_first.size() == 0 && locus_last.size() == 0);
   if (!single_window) {
     if ((size_t) locus_first.size() != m || (size_t) locus_last.size() != m) {
       stop("locus_first and locus_last should have one value per locus");
@@ -158,12 +163,12 @@ List tajimas_d_window_sums_cpp(Environment BM,
   std::vector<double> weight, copies;
   allele_weights(ploidy, is_pseudohaploid, weight, copies);
   // the largest number of allele copies in a group
-  std::vector<double> group_copies(ngroups, 0);
+  std::vector<double> group_copies(ng, 0);
   for (size_t i = 0; i < n; i++) {
     group_copies[group_ids[i]] += copies[i];
   }
   size_t n_max = 0;
-  for (size_t g = 0; g < (size_t) ngroups; g++) {
+  for (size_t g = 0; g < ng; g++) {
     n_max = std::max(n_max, (size_t) group_copies[g]);
   }
   // 1 / a1(n) for n = 0, ..., n_max (only used for n >= 2), with a1(n)
@@ -180,24 +185,24 @@ List tajimas_d_window_sums_cpp(Environment BM,
   // theta_w in long double, and the sums of integers (seg, n and n_loci)
   // directly in the output double matrices, which hold them exactly (saving
   // 3 * n_cells * 8 bytes of peak memory and copies on millions of windows)
-  size_t n_cells = (size_t) n_windows * ngroups;
+  size_t n_cells = (size_t) n_windows * ng;
   std::vector<long double> k_hat(n_cells, 0.0), theta_w(n_cells, 0.0);
-  NumericMatrix seg_mat(n_windows, ngroups), n_mat(n_windows, ngroups),
-    n_loci_mat(n_windows, ngroups);
+  NumericMatrix seg_mat(n_windows, ng), n_mat(n_windows, ng),
+    n_loci_mat(n_windows, ng);
   double* p_seg = seg_mat.begin();
   double* p_n = n_mat.begin();
   double* p_nloci = n_loci_mat.begin();
 
   // pi and number of valid allele copies of the loci of the current block,
-  // for each group (element [(j - j0) * ngroups + g]; blocks start at
+  // for each group (element [(j - j0) * ng + g]; blocks start at
   // multiples of bs, so j - j0 = j % bs)
-  size_t bs = std::min((size_t) block_size, std::max(m, (size_t) 1));
-  std::vector<double> b_pi(bs * ngroups), b_valid(bs * ngroups);
+  std::vector<double> b_pi(bs * ng), b_valid(bs * ng);
 
-  alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores, bs,
+  if (m > 0 && n_windows > 0 && ng > 0) {
+  alt_valid_counts(acc, group_ids, ng, weight, copies, n_threads, bs,
                    [&](size_t j, size_t g, double alt,
                        double this_valid_alleles) {
-                     size_t k = (j % bs) * ngroups + g;
+                     size_t k = (j % bs) * ng + g;
                      // pi is not defined with fewer than 2 valid allele
                      // copies, where the locus contributes 0 (as in pixy)
                      b_pi[k] = pi_from_counts(alt, this_valid_alleles, 0);
@@ -207,7 +212,7 @@ List tajimas_d_window_sums_cpp(Environment BM,
                      // add the loci of the block to their windows: one task
                      // per group (the groups have their own sums), each
                      // adding its loci in order
-#pragma omp parallel for num_threads(ncores) schedule(dynamic, 1) \
+#pragma omp parallel for num_threads(n_threads) schedule(dynamic, 1) \
                      if (ngroups > 1)
                      for (int g = 0; g < ngroups; g++) {
                        if (single_window) {
@@ -281,9 +286,10 @@ List tajimas_d_window_sums_cpp(Environment BM,
                        }
                      }
                    });
+  }
 
   // copy the long double sums into double matrices
-  NumericMatrix k_hat_mat(n_windows, ngroups), theta_w_mat(n_windows, ngroups);
+  NumericMatrix k_hat_mat(n_windows, ng), theta_w_mat(n_windows, ng);
   double* p_k_hat = k_hat_mat.begin();
   double* p_theta_w = theta_w_mat.begin();
   for (size_t cell = 0; cell < n_cells; cell++) {
@@ -313,18 +319,24 @@ List tajimas_d_window_sums_classes_cpp(Environment BM,
                                        const IntegerVector& locus_last,
                                        int n_windows,
                                        int ncores,
-                                       int block_size) {
+                                       double block_size) {
+  const size_t ng = check_ngroups(ngroups);
+  const int n_threads = omp_n_threads(ncores);
+
   FBMByteAcc acc(BM, rowInd, colInd);
   const size_t n = acc.nrow();
   const size_t m = acc.ncol();
   if (static_cast<size_t>(indivMode.nrow()) != n || indivMode.ncol() < 4) {
     stop("indivMode must have nrow == length(rowInd) and 4 columns");
   }
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
-  if (block_size < 1) stop("block_size should be a positive integer");
-  if (n_windows < 1) stop("n_windows should be a positive integer");
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ng);
+  const size_t bs = sanitize_block_size(
+    block_size, m, false,
+    std::max<size_t>(1, 4000000 / std::max<size_t>(ng, 1)));
+  if (n_windows < 0) stop("n_windows must be non-negative");
 
-  bool single_window = (locus_first.size() == 0 && locus_last.size() == 0);
+  bool single_window = (n_windows == 1 &&
+                        locus_first.size() == 0 && locus_last.size() == 0);
   if (!single_window) {
     if (static_cast<size_t>(locus_first.size()) != m ||
         static_cast<size_t>(locus_last.size()) != m) {
@@ -343,13 +355,13 @@ List tajimas_d_window_sums_classes_cpp(Environment BM,
   // largest possible allele copy count across all groups and classes
   size_t n_max = 0;
   for (int c = 0; c < indivMode.ncol(); c++) {
-    std::vector<size_t> gc(ngroups, 0);
+    std::vector<size_t> gc(ng, 0);
     for (size_t i = 0; i < n; i++) {
       int mode = indivMode(i, c);
       if (mode > 0) gc[group_ids[i]] += static_cast<size_t>(mode);
       else if (mode < 0) gc[group_ids[i]] += 1;
     }
-    for (int g = 0; g < ngroups; g++) n_max = std::max(n_max, gc[g]);
+    for (size_t g = 0; g < ng; g++) n_max = std::max(n_max, gc[g]);
   }
   std::vector<double> inv_a1(n_max + 1, 0.0);
   long double a1 = 0.0;
@@ -358,22 +370,20 @@ List tajimas_d_window_sums_classes_cpp(Environment BM,
     inv_a1[k] = 1.0 / static_cast<double>(a1);
   }
 
-  size_t n_cells = static_cast<size_t>(n_windows) * ngroups;
+  size_t n_cells = static_cast<size_t>(n_windows) * ng;
   std::vector<long double> k_hat(n_cells, 0.0), theta_w(n_cells, 0.0);
-  NumericMatrix seg_mat(n_windows, ngroups), n_mat(n_windows, ngroups),
-    n_loci_mat(n_windows, ngroups);
+  NumericMatrix seg_mat(n_windows, ng), n_mat(n_windows, ng),
+    n_loci_mat(n_windows, ng);
   double* p_seg = seg_mat.begin();
   double* p_n = n_mat.begin();
   double* p_nloci = n_loci_mat.begin();
 
-  size_t bs = std::min(static_cast<size_t>(block_size),
-                       std::max(m, static_cast<size_t>(1)));
-
+  if (m > 0 && n_windows > 0 && ng > 0) {
   alt_valid_counts_by_class_blocks(
-    acc, locusClass, indivMode, group_ids, ngroups, ncores, bs,
+    acc, locusClass, indivMode, group_ids, ng, n_threads, bs,
     [&](const size_t* orig_j, size_t nb, const double* b_alt,
         const double* b_valid) {
-#pragma omp parallel for num_threads(ncores) schedule(dynamic, 1) \
+#pragma omp parallel for num_threads(n_threads) schedule(dynamic, 1) \
       if (ngroups > 1)
       for (int g = 0; g < ngroups; g++) {
         const size_t g_off = static_cast<size_t>(g) * static_cast<size_t>(n_windows);
@@ -381,7 +391,7 @@ List tajimas_d_window_sums_classes_cpp(Environment BM,
           long double s_k = k_hat[g_off], s_tw = theta_w[g_off];
           double s_seg = p_seg[g_off], s_n = p_n[g_off], s_nl = p_nloci[g_off];
           for (size_t jj = 0; jj < nb; jj++) {
-            size_t slot = jj * static_cast<size_t>(ngroups) + g;
+            size_t slot = jj * ng + g;
             double n_x = b_valid[slot];
             if (!(n_x > 0.0)) continue;
             double pi = pi_from_counts(b_alt[slot], n_x, 0.0);
@@ -404,7 +414,7 @@ List tajimas_d_window_sums_classes_cpp(Environment BM,
           size_t j = orig_j[jj];
           int w_first = p_first[j], w_last = p_last[j];
           if (w_last < w_first) continue;
-          size_t slot = jj * static_cast<size_t>(ngroups) + g;
+          size_t slot = jj * ng + g;
           double n_x = b_valid[slot];
           if (!(n_x > 0.0)) continue;
           double pi = pi_from_counts(b_alt[slot], n_x, 0.0);
@@ -421,8 +431,9 @@ List tajimas_d_window_sums_classes_cpp(Environment BM,
         }
       }
     });
+  }
 
-  NumericMatrix k_hat_mat(n_windows, ngroups), theta_w_mat(n_windows, ngroups);
+  NumericMatrix k_hat_mat(n_windows, ng), theta_w_mat(n_windows, ng);
   double* p_k_hat = k_hat_mat.begin();
   double* p_theta_w = theta_w_mat.begin();
   for (size_t cell = 0; cell < n_cells; cell++) {
@@ -436,8 +447,9 @@ List tajimas_d_window_sums_classes_cpp(Environment BM,
 
 /******************************************************************************/
 // Precompute Tajima (1989) variance coefficients e1(n) and e2(n) = e2_num /
-// e2_den for integer sample sizes n = 2 .. n_max, accumulating a1 and a2 in
-// long double to match R's harmonic_sum() (which uses cumsum()).
+// e2_den for integer sample sizes n = 4 .. n_max (variance is identically 0
+// for n < 4), accumulating a1 and a2 in long double to match R's
+// harmonic_sum() (which uses cumsum()).
 static void tajimas_d_var_lut(size_t n_max,
                               std::vector<double>& e1_lut,
                               std::vector<double>& e2_lut) {
@@ -449,6 +461,7 @@ static void tajimas_d_var_lut(size_t n_max,
     double km1 = static_cast<double>(k - 1);
     s1 += 1.0 / km1;
     s2 += 1.0 / (km1 * km1);
+    if (k < 4) continue;
     double a1 = static_cast<double>(s1);
     double a2 = static_cast<double>(s2);
     double nd = static_cast<double>(k);
@@ -496,6 +509,7 @@ List tajimas_d_windows_stat_cpp(const NumericMatrix& k_hat,
                                 double min_loci,
                                 bool return_group_n_loci,
                                 int ncores) {
+  const int n_threads = omp_n_threads(ncores);
   const size_t n_win = k_hat.nrow();
   const int ngroups = k_hat.ncol();
   if ((size_t) lo.size() != n_win || (size_t) hi.size() != n_win ||
@@ -513,13 +527,13 @@ List tajimas_d_windows_stat_cpp(const NumericMatrix& k_hat,
   const int* p_comp = win_complete.begin();
 
   // Find the largest rounded mean sample size across all valid windows
-  size_t n_max = 1;
+  size_t n_max = 3;
   const size_t n_cells = n_win * static_cast<size_t>(ngroups);
   for (size_t cell = 0; cell < n_cells; cell++) {
     double nl = p_nl[cell];
     if (nl > 0.0 && p_seg[cell] > 0.0) {
       double nd = std::nearbyint(p_n[cell] / nl);
-      if (nd >= 2.0 && static_cast<size_t>(nd) > n_max) {
+      if (nd >= 4.0 && static_cast<size_t>(nd) > n_max) {
         n_max = static_cast<size_t>(nd);
       }
     }
@@ -569,17 +583,21 @@ List tajimas_d_windows_stat_cpp(const NumericMatrix& k_hat,
       return;
     }
     const double nd = std::nearbyint(p_n[cell] / nl);
-    if (!(nd >= 2.0)) {
+    if (!(nd >= 4.0)) {
       out_stat[w] = NA_REAL;
       return;
     }
     const size_t ni = static_cast<size_t>(nd);
     const double vd = p_e1[ni] * s + p_e2[ni] * s * (s - 1.0);
+    if (!(vd > 0.0)) {
+      out_stat[w] = NA_REAL;
+      return;
+    }
     out_stat[w] = (p_k[cell] - p_tw[cell]) / std::sqrt(vd);
   };
 
   if (ngroups > 1) {
-#pragma omp parallel for num_threads(ncores) schedule(static)
+#pragma omp parallel for num_threads(n_threads) schedule(static)
     for (int g = 0; g < ngroups; g++) {
       const size_t g_off = static_cast<size_t>(g) * n_win;
       double* out_stat = stat_ptrs[g];
@@ -591,8 +609,8 @@ List tajimas_d_windows_stat_cpp(const NumericMatrix& k_hat,
   } else if (ngroups == 1) {
     double* out_stat = stat_ptrs[0];
     double* out_nl = return_group_n_loci ? nloci_ptrs[0] : nullptr;
-#pragma omp parallel for num_threads(ncores) schedule(static) \
-    if (n_win > 100000 && ncores > 1)
+#pragma omp parallel for num_threads(n_threads) schedule(static) \
+    if (n_win > 100000 && n_threads > 1)
     for (size_t w = 0; w < n_win; w++) {
       compute_cell(0, w, out_stat, out_nl);
     }
@@ -628,6 +646,7 @@ List jackknife_tajimas_d_cpp(const NumericMatrix& k_hat,
                              const NumericMatrix& n_sum,
                              const NumericMatrix& n_loci,
                              int ncores) {
+  const int n_threads = omp_n_threads(ncores);
   const size_t n_blocks = k_hat.nrow();
   const int ngroups = k_hat.ncol();
 
@@ -647,8 +666,8 @@ List jackknife_tajimas_d_cpp(const NumericMatrix& k_hat,
   double* p_z = z.begin();
   int* p_nb = n_blocks_used.begin();
 
-#pragma omp parallel for num_threads(ncores) schedule(static) \
-  if (ngroups > 1 && ncores > 1)
+#pragma omp parallel for num_threads(n_threads) schedule(static) \
+  if (ngroups > 1 && n_threads > 1)
   for (int grp = 0; grp < ngroups; grp++) {
     const size_t off = static_cast<size_t>(grp) * n_blocks;
     const double* kc = p_k + off;
@@ -675,7 +694,7 @@ List jackknife_tajimas_d_cpp(const NumericMatrix& k_hat,
     // Sample size for the variance of Tajima (1989), from all loci
     const double n_var = std::nearbyint(tot_n / tot_nl);
     double e1 = NA_REAL, e2 = NA_REAL;
-    bool valid_n = std::isfinite(n_var) && (n_var >= 2.0);
+    bool valid_n = std::isfinite(n_var) && (n_var >= 4.0);
     if (valid_n) {
       const size_t n_int = static_cast<size_t>(n_var);
       long double s1 = 0.0, s2 = 0.0;
@@ -698,6 +717,7 @@ List jackknife_tajimas_d_cpp(const NumericMatrix& k_hat,
       if (s_val == 0.0) return NA_REAL;
       if (!valid_n) return NA_REAL;
       double vd = e1 * s_val + e2 * s_val * (s_val - 1.0);
+      if (!(vd > 0.0)) return NA_REAL;
       return (k_val - t_val) / std::sqrt(vd);
     };
 

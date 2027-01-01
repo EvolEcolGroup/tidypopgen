@@ -56,12 +56,14 @@ List loci_qc_cpp(Environment BM,
                  bool hwe,
                  uint32_t midp,
                  int ncores,
-                 int block_size = 100000) {
+                 double block_size = 100000) {
 
   FBMByteAcc acc(BM, rowInd, colInd);
 
   size_t n = acc.nrow(); // number of individuals
   size_t m = acc.ncol(); // number of loci
+  size_t n_grp = check_ngroups(ngroups);
+  size_t bs = sanitize_block_size(block_size, m);
 
   if (!acc.has_int_codes(2)) {
     stop("loci_qc_cpp requires genotypes coded as 0, 1, 2 or missing");
@@ -69,7 +71,7 @@ List loci_qc_cpp(Environment BM,
   if (static_cast<size_t>(ploidy.size()) != n) {
     stop("ploidy must have one entry per individual (rowInd)");
   }
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
 
   // distinct ploidy values (1 and/or 2), and the class of each individual
   std::vector<size_t> first;
@@ -101,12 +103,12 @@ List loci_qc_cpp(Environment BM,
   double* p_missingness = missingness.begin();
   double* p_hwe = hwe_p.begin();
 
-  lut_sums<4>(acc, grouped, lut, ngroups * nclasses, ncores, block_size,
+  lut_sums<4>(acc, grouped, lut, n_grp * nclasses, ncores, bs,
               [&](size_t j, const uint64_t* tot) {
                 double n_alt = 0, n_valid = 0;
                 uint64_t n_na = 0;
                 double min_p = R_PosInf;
-                for (size_t g = 0; g < static_cast<size_t>(ngroups); g++) {
+                for (size_t g = 0; g < n_grp; g++) {
                   uint64_t n0 = 0, n1 = 0, n2 = 0;
                   for (size_t c = 0; c < nclasses; c++) {
                     const uint64_t* cnt = tot + 4 * (g * nclasses + c);
@@ -128,7 +130,7 @@ List loci_qc_cpp(Environment BM,
                 if (!ISNAN(freq) && freq > 0.5) freq = 1 - freq;
                 p_maf[j] = freq;
                 p_missingness[j] = static_cast<double>(n_na) / n;
-                if (hwe) p_hwe[j] = min_p;
+                if (hwe && n_grp > 0) p_hwe[j] = min_p;
               });
 
   return List::create(_["maf"] = maf,
@@ -160,18 +162,20 @@ List loci_qc_classes_cpp(Environment BM,
                          bool hwe,
                          uint32_t midp,
                          int ncores,
-                         int block_size = 100000) {
+                         double block_size = 100000) {
   FBMByteAcc acc(BM, rowInd, colInd);
 
   size_t n = acc.nrow();
   size_t m = acc.ncol();
+  const size_t n_grp = check_ngroups(ngroups);
+  const size_t bs = sanitize_block_size(block_size, m);
   if (!acc.has_int_codes(2)) {
     stop("loci_qc_classes_cpp requires genotypes coded as 0, 1, 2 or missing");
   }
   if (static_cast<size_t>(indivMode.nrow()) != n || indivMode.ncol() < 4) {
     stop("indivMode must have nrow == length(rowInd) and 4 columns");
   }
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
   std::vector<std::vector<size_t>> class_loci =
     partition_loci_by_class(locusClass, m, 4);
 
@@ -190,7 +194,6 @@ List loci_qc_classes_cpp(Environment BM,
   std::vector<uint64_t> lut = genotype_count_lut(acc);
   size_t run_cap = max_run_length<4>(lut);
   const std::vector<size_t>& all_rows = acc.rows();
-  const size_t n_grp = static_cast<size_t>(ngroups);
 
   // Per-class single pass:
   // sub-classes of active individuals (mode != 0) per class:
@@ -250,7 +253,7 @@ List loci_qc_classes_cpp(Environment BM,
     const double inv_elig = 1.0 / static_cast<double>(n_elig);
 
     lut_sums_indexed<4>(
-      acc, loci, grouped, lut, n_grp * n_sub, ncores, block_size,
+      acc, loci, grouped, lut, n_grp * n_sub, ncores, bs,
       [&](size_t j, const uint64_t* tot) {
         double n_alt = 0.0, n_valid = 0.0;
         uint64_t n_miss = 0;

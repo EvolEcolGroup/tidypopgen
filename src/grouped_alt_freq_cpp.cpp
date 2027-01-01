@@ -57,7 +57,7 @@ SEXP grouped_alt_freq_cpp(Environment BM,
                                    bool is_pseudohaploid,
                                    int ncores,
                                    bool as_counts,
-                                   int block_size = 100000,
+                                   double block_size = 100000,
                                    bool freq_only = false,
                                    bool by_locus = false) {
 
@@ -65,11 +65,13 @@ SEXP grouped_alt_freq_cpp(Environment BM,
 
   size_t n = acc.nrow(); // number of individuals
   size_t m = acc.ncol(); // number of loci
+  size_t n_grp = check_ngroups(ngroups);
+  size_t bs = sanitize_block_size(block_size, m);
 
   if (static_cast<size_t>(ploidy.size()) != n) {
     stop("ploidy must have one entry per individual (rowInd)");
   }
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
 
   // weight of the dosages (halved for pseudohaploids) and number of valid
   // alleles contributed by each individual
@@ -87,12 +89,10 @@ SEXP grouped_alt_freq_cpp(Environment BM,
     // the counts of alternate and valid alleles, each in the order of the
     // tidy output (a separate call, so that the code of the matrix layout
     // does not change)
-    NumericVector n_alt(m * ngroups), n_valid(m * ngroups);
+    NumericVector n_alt(m * n_grp), n_valid(m * n_grp);
     double* p_alt = n_alt.begin();
     double* p_valid = n_valid.begin();
-    size_t n_grp = ngroups;
-    alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores,
-                     block_size,
+    alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
                      [&](size_t j, size_t g, double alt, double valid) {
                        p_alt[j * n_grp + g] = alt;
                        p_valid[j * n_grp + g] = valid;
@@ -102,8 +102,8 @@ SEXP grouped_alt_freq_cpp(Environment BM,
   // a loci x groups matrix or, with by_locus, a plain vector (in the order
   // of the tidy output: the groups of each locus next to each other)
   NumericVector freq_mat = by_locus ?
-    NumericVector(m * ngroups) :
-    NumericVector(NumericMatrix(m, with_valid ? ngroups * 2 : ngroups));
+    NumericVector(m * n_grp) :
+    NumericVector(NumericMatrix(m, with_valid ? n_grp * 2 : n_grp));
   double* out = freq_mat.begin();
 
   // The layout of the output is chosen here, once, with one call of
@@ -116,36 +116,31 @@ SEXP grouped_alt_freq_cpp(Environment BM,
   // benchmark of November 2026).
   if (as_counts) {
     // counts of alternate alleles, then counts of valid alleles
-    alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores,
-                     block_size,
+    alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
                      [&](size_t j, size_t g, double alt, double valid) {
                        out[j + g * m] = alt;
-                       out[j + (ngroups + g) * m] = valid;
+                       out[j + (n_grp + g) * m] = valid;
                      });
   } else if (by_locus) {
     // frequencies only (as below), with the groups of each locus next to
     // each other (a separate call, so that the code of the matrix layout,
     // also used for ungrouped data, does not change)
-    size_t n_grp = ngroups;
-    alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores,
-                     block_size,
+    alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
                      [&](size_t j, size_t g, double alt, double valid) {
                        out[j * n_grp + g] = (valid > 0) ? alt / valid : NA_REAL;
                      });
   } else if (freq_only) {
     // frequencies only: alt count / valid count (NA if no valid alleles)
-    alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores,
-                     block_size,
+    alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
                      [&](size_t j, size_t g, double alt, double valid) {
                        out[j + g * m] = (valid > 0) ? alt / valid : NA_REAL;
                      });
   } else {
     // frequencies, then counts of valid alleles
-    alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores,
-                     block_size,
+    alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
                      [&](size_t j, size_t g, double alt, double valid) {
                        out[j + g * m] = (valid > 0) ? alt / valid : NA_REAL;
-                       out[j + (ngroups + g) * m] = valid;
+                       out[j + (n_grp + g) * m] = valid;
                      });
   }
 
@@ -188,7 +183,7 @@ SEXP grouped_alt_freq_classes_cpp(Environment BM,
                                   const IntegerMatrix& indivMode,
                                   int ncores,
                                   bool as_counts,
-                                  int block_size = 100000,
+                                  double block_size = 100000,
                                   bool freq_only = false,
                                   bool by_locus = false) {
 
@@ -196,20 +191,21 @@ SEXP grouped_alt_freq_classes_cpp(Environment BM,
 
   size_t n = acc.nrow();
   size_t m = acc.ncol();
+  size_t n_grp = check_ngroups(ngroups);
+  size_t bs = sanitize_block_size(block_size, m);
 
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
 
   bool with_valid = as_counts || !freq_only;
   if (by_locus && !as_counts && !freq_only) {
     stop("by_locus needs freq_only = TRUE or as_counts = TRUE");
   }
   if (by_locus && as_counts) {
-    NumericVector n_alt(m * ngroups), n_valid(m * ngroups);
+    NumericVector n_alt(m * n_grp), n_valid(m * n_grp);
     double* p_alt = n_alt.begin();
     double* p_valid = n_valid.begin();
-    size_t n_grp = ngroups;
-    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, ngroups,
-                              ncores, block_size,
+    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
+                              ncores, bs,
                               [&](size_t j, size_t g, double alt,
                                   double valid) {
                                 p_alt[j * n_grp + g] = alt;
@@ -218,43 +214,42 @@ SEXP grouped_alt_freq_classes_cpp(Environment BM,
     return List::create(_["n_alt"] = n_alt, _["n_valid"] = n_valid);
   }
   NumericVector freq_mat = by_locus ?
-    NumericVector(m * ngroups) :
-    NumericVector(NumericMatrix(m, with_valid ? ngroups * 2 : ngroups));
+    NumericVector(m * n_grp) :
+    NumericVector(NumericMatrix(m, with_valid ? n_grp * 2 : n_grp));
   double* out = freq_mat.begin();
 
   if (as_counts) {
-    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, ngroups,
-                              ncores, block_size,
+    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
+                              ncores, bs,
                               [&](size_t j, size_t g, double alt,
                                   double valid) {
                                 out[j + g * m] = alt;
-                                out[j + (ngroups + g) * m] = valid;
+                                out[j + (n_grp + g) * m] = valid;
                               });
   } else if (by_locus) {
-    size_t n_grp = ngroups;
-    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, ngroups,
-                              ncores, block_size,
+    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
+                              ncores, bs,
                               [&](size_t j, size_t g, double alt,
                                   double valid) {
                                 out[j * n_grp + g] =
                                   (valid > 0) ? alt / valid : NA_REAL;
                               });
   } else if (freq_only) {
-    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, ngroups,
-                              ncores, block_size,
+    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
+                              ncores, bs,
                               [&](size_t j, size_t g, double alt,
                                   double valid) {
                                 out[j + g * m] =
                                   (valid > 0) ? alt / valid : NA_REAL;
                               });
   } else {
-    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, ngroups,
-                              ncores, block_size,
+    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
+                              ncores, bs,
                               [&](size_t j, size_t g, double alt,
                                   double valid) {
                                 out[j + g * m] =
                                   (valid > 0) ? alt / valid : NA_REAL;
-                                out[j + (ngroups + g) * m] = valid;
+                                out[j + (n_grp + g) * m] = valid;
                               });
   }
 

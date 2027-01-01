@@ -72,16 +72,16 @@ pairwise_grm <- function(
       details = "The blocks of loci are chosen internally."
     )
   }
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  x <- .gt_autosomes_only(x, loci_cols = "big_index")
-  stopifnot_diploid(x)
   method <- match.arg(method)
   engine <- match.arg(engine, grm_engines)
   if (method == "plink") {
     if (!is.null(allele_sharing_mat)) {
       stop("'allele_sharing_mat' is only used with method = 'WG17'")
     }
+    # only the autosomal loci (and pseudo-autosomal regions) are used
+    # (see gt_chromosome_types())
+    x <- .gt_autosomes_only(x, loci_cols = "big_index")
+    stopifnot_diploid(x)
     # the BLAS (dsyrk) uses at most n_cores threads (sgemm, one thread in each
     # of n_cores threads)
     local_blas_threads(n_cores)
@@ -97,10 +97,16 @@ pairwise_grm <- function(
     attr(grm, "n_empty") <- NULL
     dimnames(grm) <- list(x$id, x$id)
     # add a class to indicate this is a pairwise matrix
-    class(grm) <- c("pairwise_matrix", class(grm))
+    if (!inherits(grm, "pairwise_matrix")) {
+      class(grm) <- c("pairwise_matrix", class(grm))
+    }
     return(grm)
   }
   if (is.null(allele_sharing_mat)) {
+    # only the autosomal loci (and pseudo-autosomal regions) are used
+    # (see gt_chromosome_types())
+    x <- .gt_autosomes_only(x, loci_cols = "big_index")
+    stopifnot_diploid(x)
     allele_sharing_mat <- pairwise_allele_sharing(
       x,
       as_matrix = TRUE,
@@ -114,6 +120,8 @@ pairwise_grm <- function(
   # estimate the pairwise kinship (coancestries)
   coa <- (allele_sharing_mat - mb) / (1 - mb)
   # add a class to indicate this is a pairwise matrix
-  class(coa) <- c("pairwise_matrix", class(coa))
+  if (!inherits(coa, "pairwise_matrix")) {
+    class(coa) <- c("pairwise_matrix", class(coa))
+  }
   return(coa * 2)
 }

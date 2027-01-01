@@ -36,6 +36,70 @@
 #include <limits>
 #include <numeric>
 #include <vector>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
+/******************************************************************************/
+
+// Number of OpenMP threads (always >= 1; always 1 without OpenMP so thread
+// buffers never over-allocate on single-threaded builds).
+inline int omp_n_threads(int ncores) {
+#ifdef _OPENMP
+  return std::max(ncores, 1);
+#else
+  (void) ncores;
+  return 1;
+#endif
+}
+
+inline size_t omp_thread_id() {
+#ifdef _OPENMP
+  return static_cast<size_t>(omp_get_thread_num());
+#else
+  return 0;
+#endif
+}
+
+// Pad an element count to a 64-byte cache-line boundary to avoid false sharing
+// between hoisted per-thread scratch buffers.
+template <typename T>
+inline size_t pad_cache_line(size_t count) {
+  const size_t elems_per_line = (64 + sizeof(T) - 1) / sizeof(T);
+  const size_t min_count = std::max<size_t>(count, 1);
+  return ((min_count + elems_per_line - 1) / elems_per_line) * elems_per_line;
+}
+
+// Validate non-negative group count before converting to size_t (ngroups == 0
+// is allowed when n == 0, e.g. 0-row grouped tibbles).
+inline size_t check_ngroups(int ngroups) {
+  if (ngroups < 0) {
+    stop("ngroups must be non-negative");
+  }
+  return static_cast<size_t>(ngroups);
+}
+
+// Convert double block_size (which can be Inf from bigstatsr::block_size(0, 1)
+// or exceed INT_MAX) into a safe positive size_t, optionally capped by max_cap.
+inline size_t sanitize_block_size(double block_size,
+                                  size_t m,
+                                  bool allow_nonpositive = true,
+                                  size_t max_cap = 0) {
+  if (!allow_nonpositive && (ISNAN(block_size) || block_size < 1.0)) {
+    stop("block_size should be a positive integer");
+  }
+  size_t limit = std::max<size_t>(m, 1);
+  if (max_cap > 0 && limit > max_cap) {
+    limit = max_cap;
+  }
+  if (ISNAN(block_size) || block_size < 1.0) {
+    return 1;
+  }
+  if (block_size >= static_cast<double>(limit)) {
+    return limit;
+  }
+  return static_cast<size_t>(block_size);
+}
 
 /******************************************************************************/
 
@@ -220,6 +284,9 @@ public:
     }
     // copy the code used to decode each byte into a plain array
     NumericVector code256 = BM["code256"];
+    if (code256.size() != 256) {
+      stop("code256 must have length 256");
+    }
     for (int b = 0; b < 256; b++) _code256[b] = code256[b];
   }
 
@@ -496,6 +563,10 @@ void lut_sums(const FBMByteAcc& acc,
   const LutSums<NFIELDS> sums(acc, grouped, luts, ngroups);
   const size_t m = acc.ncol();
   if (block_size < 1) block_size = 1;
+  const int n_threads = omp_n_threads(ncores);
+  const size_t stride = ngroups * NFIELDS;
+  const size_t tot_stride = pad_cache_line<uint64_t>(4 * stride);
+  std::vector<uint64_t> tot_buf(static_cast<size_t>(n_threads) * tot_stride);
 
   for (size_t j0 = 0; j0 < m; j0 += block_size) {
     size_t j1 = std::min(m, j0 + block_size);
@@ -503,23 +574,21 @@ void lut_sums(const FBMByteAcc& acc,
     // block one at a time
     size_t n_quads = (j1 - j0) / 4;
     size_t j_rest = j0 + 4 * n_quads;
-#pragma omp parallel num_threads(ncores)
+#pragma omp parallel num_threads(n_threads)
 {
-    // thread-local totals for four loci
-    const size_t stride = ngroups * NFIELDS;
-    std::vector<uint64_t> tot(4 * stride);
+    uint64_t* tot = tot_buf.data() + omp_thread_id() * tot_stride;
 #pragma omp for
     for (size_t q = 0; q < n_quads; q++) {
       size_t j = j0 + 4 * q;
-      sums.loci4(j, tot.data());
+      sums.loci4(j, tot);
       for (size_t u = 0; u < 4; u++) {
-        finish(j + u, tot.data() + u * stride);
+        finish(j + u, tot + u * stride);
       }
     }
 #pragma omp for
     for (size_t j = j_rest; j < j1; j++) {
-      sums.locus(j, tot.data());
-      finish(j, tot.data());
+      sums.locus(j, tot);
+      finish(j, tot);
     }
 }
     block_done(j0, j1);
@@ -545,15 +614,18 @@ void lut_sums_indexed(const FBMByteAcc& acc,
   const size_t k_m = locus_indices.size();
   const size_t* idx_ptr = locus_indices.data();
   if (block_size < 1) block_size = 1;
+  const int n_threads = omp_n_threads(ncores);
+  const size_t stride = ngroups * NFIELDS;
+  const size_t tot_stride = pad_cache_line<uint64_t>(4 * stride);
+  std::vector<uint64_t> tot_buf(static_cast<size_t>(n_threads) * tot_stride);
 
   for (size_t i0 = 0; i0 < k_m; i0 += block_size) {
     size_t i1 = std::min(k_m, i0 + block_size);
     size_t n_quads = (i1 - i0) / 4;
     size_t i_rest = i0 + 4 * n_quads;
-#pragma omp parallel num_threads(ncores)
+#pragma omp parallel num_threads(n_threads)
 {
-    const size_t stride = ngroups * NFIELDS;
-    std::vector<uint64_t> tot(4 * stride);
+    uint64_t* tot = tot_buf.data() + omp_thread_id() * tot_stride;
 #pragma omp for
     for (size_t q = 0; q < n_quads; q++) {
       size_t idx = i0 + 4 * q;
@@ -561,17 +633,17 @@ void lut_sums_indexed(const FBMByteAcc& acc,
       size_t j1 = idx_ptr[idx + 1];
       size_t j2 = idx_ptr[idx + 2];
       size_t j3 = idx_ptr[idx + 3];
-      sums.loci4(j0, j1, j2, j3, tot.data());
-      finish(j0, tot.data());
-      finish(j1, tot.data() + stride);
-      finish(j2, tot.data() + 2 * stride);
-      finish(j3, tot.data() + 3 * stride);
+      sums.loci4(j0, j1, j2, j3, tot);
+      finish(j0, tot);
+      finish(j1, tot + stride);
+      finish(j2, tot + 2 * stride);
+      finish(j3, tot + 3 * stride);
     }
 #pragma omp for
     for (size_t idx = i_rest; idx < i1; idx++) {
       size_t j = idx_ptr[idx];
-      sums.locus(j, tot.data());
-      finish(j, tot.data());
+      sums.locus(j, tot);
+      finish(j, tot);
     }
 }
     block_done(i0, i1);
@@ -614,19 +686,23 @@ void dosage_sums(const FBMByteAcc& acc,
   double code256[256];
   for (int b = 0; b < 256; b++) code256[b] = acc.code(b);
   if (block_size < 1) block_size = 1;
+  const int n_threads = omp_n_threads(ncores);
+  const size_t tot_len = ngroups * 2;
+  const size_t tot_stride = pad_cache_line<double>(tot_len);
+  std::vector<double> tot_buf(static_cast<size_t>(n_threads) * tot_stride);
 
   for (size_t j0 = 0; j0 < m; j0 += block_size) {
     size_t j1 = std::min(m, j0 + block_size);
-#pragma omp parallel num_threads(ncores)
+#pragma omp parallel num_threads(n_threads)
 {
-    std::vector<double> tot(ngroups * 2);
+    double* tot = tot_buf.data() + omp_thread_id() * tot_stride;
 #pragma omp for
     for (size_t j = j0; j < j1; j++) {
       const unsigned char* col = acc.col(j);
-      std::fill(tot.begin(), tot.end(), 0.0);
+      std::fill(tot, tot + tot_len, 0.0);
       for (size_t r = 0; r < runs.size(); r++) {
         const RowRun& run = runs[r];
-        double* t = tot.data() + run.group * 2;
+        double* t = tot + run.group * 2;
         for (size_t i = run.start; i < run.end; i++) {
           double x = code256[col[rows[i]]];
           if (x > -1) {
@@ -635,7 +711,7 @@ void dosage_sums(const FBMByteAcc& acc,
           }
         }
       }
-      finish(j, tot.data());
+      finish(j, tot);
     }
 }
     block_done(j0, j1);
@@ -703,20 +779,24 @@ void dosage_sums_indexed(const FBMByteAcc& acc,
     copies_sorted[k] = copies[grouped.order[k]];
   }
   if (block_size < 1) block_size = 1;
+  const int n_threads = omp_n_threads(ncores);
+  const size_t tot_len = ngroups * 2;
+  const size_t tot_stride = pad_cache_line<double>(tot_len);
+  std::vector<double> tot_buf(static_cast<size_t>(n_threads) * tot_stride);
 
   for (size_t i0 = 0; i0 < k_m; i0 += block_size) {
     size_t i1 = std::min(k_m, i0 + block_size);
-#pragma omp parallel num_threads(ncores)
+#pragma omp parallel num_threads(n_threads)
 {
-    std::vector<double> tot(ngroups * 2);
+    double* tot = tot_buf.data() + omp_thread_id() * tot_stride;
 #pragma omp for
     for (size_t idx = i0; idx < i1; idx++) {
       size_t j = idx_ptr[idx];
       const unsigned char* col = acc.col(j);
-      std::fill(tot.begin(), tot.end(), 0.0);
+      std::fill(tot, tot + tot_len, 0.0);
       for (size_t r = 0; r < runs.size(); r++) {
         const RowRun& run = runs[r];
-        double* t = tot.data() + run.group * 2;
+        double* t = tot + run.group * 2;
         const double* code256 = code_tables.data() + run.lut * 256;
         for (size_t i = run.start; i < run.end; i++) {
           double x = code256[col[rows[i]]];
@@ -726,7 +806,7 @@ void dosage_sums_indexed(const FBMByteAcc& acc,
           }
         }
       }
-      finish(j, tot.data());
+      finish(j, tot);
     }
 }
     block_done(i0, i1);
@@ -1114,10 +1194,14 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
   if (block_size < 1) block_size = 1;
   std::vector<std::vector<size_t>> class_loci =
     partition_loci_by_class(locusClass, m, nclasses);
+  if (m == 0) return;
   const std::vector<size_t>& all_rows = acc.rows();
   const bool int_codes = acc.has_int_codes(255);
+  const int n_threads = omp_n_threads(ncores);
 
-  const size_t bs = std::min(block_size, std::max(m, static_cast<size_t>(1)));
+  const size_t max_cap =
+    std::max<size_t>(1, 8000000 / std::max<size_t>(ngroups, 1));
+  const size_t bs = std::min(block_size, std::min(m, max_cap));
   std::vector<double> b_alt(bs * ngroups), b_valid(bs * ngroups);
 
   for (size_t c = 0; c < nclasses; c++) {
@@ -1180,23 +1264,26 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
                           max_run_length<2>(luts));
       const LutSums<2> sums(acc, grouped, luts, ngroups);
       const size_t* idx_ptr = loci.data();
+      const size_t stride = ngroups * 2;
+      const size_t tot_stride = pad_cache_line<uint64_t>(4 * stride);
+      std::vector<uint64_t> tot_buf(
+        static_cast<size_t>(n_threads) * tot_stride);
       for (size_t i0 = 0; i0 < k_m; i0 += bs) {
         size_t i1 = std::min(k_m, i0 + bs);
         size_t nb = i1 - i0;
         size_t n_quads = nb / 4;
         size_t i_rest = i0 + 4 * n_quads;
-#pragma omp parallel num_threads(ncores)
+#pragma omp parallel num_threads(n_threads)
 {
-        const size_t stride = ngroups * 2;
-        std::vector<uint64_t> tot(4 * stride);
+        uint64_t* tot = tot_buf.data() + omp_thread_id() * tot_stride;
 #pragma omp for
         for (size_t q = 0; q < n_quads; q++) {
           size_t idx = i0 + 4 * q;
           sums.loci4(idx_ptr[idx], idx_ptr[idx + 1],
-                     idx_ptr[idx + 2], idx_ptr[idx + 3], tot.data());
+                     idx_ptr[idx + 2], idx_ptr[idx + 3], tot);
           for (size_t r = 0; r < 4; r++) {
             size_t slot = (idx - i0 + r) * ngroups;
-            const uint64_t* t = tot.data() + r * stride;
+            const uint64_t* t = tot + r * stride;
             for (size_t g = 0; g < ngroups; g++) {
               b_alt[slot + g] = t[2 * g] / 2.0;
               b_valid[slot + g] = static_cast<double>(t[2 * g + 1]);
@@ -1205,7 +1292,7 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
         }
 #pragma omp for
         for (size_t idx = i_rest; idx < i1; idx++) {
-          sums.locus(idx_ptr[idx], tot.data());
+          sums.locus(idx_ptr[idx], tot);
           size_t slot = (idx - i0) * ngroups;
           for (size_t g = 0; g < ngroups; g++) {
             b_alt[slot + g] = tot[2 * g] / 2.0;
@@ -1263,19 +1350,23 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
       const size_t* idx_ptr = loci.data();
       const size_t* rows = grouped.rows.data();
       const std::vector<RowRun>& runs = grouped.runs;
+      const size_t tot_len = ngroups * 2;
+      const size_t tot_stride = pad_cache_line<double>(tot_len);
+      std::vector<double> tot_buf(
+        static_cast<size_t>(n_threads) * tot_stride);
       for (size_t i0 = 0; i0 < k_m; i0 += bs) {
         size_t i1 = std::min(k_m, i0 + bs);
         size_t nb = i1 - i0;
-#pragma omp parallel num_threads(ncores)
+#pragma omp parallel num_threads(n_threads)
 {
-        std::vector<double> tot(ngroups * 2);
+        double* tot = tot_buf.data() + omp_thread_id() * tot_stride;
 #pragma omp for
         for (size_t idx = i0; idx < i1; idx++) {
           const unsigned char* col = acc.col(idx_ptr[idx]);
-          std::fill(tot.begin(), tot.end(), 0.0);
+          std::fill(tot, tot + tot_len, 0.0);
           for (size_t r = 0; r < runs.size(); r++) {
             const RowRun& run = runs[r];
-            double* t = tot.data() + run.group * 2;
+            double* t = tot + run.group * 2;
             const double* code256 = code_tables.data() + run.lut * 256;
             for (size_t i = run.start; i < run.end; i++) {
               double x = code256[col[rows[i]]];
@@ -1415,16 +1506,14 @@ public:
    *
    * @details The loop over the loci of a block shared by
    *   pop_stats_dip_pseudo_cpp() and pairwise_fst_blocks(). In an OpenMP
-   *   parallel region of ncores threads, each thread allocates its buffers
-   *   and calls make_finish() once, to get its own callback (which can then
-   *   keep per-thread scratch buffers, e.g. captured by value in a mutable
-   *   lambda). Loci are summed four at a time with loci4(), and the last (up
-   *   to three) loci of the block one at a time with locus(); for each locus
-   *   j0 + jj, the callback finish(jj, alt_sum, n_alleles, het2) is called
-   *   with the sums of its groups (arrays of ngroups values, see locus()),
-   *   in parallel and in no particular order. The callback is a template
-   *   parameter, so it is inlined into the loops, as when the loop was
-   *   written out in each kernel.
+   *   parallel region of ncores threads, each thread uses its own preallocated
+   *   buffers and calls make_finish() once, to get its own callback. Loci are
+   *   summed four at a time with loci4(), and the last (up to three) loci of
+   *   the block one at a time with locus(); for each locus j0 + jj, the
+   *   callback finish(jj, alt_sum, n_alleles, het2) is called with the sums of
+   *   its groups (arrays of ngroups values, see locus()), in parallel and in
+   *   no particular order. The callback is a template parameter, so it is
+   *   inlined into the loops, as when the loop was written out in each kernel.
    * @param j0 the first locus of the block (0-based index into colInd)
    * @param nb the number of loci in the block
    * @param ncores the number of OpenMP threads
@@ -1433,15 +1522,19 @@ public:
   template <class MakeFinish>
   void block_sums(size_t j0, size_t nb, int ncores,
                   MakeFinish make_finish) const {
-#pragma omp parallel num_threads(ncores)
+    const int n_threads = omp_n_threads(ncores);
+    const size_t n_dbl = 12 * _ngroups;
+    const size_t dbl_stride = pad_cache_line<double>(n_dbl);
+    const size_t u64_stride = pad_cache_line<uint64_t>(buffer_size4());
+    std::vector<double> dbl_buf(static_cast<size_t>(n_threads) * dbl_stride);
+    std::vector<uint64_t> u64_buf(static_cast<size_t>(n_threads) * u64_stride);
+#pragma omp parallel num_threads(n_threads)
 {
-    // per-thread buffers for the sums of each group, for one or four loci
-    std::vector<double> alt_sum(_ngroups), n_alleles(_ngroups),
-      het2(_ngroups);
-    std::vector<uint64_t> buffer(buffer_size());
-    std::vector<double> alt_sum4(4 * _ngroups), n_alleles4(4 * _ngroups),
-      het24(4 * _ngroups);
-    std::vector<uint64_t> buffer4(buffer_size4());
+    const size_t tid = omp_thread_id();
+    double* alt_sum4 = dbl_buf.data() + tid * dbl_stride;
+    double* n_alleles4 = alt_sum4 + 4 * _ngroups;
+    double* het24 = n_alleles4 + 4 * _ngroups;
+    uint64_t* buffer4 = u64_buf.data() + tid * u64_stride;
     // the callback of this thread
     auto finish = make_finish();
     // loci are summed four at a time, and the last (up to three) loci of the
@@ -1449,18 +1542,16 @@ public:
     size_t n_quads = nb / 4;
 #pragma omp for
     for (size_t q = 0; q < n_quads; q++) {
-      loci4(j0 + 4 * q, alt_sum4.data(), n_alleles4.data(), het24.data(),
-            buffer4.data());
+      loci4(j0 + 4 * q, alt_sum4, n_alleles4, het24, buffer4);
       for (size_t u = 0; u < 4; u++) {
-        finish(4 * q + u, &alt_sum4[u * _ngroups], &n_alleles4[u * _ngroups],
-               &het24[u * _ngroups]);
+        finish(4 * q + u, alt_sum4 + u * _ngroups, n_alleles4 + u * _ngroups,
+               het24 + u * _ngroups);
       }
     }
 #pragma omp for
     for (size_t jj = 4 * n_quads; jj < nb; jj++) {
-      locus(j0 + jj, alt_sum.data(), n_alleles.data(), het2.data(),
-            buffer.data());
-      finish(jj, alt_sum.data(), n_alleles.data(), het2.data());
+      locus(j0 + jj, alt_sum4, n_alleles4, het24, buffer4);
+      finish(jj, alt_sum4, n_alleles4, het24);
     }
 }
   }

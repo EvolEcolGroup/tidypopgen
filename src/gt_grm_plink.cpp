@@ -123,10 +123,13 @@ static GrmBlasSingle grm_find_blas_single() {
   typedef char* (*config_t)();
   config_t config =
     grm_pointer_cast<config_t>(dlsym(lib, "openblas_get_config"));
+  const char* cfg = (config != nullptr) ? config() : nullptr;
   int major = 0, minor = 0, patch = 0;
-  bool openblas = config != nullptr && config() != nullptr &&
-    std::sscanf(config(), "OpenBLAS %d.%d.%d", &major, &minor, &patch) == 3 &&
-    (major > 0 || minor > 3 || (minor == 3 && patch >= 10));
+  bool openblas = cfg != nullptr &&
+    std::sscanf(cfg, "OpenBLAS %d.%d.%d", &major, &minor, &patch) == 3 &&
+    (major > 0 || minor > 3 || (minor == 3 && patch >= 10)) &&
+    std::strstr(cfg, "USE64BITINT") == nullptr &&
+    std::strstr(cfg, "INTERFACE64") == nullptr;
   // a build for threads (pthreads, 1, or OpenMP, 2; not a single-threaded
   // build, 0)
   typedef int (*parallel_t)();
@@ -151,7 +154,7 @@ static GrmBlasSingle grm_find_blas_single() {
     // program ("too many memory regions"). The package's threads that call
     // sgemm at once are therefore at most MAX_THREADS (half the buffers),
     // read from openblas_get_config(), or 25 when it does not say
-    const char* max_threads = std::strstr(config(), "MAX_THREADS=");
+    const char* max_threads = std::strstr(cfg, "MAX_THREADS=");
     int max_callers = 25;
     if (max_threads != nullptr &&
         std::sscanf(max_threads, "MAX_THREADS=%d", &max_callers) != 1) {
@@ -354,6 +357,7 @@ static std::size_t grm_tile_rows(std::size_t n) {
 
 static void grm_rank_update_blas(double* G, const double* Z, std::size_t n,
                                  std::size_t nb) {
+  if (n == 0 || nb == 0) return;
   int n_int = static_cast<int>(n);
   int nb_int = static_cast<int>(nb);
   double one = 1.0;
@@ -514,7 +518,7 @@ NumericMatrix grm_plink_cpp(Environment BM,
                             const IntegerVector& colInd,
                             const NumericVector& center,
                             const NumericVector& scale,
-                            int block_size,
+                            double block_size,
                             int ncores,
                             std::string engine,
                             bool stop_empty = false) {
@@ -524,7 +528,9 @@ NumericMatrix grm_plink_cpp(Environment BM,
   std::size_t nrow_fbm = xpBM->nrow();
   std::size_t n = rowInd.size();
   std::size_t m = colInd.size();
-  if (block_size < 1) Rcpp::stop("block_size should be positive.");
+  if (ISNAN(block_size) || block_size < 1.0) {
+    Rcpp::stop("block_size should be positive.");
+  }
   // the engine of the products (see grm_rank_update_blas() and
   // grm_rank_update_single())
   GrmEngine grm_engine;
@@ -586,7 +592,10 @@ NumericMatrix grm_plink_cpp(Environment BM,
   // triangle only)
   NumericMatrix G(n, n);
   double* p_G = G.begin();
-  std::size_t bs = std::min<std::size_t>(block_size, std::max<std::size_t>(m, 1));
+  const std::size_t m_max = std::max<std::size_t>(m, 1);
+  std::size_t bs = (block_size >= static_cast<double>(m_max))
+    ? m_max
+    : static_cast<std::size_t>(block_size);
   // the block of standardised genotypes: doubles for dsyrk, floats for the
   // single-precision engines
   const bool single = (grm_engine != GRM_BLAS);
@@ -598,47 +607,49 @@ NumericMatrix grm_plink_cpp(Environment BM,
   if (single && bs > GRM_FLOAT_LOCI) {
     bs = bs / GRM_FLOAT_LOCI * GRM_FLOAT_LOCI;
   }
-  std::vector<double> Z(single ? 0 : n * bs);
-  std::vector<float> Zf(single ? n * bs : 0);
-  // with "blas_single", a buffer of GRM_TILE x GRM_PANEL floats for the
-  // products of each thread (allocated here, so that running out of memory
-  // is an R error; one without OpenMP), and OpenBLAS on one thread during
-  // the products, as several threads call it at once (restored afterwards,
-  // also after an interrupt)
-  std::vector<std::vector<float>> panel_bufs;
-  std::unique_ptr<GrmBlasThreads> blas_threads;
-  if (grm_engine == GRM_BLAS_SINGLE) {
+  if (n > 0 && m > 0) {
+    std::vector<double> Z(single ? 0 : n * bs);
+    std::vector<float> Zf(single ? n * bs : 0);
+    // with "blas_single", a buffer of GRM_TILE x GRM_PANEL floats for the
+    // products of each thread (allocated here, so that running out of memory
+    // is an R error; one without OpenMP), and OpenBLAS on one thread during
+    // the products, as several threads call it at once (restored afterwards,
+    // also after an interrupt)
+    std::vector<std::vector<float>> panel_bufs;
+    std::unique_ptr<GrmBlasThreads> blas_threads;
+    if (grm_engine == GRM_BLAS_SINGLE) {
 #ifdef _OPENMP
-    const std::size_t n_bufs = static_cast<std::size_t>(n_threads);
+      const std::size_t n_bufs = static_cast<std::size_t>(n_threads);
 #else
-    const std::size_t n_bufs = 1;
+      const std::size_t n_bufs = 1;
 #endif
-    panel_bufs.assign(n_bufs, std::vector<float>(GRM_TILE * GRM_PANEL));
-    blas_threads.reset(new GrmBlasThreads(grm_blas_single()));
-  }
-  for (std::size_t l0 = 0; l0 < m; l0 += bs) {
-    std::size_t nb = std::min(bs, m - l0);
-    if (single) {
-      // decoded in parallel over the loci, straight into single precision
-      // (the same values as the doubles cast to float): on one thread, the
-      // decoding left the other cores waiting (about 14 s of 685 s on 16,161
-      // individuals of the AADR, 8 cores)
-      const std::ptrdiff_t nb_p = static_cast<std::ptrdiff_t>(nb);
-      #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 16)
-      for (std::ptrdiff_t s = 0; s < nb_p; s++) {
-        grm_fill_block(Zf.data() + s * n, n, l0 + s, 1, p_mat, nrow_fbm, rows,
-                       cols, zlut, geno_of_byte);
-      }
-      grm_rank_update_single(p_G, Zf.data(), n, nb, grm_engine, ncores,
-                             panel_bufs);
-    } else {
-      grm_fill_block(Z.data(), n, l0, nb, p_mat, nrow_fbm, rows, cols, zlut,
-                     geno_of_byte);
-      grm_rank_update_blas(p_G, Z.data(), n, nb);
+      panel_bufs.assign(n_bufs, std::vector<float>(GRM_TILE * GRM_PANEL));
+      blas_threads.reset(new GrmBlasThreads(grm_blas_single()));
     }
-    Rcpp::checkUserInterrupt();
+    for (std::size_t l0 = 0; l0 < m; l0 += bs) {
+      std::size_t nb = std::min(bs, m - l0);
+      if (single) {
+        // decoded in parallel over the loci, straight into single precision
+        // (the same values as the doubles cast to float): on one thread, the
+        // decoding left the other cores waiting (about 14 s of 685 s on 16,161
+        // individuals of the AADR, 8 cores)
+        const std::ptrdiff_t nb_p = static_cast<std::ptrdiff_t>(nb);
+        #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 16)
+        for (std::ptrdiff_t s = 0; s < nb_p; s++) {
+          grm_fill_block(Zf.data() + s * n, n, l0 + s, 1, p_mat, nrow_fbm, rows,
+                         cols, zlut, geno_of_byte);
+        }
+        grm_rank_update_single(p_G, Zf.data(), n, nb, grm_engine, ncores,
+                               panel_bufs);
+      } else {
+        grm_fill_block(Z.data(), n, l0, nb, p_mat, nrow_fbm, rows, cols, zlut,
+                       geno_of_byte);
+        grm_rank_update_blas(p_G, Z.data(), n, nb);
+      }
+      Rcpp::checkUserInterrupt();
+    }
+    blas_threads.reset();
   }
-  blas_threads.reset();
 
   // divide, and copy the lower triangle into the upper one
   const double nan = std::numeric_limits<double>::quiet_NaN();
@@ -715,7 +726,7 @@ NumericMatrix grm_loadings_cpp(Environment BM,
                                const NumericVector& scale,
                                const NumericMatrix& U,
                                const NumericVector& d,
-                               int block_size,
+                               double block_size,
                                int ncores) {
   XPtr<FBM> xpBM = BM["address"];
   const unsigned char* p_mat =
@@ -728,7 +739,9 @@ NumericMatrix grm_loadings_cpp(Environment BM,
       static_cast<std::size_t>(d.size()) != k) {
     Rcpp::stop("U should be n x k and d of length k.");
   }
-  if (block_size < 1) Rcpp::stop("block_size should be positive.");
+  if (ISNAN(block_size) || block_size < 1.0) {
+    Rcpp::stop("block_size should be positive.");
+  }
   // (at least one thread: the other steps of gt_pca() accept n_cores = 0)
   const int n_threads = std::max(ncores, 1);
   std::vector<std::size_t> rows, cols;
@@ -765,8 +778,12 @@ NumericMatrix grm_loadings_cpp(Environment BM,
     n_buffers, std::vector<double>(task * k));
   // the number of tasks of a super-block: block_size loci, rounded up to
   // whole tasks, and at least one task per thread used
+  const std::size_t m_max = std::max<std::size_t>(m, 1);
+  const std::size_t bs_loci = (block_size >= static_cast<double>(m_max))
+    ? m_max
+    : static_cast<std::size_t>(block_size);
   const std::size_t super_tasks = std::max<std::size_t>(
-    (static_cast<std::size_t>(block_size) + task - 1) / task, n_used);
+    (bs_loci + task - 1) / task, n_used);
   for (std::size_t t0 = 0; t0 < n_tasks; t0 += super_tasks) {
     const std::size_t nt = std::min(super_tasks, n_tasks - t0);
 #ifdef _OPENMP

@@ -47,7 +47,7 @@ bootstrap_blocks <- function(loci_table, n_bootstrap, block_size,
     block_size = block_size,
     size_unit = size_unit
   )
-  n_blocks <- max(block_id)
+  n_blocks <- if (length(block_id) == 0L) 0L else max(block_id)
   if (n_blocks < 2) {
     stop(
       "the block bootstrap needs at least 2 blocks; use a smaller ",

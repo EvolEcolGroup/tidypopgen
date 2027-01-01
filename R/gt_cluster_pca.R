@@ -74,7 +74,7 @@
 gt_cluster_pca <- function(
   x = NULL,
   n_pca = NULL,
-  k_clusters = c(1, round(nrow(x$u) / 10)),
+  k_clusters = c(1, max(1, round(nrow(x$u) / 10))),
   method = c("kmeans", "ward"),
   n_iter = 1e5,
   n_start = 10,
@@ -89,24 +89,47 @@ gt_cluster_pca <- function(
 
   ## SOME GENERAL VARIABLES ##
   n <- nrow(x$u)
+  if (n < 1L) {
+    stop("'x' must contain at least one individual")
+  }
+  max_pca <- min(length(x$d), ncol(x$u))
   # if we don't give the number of pca, then use them all
   if (is.null(n_pca)) {
-    n_pca <- length(x$d)
+    n_pca <- max_pca
     if (!quiet) {
       message("'n_pca' was not set: all ", n_pca, " components were used")
     }
+  } else {
+    if (!is.numeric(n_pca) || length(n_pca) != 1L || !is.finite(n_pca) ||
+          n_pca < 1 || n_pca != floor(n_pca) || n_pca > max_pca) {
+      stop(
+        "'n_pca' must be a single integer between 1 and ", max_pca
+      )
+    }
+    n_pca <- as.integer(n_pca)
   }
 
-  # unpack number of clusters
-  if (length(k_clusters) == 1) {
-    nb_clust <- k_clusters
-  } else if (length(k_clusters) == 2) {
-    nb_clust <- k_clusters[1]:k_clusters[2]
-  } else {
+  # unpack and validate number of clusters
+  if (!is.numeric(k_clusters) || !(length(k_clusters) %in% c(1L, 2L)) ||
+        any(!is.finite(k_clusters)) || any(k_clusters < 1) ||
+        any(k_clusters != floor(k_clusters))) {
     stop(paste(
-      "'k_clusters' should be either a single value, or the",
+      "'k_clusters' should be either a single positive integer, or the",
       "minimum and maximum to be tested"
     ))
+  }
+  if (length(k_clusters) == 1L) {
+    nb_clust <- as.integer(k_clusters)
+  } else {
+    if (k_clusters[1] > k_clusters[2]) {
+      stop("the first value of 'k_clusters' must be <= the second")
+    }
+    nb_clust <- seq.int(as.integer(k_clusters[1]), as.integer(k_clusters[2]))
+  }
+  if (any(nb_clust > n)) {
+    stop(
+      "'k_clusters' cannot exceed the number of individuals (", n, ")"
+    )
   }
 
   # set up list to store all results
@@ -121,7 +144,7 @@ gt_cluster_pca <- function(
   )
 
   # cluster of 1 is a special case
-  if (nb_clust[1] == 1) {
+  if (nb_clust[1] == 1L) {
     nb_clust <- nb_clust[-1]
     add_clust_of_1 <- TRUE
   } else {
@@ -143,11 +166,11 @@ gt_cluster_pca <- function(
         nstart = n_start
       )$cluster
     } else {
-      ## ward clustering
+      ## ward clustering ("ward.D2" squares Euclidean distances internally)
       groups_assignments <- stats::cutree(
-        stats::hclust(stats::dist(x_scores)^2, method = "ward.D2"),
+        stats::hclust(stats::dist(x_scores), method = "ward.D2"),
         k = nb_clust[i]
-      ) # nolint
+      )
     }
     wss[i] <- compute_wss(x_scores, groups_assignments)
     cluster_list$groups[[i]] <- groups_assignments
@@ -177,8 +200,10 @@ gt_cluster_pca <- function(
 
 ## Compute within sum of squares from a matrix 'x' and a factor 'f'
 compute_wss <- function(x, f) {
-  x_group_mean <- apply(x, 2, tapply, f, mean)
-  sum((x - x_group_mean[as.character(f), ])^2)
+  x <- as.matrix(x)
+  counts <- as.vector(table(f))
+  group_means <- rowsum(x, f, reorder = TRUE) / counts
+  sum((x - group_means[as.character(f), , drop = FALSE])^2)
 }
 
 

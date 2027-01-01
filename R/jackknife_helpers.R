@@ -18,8 +18,12 @@
   size_unit <- match.arg(size_unit)
   .check_loci_table_units(loci_table, size_unit)
   # check that block_size is positive
-  if (!is.numeric(block_size) || length(block_size) != 1 || block_size <= 0) {
+  if (!is.numeric(block_size) || length(block_size) != 1L ||
+        !is.finite(block_size) || block_size <= 0) {
     stop("block_size must be a single positive number.")
+  }
+  if (nrow(loci_table) == 0L) {
+    return(integer(0))
   }
   # fast C++ single-pass block assignment for factor, integer and ASCII
   # character chromosomes (avoiding sorting and hashing millions of contigs)
@@ -60,12 +64,12 @@
     # [(b - 1) * block_size, b * block_size)
     local_id <- floor(loci_table$genetic_dist / block_size)
   }
-  # combine chromosome and local block id into a single numeric key (local
-  # ids are shifted to start from 0, so that keys are unique across
-  # chromosomes), and number the blocks in order of appearance
-  local_id <- local_id - min(local_id)
-  block_key <- chrom_idx * (max(local_id) + 1) + local_id
-  match(block_key, unique(block_key))
+  # combine chromosome and local block id and number blocks in order of
+  # appearance without 53-bit double-hash collisions
+  vctrs::vec_group_id(tibble::new_tibble(
+    list(chrom_idx = chrom_idx, local_id = local_id),
+    nrow = length(chrom_idx)
+  ))
 }
 
 #' Sum a matrix of per locus values within each block
@@ -84,6 +88,11 @@
   # vector as row names
   stat_names <- colnames(mat)
   mat <- matrix(as.numeric(mat), nrow = NROW(mat), ncol = NCOL(mat))
+  if (length(block_id) == 0L) {
+    empty <- matrix(numeric(0), nrow = 0L, ncol = ncol(mat))
+    colnames(empty) <- stat_names
+    return(list(sums = empty, n = empty))
+  }
   # each block is a window of window_sums_cpp(): the loci sorted by block
   # (keeping their order within each block), with block b covering positions
   # (lo[b], hi[b]] of that order
@@ -167,7 +176,7 @@
   # get the populations, and all pairs of populations
   groups <- .group_info(.x)
   pairwise_combn <- utils::combn(groups$n, 2)
-  n_blocks <- max(block_id)
+  n_blocks <- if (length(block_id) == 0L) 0L else max(block_id)
   # sum the numerators and denominators of each pair in each block, with
   # memory n_blocks x n_pairs (rather than n_loci x n_pairs)
   if (is.null(plan)) {
@@ -223,6 +232,9 @@
 
 # create a matrix with n_rows copies of the vector x as its rows
 rep_rows <- function(x, n_rows) {
+  if (n_rows == 0L) {
+    return(matrix(numeric(0), nrow = 0L, ncol = length(x)))
+  }
   matrix(x, nrow = n_rows, ncol = length(x), byrow = TRUE)
 }
 

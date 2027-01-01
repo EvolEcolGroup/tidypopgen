@@ -262,15 +262,19 @@ predict.gt_pca <- function(
         obs_frac[obs_frac == 0] <- NA
         XV <- proj$XV / obs_frac # nolint
       } else if (project_method == "OADP") {
-        XV <- utils::getFromNamespace("OADP_proj", "bigsnpr")( # nolint
-          proj$XV,
-          proj$row_sums_sq,
-          object$d,
-          # on one process: with more, bigsnpr starts PSOCK workers, which
-          # took longer than the projection itself (on a laptop, 800
-          # individuals took 0.4 s on one process and 3.6 s on three)
-          ncores = 1
-        )
+        if (nrow(new_data) == 0L) {
+          XV <- matrix(numeric(0), nrow = 0L, ncol = ncol(proj$XV)) # nolint
+        } else {
+          XV <- utils::getFromNamespace("OADP_proj", "bigsnpr")( # nolint
+            proj$XV,
+            proj$row_sums_sq,
+            object$d,
+            # on one process: with more, bigsnpr starts PSOCK workers, which
+            # took longer than the projection itself (on a laptop, 800
+            # individuals took 0.4 s on one process and 3.6 s on three)
+            ncores = 1
+          )
+        }
       } else {
         # For each individual, we solve the least squares problem
         #   crossprod(v_sub) b = crossprod(v_sub, genotypes_scaled)
@@ -280,39 +284,46 @@ predict.gt_pca <- function(
         # crossprod(v_sub) is crossprod(V) minus the sum of v_j v_j' over the
         # loci j missing in that individual (proj$miss)
         n_lsq <- length(lsq_pcs)
-        vtv <- crossprod(unclass(object$v)[, lsq_pcs, drop = FALSE])
-        xv_lsq <- proj$XV[, lsq_pcs, drop = FALSE]
-        # individuals genotyped at fewer loci than there are components have
-        # a singular system (computed as a difference, it can look invertible)
-        n_obs <- nrow(object$v) - proj$n_missing
-        lsq_proj <- vapply(
-          seq_len(nrow(new_data)),
-          function(i) {
-            if (n_obs[i] < n_lsq) {
-              return(rep(NA_real_, n_lsq))
-            }
-            # a nearly singular system (e.g. loci genotyped only where the
-            # loadings are 0) is an error, with a tolerance above rounding
-            tryCatch(
-              solve(
-                vtv - matrix(proj$miss[i, ], n_lsq, n_lsq), xv_lsq[i, ],
-                tol = 1e-10
-              ),
-              error = function(e) rep(NA_real_, n_lsq)
-            )
-          },
-          numeric(n_lsq)
-        )
-        # one row per individual (vapply gives a vector for one component)
-        lsq_proj <- matrix(lsq_proj, nrow = nrow(new_data), byrow = TRUE)
-        n_na <- sum(is.na(lsq_proj[, 1]))
-        if (n_na > 0) {
-          warning(
-            n_na, " individuals have too few genotyped loci to fit ",
-            n_lsq, " components: their scores are NA"
+        if (nrow(new_data) == 0L) {
+          XV <- matrix(numeric(0), nrow = 0L, ncol = n_lsq) # nolint
+        } else {
+          vtv <- crossprod(unclass(object$v)[, lsq_pcs, drop = FALSE])
+          xv_lsq <- proj$XV[, lsq_pcs, drop = FALSE]
+          # individuals genotyped at fewer loci than there are components have
+          # a singular system (computed as a difference, it can look invertible)
+          n_obs <- nrow(object$v) - proj$n_missing
+          lsq_proj <- vapply(
+            seq_len(nrow(new_data)),
+            function(i) {
+              if (n_obs[i] < n_lsq) {
+                return(rep(NA_real_, n_lsq))
+              }
+              # a nearly singular system (e.g. loci genotyped only where the
+              # loadings are 0) is an error, with a tolerance above rounding
+              tryCatch(
+                solve(
+                  vtv - matrix(proj$miss[i, ], n_lsq, n_lsq), xv_lsq[i, ],
+                  tol = 1e-10
+                ),
+                error = function(e) rep(NA_real_, n_lsq)
+              )
+            },
+            numeric(n_lsq)
           )
+          # one row per individual (vapply gives a vector for one component)
+          lsq_proj <- matrix(
+            lsq_proj,
+            nrow = nrow(new_data), ncol = n_lsq, byrow = TRUE
+          )
+          n_na <- sum(is.na(lsq_proj[, 1]))
+          if (n_na > 0) {
+            warning(
+              n_na, " individuals have too few genotyped loci to fit ",
+              n_lsq, " components: their scores are NA"
+            )
+          }
+          XV <- lsq_proj # nolint
         }
-        XV <- lsq_proj # nolint
       }
       pcs <- if (project_method == "least_squares") {
         lsq_pcs

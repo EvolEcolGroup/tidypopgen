@@ -541,6 +541,15 @@ format_grouped_output <- function(out_mat, group_ids, loci_names, type,
   n_groups <- length(group_ids)
 
   if (type == "tidy") {
+    n_rows <- as.double(n_loci) * as.double(n_groups)
+    if (n_rows > .Machine$integer.max) {
+      stop(
+        "Tidy output would have ", format(n_rows, scientific = FALSE),
+        " rows (", n_loci, " loci x ", n_groups, " groups), which exceeds ",
+        "the maximum number of rows supported by a tibble (2^31 - 1). ",
+        "Use type = 'matrix' or type = 'list' instead."
+      )
+    }
     # build the long tibble directly, with one row per locus and group (loci
     # in the outer loop, as given by tidyr::pivot_longer()), rather than
     # casting the matrix to a data.frame and pivoting it, which makes several
@@ -583,7 +592,7 @@ format_grouped_output <- function(out_mat, group_ids, loci_names, type,
     loci <- rep(loci_names, each = n_groups)
     return(tibble::new_tibble(
       list(loci = loci, group = group, value = values),
-      nrow = n_loci * n_groups
+      nrow = as.integer(n_rows)
     ))
   }
 

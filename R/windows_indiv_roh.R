@@ -204,9 +204,11 @@ windows_indiv_roh.gen_tbl <- function(
   .x <- roh_sel$x
   xz_chrom_info <- roh_sel$xz_info
   is_count <- function(x, min = 0) {
-    is.numeric(x) && length(x) == 1 && !is.na(x) && x >= min
+    is.numeric(x) && length(x) == 1L && !is.na(x) && x >= min
   }
-  if (!is_count(window_snp, 1)) {
+  if (!is_count(window_snp, 1) || !is.finite(window_snp) ||
+        window_snp != floor(window_snp) ||
+        window_snp > .Machine$integer.max) {
     stop("window_snp should be a positive integer")
   }
   for (arg in c("window_het", "window_missing", "min_snp", "min_kb",

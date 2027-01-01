@@ -46,6 +46,9 @@ IntegerMatrix gt_ind_hetero(Environment BM,
     Rcpp::stop("ploidy should have one value per individual");
   }
   NumericVector code256 = BM["code256"];
+  if (code256.size() != 256) {
+    Rcpp::stop("code256 must have length 256");
+  }
 
   // assign each distinct ploidy value to a lookup table ("class"), whose
   // first individual is first[c], and record for each individual the offset

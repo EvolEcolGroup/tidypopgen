@@ -37,7 +37,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // grouped_alt_freq_cpp
-SEXP grouped_alt_freq_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool is_pseudohaploid, int ncores, bool as_counts, int block_size, bool freq_only, bool by_locus);
+SEXP grouped_alt_freq_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool is_pseudohaploid, int ncores, bool as_counts, double block_size, bool freq_only, bool by_locus);
 RcppExport SEXP _tidypopgen_grouped_alt_freq_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP is_pseudohaploidSEXP, SEXP ncoresSEXP, SEXP as_countsSEXP, SEXP block_sizeSEXP, SEXP freq_onlySEXP, SEXP by_locusSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -51,7 +51,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type is_pseudohaploid(is_pseudohaploidSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     Rcpp::traits::input_parameter< bool >::type as_counts(as_countsSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< bool >::type freq_only(freq_onlySEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus(by_locusSEXP);
     rcpp_result_gen = Rcpp::wrap(grouped_alt_freq_cpp(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size, freq_only, by_locus));
@@ -59,7 +59,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // grouped_alt_freq_classes_cpp
-SEXP grouped_alt_freq_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, int ncores, bool as_counts, int block_size, bool freq_only, bool by_locus);
+SEXP grouped_alt_freq_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, int ncores, bool as_counts, double block_size, bool freq_only, bool by_locus);
 RcppExport SEXP _tidypopgen_grouped_alt_freq_classes_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP ncoresSEXP, SEXP as_countsSEXP, SEXP block_sizeSEXP, SEXP freq_onlySEXP, SEXP by_locusSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -73,7 +73,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerMatrix& >::type indivMode(indivModeSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     Rcpp::traits::input_parameter< bool >::type as_counts(as_countsSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< bool >::type freq_only(freq_onlySEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus(by_locusSEXP);
     rcpp_result_gen = Rcpp::wrap(grouped_alt_freq_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size, freq_only, by_locus));
@@ -81,7 +81,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // grouped_het_obs_polyploid
-ListOf<NumericMatrix> grouped_het_obs_polyploid(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, size_t ngroups, const NumericVector& ploidy, int ncores, int block_size);
+ListOf<NumericMatrix> grouped_het_obs_polyploid(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, int ncores, double block_size);
 RcppExport SEXP _tidypopgen_grouped_het_obs_polyploid(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -90,16 +90,16 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type groupIds(groupIdsSEXP);
-    Rcpp::traits::input_parameter< size_t >::type ngroups(ngroupsSEXP);
+    Rcpp::traits::input_parameter< int >::type ngroups(ngroupsSEXP);
     Rcpp::traits::input_parameter< const NumericVector& >::type ploidy(ploidySEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     rcpp_result_gen = Rcpp::wrap(grouped_het_obs_polyploid(BM, rowInd, colInd, groupIds, ngroups, ploidy, ncores, block_size));
     return rcpp_result_gen;
 END_RCPP
 }
 // grouped_missingness_cpp
-SEXP grouped_missingness_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, int ncores, bool as_counts, int block_size, bool int_counts, bool by_locus);
+SEXP grouped_missingness_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, int ncores, bool as_counts, double block_size, bool int_counts, bool by_locus);
 RcppExport SEXP _tidypopgen_grouped_missingness_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ncoresSEXP, SEXP as_countsSEXP, SEXP block_sizeSEXP, SEXP int_countsSEXP, SEXP by_locusSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -111,7 +111,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type ngroups(ngroupsSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     Rcpp::traits::input_parameter< bool >::type as_counts(as_countsSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< bool >::type int_counts(int_countsSEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus(by_locusSEXP);
     rcpp_result_gen = Rcpp::wrap(grouped_missingness_cpp(BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts, block_size, int_counts, by_locus));
@@ -119,7 +119,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // grouped_missingness_classes_cpp
-SEXP grouped_missingness_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, int ncores, bool as_counts, int block_size, bool int_counts, bool by_locus);
+SEXP grouped_missingness_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, int ncores, bool as_counts, double block_size, bool int_counts, bool by_locus);
 RcppExport SEXP _tidypopgen_grouped_missingness_classes_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP ncoresSEXP, SEXP as_countsSEXP, SEXP block_sizeSEXP, SEXP int_countsSEXP, SEXP by_locusSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -133,7 +133,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerMatrix& >::type indivMode(indivModeSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     Rcpp::traits::input_parameter< bool >::type as_counts(as_countsSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< bool >::type int_counts(int_countsSEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus(by_locusSEXP);
     rcpp_result_gen = Rcpp::wrap(grouped_missingness_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size, int_counts, by_locus));
@@ -182,7 +182,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // grm_plink_cpp
-NumericMatrix grm_plink_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const NumericVector& center, const NumericVector& scale, int block_size, int ncores, std::string engine, bool stop_empty);
+NumericMatrix grm_plink_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const NumericVector& center, const NumericVector& scale, double block_size, int ncores, std::string engine, bool stop_empty);
 RcppExport SEXP _tidypopgen_grm_plink_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP centerSEXP, SEXP scaleSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP, SEXP engineSEXP, SEXP stop_emptySEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -192,7 +192,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
     Rcpp::traits::input_parameter< const NumericVector& >::type center(centerSEXP);
     Rcpp::traits::input_parameter< const NumericVector& >::type scale(scaleSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     Rcpp::traits::input_parameter< std::string >::type engine(engineSEXP);
     Rcpp::traits::input_parameter< bool >::type stop_empty(stop_emptySEXP);
@@ -201,7 +201,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // grm_loadings_cpp
-NumericMatrix grm_loadings_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const NumericVector& center, const NumericVector& scale, const NumericMatrix& U, const NumericVector& d, int block_size, int ncores);
+NumericMatrix grm_loadings_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const NumericVector& center, const NumericVector& scale, const NumericMatrix& U, const NumericVector& d, double block_size, int ncores);
 RcppExport SEXP _tidypopgen_grm_loadings_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP centerSEXP, SEXP scaleSEXP, SEXP USEXP, SEXP dSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -213,7 +213,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const NumericVector& >::type scale(scaleSEXP);
     Rcpp::traits::input_parameter< const NumericMatrix& >::type U(USEXP);
     Rcpp::traits::input_parameter< const NumericVector& >::type d(dSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     rcpp_result_gen = Rcpp::wrap(grm_loadings_cpp(BM, rowInd, colInd, center, scale, U, d, block_size, ncores));
     return rcpp_result_gen;
@@ -239,7 +239,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // gt_grouped_pi
-NumericVector gt_grouped_pi(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool is_pseudohaploid, int ncores, int block_size, bool by_locus);
+NumericVector gt_grouped_pi(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool is_pseudohaploid, int ncores, double block_size, bool by_locus);
 RcppExport SEXP _tidypopgen_gt_grouped_pi(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP is_pseudohaploidSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP, SEXP by_locusSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -252,14 +252,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const NumericVector& >::type ploidy(ploidySEXP);
     Rcpp::traits::input_parameter< bool >::type is_pseudohaploid(is_pseudohaploidSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus(by_locusSEXP);
     rcpp_result_gen = Rcpp::wrap(gt_grouped_pi(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, block_size, by_locus));
     return rcpp_result_gen;
 END_RCPP
 }
 // gt_grouped_pi_classes_cpp
-NumericVector gt_grouped_pi_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, int ncores, int block_size, bool by_locus);
+NumericVector gt_grouped_pi_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, int ncores, double block_size, bool by_locus);
 RcppExport SEXP _tidypopgen_gt_grouped_pi_classes_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP, SEXP by_locusSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -272,7 +272,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type locusClass(locusClassSEXP);
     Rcpp::traits::input_parameter< const IntegerMatrix& >::type indivMode(indivModeSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus(by_locusSEXP);
     rcpp_result_gen = Rcpp::wrap(gt_grouped_pi_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, block_size, by_locus));
     return rcpp_result_gen;
@@ -312,7 +312,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // pca_project_cpp
-List pca_project_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const NumericVector& center, const NumericVector& scale, const NumericMatrix& V, const IntegerVector& lsq_pcs, int block_size, bool use_blas, int ncores);
+List pca_project_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const NumericVector& center, const NumericVector& scale, const NumericMatrix& V, const IntegerVector& lsq_pcs, double block_size, bool use_blas, int ncores);
 RcppExport SEXP _tidypopgen_pca_project_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP centerSEXP, SEXP scaleSEXP, SEXP VSEXP, SEXP lsq_pcsSEXP, SEXP block_sizeSEXP, SEXP use_blasSEXP, SEXP ncoresSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -324,7 +324,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const NumericVector& >::type scale(scaleSEXP);
     Rcpp::traits::input_parameter< const NumericMatrix& >::type V(VSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type lsq_pcs(lsq_pcsSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< bool >::type use_blas(use_blasSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     rcpp_result_gen = Rcpp::wrap(pca_project_cpp(BM, rowInd, colInd, center, scale, V, lsq_pcs, block_size, use_blas, ncores));
@@ -371,7 +371,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // gt_grouped_hwe
-NumericVector gt_grouped_hwe(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, size_t ngroups, uint32_t midp, int ncores, int block_size, bool by_locus);
+NumericVector gt_grouped_hwe(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, uint32_t midp, int ncores, double block_size, bool by_locus);
 RcppExport SEXP _tidypopgen_gt_grouped_hwe(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP midpSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP, SEXP by_locusSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -380,17 +380,17 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type groupIds(groupIdsSEXP);
-    Rcpp::traits::input_parameter< size_t >::type ngroups(ngroupsSEXP);
+    Rcpp::traits::input_parameter< int >::type ngroups(ngroupsSEXP);
     Rcpp::traits::input_parameter< uint32_t >::type midp(midpSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus(by_locusSEXP);
     rcpp_result_gen = Rcpp::wrap(gt_grouped_hwe(BM, rowInd, colInd, groupIds, ngroups, midp, ncores, block_size, by_locus));
     return rcpp_result_gen;
 END_RCPP
 }
 // gt_grouped_hwe_classes_cpp
-NumericVector gt_grouped_hwe_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, size_t ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, uint32_t midp, int ncores, int block_size, bool by_locus);
+NumericVector gt_grouped_hwe_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, uint32_t midp, int ncores, double block_size, bool by_locus);
 RcppExport SEXP _tidypopgen_gt_grouped_hwe_classes_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP midpSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP, SEXP by_locusSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -399,12 +399,12 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type groupIds(groupIdsSEXP);
-    Rcpp::traits::input_parameter< size_t >::type ngroups(ngroupsSEXP);
+    Rcpp::traits::input_parameter< int >::type ngroups(ngroupsSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type locusClass(locusClassSEXP);
     Rcpp::traits::input_parameter< const IntegerMatrix& >::type indivMode(indivModeSEXP);
     Rcpp::traits::input_parameter< uint32_t >::type midp(midpSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus(by_locusSEXP);
     rcpp_result_gen = Rcpp::wrap(gt_grouped_hwe_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, midp, ncores, block_size, by_locus));
     return rcpp_result_gen;
@@ -586,7 +586,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // loci_qc_cpp
-List loci_qc_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool hwe, uint32_t midp, int ncores, int block_size);
+List loci_qc_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool hwe, uint32_t midp, int ncores, double block_size);
 RcppExport SEXP _tidypopgen_loci_qc_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP hweSEXP, SEXP midpSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -600,13 +600,13 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type hwe(hweSEXP);
     Rcpp::traits::input_parameter< uint32_t >::type midp(midpSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     rcpp_result_gen = Rcpp::wrap(loci_qc_cpp(BM, rowInd, colInd, groupIds, ngroups, ploidy, hwe, midp, ncores, block_size));
     return rcpp_result_gen;
 END_RCPP
 }
 // loci_qc_classes_cpp
-List loci_qc_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, bool hwe, uint32_t midp, int ncores, int block_size);
+List loci_qc_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, bool hwe, uint32_t midp, int ncores, double block_size);
 RcppExport SEXP _tidypopgen_loci_qc_classes_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP hweSEXP, SEXP midpSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -621,7 +621,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type hwe(hweSEXP);
     Rcpp::traits::input_parameter< uint32_t >::type midp(midpSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     rcpp_result_gen = Rcpp::wrap(loci_qc_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, hwe, midp, ncores, block_size));
     return rcpp_result_gen;
 END_RCPP
@@ -729,7 +729,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // pairwise_pop_fst_cpp
-List pairwise_pop_fst_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, size_t ngroups, const NumericVector& ploidy, const IntegerMatrix& pairwise_combn, std::string method, bool by_locus, bool return_num_dem, int block_size, int ncores);
+List pairwise_pop_fst_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, const IntegerMatrix& pairwise_combn, std::string method, bool by_locus, bool return_num_dem, double block_size, int ncores);
 RcppExport SEXP _tidypopgen_pairwise_pop_fst_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP pairwise_combnSEXP, SEXP methodSEXP, SEXP by_locusSEXP, SEXP return_num_demSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -738,20 +738,20 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type groupIds(groupIdsSEXP);
-    Rcpp::traits::input_parameter< size_t >::type ngroups(ngroupsSEXP);
+    Rcpp::traits::input_parameter< int >::type ngroups(ngroupsSEXP);
     Rcpp::traits::input_parameter< const NumericVector& >::type ploidy(ploidySEXP);
     Rcpp::traits::input_parameter< const IntegerMatrix& >::type pairwise_combn(pairwise_combnSEXP);
     Rcpp::traits::input_parameter< std::string >::type method(methodSEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus(by_locusSEXP);
     Rcpp::traits::input_parameter< bool >::type return_num_dem(return_num_demSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     rcpp_result_gen = Rcpp::wrap(pairwise_pop_fst_cpp(BM, rowInd, colInd, groupIds, ngroups, ploidy, pairwise_combn, method, by_locus, return_num_dem, block_size, ncores));
     return rcpp_result_gen;
 END_RCPP
 }
 // windows_pairwise_pop_fst_cpp
-List windows_pairwise_pop_fst_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, size_t ngroups, const NumericVector& ploidy, const IntegerMatrix& pairwise_combn, std::string method, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, bool both_valid, int block_size, int ncores);
+List windows_pairwise_pop_fst_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, const IntegerMatrix& pairwise_combn, std::string method, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, bool both_valid, double block_size, int ncores);
 RcppExport SEXP _tidypopgen_windows_pairwise_pop_fst_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP pairwise_combnSEXP, SEXP methodSEXP, SEXP locus_firstSEXP, SEXP locus_lastSEXP, SEXP n_windowsSEXP, SEXP both_validSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -760,7 +760,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type groupIds(groupIdsSEXP);
-    Rcpp::traits::input_parameter< size_t >::type ngroups(ngroupsSEXP);
+    Rcpp::traits::input_parameter< int >::type ngroups(ngroupsSEXP);
     Rcpp::traits::input_parameter< const NumericVector& >::type ploidy(ploidySEXP);
     Rcpp::traits::input_parameter< const IntegerMatrix& >::type pairwise_combn(pairwise_combnSEXP);
     Rcpp::traits::input_parameter< std::string >::type method(methodSEXP);
@@ -768,14 +768,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type locus_last(locus_lastSEXP);
     Rcpp::traits::input_parameter< int >::type n_windows(n_windowsSEXP);
     Rcpp::traits::input_parameter< bool >::type both_valid(both_validSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     rcpp_result_gen = Rcpp::wrap(windows_pairwise_pop_fst_cpp(BM, rowInd, colInd, groupIds, ngroups, ploidy, pairwise_combn, method, locus_first, locus_last, n_windows, both_valid, block_size, ncores));
     return rcpp_result_gen;
 END_RCPP
 }
 // pairwise_pop_fst_hudson_classes_cpp
-List pairwise_pop_fst_hudson_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, size_t ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, const IntegerMatrix& pairwise_combn, bool by_locus, bool return_num_dem, int block_size, int ncores);
+List pairwise_pop_fst_hudson_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, const IntegerMatrix& pairwise_combn, bool by_locus, bool return_num_dem, double block_size, int ncores);
 RcppExport SEXP _tidypopgen_pairwise_pop_fst_hudson_classes_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP pairwise_combnSEXP, SEXP by_locusSEXP, SEXP return_num_demSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -784,20 +784,20 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type groupIds(groupIdsSEXP);
-    Rcpp::traits::input_parameter< size_t >::type ngroups(ngroupsSEXP);
+    Rcpp::traits::input_parameter< int >::type ngroups(ngroupsSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type locusClass(locusClassSEXP);
     Rcpp::traits::input_parameter< const IntegerMatrix& >::type indivMode(indivModeSEXP);
     Rcpp::traits::input_parameter< const IntegerMatrix& >::type pairwise_combn(pairwise_combnSEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus(by_locusSEXP);
     Rcpp::traits::input_parameter< bool >::type return_num_dem(return_num_demSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     rcpp_result_gen = Rcpp::wrap(pairwise_pop_fst_hudson_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, by_locus, return_num_dem, block_size, ncores));
     return rcpp_result_gen;
 END_RCPP
 }
 // windows_pairwise_pop_fst_hudson_classes_cpp
-List windows_pairwise_pop_fst_hudson_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, size_t ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, const IntegerMatrix& pairwise_combn, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, bool both_valid, int block_size, int ncores);
+List windows_pairwise_pop_fst_hudson_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, const IntegerMatrix& pairwise_combn, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, bool both_valid, double block_size, int ncores);
 RcppExport SEXP _tidypopgen_windows_pairwise_pop_fst_hudson_classes_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP pairwise_combnSEXP, SEXP locus_firstSEXP, SEXP locus_lastSEXP, SEXP n_windowsSEXP, SEXP both_validSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -806,7 +806,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type groupIds(groupIdsSEXP);
-    Rcpp::traits::input_parameter< size_t >::type ngroups(ngroupsSEXP);
+    Rcpp::traits::input_parameter< int >::type ngroups(ngroupsSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type locusClass(locusClassSEXP);
     Rcpp::traits::input_parameter< const IntegerMatrix& >::type indivMode(indivModeSEXP);
     Rcpp::traits::input_parameter< const IntegerMatrix& >::type pairwise_combn(pairwise_combnSEXP);
@@ -814,7 +814,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type locus_last(locus_lastSEXP);
     Rcpp::traits::input_parameter< int >::type n_windows(n_windowsSEXP);
     Rcpp::traits::input_parameter< bool >::type both_valid(both_validSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     rcpp_result_gen = Rcpp::wrap(windows_pairwise_pop_fst_hudson_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, locus_first, locus_last, n_windows, both_valid, block_size, ncores));
     return rcpp_result_gen;
@@ -941,7 +941,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // pop_stats_dip_pseudo_cpp
-List pop_stats_dip_pseudo_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, size_t ngroups, const NumericVector& ploidy, bool by_locus_ho, bool by_locus_hs, bool by_locus_fis, bool by_locus_global, int block_size, int ncores, bool include_global, bool global_as_df, bool compute_means, int stat_mode);
+List pop_stats_dip_pseudo_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool by_locus_ho, bool by_locus_hs, bool by_locus_fis, bool by_locus_global, double block_size, int ncores, bool include_global, bool global_as_df, bool compute_means, int stat_mode);
 RcppExport SEXP _tidypopgen_pop_stats_dip_pseudo_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP by_locus_hoSEXP, SEXP by_locus_hsSEXP, SEXP by_locus_fisSEXP, SEXP by_locus_globalSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP, SEXP include_globalSEXP, SEXP global_as_dfSEXP, SEXP compute_meansSEXP, SEXP stat_modeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -950,13 +950,13 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type groupIds(groupIdsSEXP);
-    Rcpp::traits::input_parameter< size_t >::type ngroups(ngroupsSEXP);
+    Rcpp::traits::input_parameter< int >::type ngroups(ngroupsSEXP);
     Rcpp::traits::input_parameter< const NumericVector& >::type ploidy(ploidySEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus_ho(by_locus_hoSEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus_hs(by_locus_hsSEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus_fis(by_locus_fisSEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus_global(by_locus_globalSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     Rcpp::traits::input_parameter< bool >::type include_global(include_globalSEXP);
     Rcpp::traits::input_parameter< bool >::type global_as_df(global_as_dfSEXP);
@@ -1007,7 +1007,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // roh_sliding_cpp
-List roh_sliding_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& chrom, SEXP position, int window_size, int max_het_window, int max_miss_window, double threshold, double max_gap, double min_snp, double min_bases, double max_bases_per_snp, double max_het, bool old_lengths, int ncores, int block_size);
+List roh_sliding_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& chrom, SEXP position, int window_size, int max_het_window, int max_miss_window, double threshold, double max_gap, double min_snp, double min_bases, double max_bases_per_snp, double max_het, bool old_lengths, int ncores, double block_size);
 RcppExport SEXP _tidypopgen_roh_sliding_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP chromSEXP, SEXP positionSEXP, SEXP window_sizeSEXP, SEXP max_het_windowSEXP, SEXP max_miss_windowSEXP, SEXP thresholdSEXP, SEXP max_gapSEXP, SEXP min_snpSEXP, SEXP min_basesSEXP, SEXP max_bases_per_snpSEXP, SEXP max_hetSEXP, SEXP old_lengthsSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -1028,13 +1028,13 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type max_het(max_hetSEXP);
     Rcpp::traits::input_parameter< bool >::type old_lengths(old_lengthsSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     rcpp_result_gen = Rcpp::wrap(roh_sliding_cpp(BM, rowInd, colInd, chrom, position, window_size, max_het_window, max_miss_window, threshold, max_gap, min_snp, min_bases, max_bases_per_snp, max_het, old_lengths, ncores, block_size));
     return rcpp_result_gen;
 END_RCPP
 }
 // sfs_config_counts_cpp
-List sfs_config_counts_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool is_pseudohaploid, const List& spectra, const IntegerVector& min_n, const IntegerVector& polarise, const IntegerVector& block_ids, int n_blocks, int ncores, int block_size);
+List sfs_config_counts_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool is_pseudohaploid, const List& spectra, const IntegerVector& min_n, const IntegerVector& polarise, const IntegerVector& block_ids, int n_blocks, int ncores, double block_size);
 RcppExport SEXP _tidypopgen_sfs_config_counts_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP is_pseudohaploidSEXP, SEXP spectraSEXP, SEXP min_nSEXP, SEXP polariseSEXP, SEXP block_idsSEXP, SEXP n_blocksSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -1052,13 +1052,13 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type block_ids(block_idsSEXP);
     Rcpp::traits::input_parameter< int >::type n_blocks(n_blocksSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     rcpp_result_gen = Rcpp::wrap(sfs_config_counts_cpp(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, spectra, min_n, polarise, block_ids, n_blocks, ncores, block_size));
     return rcpp_result_gen;
 END_RCPP
 }
 // sfs_config_counts_classes_cpp
-List sfs_config_counts_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, const IntegerVector& max_n_group, const List& spectra, const IntegerVector& min_n, const IntegerVector& polarise, const IntegerVector& block_ids, int n_blocks, int ncores, int block_size);
+List sfs_config_counts_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, const IntegerVector& max_n_group, const List& spectra, const IntegerVector& min_n, const IntegerVector& polarise, const IntegerVector& block_ids, int n_blocks, int ncores, double block_size);
 RcppExport SEXP _tidypopgen_sfs_config_counts_classes_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP max_n_groupSEXP, SEXP spectraSEXP, SEXP min_nSEXP, SEXP polariseSEXP, SEXP block_idsSEXP, SEXP n_blocksSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -1077,7 +1077,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type block_ids(block_idsSEXP);
     Rcpp::traits::input_parameter< int >::type n_blocks(n_blocksSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     rcpp_result_gen = Rcpp::wrap(sfs_config_counts_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, max_n_group, spectra, min_n, polarise, block_ids, n_blocks, ncores, block_size));
     return rcpp_result_gen;
 END_RCPP
@@ -1350,7 +1350,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // tajimas_d_window_sums_cpp
-List tajimas_d_window_sums_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool is_pseudohaploid, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, int ncores, int block_size);
+List tajimas_d_window_sums_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool is_pseudohaploid, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, int ncores, double block_size);
 RcppExport SEXP _tidypopgen_tajimas_d_window_sums_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP is_pseudohaploidSEXP, SEXP locus_firstSEXP, SEXP locus_lastSEXP, SEXP n_windowsSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -1366,13 +1366,13 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type locus_last(locus_lastSEXP);
     Rcpp::traits::input_parameter< int >::type n_windows(n_windowsSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     rcpp_result_gen = Rcpp::wrap(tajimas_d_window_sums_cpp(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, locus_first, locus_last, n_windows, ncores, block_size));
     return rcpp_result_gen;
 END_RCPP
 }
 // tajimas_d_window_sums_classes_cpp
-List tajimas_d_window_sums_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, int ncores, int block_size);
+List tajimas_d_window_sums_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, int ncores, double block_size);
 RcppExport SEXP _tidypopgen_tajimas_d_window_sums_classes_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP locus_firstSEXP, SEXP locus_lastSEXP, SEXP n_windowsSEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -1388,7 +1388,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type locus_last(locus_lastSEXP);
     Rcpp::traits::input_parameter< int >::type n_windows(n_windowsSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     rcpp_result_gen = Rcpp::wrap(tajimas_d_window_sums_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, locus_first, locus_last, n_windows, ncores, block_size));
     return rcpp_result_gen;
 END_RCPP

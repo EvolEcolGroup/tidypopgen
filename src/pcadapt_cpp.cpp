@@ -128,8 +128,8 @@ static int pcadapt_locus(const unsigned char* p_col, const std::size_t* rows,
                          const double* Ur, std::size_t KP, std::size_t K,
                          const double* utot, const double* uutot,
                          double max_missing, int* nz, double* xval, int* ms,
-                         double* xy, double* um, double* uum, double* t_out,
-                         std::size_t m, double na) {
+                         int* obs, double* xy, double* um, double* uum,
+                         double* t_out, std::size_t m, double na) {
   // 1. list the individuals with a genotype other than 0 (with their
   // genotype) and those with a missing genotype, and count the packed fields
   // of the lookup table (sum(x), sum(x^2) and the missing genotypes), in runs
@@ -183,20 +183,38 @@ static int pcadapt_locus(const unsigned char* p_col, const std::size_t* rows,
   }
 
   // 4. sum(x y) over the genotypes other than 0, and sum(y) and sum(y^2)
-  // over the missing genotypes, in chunks of at most 8 components
+  // over either the missing genotypes (subtracted from totals) or, when more
+  // than half the individuals are missing, directly over the observed
+  // genotypes (avoiding catastrophic cancellation in uutot - uum and doing
+  // fewer additions), in chunks of at most 8 components
+  const bool use_obs = (n_ms > n / 2);
+  const int* u_idx = ms;
+  std::size_t n_u = n_ms;
+  if (use_obs) {
+    std::size_t n_obs = 0, m_pos = 0;
+    for (std::size_t i = 0; i < n; i++) {
+      if (m_pos < n_ms && static_cast<std::size_t>(ms[m_pos]) == i) {
+        m_pos++;
+      } else {
+        obs[n_obs++] = static_cast<int>(i);
+      }
+    }
+    u_idx = obs;
+    n_u = n_obs;
+  }
   for (std::size_t k0 = 0; k0 < KP; k0 += 8) {
     switch (std::min<std::size_t>(8, KP - k0)) {
     case 2:
-      pcadapt_chunk<2>(nz, xval, n_nz, ms, n_ms, Ur, KP, k0, xy, um, uum);
+      pcadapt_chunk<2>(nz, xval, n_nz, u_idx, n_u, Ur, KP, k0, xy, um, uum);
       break;
     case 4:
-      pcadapt_chunk<4>(nz, xval, n_nz, ms, n_ms, Ur, KP, k0, xy, um, uum);
+      pcadapt_chunk<4>(nz, xval, n_nz, u_idx, n_u, Ur, KP, k0, xy, um, uum);
       break;
     case 6:
-      pcadapt_chunk<6>(nz, xval, n_nz, ms, n_ms, Ur, KP, k0, xy, um, uum);
+      pcadapt_chunk<6>(nz, xval, n_nz, u_idx, n_u, Ur, KP, k0, xy, um, uum);
       break;
     default:
-      pcadapt_chunk<8>(nz, xval, n_nz, ms, n_ms, Ur, KP, k0, xy, um, uum);
+      pcadapt_chunk<8>(nz, xval, n_nz, u_idx, n_u, Ur, KP, k0, xy, um, uum);
       break;
     }
   }
@@ -205,12 +223,12 @@ static int pcadapt_locus(const unsigned char* p_col, const std::size_t* rows,
   const int nona = static_cast<int>(n - n_ms);
   double deno_x = xxSum - xSum * xSum / nona;
   for (std::size_t k = 0; k < K; k++) {
-    const double ySum = utot[k] - um[k];
-    const double yySum = uutot[k] - uum[k];
+    const double ySum = use_obs ? um[k] : (utot[k] - um[k]);
+    const double yySum = use_obs ? uum[k] : (uutot[k] - uum[k]);
     double num = xy[k] - xSum * ySum / nona;
     double deno_y = yySum - ySum * ySum / nona;
     double deno = deno_x * deno_y - num * num;
-    t_out[k * m] = (deno == 0 || nona < 2) ? na :
+    t_out[k * m] = (deno <= 0 || nona < 3) ? na :
       num * ::sqrt((nona - 2) / deno);
   }
   return static_cast<int>(n_na);
@@ -319,18 +337,31 @@ NumericMatrix pcadapt_tscores_cpp(Environment BM,
   const double* p_Ur = Ur.data();
   const double* p_utot = utot.data();
   const double* p_uutot = uutot.data();
-#ifdef _OPENMP
-  const int n_threads = std::max(ncores, 1);
-#endif
+  const int n_threads = omp_n_threads(ncores);
+  const std::size_t n_int_stride = pad_cache_line<int>(n);
+  const std::size_t n_dbl_stride = pad_cache_line<double>(n);
+  const std::size_t kp_stride = pad_cache_line<double>(KP);
+  std::vector<int> nz_buf(static_cast<std::size_t>(n_threads) * n_int_stride);
+  std::vector<int> ms_buf(static_cast<std::size_t>(n_threads) * n_int_stride);
+  std::vector<int> obs_buf(static_cast<std::size_t>(n_threads) * n_int_stride);
+  std::vector<double> xval_buf(static_cast<std::size_t>(n_threads) * n_dbl_stride);
+  std::vector<double> xy_buf(static_cast<std::size_t>(n_threads) * kp_stride);
+  std::vector<double> um_buf(static_cast<std::size_t>(n_threads) * kp_stride);
+  std::vector<double> uum_buf(static_cast<std::size_t>(n_threads) * kp_stride);
   // the loci are processed in chunks, to check for user interrupts
   const std::size_t chunk = 65536;
   for (std::size_t l0 = 0; l0 < m; l0 += chunk) {
     const std::size_t l1 = std::min(m, l0 + chunk);
     #pragma omp parallel num_threads(n_threads)
     {
-      // the lists of individuals and the sums of this thread
-      std::vector<int> nz(n), ms(n);
-      std::vector<double> xval(n), xy(KP), um(KP), uum(KP);
+      const std::size_t tid = omp_thread_id();
+      int* nz = nz_buf.data() + tid * n_int_stride;
+      int* ms = ms_buf.data() + tid * n_int_stride;
+      int* obs = obs_buf.data() + tid * n_int_stride;
+      double* xval = xval_buf.data() + tid * n_dbl_stride;
+      double* xy = xy_buf.data() + tid * kp_stride;
+      double* um = um_buf.data() + tid * kp_stride;
+      double* uum = uum_buf.data() + tid * kp_stride;
       #pragma omp for schedule(dynamic, 256)
       for (std::size_t l = l0; l < l1; l++) {
         const unsigned char* p_col = acc.col(l);
@@ -339,26 +370,22 @@ NumericMatrix pcadapt_tscores_cpp(Environment BM,
           n_na = int_codes ?
             pcadapt_locus<true, true>(p_col, p_rows, n, p_lut, code_x, run,
                                       p_Ur, KP, K, p_utot, p_uutot,
-                                      max_missing, nz.data(), xval.data(),
-                                      ms.data(), xy.data(), um.data(),
-                                      uum.data(), p_t + l, m, na) :
+                                      max_missing, nz, xval, ms, obs,
+                                      xy, um, uum, p_t + l, m, na) :
             pcadapt_locus<true, false>(p_col, p_rows, n, p_lut, code_x, run,
                                        p_Ur, KP, K, p_utot, p_uutot,
-                                       max_missing, nz.data(), xval.data(),
-                                       ms.data(), xy.data(), um.data(),
-                                       uum.data(), p_t + l, m, na);
+                                       max_missing, nz, xval, ms, obs,
+                                       xy, um, uum, p_t + l, m, na);
         } else {
           n_na = int_codes ?
             pcadapt_locus<false, true>(p_col, p_rows, n, p_lut, code_x, run,
                                        p_Ur, KP, K, p_utot, p_uutot,
-                                       max_missing, nz.data(), xval.data(),
-                                       ms.data(), xy.data(), um.data(),
-                                       uum.data(), p_t + l, m, na) :
+                                       max_missing, nz, xval, ms, obs,
+                                       xy, um, uum, p_t + l, m, na) :
             pcadapt_locus<false, false>(p_col, p_rows, n, p_lut, code_x, run,
                                         p_Ur, KP, K, p_utot, p_uutot,
-                                        max_missing, nz.data(), xval.data(),
-                                        ms.data(), xy.data(), um.data(),
-                                        uum.data(), p_t + l, m, na);
+                                        max_missing, nz, xval, ms, obs,
+                                        xy, um, uum, p_t + l, m, na);
         }
         p_na[l] = n_na;
       }
@@ -748,6 +775,7 @@ static void order_stats_pair(const double* col_j, const double* col_k,
 template <class X>
 static double ogk_median(const X& x, std::size_t n, double* buf,
                          std::size_t cap, double* full) {
+  if (n == 0) return NA_REAL;
   const bool is_even = (n % 2) == 0;
   const std::size_t ind_mid = n / 2 - is_even;
   double v1, v2 = 0;
@@ -809,6 +837,11 @@ static void scale_tau2(const X& x, std::size_t n, double* buf,
 static void ogk_column_scales(const double* p_X, std::size_t m, std::size_t p,
                               int n_threads, std::vector<double>& mu,
                               std::vector<double>& sigma) {
+  if (m == 0 || p == 0) {
+    std::fill(mu.begin(), mu.end(), NA_REAL);
+    std::fill(sigma.begin(), sigma.end(), NA_REAL);
+    return;
+  }
   OgkWork work(m, n_threads, p);
   double* full = work.full.data();
   #pragma omp parallel num_threads(work.n_workers)
@@ -849,6 +882,13 @@ List ogk_step_cpp(const NumericMatrix& X, int ncores) {
   NumericMatrix S(p, p);
   std::fill(S.begin(), S.end(), 1.0);
   double* p_S = S.begin();
+  if (m == 0 || p == 0) {
+    if (p > 1) {
+      std::fill(S.begin(), S.end(), NA_REAL);
+      for (std::size_t j = 0; j < p; j++) p_S[j + j * p] = 1.0;
+    }
+    return List::create(_["scaled"] = scaled, _["S"] = S);
+  }
   const int n_threads = std::max(ncores, 1);
   // 1. the scale of each column, and the scaled columns (contiguous by column)
   std::vector<double> mu(p), sigma(p);
@@ -1040,6 +1080,9 @@ List ogk_step_cpp(const NumericMatrix& X, int ncores) {
 NumericVector ogk_dist_cpp(const NumericMatrix& Z, int ncores) {
   const std::size_t m = Z.nrow();
   const std::size_t p = Z.ncol();
+  if (m == 0 || p == 0) {
+    return NumericVector(m, 0.0);
+  }
   const double* p_Z = Z.begin();
   const int n_threads = std::max(ncores, 1);
   std::vector<double> mu(p), sigma(p);

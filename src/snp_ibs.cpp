@@ -150,8 +150,12 @@ NumericMatrix ibs_dist_weighted_cpp(Environment BM,
   std::vector<uint32_t> locus_wts(wts.size());
   double wts_sum = 0;
   for (R_xlen_t l = 0; l < wts.size(); l++) {
-    if (!(wts[l] >= 0) || wts[l] != std::floor(wts[l])) {
+    if (!std::isfinite(wts[l]) || !(wts[l] >= 0) ||
+        wts[l] != std::floor(wts[l])) {
       Rcpp::stop("wts should be non-negative integers.");
+    }
+    if (wts[l] >= 4294967296.0) {
+      Rcpp::stop("The sum of wts should be less than 2^32.");
     }
     wts_sum += wts[l];
     locus_wts[l] = static_cast<uint32_t>(wts[l]);
@@ -261,7 +265,8 @@ NumericVector alt_freq_cpp(Environment BM,
 
   NumericVector freq(m);
   double* p_freq = freq.begin();
-  #pragma omp parallel for num_threads(ncores) schedule(static)
+  const int n_threads = std::max(ncores, 1);
+  #pragma omp parallel for num_threads(n_threads) schedule(static)
   for (std::size_t j = 0; j < m; j++) {
     const unsigned char* col = p_mat +
       static_cast<std::size_t>(p_col[j] - 1) * nrow_fbm;

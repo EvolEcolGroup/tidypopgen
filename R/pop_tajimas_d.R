@@ -129,25 +129,20 @@ pop_tajimas_d.vctrs_bigSNP <- function(
 }
 
 .pop_tajimas_d_single <- function(.x, plan, n_cores, block_size) {
-  # as long as we have more than one individual
-  if (length(.x) > 1) {
-    # sum the quantities needed for tajimas d across all loci (this deals
-    # with polyploids, pseudohaploids and sex chromosomes), treating all
-    # individuals as a single group
-    term_sums <- .tajimas_d_sums(.x,
-      group_ids = rep(0L, length(.x)),
-      n_groups = 1L,
-      n_cores = n_cores,
-      block_size = block_size,
-      plan = plan
-    )
-    tajimas_d <- tajimas_d_from_term_sums(.tajimas_d_group_sums(term_sums, 1))
-  } else {
-    # if we have a single individual
-    # tajimas_d does not really make sense for a single individual
-    tajimas_d <- NA
+  if (length(.x) == 0L) {
+    return(NA_real_)
   }
-  tajimas_d
+  # sum the quantities needed for tajimas d across all loci (this deals
+  # with polyploids, pseudohaploids and sex chromosomes), treating all
+  # individuals as a single group
+  term_sums <- .tajimas_d_sums(.x,
+    group_ids = rep(0L, length(.x)),
+    n_groups = 1L,
+    n_cores = n_cores,
+    block_size = block_size,
+    plan = plan
+  )
+  tajimas_d_from_term_sums(.tajimas_d_group_sums(term_sums, 1))
 }
 
 #' @export
@@ -273,8 +268,8 @@ tajimas_d_from_sums <- function(k_hat, seg, theta_w, n_sum, n_loci,
   } else {
     n <- n_var
   }
-  # the formula is not defined for fewer than 2 allele copies
-  n[n < 2] <- NA
+  # Tajima (1989) variance is identically 0 for fewer than 4 allele copies
+  n[n < 4] <- NA
   a1 <- harmonic_sum(n, power = 1)
   a2 <- harmonic_sum(n, power = 2)
   e1 <- ((n + 1) / (3 * (n - 1)) - 1 / a1) / a1
@@ -283,8 +278,8 @@ tajimas_d_from_sums <- function(k_hat, seg, theta_w, n_sum, n_loci,
   e2_den <- a1^2 + a2
   vd <- e1 * seg + e2_num / e2_den * seg * (seg - 1)
   tajimas_d <- (k_hat - theta_w) / sqrt(vd)
-  # tajimas d is not defined without segregating sites
-  tajimas_d[seg == 0] <- NA
+  # tajimas d is not defined without segregating sites or positive variance
+  tajimas_d[seg == 0 | is.na(vd) | vd <= 0] <- NA_real_
   return(tajimas_d)
 }
 

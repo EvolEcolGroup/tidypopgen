@@ -274,10 +274,10 @@ NumericVector gt_grouped_hwe(Environment BM,
                                      const IntegerVector& rowInd,
                                      const IntegerVector& colInd,
                                      const IntegerVector& groupIds,
-                                     size_t ngroups,
+                                     int ngroups,
                                      uint32_t midp,
                                      int ncores = 1,
-                                     int block_size = 100000,
+                                     double block_size = 100000,
                                      bool by_locus = false) {
   // midp: if true, use mid-p method
 
@@ -285,8 +285,10 @@ NumericVector gt_grouped_hwe(Environment BM,
 
   size_t n = acc.nrow(); // number of individuals
   size_t m = acc.ncol(); // number of loci
+  size_t n_grp = check_ngroups(ngroups);
+  size_t bs = sanitize_block_size(block_size, m);
 
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
   // count the genotypes of each class in each group, using the same lookup
   // table for all individuals
   std::vector<uint64_t> lut = genotype_count_lut(acc);
@@ -295,17 +297,17 @@ NumericVector gt_grouped_hwe(Environment BM,
 
   // a loci x groups matrix or, with by_locus, a plain vector (in the order
   // of the tidy output: the groups of each locus next to each other)
-  NumericVector hwe_p = by_locus ? NumericVector(m * ngroups) :
-    NumericVector(NumericMatrix(m, ngroups));
+  NumericVector hwe_p = by_locus ? NumericVector(m * n_grp) :
+    NumericVector(NumericMatrix(m, n_grp));
   double* out = hwe_p.begin();
   // the positions of locus j and group g in the output
-  size_t step_locus = by_locus ? ngroups : 1;
+  size_t step_locus = by_locus ? n_grp : 1;
   size_t step_group = by_locus ? 1 : m;
 
   // the HWE test (pure C++) is run within the parallel loop
-  lut_sums<4>(acc, grouped, lut, ngroups, ncores, block_size,
+  lut_sums<4>(acc, grouped, lut, n_grp, ncores, bs,
               [&](size_t j, const uint64_t* tot) {
-                for (size_t group_i = 0; group_i < ngroups; group_i++) {
+                for (size_t group_i = 0; group_i < n_grp; group_i++) {
                   const uint64_t* genotypes = tot + 4 * group_i;
                   out[j * step_locus + group_i * step_group] =
                     SNPHWE2(genotypes[1], genotypes[0], genotypes[2], midp);
@@ -608,32 +610,34 @@ NumericVector gt_grouped_hwe_classes_cpp(Environment BM,
                                          const IntegerVector& rowInd,
                                          const IntegerVector& colInd,
                                          const IntegerVector& groupIds,
-                                         size_t ngroups,
+                                         int ngroups,
                                          const IntegerVector& locusClass,
                                          const IntegerMatrix& indivMode,
                                          uint32_t midp,
                                          int ncores = 1,
-                                         int block_size = 100000,
+                                         double block_size = 100000,
                                          bool by_locus = false) {
   FBMByteAcc acc(BM, rowInd, colInd);
 
   size_t n = acc.nrow();
   size_t m = acc.ncol();
+  size_t n_grp = check_ngroups(ngroups);
+  size_t bs = sanitize_block_size(block_size, m);
   if (static_cast<size_t>(indivMode.nrow()) != n || indivMode.ncol() < 4) {
     stop("indivMode must have nrow == length(rowInd) and 4 columns");
   }
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
 
   std::vector<std::vector<size_t>> class_loci =
     partition_loci_by_class(locusClass, m, 4);
 
-  NumericVector hwe_p = by_locus ? NumericVector(m * ngroups, NA_REAL) :
-    NumericVector(NumericMatrix(m, ngroups));
+  NumericVector hwe_p = by_locus ? NumericVector(m * n_grp, NA_REAL) :
+    NumericVector(NumericMatrix(m, n_grp));
   if (!by_locus) {
     std::fill(hwe_p.begin(), hwe_p.end(), NA_REAL);
   }
   double* out = hwe_p.begin();
-  size_t step_locus = by_locus ? ngroups : 1;
+  size_t step_locus = by_locus ? n_grp : 1;
   size_t step_group = by_locus ? 1 : m;
 
   std::vector<uint64_t> lut = genotype_count_lut(acc);
@@ -642,7 +646,7 @@ NumericVector gt_grouped_hwe_classes_cpp(Environment BM,
 
   // Class 0: autosomes and PAR (standard diploid SNPHWE2)
   if (!class_loci[0].empty()) {
-    std::vector<size_t> grp_elig(ngroups, 0);
+    std::vector<size_t> grp_elig(n_grp, 0);
     std::vector<size_t> active_rows, active_groups;
     active_rows.reserve(n);
     active_groups.reserve(n);
@@ -661,9 +665,9 @@ NumericVector gt_grouped_hwe_classes_cpp(Environment BM,
       GroupedRows grouped(active_rows, active_groups,
                           std::vector<size_t>(active_rows.size(), 0), run_cap);
       lut_sums_indexed<4>(
-        acc, class_loci[0], grouped, lut, ngroups, ncores, block_size,
+        acc, class_loci[0], grouped, lut, n_grp, ncores, bs,
         [&](size_t j, const uint64_t* tot) {
-          for (size_t g = 0; g < ngroups; g++) {
+          for (size_t g = 0; g < n_grp; g++) {
             if (grp_elig[g] == 0) continue;
             const uint64_t* cnt = tot + 4 * g;
             out[j * step_locus + g * step_group] =
@@ -678,7 +682,7 @@ NumericVector gt_grouped_hwe_classes_cpp(Environment BM,
   // Class 1: X/Z (Graffelman & Weir exact test: sub 0 = homogametic diploid,
   // sub 1 = heterogametic hemizygous)
   if (!class_loci[1].empty()) {
-    std::vector<size_t> grp_elig(ngroups, 0);
+    std::vector<size_t> grp_elig(n_grp, 0);
     std::vector<size_t> active_rows, active_counts;
     active_rows.reserve(n);
     active_counts.reserve(n);
@@ -697,9 +701,9 @@ NumericVector gt_grouped_hwe_classes_cpp(Environment BM,
       GroupedRows grouped(active_rows, active_counts,
                           std::vector<size_t>(active_rows.size(), 0), run_cap);
       lut_sums_indexed<4>(
-        acc, class_loci[1], grouped, lut, ngroups * 2, ncores, block_size,
+        acc, class_loci[1], grouped, lut, n_grp * 2, ncores, bs,
         [&](size_t j, const uint64_t* tot) {
-          for (size_t g = 0; g < ngroups; g++) {
+          for (size_t g = 0; g < n_grp; g++) {
             if (grp_elig[g] == 0) continue;
             const uint64_t* hom = tot + 4 * (g * 2);
             const uint64_t* hem = tot + 4 * (g * 2 + 1);

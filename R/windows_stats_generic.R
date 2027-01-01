@@ -150,7 +150,7 @@ windows_stats_generic <- function(.x, loci_table,
   .check_loci_table_units(loci_table, size_unit)
 
   # check that complete is a boolean
-  if (!is.logical(complete)) {
+  if (!is.logical(complete) || length(complete) != 1L || is.na(complete)) {
     stop("complete must be a boolean (logical).")
   }
 
@@ -159,16 +159,21 @@ windows_stats_generic <- function(.x, loci_table,
     stop("loci_table must have the same number of rows as x.")
   }
 
-  # check that window_size and step_size are positive
-  if (window_size <= 0) {
-    stop("window_size must be positive.")
+  # check that window_size and step_size are single finite positive integers
+  if (!is.numeric(window_size) || length(window_size) != 1L ||
+        !is.finite(window_size) || window_size <= 0 ||
+        window_size != floor(window_size)) {
+    stop("window_size must be positive (a single finite positive integer).")
   }
-  if (step_size <= 0) {
-    stop("step_size must be positive.")
+  if (!is.numeric(step_size) || length(step_size) != 1L ||
+        !is.finite(step_size) || step_size <= 0 ||
+        step_size != floor(step_size)) {
+    stop("step_size must be positive (a single finite positive integer).")
   }
-  # check that min_loci is positive
-  if (min_loci <= 0) {
-    stop("min_loci must be positive.")
+  # check that min_loci is a single finite positive number
+  if (!is.numeric(min_loci) || length(min_loci) != 1L ||
+        !is.finite(min_loci) || min_loci <= 0) {
+    stop("min_loci must be positive (a single finite positive number).")
   }
   # check that min_loci is less than window_size
   if (min_loci > window_size) {
@@ -359,6 +364,9 @@ windows_stats_generic <- function(.x, loci_table,
         "loci_table must contain columns 'chromosome' and 'position' ",
         "when size_unit is 'bp'."
       )
+    }
+    if (anyNA(loci_table$position)) {
+      stop("'position' can not contain NAs when size_unit is 'bp'.")
     }
   } else if (size_unit == "cM") {
     if (!all(c("chromosome", "genetic_dist") %in% colnames(loci_table))) {

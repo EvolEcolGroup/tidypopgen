@@ -118,7 +118,7 @@ List pca_project_cpp(Environment BM,
                      const NumericVector& scale,
                      const NumericMatrix& V,
                      const IntegerVector& lsq_pcs,
-                     int block_size,
+                     double block_size,
                      bool use_blas,
                      int ncores) {
   XPtr<FBM> xpBM = BM["address"];
@@ -138,7 +138,9 @@ List pca_project_cpp(Environment BM,
       static_cast<std::size_t>(scale.size()) != m) {
     Rcpp::stop("V, center and scale should have one row or value per locus.");
   }
-  if (block_size < 1) Rcpp::stop("block_size should be positive.");
+  if (ISNAN(block_size) || block_size < 1.0) {
+    Rcpp::stop("block_size should be positive.");
+  }
 #ifdef _OPENMP
   // (at least one thread, as in grm_loadings_cpp(); only for OpenMP)
   const int n_threads = std::max(ncores, 1);
@@ -158,15 +160,19 @@ List pca_project_cpp(Environment BM,
   fbm_geno_classes(BM, geno_of_byte);
 
   const double* p_V = V.begin();
-  const std::size_t bs =
-    std::min<std::size_t>(block_size, std::max<std::size_t>(m, 1));
-  std::vector<double> Z(n * bs), Vb(bs * K);
-  std::vector<double> Mi(K2 > 0 ? n * bs : 0), Wb(K2 > 0 ? bs * P : 0);
+  const std::size_t m_max = std::max<std::size_t>(m, 1);
+  const std::size_t bs = (block_size >= static_cast<double>(m_max))
+    ? m_max
+    : static_cast<std::size_t>(block_size);
   NumericMatrix XV(n, K);
   double* p_XV = XV.begin();
   std::vector<double> miss_u(n * P, 0.0);
   std::vector<double> row_sums_sq(n, 0.0);
   std::vector<double> n_missing(n, 0.0);
+
+  if (n > 0 && m > 0) {
+  std::vector<double> Z(n * bs), Vb(bs * K);
+  std::vector<double> Mi(K2 > 0 ? n * bs : 0), Wb(K2 > 0 ? bs * P : 0);
 
   for (std::size_t l0 = 0; l0 < m; l0 += bs) {
     const std::size_t nb = std::min(bs, m - l0);
@@ -205,8 +211,10 @@ List pca_project_cpp(Environment BM,
       int n_i = static_cast<int>(n), nb_i = static_cast<int>(nb);
       int K_i = static_cast<int>(K), P_i = static_cast<int>(P);
       double one = 1.0;
-      F77_CALL(dgemm)("N", "N", &n_i, &K_i, &nb_i, &one, Z.data(), &n_i,
-                      Vb.data(), &nb_i, &one, p_XV, &n_i FCONE FCONE);
+      if (K > 0) {
+        F77_CALL(dgemm)("N", "N", &n_i, &K_i, &nb_i, &one, Z.data(), &n_i,
+                        Vb.data(), &nb_i, &one, p_XV, &n_i FCONE FCONE);
+      }
       if (K2 > 0) {
         F77_CALL(dgemm)("N", "N", &n_i, &P_i, &nb_i, &one, Mi.data(), &n_i,
                         Wb.data(), &nb_i, &one, miss_u.data(), &n_i
@@ -233,13 +241,16 @@ List pca_project_cpp(Environment BM,
       for (Eigen::Index c = 0; c < n_chunks; c++) {
         Eigen::Index i0 = c * chunk;
         Eigen::Index ni = std::min(chunk, n_e - i0);
-        xv.middleRows(i0, ni).noalias() += z.middleRows(i0, ni) * vb;
+        if (K > 0) {
+          xv.middleRows(i0, ni).noalias() += z.middleRows(i0, ni) * vb;
+        }
         if (K2 > 0) {
           mu.middleRows(i0, ni).noalias() += mi.middleRows(i0, ni) * wb;
         }
       }
     }
     Rcpp::checkUserInterrupt();
+  }
   }
 
   // the missing crossproducts as full (vectorised) K2 x K2 matrices

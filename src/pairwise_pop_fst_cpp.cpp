@@ -357,20 +357,22 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
                          const std::vector<int>& pop1,
                          const std::vector<int>& pop2,
                          int method_id,
-                         int block_size,
+                         double block_size,
                          int ncores,
                          Consumer consume) {
-  if (block_size < 1) stop("block_size should be a positive integer");
   size_t m = summ.ncol(); // number of loci
   size_t ngroups = summ.ngroups();
   size_t n_combn = pop1.size();
+  const int n_threads = omp_n_threads(ncores);
 
   // per-group terms of the current block of loci (see fst_n_group_terms()):
   // the terms of each group are contiguous, and each term is stored for the
   // loci of the block (i.e. element [(g * n_terms + t) * ts + jj] is term t
   // of group g, locus jj of the block)
-  size_t bs = std::min((size_t) block_size, std::max(m, (size_t) 1));
   size_t n_terms = fst_n_group_terms(method_id);
+  size_t bs = sanitize_block_size(
+    block_size, m, false,
+    std::max<size_t>(1, 4000000 / std::max<size_t>(ngroups * n_terms, 1)));
   // the terms of a group are ts = bs + 8 doubles apart (one cache line more
   // than a block), so that they do not all map to the same cache sets
   size_t ts = bs + 8;
@@ -379,6 +381,9 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
   // block, and the loci where its sample size differs (see below)
   std::vector<double> ref_size(ngroups);
   std::vector<std::vector<size_t> > other_loci(ngroups);
+  const size_t pair_stride = pad_cache_line<double>(bs);
+  std::vector<double> num_buf(static_cast<size_t>(n_threads) * pair_stride);
+  std::vector<double> den_buf(static_cast<size_t>(n_threads) * pair_stride);
 
   for (size_t j0 = 0; j0 < m; j0 += bs) {
     // number of loci in this block
@@ -389,20 +394,19 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
     // instantiation per method, so that the callback stays small enough to
     // be inlined into the loop over loci)
     if (method_id == 0) {
-      fst_block_terms<0>(summ, j0, nb, ncores, ts, n_terms, b_terms.data());
+      fst_block_terms<0>(summ, j0, nb, n_threads, ts, n_terms, b_terms.data());
     } else if (method_id == 1) {
-      fst_block_terms<1>(summ, j0, nb, ncores, ts, n_terms, b_terms.data());
+      fst_block_terms<1>(summ, j0, nb, n_threads, ts, n_terms, b_terms.data());
     } else {
-      fst_block_terms<2>(summ, j0, nb, ncores, ts, n_terms, b_terms.data());
+      fst_block_terms<2>(summ, j0, nb, n_threads, ts, n_terms, b_terms.data());
     }
 
     // now compute fst for each pair of groups
-#pragma omp parallel num_threads(ncores)
+#pragma omp parallel num_threads(n_threads)
 {
-    // per-thread buffers for the numerators and denominators of the block
-    std::vector<double> num(bs), den(bs);
-    double* p_num = num.data();
-    double* p_den = den.data();
+    const size_t tid = omp_thread_id();
+    double* p_num = num_buf.data() + tid * pair_stride;
+    double* p_den = den_buf.data() + tid * pair_stride;
 
     if (method_id != 0) {
       // Nei87 and WC84: the terms of a pair that depend only on the sample
@@ -535,23 +539,24 @@ List pairwise_pop_fst_cpp(Environment BM,
                           const IntegerVector& rowInd,
                           const IntegerVector& colInd,
                           const IntegerVector& groupIds,
-                          size_t ngroups,
+                          int ngroups,
                           const NumericVector& ploidy,
                           const IntegerMatrix& pairwise_combn,
                           std::string method,
                           bool by_locus,
                           bool return_num_dem,
-                          int block_size,
+                          double block_size,
                           int ncores) {
+  const size_t ng = check_ngroups(ngroups);
 
   // lookup tables and per-individual constants
-  GroupedSummariesDipPseudo summ(BM, rowInd, colInd, groupIds, ngroups,
+  GroupedSummariesDipPseudo summ(BM, rowInd, colInd, groupIds, ng,
                                  ploidy);
   size_t m = summ.ncol(); // number of loci
   int method_id = fst_method_id(method);
   // pairs of groups (converted to 0-based indices)
   std::vector<int> pop1, pop2;
-  fst_pairs(pairwise_combn, ngroups, pop1, pop2);
+  fst_pairs(pairwise_combn, ng, pop1, pop2);
   size_t n_combn = pop1.size();
 
   // genome-wide sums of numerators and denominators for each pair
@@ -631,7 +636,7 @@ List windows_pairwise_pop_fst_cpp(Environment BM,
                                   const IntegerVector& rowInd,
                                   const IntegerVector& colInd,
                                   const IntegerVector& groupIds,
-                                  size_t ngroups,
+                                  int ngroups,
                                   const NumericVector& ploidy,
                                   const IntegerMatrix& pairwise_combn,
                                   std::string method,
@@ -639,16 +644,20 @@ List windows_pairwise_pop_fst_cpp(Environment BM,
                                   const IntegerVector& locus_last,
                                   int n_windows,
                                   bool both_valid,
-                                  int block_size,
+                                  double block_size,
                                   int ncores) {
+  const size_t ng = check_ngroups(ngroups);
+  if (n_windows < 0) {
+    stop("n_windows must be non-negative");
+  }
 
   // lookup tables and per-individual constants
-  GroupedSummariesDipPseudo summ(BM, rowInd, colInd, groupIds, ngroups,
+  GroupedSummariesDipPseudo summ(BM, rowInd, colInd, groupIds, ng,
                                  ploidy);
   size_t m = summ.ncol(); // number of loci
   int method_id = fst_method_id(method);
   std::vector<int> pop1, pop2;
-  fst_pairs(pairwise_combn, ngroups, pop1, pop2);
+  fst_pairs(pairwise_combn, ng, pop1, pop2);
   size_t n_combn = pop1.size();
   if ((size_t) locus_first.size() != m || (size_t) locus_last.size() != m) {
     stop("locus_first and locus_last should have one value per locus");
@@ -736,23 +745,28 @@ void pairwise_fst_hudson_class_blocks(const FBMByteAcc& acc,
                                       size_t ngroups,
                                       const std::vector<int>& pop1,
                                       const std::vector<int>& pop2,
-                                      int block_size,
+                                      double block_size,
                                       int ncores,
                                       Consume consume) {
   size_t m = acc.ncol();
   size_t n_combn = pop1.size();
-  if (block_size < 1) stop("block_size must be positive");
-  size_t bs = std::min((size_t) block_size, std::max(m, (size_t) 1));
-  size_t ts = (bs + 7) & ~(size_t) 7;
+  const int n_threads = omp_n_threads(ncores);
   constexpr size_t n_terms = 3;
+  size_t bs = sanitize_block_size(
+    block_size, m, false,
+    std::max<size_t>(1, 4000000 / std::max<size_t>(ngroups * n_terms, 1)));
+  size_t ts = (bs + 7) & ~(size_t) 7;
   std::vector<double> b_terms(ngroups * n_terms * ts);
+  const size_t pair_stride = pad_cache_line<double>(bs);
+  std::vector<double> num_buf(static_cast<size_t>(n_threads) * pair_stride);
+  std::vector<double> den_buf(static_cast<size_t>(n_threads) * pair_stride);
 
   alt_valid_counts_by_class_blocks(
-    acc, locusClass, indivMode, group_ids, ngroups, ncores, bs,
+    acc, locusClass, indivMode, group_ids, ngroups, n_threads, bs,
     [&](const size_t* orig_j, size_t nb, const double* b_alt,
         const double* b_valid) {
       // compute per-group Hudson terms (freq_alt, freq_ref, h) for this block
-#pragma omp parallel num_threads(ncores)
+#pragma omp parallel num_threads(n_threads)
 {
 #pragma omp for
       for (size_t g = 0; g < ngroups; g++) {
@@ -771,9 +785,9 @@ void pairwise_fst_hudson_class_blocks(const FBMByteAcc& acc,
         }
       }
 
-      std::vector<double> num(bs), den(bs);
-      double* p_num = num.data();
-      double* p_den = den.data();
+      const size_t tid = omp_thread_id();
+      double* p_num = num_buf.data() + tid * pair_stride;
+      double* p_den = den_buf.data() + tid * pair_stride;
 
 #pragma omp for schedule(dynamic, 16)
       for (size_t k = 0; k < n_combn; k++) {
@@ -796,22 +810,23 @@ List pairwise_pop_fst_hudson_classes_cpp(Environment BM,
                                          const IntegerVector& rowInd,
                                          const IntegerVector& colInd,
                                          const IntegerVector& groupIds,
-                                         size_t ngroups,
+                                         int ngroups,
                                          const IntegerVector& locusClass,
                                          const IntegerMatrix& indivMode,
                                          const IntegerMatrix& pairwise_combn,
                                          bool by_locus,
                                          bool return_num_dem,
-                                         int block_size,
+                                         double block_size,
                                          int ncores) {
+  const size_t ng = check_ngroups(ngroups);
   FBMByteAcc acc(BM, rowInd, colInd);
   size_t m = acc.ncol();
-  std::vector<size_t> group_ids = vec_int_to_size(groupIds, ngroups, 0);
+  std::vector<size_t> group_ids = vec_int_to_size(groupIds, ng, 0);
   if (group_ids.size() != acc.nrow()) {
     stop("groupIds must have one value per individual (rowInd)");
   }
   std::vector<int> pop1, pop2;
-  fst_pairs(pairwise_combn, ngroups, pop1, pop2);
+  fst_pairs(pairwise_combn, ng, pop1, pop2);
   size_t n_combn = pop1.size();
 
   std::vector<double> sum_num(n_combn, 0.0), sum_den(n_combn, 0.0);
@@ -822,7 +837,7 @@ List pairwise_pop_fst_hudson_classes_cpp(Environment BM,
   double* p_fst_locus_dem = REAL(fst_locus_dem);
 
   pairwise_fst_hudson_class_blocks(
-    acc, locusClass, indivMode, group_ids, ngroups, pop1, pop2,
+    acc, locusClass, indivMode, group_ids, ng, pop1, pop2,
     block_size, ncores,
     [&](size_t k, const size_t* orig_j, size_t nb, const double* num,
         const double* den) {
@@ -870,7 +885,7 @@ List windows_pairwise_pop_fst_hudson_classes_cpp(
     const IntegerVector& rowInd,
     const IntegerVector& colInd,
     const IntegerVector& groupIds,
-    size_t ngroups,
+    int ngroups,
     const IntegerVector& locusClass,
     const IntegerMatrix& indivMode,
     const IntegerMatrix& pairwise_combn,
@@ -878,16 +893,20 @@ List windows_pairwise_pop_fst_hudson_classes_cpp(
     const IntegerVector& locus_last,
     int n_windows,
     bool both_valid,
-    int block_size,
+    double block_size,
     int ncores) {
+  const size_t ng = check_ngroups(ngroups);
+  if (n_windows < 0) {
+    stop("n_windows must be non-negative");
+  }
   FBMByteAcc acc(BM, rowInd, colInd);
   size_t m = acc.ncol();
-  std::vector<size_t> group_ids = vec_int_to_size(groupIds, ngroups, 0);
+  std::vector<size_t> group_ids = vec_int_to_size(groupIds, ng, 0);
   if (group_ids.size() != acc.nrow()) {
     stop("groupIds must have one value per individual (rowInd)");
   }
   std::vector<int> pop1, pop2;
-  fst_pairs(pairwise_combn, ngroups, pop1, pop2);
+  fst_pairs(pairwise_combn, ng, pop1, pop2);
   size_t n_combn = pop1.size();
   if ((size_t) locus_first.size() != m || (size_t) locus_last.size() != m) {
     stop("locus_first and locus_last should have one value per locus");
@@ -909,7 +928,7 @@ List windows_pairwise_pop_fst_hudson_classes_cpp(
   double* p_n_den = REAL(n_den);
 
   pairwise_fst_hudson_class_blocks(
-    acc, locusClass, indivMode, group_ids, ngroups, pop1, pop2,
+    acc, locusClass, indivMode, group_ids, ng, pop1, pop2,
     block_size, ncores,
     [&](size_t k, const size_t* orig_j, size_t nb, const double* num,
         const double* den) {
