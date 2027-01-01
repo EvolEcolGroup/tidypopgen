@@ -9,7 +9,8 @@
 gen_tibble_haplotypes <- function(x, indiv_meta, loci, ploidy, valid_alleles,
                                   missing_alleles, backingfile,
                                   allow_duplicates, quiet) {
-  if (any(ploidy != 2)) {
+  if (!is.numeric(ploidy) || length(ploidy) == 0L || anyNA(ploidy) ||
+        any(ploidy != 2)) {
     stop("phased gen_tibbles are diploid: 'ploidy' should be 2",
       call. = FALSE
     )

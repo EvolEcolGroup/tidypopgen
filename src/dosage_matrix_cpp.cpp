@@ -41,7 +41,9 @@ int check_dosages(const Matrix<RTYPE>& x, const NumericVector& ploidy,
       if (check_integer && (value != std::round(value) || value < 0)) {
         return 1;
       }
-      if (value > p_ploidy[one_ploidy ? 0 : i]) too_large = true;
+      if (!std::isfinite(value) || value > p_ploidy[one_ploidy ? 0 : i]) {
+        too_large = true;
+      }
     }
   }
   return too_large ? 2 : 0;

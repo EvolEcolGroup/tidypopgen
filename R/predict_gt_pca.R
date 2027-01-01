@@ -217,6 +217,10 @@ predict.gt_pca <- function(
       output <- output_type(object = XV, as_matrix, id = new_data$id)
       return(output)
     } else {
+      stopifnot_integer_code256(
+        new_data,
+        paste0("predict(project_method = \"", project_method, "\")")
+      )
       # "simple", "plink", "OADP" and "least_squares": one pass over the loci of
       # new_data, in blocks (see pca_project_cpp())
       if (project_method == "least_squares") {

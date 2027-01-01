@@ -379,6 +379,7 @@ loci_lsq_loadings <- function(pca, data, n_pca, n_cores, max_missing = 1) {
     gt_set_imputed(data, set = FALSE)
     on.exit(gt_set_imputed(data, set = TRUE), add = TRUE)
   }
+  stopifnot_integer_code256(data, "gt_dapc()")
   n_ind <- nrow(data)
   pcs <- seq_len(n_pca)
   # the regression is on u sqrt(n), whose columns have the same norm as the

@@ -134,11 +134,17 @@ gt_pca_autoSVD <- function(
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
+  stopifnot_dip_pseudo(x)
+  stopifnot_diploid_code256(x)
   # a scaling given by the user (see scaling_lookup())
   custom_scaling <- !missing(fun_scaling)
   if (gt_has_imputed(x) && gt_uses_imputed(x) == FALSE) {
     gt_set_imputed(x, set = TRUE)
     on.exit(gt_set_imputed(x, set = FALSE), add = TRUE)
+  }
+  if (!custom_scaling && is_pseudohaploid(x)) {
+    fun_scaling <- pseudohaploid_scaling(x, n_cores)
+    custom_scaling <- TRUE
   }
   if (n_cores > 1) {
     # Remove checking for two levels of parallelism

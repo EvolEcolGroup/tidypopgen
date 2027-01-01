@@ -46,6 +46,13 @@ gt_as_hierfstat <- function(x) {
       min(n_loci, i_block * block_size)
     )
     geno <- show_genotypes(x, loci_indices = loci_block)
+    if (any(!is.na(geno) & !(geno %in% c(0, 1, 2)))) {
+      stop(
+        "gt_as_hierfstat() needs integer diploid genotype calls (0, 1, 2), ",
+        "not fractional dosages",
+        call. = FALSE
+      )
+    }
     for (k in seq_along(loci_block)) {
       geno_cols[[loci_block[k]]] <- codes[geno[, k] + 1]
     }

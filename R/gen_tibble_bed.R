@@ -379,7 +379,9 @@ indiv_meta_from_fam <- function(fam) {
     fam <- utils::read.table(
       fam,
       stringsAsFactors = FALSE,
-      colClasses = c(rep("character", 4), NA, NA)
+      colClasses = c(rep("character", 4), NA, NA),
+      comment.char = "",
+      quote = ""
     )
   }
 
@@ -401,21 +403,21 @@ indiv_meta_from_fam <- function(fam) {
     id = as.character(fam$sample_id)
   )
   # if sample_id and family_id are different, add population
-  if (!all(fam$family_id == fam$sample_id)) {
+  if (!identical(as.character(fam$family_id), as.character(fam$sample_id))) {
     indiv_meta$population <- as.character(fam$family_id)
   }
 
   # transfer some of the fam info to the metadata table if it is not missing
   # (0 is the default missing value)
 
-  # if paternal_id is not 0, add paternal_ID
-  if (!all(fam$paternal_id == 0)) {
+  # if paternal_id is not 0/NA, add paternal_ID
+  if (!all(as.character(fam$paternal_id) %in% c("0", NA))) {
     indiv_meta$paternal_ID <- as.character(fam$paternal_id)
     indiv_meta$paternal_ID[indiv_meta$paternal_ID == "0"] <-
       NA
   }
-  # if maternal_id is not 0, add maternal_ID
-  if (!all(fam$maternal_id == 0)) {
+  # if maternal_id is not 0/NA, add maternal_ID
+  if (!all(as.character(fam$maternal_id) %in% c("0", NA))) {
     indiv_meta$maternal_ID <- as.character(fam$maternal_id)
     indiv_meta$maternal_ID[indiv_meta$maternal_ID == "0"] <-
       NA
@@ -423,7 +425,7 @@ indiv_meta_from_fam <- function(fam) {
 
   # if sex is numeric or integer
   if (inherits(fam$sex, "numeric") || inherits(fam$sex, "integer")) {
-    if (!all(fam$sex == 0)) {
+    if (!all(fam$sex %in% c(0, -9, NA))) {
       indiv_meta$sex <- dplyr::recode_values(
         fam$sex,
         1 ~ "male",
@@ -437,7 +439,7 @@ indiv_meta_from_fam <- function(fam) {
   # as in PLINK, the phenotype is case/control (1 = control, 2 = case, and 0
   # or -9 = missing) unless it has other values, in which case it is
   # quantitative (with -9 as missing)
-  if (is.numeric(fam$affection) && !all(fam$affection %in% c(0, -9))) {
+  if (is.numeric(fam$affection) && !all(fam$affection %in% c(0, -9, NA))) {
     if (all(fam$affection %in% c(0, 1, 2, -9, NA))) {
       indiv_meta$phenotype <- dplyr::recode_values(
         fam$affection,

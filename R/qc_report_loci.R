@@ -204,11 +204,17 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
       plan <- suppressMessages(
         .sex_class_plan(.x$genotypes, locus_types, tbl = .x)
       )
-      # (with dosages, only the hard calls, i.e. bytes 1 and 5 of CODE_DOSAGE:
-      # a dosage of 1.00 is not a heterozygous call, as in maf and missingness)
+      # (with dosages, only the hard calls, i.e. byte 1, plus byte 5 when the
+      # code256 carries the CODE_DOSAGE prefix 0, 1, 2, NA, 0, 1, 2: a dosage
+      # of 1.00 is not a heterozygous call, matching is_hemizygous_het_byte())
       is_het <- code256 %in% 1
       if (!int_012) {
-        is_het[-c(2, 6)] <- FALSE
+        has_dosage_prefix <- length(code256) >= 7L &&
+          identical(as.numeric(code256[1:3]), c(0, 1, 2)) &&
+          is.na(code256[4]) &&
+          identical(as.numeric(code256[5:7]), c(0, 1, 2))
+        keep_het <- if (has_dosage_prefix) c(2L, 6L) else 2L
+        is_het[-keep_het] <- FALSE
       }
       het_fbm <- geno_fbm$copy(code = as.numeric(is_het))
       fbm_rows <- .gt_fbm_rows(.x)

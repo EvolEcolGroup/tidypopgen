@@ -1061,10 +1061,13 @@ void alt_valid_counts_by_class(const FBMByteAcc& acc,
       for (size_t cls = 0; cls < first.size(); cls++) {
         int key = sub_key[first[cls]];
         for (int b = 0; b < 256; b++) {
-          if (key <= -2 && is_hemizygous_het_byte(acc, b, -key, int_codes)) {
+          double x = acc.code(b);
+          if (key <= -2 &&
+              (is_hemizygous_het_byte(acc, b, -key, int_codes) ||
+               (!ISNAN(x) && (x < 0.0 || x > static_cast<double>(-key))))) {
             code_tables[256 * cls + b] = NA_REAL;
           } else {
-            code_tables[256 * cls + b] = acc.code(b);
+            code_tables[256 * cls + b] = x;
           }
         }
       }
@@ -1240,10 +1243,13 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
       for (size_t cls = 0; cls < first.size(); cls++) {
         int key = sub_key[first[cls]];
         for (int b = 0; b < 256; b++) {
-          if (key <= -2 && is_hemizygous_het_byte(acc, b, -key, int_codes)) {
+          double x = acc.code(b);
+          if (key <= -2 &&
+              (is_hemizygous_het_byte(acc, b, -key, int_codes) ||
+               (!ISNAN(x) && (x < 0.0 || x > static_cast<double>(-key))))) {
             code_tables[256 * cls + b] = NA_REAL;
           } else {
-            code_tables[256 * cls + b] = acc.code(b);
+            code_tables[256 * cls + b] = x;
           }
         }
       }

@@ -52,8 +52,14 @@ vcf_to_fbm_vcfR <- function(
 
   # count the variants in the file
   no_variants <- count_vcf_variants(vcf_path)
+  if (no_variants == 0L) {
+    stop("the VCF has no biallelic SNPs")
+  }
   # count individuals in the file
   no_individuals <- count_vcf_individuals(vcf_path)
+  if (no_individuals == 0L) {
+    stop("the VCF has no individuals (samples)")
+  }
   # if chunk is null, get the best guess of an efficient approach
   if (is.null(chunk_size)) {
     chunk_size <- bigstatsr::block_size(no_individuals)
@@ -121,14 +127,22 @@ vcf_to_fbm_vcfR <- function(
   }
   # individuals with only missing genotypes get the largest ploidy of the
   # other individuals (or 2 if no ploidy could be estimated, with a warning
-  # for those whose genotypes were haploid on sex chromosomes or mtDNA, as in
-  # the cpp parser)
+  # for those whose genotypes were haploid on sex chromosomes or mtDNA when
+  # no ploidy was known or known ploidies are mixed, as in the cpp parser)
   if (any(unknown_ploidy)) {
     if (all(unknown_ploidy)) {
       ploidy[unknown_ploidy] <- 2
-      warn_hemizygous_ploidy(sum(hemizygous_call & unknown_ploidy))
+      warn_hemizygous_ploidy(sum(hemizygous_call & unknown_ploidy), 2L)
     } else {
-      ploidy[unknown_ploidy] <- max(ploidy[!unknown_ploidy])
+      known_ploidies <- ploidy[!unknown_ploidy]
+      guessed_ploidy <- max(known_ploidies)
+      ploidy[unknown_ploidy] <- guessed_ploidy
+      if (min(known_ploidies) < guessed_ploidy) {
+        warn_hemizygous_ploidy(
+          sum(hemizygous_call & unknown_ploidy),
+          guessed_ploidy
+        )
+      }
     }
   }
 
@@ -146,6 +160,9 @@ vcf_to_fbm_vcfR <- function(
   }
   fbm_ploidy <- ploidy
   max_ploidy <- max(ploidy)
+  if (max_ploidy > 253L) {
+    stop("ploidy larger than 253 is not supported")
+  }
 
 
   # set up codes for the appropriate ploidy level
@@ -165,12 +182,17 @@ vcf_to_fbm_vcfR <- function(
     allele_alt = NULL
   )
 
-  # create the file backed matrix
+  # create the file backed matrix (removing it on error before completion)
   file_backed_matrix <- bigstatsr::FBM.code256(
     nrow = no_individuals,
     ncol = 0,
     code = code256,
     backingfile = backingfile
+  )
+  fbm_created <- FALSE
+  on.exit(
+    if (!fbm_created) unlink(file_backed_matrix$backingfile),
+    add = TRUE
   )
 
   for (i in seq_along(chunks_vec)) {
@@ -204,6 +226,8 @@ vcf_to_fbm_vcfR <- function(
       stop_max_ploidy()
     } else if (gt_dosages$error == 2) {
       stop("the genotypes (GT) contain alleles that are not numbers")
+    } else if (gt_dosages$error == 3) {
+      stop("the genotypes (GT) contain allele indices greater than 1")
     }
     gt <- gt_dosages$dosages
     rm(gt_dosages)
@@ -236,21 +260,18 @@ vcf_to_fbm_vcfR <- function(
       )
     )
   }
+  if (nrow(loci) == 0L) {
+    stop("the VCF has no biallelic SNPs")
+  }
   # validate the loci (the loci are only known once the backing file has been
-  # written, so we remove it if the validation fails)
-  loci <- tryCatch(
-    validate_loci(loci,
-      check_alphabet = TRUE,
-      harmonise_loci = TRUE,
-      check_duplicates = TRUE,
-      allow_duplicates = allow_duplicates,
-      valid_alleles = valid_alleles,
-      missing_alleles = missing_alleles
-    ),
-    error = function(e) {
-      unlink(file_backed_matrix$backingfile)
-      stop(e)
-    }
+  # written, so on.exit removes it if validation fails)
+  loci <- validate_loci(loci,
+    check_alphabet = TRUE,
+    harmonise_loci = TRUE,
+    check_duplicates = TRUE,
+    allow_duplicates = allow_duplicates,
+    valid_alleles = valid_alleles,
+    missing_alleles = missing_alleles
   )
   # validate individuals
   indiv_meta <- validate_indiv_meta(as.data.frame(indiv_meta))
@@ -259,6 +280,7 @@ vcf_to_fbm_vcfR <- function(
   # data, as the .rds only holds the description of the FBM)
   fbm_path <- bigstatsr::sub_bk(file_backed_matrix$backingfile, ".rds")
   saveRDS(file_backed_matrix, fbm_path)
+  fbm_created <- TRUE
 
   # create genotypes column
   indiv_meta$genotypes <- new_vctrs_bigsnp(
@@ -286,10 +308,10 @@ vcf_to_fbm_vcfR <- function(
 ploidy_search_variants <- 10000
 
 # whether genotypes tell the ploidy of their individual: not if they are
-# missing ("."), nor if they are haploid on a sex chromosome or mtDNA
+# missing (NA, "" or "."), nor if they are haploid on a sex chromosome or mtDNA
 # (chrom, the chromosome of each genotype), e.g. the X of a male
 ploidy_informative <- function(gt, chrom) {
-  (gt != ".") & !haploid_hemizygous(gt, chrom)
+  !is.na(gt) & nzchar(gt) & (gt != ".") & !haploid_hemizygous(gt, chrom)
 }
 
 # whether genotypes are haploid calls (not missing) on a sex chromosome or
@@ -298,20 +320,21 @@ ploidy_informative <- function(gt, chrom) {
 haploid_hemizygous <- function(gt, chrom) {
   hemizygous <- chromosome_name_type_index(chrom) %in%
     match(hemizygous_types, chromosome_type_levels)
-  haploid <- !grepl("[/|]", gt)
+  haploid <- !is.na(gt) & nzchar(gt) & !grepl("[/|]", gt)
   (gt != ".") & hemizygous & haploid
 }
 
-# warning for the n individuals whose ploidy was set to 2 because no
-# individual of the VCF had a known ploidy and their only genotypes were
-# haploid on sex chromosomes or mtDNA (e.g. a VCF of mtDNA, or of the Y), by
-# both parsers (see vcf_to_bk() for the cpp parser)
-warn_hemizygous_ploidy <- function(n) {
+# warning for the n individuals whose ploidy was guessed because their only
+# genotypes were haploid on sex chromosomes or mtDNA and either no individual
+# had a known ploidy (set to 2) or known individuals had mixed ploidies (set to
+# max_ploidy), by both parsers (see vcf_to_bk() for the cpp parser)
+warn_hemizygous_ploidy <- function(n, guessed_ploidy = 2L) {
   if (n > 0) {
     warning(
       "the ploidy of ", n, " individual(s) could not be determined, as ",
       "their genotypes were haploid on sex chromosomes or mtDNA: their ",
-      "ploidy was set to 2 (haploid genotypes are stored as homozygotes)",
+      "ploidy was set to ", guessed_ploidy,
+      " (haploid genotypes are stored as homozygotes)",
       call. = FALSE
     )
   }
@@ -319,7 +342,11 @@ warn_hemizygous_ploidy <- function(n) {
 
 # get ploidy for a given individual
 get_ploidy <- function(x) {
-  max(sapply(strsplit(x, "[/|]"), function(x) length(x)))
+  x <- x[!is.na(x) & nzchar(x)]
+  if (length(x) == 0L) {
+    return(0L)
+  }
+  max(vapply(strsplit(x, "[/|]"), length, integer(1)))
 }
 
 # error for genotypes with more alleles than max_ploidy

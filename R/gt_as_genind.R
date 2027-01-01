@@ -54,7 +54,15 @@ gt_as_genind <- function(x) {
       NA_character_
     )
   }, character(length(dosages)))
-  # the dosages must be valid for the ploidy of each individual
+  # the dosages must be non-negative integers within the ploidy of each
+  # individual (avoiding silent truncation of fractional dosages)
+  if (any(geno_mat < 0 | geno_mat != round(geno_mat), na.rm = TRUE)) {
+    stop(
+      "gt_as_genind() needs non-negative integer genotype calls, ",
+      "not fractional dosages",
+      call. = FALSE
+    )
+  }
   if (any(geno_mat > geno_ploidy, na.rm = TRUE)) {
     stop("some dosages are larger than the ploidy of their individual")
   }

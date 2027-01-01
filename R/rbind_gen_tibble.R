@@ -444,12 +444,17 @@ rbind.gen_tbl <- function(
     attr(ref$genotypes, "fbm_ploidy")[vctrs::vec_data(ref$genotypes)],
     attr(target$genotypes, "fbm_ploidy")[vctrs::vec_data(target$genotypes)]
   )
+  merged_ploidy <- if (length(indivs_ploidy) > 0L) {
+    if (any_pseudohaploid && any(indivs_ploidy == 1)) -2L else 2L
+  } else {
+    if (any_pseudohaploid) -2L else 2L
+  }
   merged_tbl$genotypes <- new_vctrs_bigsnp(
     fbm_obj = merged_fbm,
     fbm_file = fbm_path,
     loci = new_ref_loci_tbl,
     indiv_id = indivs_with_big_names,
-    ploidy = ifelse(any_pseudohaploid, -2L, 2L),
+    ploidy = merged_ploidy,
     fbm_ploidy = indivs_ploidy
   )
   # the ancestry labels of extended phased codes are kept with their bytes

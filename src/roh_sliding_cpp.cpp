@@ -315,12 +315,12 @@ List roh_sliding_cpp(Environment BM,
   unsigned char lut[256];
   for (int b = 0; b < 256; b++) {
     double g = acc.code(b);
-    if (ISNAN(g)) {
-      lut[b] = ROH_MISS;
-    } else if (g == 1) {
+    if (g == 0.0 || g == 2.0) {
+      lut[b] = ROH_HOM;
+    } else if (g == 1.0) {
       lut[b] = ROH_HET;
     } else {
-      lut[b] = ROH_HOM;
+      lut[b] = ROH_MISS;
     }
   }
 

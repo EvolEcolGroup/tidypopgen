@@ -34,8 +34,17 @@ gen_tibble_packedancestry <- function(
   # check the header of the genotype file before reading the other files
   geno_header <- read_packedancestry_header(x)
 
-  # count the individuals
-  indiv_table <- utils::read.table(ind_file, header = FALSE)
+  # count the individuals (read all columns as character so "F" in all-female
+  # .ind files is not coerced to logical FALSE, and leading zeros / quotes /
+  # hash characters in IDs or populations are preserved)
+  indiv_table <- utils::read.table(
+    ind_file,
+    header = FALSE,
+    colClasses = "character",
+    comment.char = "",
+    quote = "",
+    na.strings = character(0)
+  )
   names(indiv_table) <- c("id", "sex", "population")
   no_individuals <- nrow(indiv_table)
 
@@ -69,7 +78,10 @@ gen_tibble_packedancestry <- function(
     "allele_ref",
     "allele_alt"
   )
-  loci_table$allele_alt[loci_table$allele_alt == "X"] <- NA
+  if (!"X" %in% valid_alleles) {
+    loci_table$allele_ref[loci_table$allele_ref == "X"] <- NA
+    loci_table$allele_alt[loci_table$allele_alt == "X"] <- NA
+  }
   no_variants <- nrow(loci_table)
 
   loci <- validate_loci(loci_table,

@@ -227,10 +227,13 @@ std::vector<uint64_t> genotype_count_lut(const FBMByteAcc& acc) {
   std::vector<uint64_t> lut(256, 0);
   for (int b = 0; b < 256; b++) {
     double x = acc.code(b);
-    if (x > -1) {
-      size_t geno_class = static_cast<size_t>(x);
-      if (geno_class <= 2) lut[b] = uint64_t(1) << (16 * geno_class);
-    } else {
+    if (x == 0.0) {
+      lut[b] = uint64_t(1);
+    } else if (x == 1.0) {
+      lut[b] = uint64_t(1) << 16;
+    } else if (x == 2.0) {
+      lut[b] = uint64_t(1) << 32;
+    } else if (ISNAN(x)) {
       lut[b] = uint64_t(1) << 48;
     }
   }

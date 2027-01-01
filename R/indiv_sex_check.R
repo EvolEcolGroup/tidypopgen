@@ -960,14 +960,14 @@ sex_factor <- function(codes) {
     codes <- rep(NA_integer_, length(sex))
     codes[sex %in% 1] <- 1L
     codes[sex %in% 2] <- 2L
-    bad <- !is.na(sex) & !(sex %in% c(0, 1, 2))
+    bad <- !is.na(sex) & !(sex %in% c(0, 1, 2, -9))
   } else {
     sex <- tolower(as.character(sex))
     codes <- rep(NA_integer_, length(sex))
     codes[sex %in% c("male", "m", "1")] <- 1L
     codes[sex %in% c("female", "f", "2")] <- 2L
     bad <- !is.na(sex) & !(sex %in% c(
-      "male", "m", "1", "female", "f", "2", "", "0", "u", "unknown"
+      "male", "m", "1", "female", "f", "2", "", "0", "-9", "u", "unknown"
     ))
   }
   if (any(bad)) {

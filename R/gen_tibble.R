@@ -465,7 +465,15 @@ gen_tibble.matrix <- function(
     ))
   }
 
-  if (length(ploidy) > 1) {
+  if (!is.numeric(ploidy) || length(ploidy) == 0L) {
+    stop(
+      "'ploidy' must be a positive integer or a vector of positive integers"
+    )
+  }
+  if (anyNA(ploidy)) {
+    stop("'ploidy' can not contain NAs")
+  }
+  if (length(ploidy) > 1L) {
     # check that there is a ploidy value for each individual
     if (length(ploidy) != nrow(x)) {
       stop(
@@ -473,29 +481,30 @@ gen_tibble.matrix <- function(
         "per individual (row of 'x')"
       )
     }
-    # check that there are no missing values in ploidy vector
-    if (any(is.na(ploidy))) {
-      stop("'ploidy' can not contain NAs")
-    }
-    # check all values > 0
-    if (any(ploidy <= 0)) {
+    # check all values are finite positive integers
+    if (any(!is.finite(ploidy) | ploidy <= 0 | ploidy != round(ploidy))) {
       stop(
         "the vector of individual ploidies ('ploidy') must contain ",
         "positive integers"
       )
     }
-    fbm_ploidy <- ploidy
-    max_ploidy <- max(ploidy)
+    fbm_ploidy <- as.integer(ploidy)
+    max_ploidy <- max(fbm_ploidy)
   } else {
-    if ((ploidy != 0) && (ploidy != -2)) {
-      fbm_ploidy <- rep(ploidy, nrow(x))
-    } else {
+    if ((ploidy == 0) || (ploidy == -2)) {
       stop(
         "'ploidy' 0 (mixed ploidy) or -2 (pseudohaploids) ",
         "require a vector of individual ploidies"
       )
     }
-    max_ploidy <- ploidy
+    if (!is.finite(ploidy) || ploidy <= 0 || ploidy != round(ploidy)) {
+      stop("'ploidy' must be a positive integer")
+    }
+    max_ploidy <- as.integer(ploidy)
+    fbm_ploidy <- rep(max_ploidy, nrow(x))
+  }
+  if (max_ploidy > 254L) {
+    stop("ploidy larger than 254 is not supported")
   }
 
   loci <- validate_loci(loci,

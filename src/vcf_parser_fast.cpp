@@ -56,6 +56,9 @@ const int ploidy_search_variants = 10000;
 // first ':' or tab), without splitting the line. A missing genotype "." gives
 // no information on ploidy, so it returns 0
 inline int genotype_ploidy(const char* p) {
+  if ((*p == '\0') || (*p == '\t') || (*p == ':')) {
+    return 0;
+  }
   if ((p[0] == '.') && ((p[1] == ':') || (p[1] == '\t') || (p[1] == '\0'))) {
     return 0;
   }
@@ -1424,6 +1427,7 @@ List vcf_to_bk(std::string filename, std::string bk_file,
   std::vector<int> ploidy_hemizygous;
   std::vector<std::string> sample_names;
   std::string last_header_line; // the last line of the header has the samples
+  bool header_parsed = false;
   bool first_variant = true;
 
   // individuals whose genotypes have all been missing (".") so far, and the
@@ -1461,13 +1465,18 @@ List vcf_to_bk(std::string filename, std::string bk_file,
     ploidy_hemizygous.assign(ploidy.size(), 0);
     if (!unknown_ploidy.empty()) {
       int default_ploidy = 0;
+      int min_known = INT_MAX;
       for (size_t i = 0; i < ploidy.size(); ++i) {
-        default_ploidy = std::max(default_ploidy, ploidy[i]);
+        if (ploidy[i] > 0) {
+          default_ploidy = std::max(default_ploidy, ploidy[i]);
+          min_known = std::min(min_known, ploidy[i]);
+        }
       }
-      // (no individual has a known ploidy: those with haploid genotypes on
-      // sex chromosomes or mtDNA are flagged, as their ploidy of 2 is only a
-      // guess)
+      // (no individual has a known ploidy, or known individuals have mixed
+      // ploidies: those with haploid genotypes on sex chromosomes or mtDNA
+      // are flagged, as their assigned ploidy is only a guess)
       const bool no_ploidy_known = (default_ploidy == 0);
+      const bool mixed_known = !no_ploidy_known && (min_known < default_ploidy);
       if (no_ploidy_known) {
         default_ploidy = 2;
       }
@@ -1475,13 +1484,17 @@ List vcf_to_bk(std::string filename, std::string bk_file,
         if (ploidy[i] == 0) {
           ploidy[i] = default_ploidy;
           ploidy_guessed[i] = 1;
-          ploidy_hemizygous[i] = no_ploidy_known && hemizygous_call[i];
+          ploidy_hemizygous[i] =
+            (no_ploidy_known || mixed_known) && hemizygous_call[i];
         }
       }
       unknown_ploidy.clear();
     }
     for (size_t i = 0; i < ploidy.size(); ++i) {
       max_ploidy = std::max(max_ploidy, (size_t) ploidy[i]);
+    }
+    if (max_ploidy > 253) {
+      stop("ploidy larger than 253 is not supported");
     }
     missing_value = max_ploidy + 1;
     std::replace(genotypes.begin(), genotypes.end(), provisional_missing,
@@ -1538,7 +1551,7 @@ List vcf_to_bk(std::string filename, std::string bk_file,
     const size_t n_lines = line_start.size();
     size_t l = 0;
     // the lines are read one at a time until the ploidies are known (from
-    // the first variants), and then in parallel (below)
+    // the first biallelic SNP variants), and then in parallel (below)
     for (; (l < n_lines) && !ploidy_known; l++) {
       char* line = line_start[l];
       size_t len = line_len[l];
@@ -1548,10 +1561,19 @@ List vcf_to_bk(std::string filename, std::string bk_file,
       }
       // skip header lines (saving the last one, with the sample names)
       if (line[0] == '#') {
-        if (first_variant) {
+        if (!header_parsed) {
           last_header_line.assign(line, len);
         }
         continue;
+      }
+
+      if (!header_parsed) {
+        // get the sample names, from the last line of the header
+        std::vector<std::string> fields = split_line(last_header_line, "\t");
+        for (unsigned int i = 9; i < fields.size(); ++i) {
+          sample_names.push_back(fields[i]);
+        }
+        header_parsed = true;
       }
 
       // Find chromosome, position, ID, REF and ALT (the first 5 fields) in
@@ -1562,12 +1584,24 @@ List vcf_to_bk(std::string filename, std::string bk_file,
         stop("a variant line of the VCF has fewer than 5 fields");
       }
 
-      if (first_variant) {
-        // get the sample names, from the last line of the header
-        std::vector<std::string> fields = split_line(last_header_line, "\t");
-        for (unsigned int i = 9; i < fields.size(); ++i) {
-          sample_names.push_back(fields[i]);
+      // Skip records that are not biallelic SNPs before ploidy discovery,
+      // so indels/CNVs (or records without GT FORMAT) cannot distort ploidy
+      if (!is_biallelic_snp(field_len)) {
+        continue;
+      }
+
+      const char* p_gt = NULL;
+      if (!sample_names.empty()) {
+        int fmt_st = first_genotype(line, line + len, p_gt);
+        if (fmt_st != GENOTYPES_OK) {
+          stop_genotype_status(fmt_st, error_file.empty() ? "the VCF" :
+                               "the VCF " + error_file);
         }
+      } else {
+        p_gt = skip_fields(line, 9);
+      }
+
+      if (first_variant) {
         // get the ploidy of each individual from its genotype (the genotypes
         // start at the 10th field; a missing genotype "." gives no
         // information on ploidy, nor does a haploid genotype on a sex
@@ -1575,7 +1609,7 @@ List vcf_to_bk(std::string filename, std::string bk_file,
         // individuals we use their first genotype that is informative)
         const bool hemizygous_line =
           is_hemizygous_chromosome(field_start[0], field_len[0]);
-        const char* p = skip_fields(line, 9);
+        const char* p = p_gt;
         while (p != NULL) {
           int this_ploidy = genotype_ploidy(p);
           const bool hemizygous = hemizygous_line && (this_ploidy == 1);
@@ -1615,8 +1649,8 @@ List vcf_to_bk(std::string filename, std::string bk_file,
         ploidy_lines_left--;
         const bool hemizygous_line =
           is_hemizygous_chromosome(field_start[0], field_len[0]);
-        const char* p = line;
-        size_t field = 0; // the field that p points to
+        const char* p = p_gt;
+        size_t field = 9; // the field that p points to
         size_t n_unknown = 0; // individuals still with unknown ploidy
         for (size_t k = 0; k < unknown_ploidy.size(); k++) {
           size_t i = unknown_ploidy[k];
@@ -1643,25 +1677,22 @@ List vcf_to_bk(std::string filename, std::string bk_file,
         }
       }
 
-      // Check if the marker is biallelic SNP (REF and ALT allele are single
-      // character); if yes, get the metadata and genotypes of this locus
-      if (is_biallelic_snp(field_len)) {
-        SnpMeta snp;
-        for (int f = 0; f < 3; f++) {
-          snp.field_start[f] = field_start[f];
-          snp.field_len[f] = field_len[f];
-        }
-        snp.position = parse_position(field_start[1], field_len[1]);
-        snp.ref = field_start[3][0];
-        snp.alt = field_start[4][0];
-        snp.line = l;
-        add_snp(snp);
-        // (its line of the locus sidecar, keyed by its index among the
-        // biallelic snps)
-        if (loci_writer) {
-          write_locus_line(*loci_writer, physical_pos.size(),
-                           snp.field_start, snp.field_len, snp.position);
-        }
+      // Add the metadata and genotypes of this biallelic SNP
+      SnpMeta snp;
+      for (int f = 0; f < 3; f++) {
+        snp.field_start[f] = field_start[f];
+        snp.field_len[f] = field_len[f];
+      }
+      snp.position = parse_position(field_start[1], field_len[1]);
+      snp.ref = field_start[3][0];
+      snp.alt = field_start[4][0];
+      snp.line = l;
+      add_snp(snp);
+      // (its line of the locus sidecar, keyed by its index among the
+      // biallelic snps)
+      if (loci_writer) {
+        write_locus_line(*loci_writer, physical_pos.size(),
+                         snp.field_start, snp.field_len, snp.position);
       }
     }
     if (l < n_lines) {
@@ -1836,9 +1867,27 @@ List vcf_to_bk(std::string filename, std::string bk_file,
     }
     Rcpp::checkUserInterrupt();
   }
-  if (!ploidy_known && !first_variant) {
-    set_ploidy();
-    check_alleles();
+  if (!header_parsed && !last_header_line.empty()) {
+    std::vector<std::string> fields = split_line(last_header_line, "\t");
+    for (unsigned int i = 9; i < fields.size(); ++i) {
+      sample_names.push_back(fields[i]);
+    }
+    header_parsed = true;
+  }
+  if (!ploidy_known) {
+    if (first_variant && !sample_names.empty()) {
+      ploidy.assign(sample_names.size(), 0);
+      hemizygous_call.assign(sample_names.size(), 0);
+      unknown_ploidy.resize(sample_names.size());
+      for (size_t i = 0; i < sample_names.size(); ++i) {
+        unknown_ploidy[i] = i;
+      }
+      n_individuals = sample_names.size();
+    }
+    if (!first_variant || !sample_names.empty()) {
+      set_ploidy();
+      check_alleles();
+    }
   }
   if (read_genotypes) {
     writer->write_async(genotypes);

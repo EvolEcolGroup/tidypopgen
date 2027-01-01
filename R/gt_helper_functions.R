@@ -87,6 +87,17 @@ stopifnot_diploid_code256 <- function(x) {
   }
 }
 
+# stop if the backing matrix of x decodes fractional (non-integer) dosages
+stopifnot_integer_code256 <- function(x, what = "this function") {
+  code256 <- .gt_get_fbm(x)$code256
+  if (any(is.finite(code256) & (code256 != round(code256)))) {
+    stop(
+      what, " needs integer genotype calls, not fractional dosages",
+      call. = FALSE
+    )
+  }
+}
+
 # stop if not diploid or pseudohaploid
 stopifnot_dip_pseudo <- function(x) {
   if (inherits(x, "tbl_df")) {
