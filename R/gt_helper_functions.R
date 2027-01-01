@@ -8,9 +8,9 @@
 }
 
 .gt_get_fbm <- function(.x) {
-  # if this is a gen_tibble
-  if (inherits(.x, "gen_tbl")) {
-    fbm <- attr(.x$genotypes, "fbm")
+  # if this is a tibble with a genotypes column
+  if (inherits(.x, "tbl_df")) {
+    fbm <- if ("genotypes" %in% names(.x)) attr(.x$genotypes, "fbm") else NULL
   } else {
     fbm <- attr(.x, "fbm")
   }
@@ -64,7 +64,9 @@ stopifnot_diploid <- function(x) {
     stop("this function only works on diploid data")
   }
   if (attr(x, "ploidy") == -2) {
-    if (min(attr(x, "fbm_ploidy")[vctrs::vec_data(x)]) != 2) {
+    rows <- vctrs::vec_data(x)
+    rows <- rows[!is.na(rows)]
+    if (length(rows) > 0L && any(attr(x, "fbm_ploidy")[rows] != 2)) {
       stop("this function only works on diploid data")
     }
   }
@@ -120,7 +122,8 @@ is_diploid_only <- function(x) {
 }
 
 is_pseudohaploid <- function(x) {
-  if (inherits(x, "gen_tbl")) {
+  if (inherits(x, "tbl_df")) {
+    stopifnot_gen_tibble(x)
     (attr(x$genotypes, "ploidy") == -2)
   } else {
     (attr(x, "ploidy") == -2)

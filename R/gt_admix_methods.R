@@ -263,9 +263,13 @@ summary.gt_admix <- function(object, ...) {
   }
   cat("with slots:\n")
   cat("$Q for Q matrices\n")
-  # if there is a lot P in the object, print it
-  if ("P" %in% names(object)) {
-    cat("$P for  matrices\n")
+  # if there is a non-empty slot P in the object, print it
+  if ("P" %in% names(object) && length(object$P) > 0L) {
+    cat("$P for P matrices\n")
+  }
+  # if there is a non-empty slot G in the object, print it
+  if ("G" %in% names(object) && length(object$G) > 0L) {
+    cat("$G for G matrices\n")
   }
   # if there is a slot log in the object, print it
   if ("log" %in% names(object)) {
@@ -342,8 +346,8 @@ gt_admix_reorder_q <- function(x, group = NULL) {
   group_meta <- tibble(id = seq(1, length(x$group)), group = x$group)
   # sort group meta by group
   group_meta <- group_meta %>% arrange(.data$group)
-  # reorder the q matrices
-  x$Q <- lapply(x$Q, function(y) y[group_meta$id, , drop = FALSE])
+  # reorder the q matrices (preserving q_matrix class)
+  x$Q <- lapply(x$Q, function(y) q_matrix(y[group_meta$id, , drop = FALSE]))
   # if we have an id element, reorder it
   if (!is.null(x$id)) {
     x$id <- x$id[group_meta$id]

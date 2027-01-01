@@ -284,7 +284,7 @@ loci_ld_prune_vec <- function(
   bigparallelr::assert_cores(n_cores)
   # the parameters, checked as PLINK does
   is_count <- function(x) {
-    is.numeric(x) && length(x) == 1 && !is.na(x) && x >= 1 && x == round(x)
+    is.numeric(x) && length(x) == 1 && is.finite(x) && x >= 1 && x == round(x)
   }
   if (!is_count(window_size) || (!window_in_kb && window_size < 2)) {
     stop(

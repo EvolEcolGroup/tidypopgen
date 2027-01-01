@@ -179,21 +179,15 @@ loci_missingness.vctrs_bigSNP <- function(
   locus_types <- non_autosomal_locus_types(.x)
   if (is.null(locus_types)) {
     # purely autosomal/PAR fast path: zero extra allocations or sex lookups
-    if (length(rows_to_keep) > 1) {
-      n_na <- .loci_n_missing(
-        geno_fbm,
-        rows = rows_to_keep,
-        cols = attr(.x, "loci")$big_index,
-        n_cores = n_cores,
-        block_size = block_size
-      )
-      if (!as_counts) {
-        n_na <- n_na / length(rows_to_keep)
-      }
-    } else {
-      # if we have a single individual
-      n_na <- geno_fbm[rows_to_keep, attr(.x, "loci")$big_index]
-      n_na <- as.integer(is.na(n_na))
+    n_na <- .loci_n_missing(
+      geno_fbm,
+      rows = rows_to_keep,
+      cols = attr(.x, "loci")$big_index,
+      n_cores = n_cores,
+      block_size = block_size
+    )
+    if (!as_counts) {
+      n_na <- n_na / length(rows_to_keep)
     }
     return(n_na)
   }

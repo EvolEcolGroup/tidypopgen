@@ -88,14 +88,8 @@ select_loci <- function(.data, .sel_arg, .engine = c("auto", "tidyselect")) {
   # with less overhead)
   attr(.data$genotypes, "loci") <-
     vctrs::vec_slice(attr(.data$genotypes, "loci"), unname(loci_sel))
-  # prioritise "gen_tbl" class over "sf"
-  obj_class <- class(.data)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("gen_tbl", "sf", obj_class[!obj_class %in% c("gen_tbl", "sf")])
-    class(.data) <- obj_class
-  }
-  .data
+  # prioritise "grouped_gen_tbl"/"gen_tbl" class over "sf"
+  .prioritise_gen_tbl_class(.data)
 }
 
 #' Resolve simple loci selections without tidyselect

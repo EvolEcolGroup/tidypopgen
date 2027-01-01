@@ -247,6 +247,13 @@ gt_fix_sex_genotypes_impl <- function(
     return(new_gt)
   }
 
+  # validate that missing values can be encoded before writing any files
+  if (!anyNA(.gt_get_fbm(.x)$code256)) {
+    stop("cannot encode missing values in this backing matrix's code256",
+      call. = FALSE
+    )
+  }
+
   # pass 2: copy to a brand-new backing file, then erase (and optionally
   # re-impute haploid) incoherent cells in the copy so the original is never
   # modified

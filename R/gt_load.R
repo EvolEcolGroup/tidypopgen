@@ -37,6 +37,9 @@
 #' # And we have loaded the gt without individual "a"
 #' reloaded_gt
 gt_load <- function(file = NULL, reattach_to = NULL) {
+  if (!is.character(file) || length(file) != 1L || is.na(file) || !nzchar(file)) { # nolint
+    stop("'file' must be a single non-empty file path")
+  }
   if (file_ext(file) != "gt") {
     file <- paste0(file, ".gt")
   }
@@ -45,17 +48,25 @@ gt_load <- function(file = NULL, reattach_to = NULL) {
   }
 
   if (!is.null(reattach_to)) {
+    if (!is.character(reattach_to) || length(reattach_to) != 1L ||
+          is.na(reattach_to) || !nzchar(reattach_to)) {
+      stop("'reattach_to' must be a single non-empty file path")
+    }
     if (file_ext(reattach_to) != "rds") {
       reattach_to <- paste0(reattach_to, ".rds")
     }
     if (!file.exists(reattach_to)) {
       stop(reattach_to, " does not exist")
     }
+    reattach_bk <- sub_rds(reattach_to, ".bk")
+    if (!file.exists(reattach_bk)) {
+      stop(reattach_bk, " does not exist")
+    }
   }
 
   x <- readRDS(file)
   # update if we have old objects
-  x <- update_old_bigsnp(x)
+  x <- update_old_bigsnp(x, reattach_to = reattach_to)
   # gen_tibbles saved before the alleles were factors (or with factors whose
   # levels are not canonical) get factor alleles (see R/loci_alleles.R); this
   # only changes the object in memory (the .gt file is updated by the next
@@ -86,11 +97,8 @@ gt_load <- function(file = NULL, reattach_to = NULL) {
     }
   } else {
     # we want to reattach to a backing file that has been moved
-    if (file_ext(reattach_to) != "rds") {
-      reattach_to <- paste0(reattach_to, ".rds")
-    }
-    # attach the new files
     attr(x$genotypes, "fbm") <- bigstatsr::big_attach(reattach_to)
+    attr(x$genotypes, "fbm_file") <- reattach_to
     attr(x$genotypes, "fbm_md5sum") <- tools::md5sum(reattach_to)
   }
 
@@ -120,7 +128,7 @@ sub_rds <- function(path, replacement = "", stop_if_not_ext = TRUE) {
 
 
 # Update old objects to use FBM directly instead of a bigsnp_obj
-update_old_bigsnp <- function(x) {
+update_old_bigsnp <- function(x, reattach_to = NULL) {
   # if we have a bignsp attribute, we need to upgrade
   if (!is.null(attr(x$genotypes, "bigsnp"))) {
     # move the fbm into its own slot
@@ -136,22 +144,33 @@ update_old_bigsnp <- function(x) {
     }
     x$genotypes <- .gt_set_fbm_ploidy(x$genotypes, fbm_ploidy)
 
-    # save it (we have to overwrite the old file, as rds and bk have to have
-    # the same name)
-    saveRDS(attr(x$genotypes, "fbm"), file = gt_get_file_names(x)[1])
-    # add the file to the object
-    attr(x$genotypes, "fbm_file") <- gt_get_file_names(x)[1]
-    # add the md5 sum of this file
-    attr(x$genotypes, "fbm_md5sum") <- tools::md5sum(gt_get_file_names(x)[1])
+    if (is.null(reattach_to)) {
+      # save it (we have to overwrite the old file, as rds and bk have to have
+      # the same name)
+      saveRDS(attr(x$genotypes, "fbm"), file = gt_get_file_names(x)[1])
+      # add the file to the object
+      attr(x$genotypes, "fbm_file") <- gt_get_file_names(x)[1]
+      # add the md5 sum of this file
+      attr(x$genotypes, "fbm_md5sum") <- tools::md5sum(gt_get_file_names(x)[1])
+    } else {
+      attr(x$genotypes, "fbm_file") <- reattach_to
+    }
     # now remove the old bignsp objects
     attr(x$genotypes, "bigsnp") <- NULL
     attr(x$genotypes, "bigsnp_file") <- NULL
     attr(x$genotypes, "bigsnp_md5sum") <- NULL
-    message(
-      "your gen_tibble was in an old format, and it has now ",
-      "been updated\n",
-      "note that the old RDS was overwritten"
-    )
+    if (is.null(reattach_to)) {
+      message(
+        "your gen_tibble was in an old format, and it has now ",
+        "been updated\n",
+        "note that the old RDS was overwritten"
+      )
+    } else {
+      message(
+        "your gen_tibble was in an old format, and it has now ",
+        "been updated"
+      )
+    }
   }
   return(x)
 }

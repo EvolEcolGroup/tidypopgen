@@ -147,8 +147,8 @@ loci_hwe_vec <- function(
   stopifnot_diploid(.x)
   # rows (individuals) that we want to use
   rows_to_keep <- vctrs::vec_data(.x)
-  # as long as we have more than one individual
-  if (length(rows_to_keep) > 1) {
+  # as long as we have at least one individual
+  if (length(rows_to_keep) >= 1L) {
     locus_types <- non_autosomal_locus_types(.x)
     if (is.null(locus_types)) {
       # purely autosomal/PAR fast path: zero extra allocations or sex lookups
@@ -179,13 +179,10 @@ loci_hwe_vec <- function(
     }
     # drop the dimensions of the one column matrix (without copying it)
     dim(hwe_p) <- NULL
-  } else if (length(rows_to_keep) == 0) {
+  } else {
     # no individuals (e.g. an empty group in group_map()), so no genotypes to
     # test, as for empty groups in the grouped method
     hwe_p <- rep(NA_real_, length(attr(.x, "loci")$big_index))
-  } else {
-    # if we have a single individual
-    stop("Not implemented for a single individual")
   }
   hwe_p
 }

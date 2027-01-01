@@ -81,9 +81,13 @@ autoplot.indiv_roh <- function(
   individuals <- .roh_individuals(object)
   chromosome_length <- attr(object, "chromosome_length")
   # whether each individual was searched on X/Z (NULL if X/Z was not used)
-  xz_eligible <- attr(object, "xz_eligible")[
-    match(individuals$id, as.character(attr(object, "individuals")$id))
-  ]
+  xz_attr <- attr(object, "xz_eligible")
+  indiv_attr <- attr(object, "individuals")
+  xz_eligible <- if (!is.null(xz_attr) && !is.null(indiv_attr)) {
+    xz_attr[match(individuals$id, as.character(indiv_attr$id))]
+  } else {
+    NULL
+  }
   if (is.null(chromosome_length)) {
     # (attributes are lost by some operations on the runs; the largest end
     # of a run is then used as the length of each chromosome)
@@ -97,11 +101,9 @@ autoplot.indiv_roh <- function(
       stop("chromosome should be among the chromosomes with runs")
     }
     runs <- runs[as.character(runs$chromosome) %in% chromosome, ]
-    if (!(type == "froh" && froh_by == "individual")) {
-      chromosome_length <- chromosome_length[
-        as.character(chromosome_length$chromosome) %in% chromosome,
-      ]
-    }
+    chromosome_length <- chromosome_length[
+      as.character(chromosome_length$chromosome) %in% chromosome,
+    ]
   }
   run_word <- "Runs of homozygosity"
 
@@ -158,14 +160,26 @@ autoplot.indiv_roh <- function(
       )
   } else if (type == "froh") {
     if (froh_by == "individual") {
-      # F_ROH over the whole genome, for every individual
+      # F_ROH over the selected chromosomes, for every individual
       froh <- .roh_total_length(runs, individuals, "sum")
-      genome_length <- sum(chromosome_length$length_bp)
+      genome_length <- sum(as.numeric(chromosome_length$length_bp))
       if (!is.null(xz_eligible)) {
         # X/Z was only searched in some individuals (as in gt_roh_froh())
-        genome_length <- .roh_genome_length(object)[
-          match(froh$id, as.character(attr(object, "individuals")$id))
-        ]
+        xz_chroms <- attr(object, "xz_chromosomes")
+        xz_par_length <- attr(object, "xz_par_length")
+        cl_chr <- as.character(chromosome_length$chromosome)
+        cl_len <- as.numeric(chromosome_length$length_bp)
+        is_xz <- cl_chr %in% xz_chroms
+        par_len <- if (!is.null(xz_par_length)) {
+          sum(as.numeric(xz_par_length[xz_chroms %in% cl_chr]))
+        } else {
+          0
+        }
+        genome_length <- ifelse(
+          xz_eligible[match(froh$id, individuals$id)],
+          sum(cl_len),
+          sum(cl_len[!is_xz]) + par_len
+        )
         genome_length[genome_length == 0] <- NA
       }
       froh$froh <- froh$length_bp / genome_length

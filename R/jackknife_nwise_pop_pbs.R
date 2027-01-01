@@ -126,41 +126,41 @@ jackknife_nwise_pop_pbs.gen_tbl <- function(
   # fst on all loci (first row) and leaving out each block in turn (other
   # rows)
   fst_values <- rbind(fst_blocks$full, fst_blocks$loo)
-  # create all 3 way combinations of populations
+  # create all 3 way combinations of populations (by integer index to avoid
+  # ambiguity when population names contain ".")
   pops <- groups$labels
-  pop_combinations <- utils::combn(pops, 3, simplify = FALSE)
-  # for each triplet, the column of fst_blocks of the pair of its i-th and
-  # j-th populations
-  pair_col <- function(i, j) {
-    pair_names <- vapply(pop_combinations, function(trip) {
-      paste0("fst_", trip[i], ".", trip[j])
-    }, character(1))
-    match(pair_names, colnames(fst_blocks$m))
+  n_pops <- groups$n
+  trip_idx <- utils::combn(n_pops, 3)
+  pair_col <- function(a, b) {
+    (a - 1L) * n_pops - (a * (a - 1L)) %/% 2L + (b - a)
   }
-  col_12 <- pair_col(1, 2)
-  col_13 <- pair_col(1, 3)
-  col_23 <- pair_col(2, 3)
+  col_12 <- pair_col(trip_idx[1L, ], trip_idx[2L, ])
+  col_13 <- pair_col(trip_idx[1L, ], trip_idx[3L, ])
+  col_23 <- pair_col(trip_idx[2L, ], trip_idx[3L, ])
 
   # compute the jackknife for chunks of triplets, so that the matrices of
   # leave-one-out pbs (one row per block, 6 columns per triplet) stay small
   # even with many populations
+  n_trips <- ncol(trip_idx)
   chunks <- split(
-    seq_along(pop_combinations),
-    ceiling(seq_along(pop_combinations) / 1000)
+    seq_len(n_trips),
+    ceiling(seq_len(n_trips) / 1000)
   )
   res <- lapply(chunks, function(i_trip) {
     # pbs on all loci (first row) and leaving out each block in turn
     pbs_all <- pbs_all_triplets(fst_values,
       pops = pops,
-      pop_combinations = pop_combinations[i_trip]
+      triplet_indices = trip_idx[, i_trip, drop = FALSE],
+      canonical_pairs = TRUE
     )
-    # the number of loci in a block is the minimum across the three pairs
-    # of each triplet (pbs_all_triplets returns 6 statistics per triplet)
-    m_triplet <- pmin(
-      fst_blocks$m[, col_12[i_trip], drop = FALSE],
-      fst_blocks$m[, col_13[i_trip], drop = FALSE],
-      fst_blocks$m[, col_23[i_trip], drop = FALSE]
-    )
+    # the block weight is the average number of loci across the three pairs
+    # of each triplet, so a block is only dropped (weight 0) when all three
+    # pairs have zero loci in that block (and removing it leaves PBS unchanged)
+    m_triplet <- (
+      fst_blocks$m[, col_12[i_trip], drop = FALSE] +
+        fst_blocks$m[, col_13[i_trip], drop = FALSE] +
+        fst_blocks$m[, col_23[i_trip], drop = FALSE]
+    ) / 3
     jack <- .jackknife_weighted(
       theta_full = pbs_all[1, ],
       theta_loo = pbs_all[-1, , drop = FALSE],

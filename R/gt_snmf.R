@@ -112,9 +112,7 @@ gt_snmf <- function(
   adm_list <- list(
     k = integer(),
     Q = list(),
-    P = list(),
     log = list(),
-    loglik = numeric(),
     G = list()
   )
   class(adm_list) <- c("gt_admix", "list")
@@ -151,15 +149,22 @@ gt_snmf <- function(
     ), print(snmf_project))
   }
 
-  # loop over values of k and number of repeats
+  # loop over values of k and number of repeats; track per-K run offset so
+  # project = "continue"/"force" and repeated k entries map to distinct runs
+  k_counts <- table(k)
+  k_offset <- stats::setNames(
+    vapply(names(k_counts), function(uk) {
+      sum(snmf_project@K == as.integer(uk)) -
+        as.integer(k_counts[[uk]]) * as.integer(n_runs)
+    }, integer(1L)),
+    names(k_counts)
+  )
   index <- 1
   for (this_k in as.integer(k)) {
-    # if the project already had runs for this k (project = "continue" or
-    # "force"), LEA numbers the new runs after them, so the runs of this call
-    # are the last n_runs
-    n_runs_previous <- sum(snmf_project@K == this_k) - n_runs
+    k_key <- as.character(this_k)
     for (this_rep in seq_len(n_runs)) {
-      this_run <- n_runs_previous + this_rep
+      k_offset[[k_key]] <- k_offset[[k_key]] + 1L
+      this_run <- k_offset[[k_key]]
       adm_list$k[index] <- this_k
       adm_list$Q[[index]] <- q_matrix(utils::read.table(
         paste0(
@@ -178,7 +183,7 @@ gt_snmf <- function(
         ),
         header = FALSE
       ))
-      adm_list$G[[index]] <- q_matrix(utils::read.table(
+      adm_list$G[[index]] <- as.matrix(utils::read.table(
         paste0(
           out_file,
           ".snmf/K",
@@ -255,22 +260,22 @@ extract_cross_entropy <- function(log_text) {
       repetition <- as.integer(matches[[1]][3])
     }
 
-    # Match the "Cross-Entropy (all data):" line
+    # Match the "Cross-Entropy (all data):" line (incl. scientific notation/NaN)
     if (grepl("Cross-Entropy \\(all data\\):", line)) {
       matches <- regmatches(
         line,
-        regexec("Cross-Entropy \\(all data\\):\\s+([0-9.]+)", line)
+        regexec("Cross-Entropy \\(all data\\):\\s+([^\\s]+)", line)
       ) # nolint
-      cross_entropy_all <- as.numeric(matches[[1]][2])
+      cross_entropy_all <- suppressWarnings(as.numeric(matches[[1]][2]))
     }
 
     # Match the "Cross-Entropy (masked data):" line
     if (grepl("Cross-Entropy \\(masked data\\):", line)) {
       matches <- regmatches(
         line,
-        regexec("Cross-Entropy \\(masked data\\):\\s+([0-9.]+)", line)
+        regexec("Cross-Entropy \\(masked data\\):\\s+([^\\s]+)", line)
       ) # nolint
-      cross_entropy_masked <- as.numeric(matches[[1]][2])
+      cross_entropy_masked <- suppressWarnings(as.numeric(matches[[1]][2]))
 
       # Add the collected data to the tibble
       results <- add_row(

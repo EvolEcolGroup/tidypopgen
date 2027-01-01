@@ -37,6 +37,10 @@
 #' filter_high_relatedness(king_matrix, example_gt, kings_threshold = 0.2)
 filter_high_relatedness <-
   function(matrix, .x = NULL, kings_threshold = NULL, verbose = FALSE) {
+    if (is.null(kings_threshold) || !is.numeric(kings_threshold) ||
+          length(kings_threshold) != 1L || !is.finite(kings_threshold)) {
+      stop("kings_threshold must be a single finite numeric value")
+    }
     # get number of individuals
     var_num <- dim(matrix)[1]
 
@@ -54,13 +58,12 @@ filter_high_relatedness <-
     # get individual names
     var_names <- dimnames(matrix)[[1]]
 
-    # if there is only 1 individual
-    if (var_num == 1) {
-      # return variable names
-      passed_filter <- var_names
-      to_remove <- character(0)
-      var_names <- var_names %in% passed_filter == TRUE
-      return(list(passed_filter, to_remove, var_names))
+    # if there are 0 or 1 individuals
+    if (var_num == 0L) {
+      return(list(character(0), character(0), logical(0)))
+    }
+    if (var_num == 1L) {
+      return(list(var_names, character(0), TRUE))
     }
 
     # missing kinship (e.g. no loci genotyped in both individuals) is not
@@ -81,11 +84,23 @@ filter_high_relatedness <-
     # re-ordered columns based on average relatedness
     original_order <- 1:var_num
 
-    # function to calculate average relatedness
-    average_corr <-
-      function(matrix) {
-        mean(matrix, na.rm = TRUE)
+    # function to calculate average relatedness (falling back to finite
+    # entries if +Inf and -Inf cancel to NaN)
+    average_corr <- function(x) {
+      m <- mean(x, na.rm = TRUE)
+      if (is.nan(m) && any(!is.na(x))) {
+        n_pos <- sum(x == Inf, na.rm = TRUE)
+        n_neg <- sum(x == -Inf, na.rm = TRUE)
+        if (n_pos > n_neg) {
+          return(Inf)
+        } else if (n_neg > n_pos) {
+          return(-Inf)
+        }
+        fin <- x[is.finite(x)]
+        return(if (length(fin) > 0L) mean(fin) else 0)
       }
+      m
+    }
     tmp <- matrix
 
     # remove self-relatedness (diagonal)
@@ -152,8 +167,8 @@ filter_high_relatedness <-
         }
         # the mean relatedness of individual i, and of the remaining matrix
         # without row j (see above)
-        mn1 <- mean(matrix2[i, ], na.rm = TRUE)
-        mn2 <- mean(matrix2[-j, ], na.rm = TRUE)
+        mn1 <- average_corr(matrix2[i, ])
+        mn2 <- average_corr(matrix2[-j, ])
         if (verbose) {
           message(
             "Compare row",
@@ -168,7 +183,7 @@ filter_high_relatedness <-
         if (verbose) {
           message("  Means: ", round(mn1, 3), "vs", round(mn2, 3))
         }
-        if (mn1 > mn2) {
+        if (isTRUE(mn1 > mn2)) {
           col_to_delete[i] <- TRUE
           n_above <- n_above - n_above_k(matrix2, i)
           matrix2[i, ] <- NA
@@ -188,11 +203,12 @@ filter_high_relatedness <-
       }
     }
 
-    # return variable names
+    # return variable names (indexed by position so duplicate IDs are handled
+    # accurately)
+    keep_orig <- logical(var_num)
+    keep_orig[new_order] <- !col_to_delete
     passed_filter <- var_names[new_order][!col_to_delete]
-    to_remove <- var_names[!var_names %in% passed_filter]
+    to_remove <- var_names[!keep_orig]
 
-    var_names <- var_names %in% passed_filter == TRUE
-
-    return(list(passed_filter, to_remove, var_names))
+    return(list(passed_filter, to_remove, keep_orig))
   }

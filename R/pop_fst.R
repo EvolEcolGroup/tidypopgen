@@ -34,22 +34,45 @@
 #' allele_sharing_mat <- pairwise_allele_sharing(example_gt, as_matrix = TRUE)
 #' example_gt %>% pop_fst(allele_sharing_mat = allele_sharing_mat)
 #'
+.check_allele_sharing_mat <- function(mat, .x) {
+  if (!is.matrix(mat) || !is.numeric(mat)) {
+    stop("allele_sharing_mat must be a numeric matrix")
+  }
+  n <- nrow(.x)
+  if (nrow(mat) != n || ncol(mat) != n) {
+    stop(
+      "allele_sharing_mat must be a ", n, " x ", n,
+      " matrix matching the number of individuals in .x"
+    )
+  }
+  ids <- as.character(.x$id)
+  if (!is.null(rownames(mat)) && !identical(rownames(mat), ids)) {
+    stop("rownames of allele_sharing_mat must match .x$id in the same order")
+  }
+  if (!is.null(colnames(mat)) && !identical(colnames(mat), ids)) {
+    stop("colnames of allele_sharing_mat must match .x$id in the same order")
+  }
+  invisible(NULL)
+}
+
 pop_fst <- function(.x, include_global = FALSE, allele_sharing_mat = NULL,
                     n_cores = tidypopgen_cores()) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  # only the autosomal loci (and pseudo-autosomal regions) are used
-  # (see gt_chromosome_types())
-  .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
   stopifnot_diploid(.x)
   if (!inherits(.x, "grouped_df")) {
     stop(".x should be a grouped gen_tibble")
   }
   if (is.null(allele_sharing_mat)) {
+    # only the autosomal loci (and pseudo-autosomal regions) are used
+    # (see gt_chromosome_types())
+    .x <- .gt_autosomes_only(.x, loci_cols = "big_index")
     allele_sharing_mat <- pairwise_allele_sharing(.x,
       as_matrix = TRUE,
       n_cores = n_cores
     )
+  } else {
+    .check_allele_sharing_mat(allele_sharing_mat, .x)
   }
 
   Mij <- allele_sharing_mat

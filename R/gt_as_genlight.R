@@ -46,12 +46,13 @@ gt_as_genlight <- function(x, chunk_size = NULL) {
     )
     loc_all <- NULL
   }
+  pop_vec <- if ("population" %in% names(x)) x$population else NULL
   test_genlight <- methods::new( # nolint
     "genlight", # nolint
     gen = gt_as_snpbin_list(x, chunk_size = chunk_size),
     ploidy = 2, # TODO update this when ploidy is implemented
     ind.names = x$id,
-    pop = x$population,
+    pop = pop_vec,
     loc.names = loci_names(x),
     loc.all = loc_all,
     chromosome = loci$chromosome,
@@ -70,16 +71,27 @@ gt_as_genlight <- function(x, chunk_size = NULL) {
 gt_as_snpbin_list <- function(x, chunk_size = NULL) {
   n_indiv <- nrow(x)
   n_loci <- count_loci(x)
+  if (!is.null(chunk_size)) {
+    if (
+      !is.numeric(chunk_size) || length(chunk_size) != 1 ||
+        is.na(chunk_size) || chunk_size < 1
+    ) {
+      stop("'chunk_size' should be a positive number")
+    }
+  }
+  if (n_indiv == 0L) {
+    return(list())
+  }
   # by default, chunks of about 10 million genotypes
   if (is.null(chunk_size)) {
     chunk_size <- 1e7 %/% n_indiv
-  } else if (!is.numeric(chunk_size) || length(chunk_size) != 1 ||
-               is.na(chunk_size) || chunk_size < 1) {
-    stop("'chunk_size' should be a positive number")
   }
+  # cap chunk_size so chunk_size * n_indiv stays within 32-bit integer indices
+  # (keeping which() integer for the factor construction below)
+  max_chunk <- max(8, floor((.Machine$integer.max / n_indiv) / 8) * 8)
   # chunks hold a multiple of 8 loci, so that their bits fill whole bytes (a
   # chunk larger than the number of loci, e.g. Inf, holds all the loci)
-  chunk_size <- min(chunk_size, n_loci)
+  chunk_size <- min(chunk_size, n_loci, max_chunk)
   chunk_size <- max(8, ceiling(chunk_size / 8) * 8)
   n_chunks <- ceiling(n_loci / chunk_size)
 

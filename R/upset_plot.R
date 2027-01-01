@@ -77,7 +77,7 @@ upset_plot <- function(
   inter <- compute_intersections(df, sets)
 
   inter <- inter %>%
-    dplyr::filter(count >= min_size) %>%
+    dplyr::filter(.data$count >= min_size) %>%
     dplyr::slice_head(n = n_intersections) %>%
     dplyr::mutate(intersection_id = dplyr::row_number())
 
@@ -217,7 +217,7 @@ upset_plot <- function(
     ggplot2::geom_col(fill = set_bar_colour, width = 0.6) +
     ggplot2::geom_text(
       ggplot2::aes(label = .data$size),
-      hjust = -0.2,
+      hjust = 1.2,
       size = text_size * 0.25
     ) +
     ggplot2::scale_x_reverse(
@@ -271,9 +271,13 @@ upset_plot <- function(
 compute_intersections <- function(df, sets) {
   df %>%
     dplyr::select(dplyr::all_of(sets)) %>%
-    dplyr::mutate(dplyr::across(dplyr::everything(), as.logical)) %>%
+    dplyr::mutate(dplyr::across(dplyr::everything(), function(v) {
+      v <- as.logical(v)
+      v[is.na(v)] <- FALSE
+      v
+    })) %>%
     dplyr::group_by(dplyr::across(dplyr::everything())) %>%
     dplyr::summarise(count = dplyr::n(), .groups = "drop") %>%
-    dplyr::arrange(dplyr::desc(count)) %>%
+    dplyr::arrange(dplyr::desc(.data$count)) %>%
     dplyr::mutate(intersection_id = dplyr::row_number())
 }

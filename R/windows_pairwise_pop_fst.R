@@ -190,7 +190,10 @@ windows_pairwise_pop_fst.gen_tbl <- function(
     "fst_",
     .pair_labels(groups$labels, pairwise_combn)
   )
-  res <- dplyr::bind_cols(win$windows, tibble::as_tibble(window_fst))
+  res <- dplyr::bind_cols(
+    win$windows,
+    tibble::as_tibble(window_fst, .name_repair = "unique")
+  )
   if (type == "matrix") {
     return(res)
   } else if (type == "tidy") {

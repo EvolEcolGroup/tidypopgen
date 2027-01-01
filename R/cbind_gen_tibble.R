@@ -29,22 +29,53 @@
 cbind.gen_tbl <- function(..., deparse.level = 1) { # nolint
   args <- list(...)
   which_gen_tbl <- which(sapply(args, inherits, "gen_tbl"))[1]
-  class_orig <- class(args[[which_gen_tbl]])
+  gt_arg <- args[[which_gen_tbl]]
+  class_orig <- class(gt_arg)
+  sf_col <- attr(gt_arg, "sf_column")
+  sf_agr <- attr(gt_arg, "agr")
   stop_if_cbind_reserved(args, which_gen_tbl)
+
+  # track which column index in the combined output holds sf_column
+  sf_col_idx <- NULL
+  if (!is.null(sf_col)) {
+    col_offset <- 0L
+    if (which_gen_tbl > 1L) {
+      for (k in seq_len(which_gen_tbl - 1L)) {
+        arg_k <- args[[k]]
+        col_offset <- col_offset +
+          if (is.data.frame(arg_k) || is.matrix(arg_k)) ncol(arg_k) else 1L
+      }
+    }
+    pos_in_gt <- match(sf_col, names(gt_arg))
+    if (!is.na(pos_in_gt)) {
+      sf_col_idx <- col_offset + pos_in_gt
+    }
+  }
 
   # send it to the data.frame method
   out <- cbind.data.frame(..., deparse.level = deparse.level)
   # make duplicated names unique, with a message, as dplyr::bind_cols() does
   # (a grouped gen_tibble has already been repaired by dplyr)
   names(out) <- vctrs::vec_as_names(names(out), repair = "unique")
+  # restore sf geometry metadata stripped by cbind.data.frame()
+  if (!is.null(sf_col_idx)) {
+    new_sf_col <- names(out)[sf_col_idx]
+    attr(out, "sf_column") <- new_sf_col
+    if (!is.null(sf_agr)) {
+      non_geom <- setdiff(names(out), new_sf_col)
+      new_agr <- stats::setNames(
+        factor(rep(NA_character_, length(non_geom)), levels = levels(sf_agr)),
+        non_geom
+      )
+      matched <- intersect(names(sf_agr), non_geom)
+      new_agr[matched] <- sf_agr[matched]
+      attr(out, "agr") <- new_agr
+    }
+  }
   # sort out the lost class information
   class(out) <- class_orig
-  # prioritise "gen_tbl" class over "sf"
-  if ("sf" %in% class_orig) {
-    class_orig <-
-      c("gen_tbl", "sf", class_orig[!class_orig %in% c("gen_tbl", "sf")])
-    class(out) <- class_orig
-  }
+  # prioritise "grouped_gen_tbl"/"gen_tbl" class over "sf"
+  out <- .prioritise_gen_tbl_class(out)
   return(out)
 }
 

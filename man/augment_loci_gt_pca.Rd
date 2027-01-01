@@ -17,8 +17,8 @@
 \item{...}{Not used. Needed to match generic signature only.}
 }
 \value{
-A \link{gen_tibble} with a loadings added to the loci tibble (accessible
-with \code{\link[=show_loci]{show_loci()}}. If \code{data} is missing, a tibble of loadings.
+A tibble of the loci from \code{data} (as returned by \code{\link[=show_loci]{show_loci()}}) with
+the loadings added as columns. If \code{data} is missing, a tibble of loadings.
 }
 \description{
 Augment for \code{gt_pca} accepts a model object and a \code{gen_tibble} and adds

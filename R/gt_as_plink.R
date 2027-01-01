@@ -107,13 +107,11 @@ gt_as_plink <- function(
       bigsnpr::sub_bed(file, ".bim"),
       bigsnpr::sub_bed(file, ".fam")
     )
-  } else if (type == "ped") {
+  } else if (type == "ped" || type == "raw") {
     all_files <- c(
       file,
-      gsub(".ped", ".map", file, fixed = TRUE)
+      paste0(substr(file, 1, nchar(file) - 4), ".map")
     )
-  } else if (type == "raw") {
-    all_files <- file
   }
 
   if (any(file.exists(all_files))) {
@@ -121,9 +119,9 @@ gt_as_plink <- function(
       file.remove(all_files[file.exists(all_files)])
     } else {
       stop(
-        "at least one of",
-        all_files,
-        " already exists; remove if first or set 'overwrite' = TRUE"
+        "at least one of ",
+        paste(all_files, collapse = ", "),
+        " already exists; remove it first or set 'overwrite' = TRUE"
       )
     }
   }
@@ -288,6 +286,9 @@ gt_write_ped_raw <- function(
       )
     }
     writeLines("", con)
+    if (nrow(loci) == 0L && length(indiv_prefix) > 0L) {
+      writeLines(indiv_prefix, con)
+    }
     close(con)
     # genotypes are written as their dosages (and missing values as NA), so
     # each raw value has its own category, and all loci use the same strings
@@ -296,6 +297,8 @@ gt_write_ped_raw <- function(
     genotypes_lut[is.na(genotypes_lut)] <- "NA"
     n_cat <- 256L
     locus_lut <- integer(0)
+  } else if (nrow(loci) == 0L) {
+    writeLines(indiv_prefix, file)
   } else {
     # genotypes are written as pairs of alleles; raw values are put into four
     # categories (dosages 0, 1 and 2, and anything else, which is missing)
@@ -326,19 +329,21 @@ gt_write_ped_raw <- function(
     ))
     n_cat <- 4L
   }
-  # append the genotypes to the file in C++, one line per individual
-  gt_write_text_by_indiv(
-    BM = .gt_get_fbm(x),
-    rowInd = .gt_fbm_rows(x),
-    colInd = .gt_fbm_cols(x),
-    byte_cat = byte_cat,
-    lut = genotypes_lut,
-    n_cat = n_cat,
-    locus_lut = locus_lut,
-    prefix = indiv_prefix,
-    sep = " ",
-    file = path.expand(file)
-  )
+  if (nrow(loci) > 0L) {
+    # append the genotypes to the file in C++, one line per individual
+    gt_write_text_by_indiv(
+      BM = .gt_get_fbm(x),
+      rowInd = .gt_fbm_rows(x),
+      colInd = .gt_fbm_cols(x),
+      byte_cat = byte_cat,
+      lut = genotypes_lut,
+      n_cat = n_cat,
+      locus_lut = locus_lut,
+      prefix = indiv_prefix,
+      sep = " ",
+      file = path.expand(file)
+    )
+  }
 
   ## create info for the map file
   loci_meta <- show_loci(x)
@@ -361,7 +366,16 @@ gt_write_ped_raw <- function(
     cM = pull_na(loci_meta, "genetic_dist"),
     position = position
   )
-  map_table[is.na(map_table)] <- 0
+  for (col_nm in names(map_table)) {
+    col_v <- map_table[[col_nm]]
+    if (anyNA(col_v)) {
+      if (is.factor(col_v)) {
+        col_v <- as.character(col_v)
+      }
+      col_v[is.na(col_v)] <- if (is.character(col_v)) "0" else 0
+      map_table[[col_nm]] <- col_v
+    }
+  }
 
   utils::write.table(
     map_table,
@@ -402,6 +416,12 @@ plink_indiv_meta <- function(x) {
   # PLINK's 1/2/0 codes are exported consistently with the rest of tidypopgen
   sex_codes <- .gt_sex(x)
   indiv_meta$sex <- ifelse(is.na(sex_codes), "0", as.character(sex_codes))
+  if (is.factor(indiv_meta$pat)) {
+    indiv_meta$pat <- as.character(indiv_meta$pat)
+  }
+  if (is.factor(indiv_meta$mat)) {
+    indiv_meta$mat <- as.character(indiv_meta$mat)
+  }
   indiv_meta$pat[is.na(indiv_meta$pat)] <- 0
   indiv_meta$mat[is.na(indiv_meta$mat)] <- 0
   indiv_meta$phenotype <- dplyr::recode_values(

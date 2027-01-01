@@ -31,7 +31,9 @@ loci_transversions.tbl_df <- function(.x, .col = "genotypes", ...) {
   if (.col != "genotypes") {
     stop("loci_transversions only works with the genotypes column")
   }
-  check_allele_alphabet(show_loci(.x$genotypes))
+  if (!inherits(.x$genotypes, "vctrs_bigSNP")) {
+    check_allele_alphabet(show_loci(.x$genotypes))
+  }
   loci_transversions(.x$genotypes, ...)
 }
 
@@ -40,6 +42,8 @@ loci_transversions.tbl_df <- function(.x, .col = "genotypes", ...) {
 #' @rdname loci_transversions
 loci_transversions.vctrs_bigSNP <- function(.x, .col = "genotypes", ...) {
   rlang::check_dots_empty()
+  loci <- show_loci(.x)
+  check_allele_alphabet(loci)
   # a transversion swaps a purine (A, G) with a pyrimidine (C, T)
   # (for factor alleles, the tests are on the levels only, see
   # .allele_apply())
@@ -51,5 +55,5 @@ loci_transversions.vctrs_bigSNP <- function(.x, .col = "genotypes", ...) {
     (purine(loci_df$allele_ref) & pyrimidine(loci_df$allele_alt)) |
       (pyrimidine(loci_df$allele_ref) & purine(loci_df$allele_alt))
   }
-  transversions(show_loci(.x))
+  transversions(loci)
 }

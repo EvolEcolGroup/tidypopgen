@@ -121,9 +121,10 @@ windows_nwise_pop_pbs.gen_tbl <- function(
   ]
   pbs_results <- pbs_all_triplets(
     as.matrix(fst_values[fst_cols]),
-    pops = groups$labels
+    pops = groups$labels,
+    canonical_pairs = TRUE
   )
-  pbs_results <- tibble::as_tibble(pbs_results)
+  pbs_results <- tibble::as_tibble(pbs_results, .name_repair = "unique")
   # if we returns fst, we simply cbind the whole thing
   if (return_fst) {
     pbs_results <- dplyr::bind_cols(fst_values, pbs_results)

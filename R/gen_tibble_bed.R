@@ -148,9 +148,21 @@ fbm_read_bed <- function(bedfile,
     code = bigsnpr::CODE_012, backingfile = backingfile, init = NULL,
     create_bk = TRUE
   )
+  bk_path <- big_geno$backingfile
+  fbm_done <- FALSE
+  on.exit(
+    if (!fbm_done) {
+      if (exists("big_geno", inherits = FALSE)) {
+        rm(big_geno)
+      }
+      remove_fbm_files(bk_path)
+    },
+    add = TRUE
+  )
   read_bed_to_fbm(bedfile, big_geno, getCode(), n_cores)
   rds <- bigstatsr::sub_bk(big_geno$backingfile, ".rds")
   saveRDS(big_geno, rds)
+  fbm_done <- TRUE
   rds
 }
 

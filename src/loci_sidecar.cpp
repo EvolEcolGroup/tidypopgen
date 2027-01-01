@@ -615,34 +615,76 @@ List sidecar_subset(std::string path_in, std::string path_out,
     }
     max_key = std::max(max_key, keys[i]);
   }
-  std::vector<uint64_t> keep(((size_t) max_key >> 6) + 1, 0);
-  double n_keys = 0;
-  for (R_xlen_t i = 0; i < keys.size(); i++) {
-    uint64_t bit = (uint64_t) 1 << (keys[i] & 63);
-    uint64_t &word = keep[keys[i] >> 6];
-    if (!(word & bit)) {
-      word |= bit;
-      n_keys++;
-    }
-  }
   SidecarReader reader(path_in);
   reader.check_header(header);
   SidecarCursor cursor(reader, path_in);
   SidecarWriter writer(path_out);
   writer.add(header);
   writer.end_line();
+  double n_keys = 0;
   double n_written = 0;
-  // (the keys must strictly increase)
-  while (cursor.next_keyed_line()) {
-    int key = cursor.key;
-    // the keys increase, so there is nothing more to copy
-    if (key > max_key) {
-      break;
+  if (keys.size() == 0) {
+    writer.finish();
+    return List::create(_["n_keys"] = n_keys, _["n_written"] = n_written);
+  }
+  // use a bitset when max_key is dense relative to the number of keys; when
+  // keys are sparse (e.g. a few loci with large keys), sort and deduplicate
+  // the keys and stream-merge in O(k log k + lines) without allocating up to
+  // 256 MB for the bitset
+  const size_t n_in = static_cast<size_t>(keys.size());
+  const size_t bitset_limit = 64 * std::max<size_t>(n_in, 1024);
+  if (static_cast<size_t>(max_key) <= bitset_limit) {
+    std::vector<uint64_t> keep((static_cast<size_t>(max_key) >> 6) + 1, 0);
+    for (R_xlen_t i = 0; i < keys.size(); i++) {
+      uint64_t bit = static_cast<uint64_t>(1) << (keys[i] & 63);
+      uint64_t &word = keep[static_cast<size_t>(keys[i]) >> 6];
+      if (!(word & bit)) {
+        word |= bit;
+        n_keys++;
+      }
     }
-    if ((keep[key >> 6] >> (key & 63)) & 1) {
-      writer.add(cursor.line, cursor.len);
-      writer.end_line();
-      n_written++;
+    // (the keys must strictly increase)
+    while (cursor.next_keyed_line()) {
+      int key = cursor.key;
+      // the keys increase, so there is nothing more to copy
+      if (key > max_key) {
+        break;
+      }
+      if ((keep[static_cast<size_t>(key) >> 6] >> (key & 63)) & 1) {
+        writer.add(cursor.line, cursor.len);
+        writer.end_line();
+        n_written++;
+      }
+    }
+  } else {
+    std::vector<int> sorted_keys(keys.begin(), keys.end());
+    std::sort(sorted_keys.begin(), sorted_keys.end());
+    sorted_keys.erase(
+      std::unique(sorted_keys.begin(), sorted_keys.end()),
+      sorted_keys.end()
+    );
+    n_keys = static_cast<double>(sorted_keys.size());
+    size_t pos = 0;
+    while (cursor.next_keyed_line()) {
+      int key = cursor.key;
+      if (key > max_key) {
+        break;
+      }
+      while (pos < sorted_keys.size() && sorted_keys[pos] < key) {
+        pos++;
+      }
+      if (pos == sorted_keys.size()) {
+        break;
+      }
+      if (sorted_keys[pos] == key) {
+        writer.add(cursor.line, cursor.len);
+        writer.end_line();
+        n_written++;
+        pos++;
+        if (pos == sorted_keys.size()) {
+          break;
+        }
+      }
     }
   }
   writer.finish();

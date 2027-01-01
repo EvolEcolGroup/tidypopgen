@@ -110,6 +110,13 @@ heatmap_pairwise <- function(x,
       )
     }
 
+    # pairwise_dist(as_matrix = FALSE) returns a 4-column pairwise_tbl with
+    # an extra n_loci column; drop n_loci so autoplot(pairwise_dist(...)) works
+    if (ncol(x) == 4L && identical(colnames(x)[4L], "n_loci") &&
+          grepl("1$", colnames(x)[1L]) && grepl("2$", colnames(x)[2L])) {
+      x <- x[, 1:3, drop = FALSE]
+    }
+
     if (ncol(x) != 3) {
       stop("Data frame must have 3 columns: names_1, names_2, value.")
     }
@@ -134,9 +141,12 @@ heatmap_pairwise <- function(x,
       stop("Expected n*(n-1)/2 rows for half-matrix representation.")
     }
 
-    # Check for duplicate pairs
-    pairs_key <- paste(pmin(df$from, df$to), pmax(df$from, df$to), sep = "_")
-    if (any(duplicated(pairs_key))) {
+    # Check for duplicate pairs without string-delimiter collisions
+    pair_tbl <- vctrs::data_frame(
+      a = pmin(df$from, df$to),
+      b = pmax(df$from, df$to)
+    )
+    if (vctrs::vec_duplicate_any(pair_tbl)) {
       stop(
         "Duplicate pairs found in input data. ",
         "Each unordered pair must appear only once."

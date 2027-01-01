@@ -171,6 +171,9 @@ pairwise_pop_fst.gen_tbl <- function(
 
   # get the populations
   groups <- .group_info(.x)
+  if (groups$n < 2) {
+    stop("pairwise_pop_fst requires at least two groups")
+  }
   # create all combinations
   pairwise_combn <- utils::combn(groups$n, 2)
 

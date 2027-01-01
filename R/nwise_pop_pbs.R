@@ -146,33 +146,86 @@ nwise_pop_pbs.gen_tbl <- function(
 pbs_all_triplets <- function(fst_values, pops,
                              pop_combinations = utils::combn(pops, 3,
                                simplify = FALSE
-                             )) {
+                             ),
+                             triplet_indices = NULL,
+                             canonical_pairs = NULL) {
   # branch lengths for all pairs of populations (computed once per pair)
   t_values <- -log(1 - fst_values)
+  n_pops <- length(pops)
+  n_pairs <- n_pops * (n_pops - 1L) %/% 2L
+
+  if (is.null(triplet_indices)) {
+    if (missing(pop_combinations)) {
+      triplet_indices <- utils::combn(n_pops, 3)
+    } else {
+      trip_mat <- matrix(0L, nrow = 3L, ncol = length(pop_combinations))
+      for (k in seq_along(pop_combinations)) {
+        trip_mat[, k] <- match(pop_combinations[[k]], pops)
+      }
+      triplet_indices <- trip_mat
+    }
+  }
+  n_trips <- ncol(triplet_indices)
+  i1 <- triplet_indices[1L, ]
+  i2 <- triplet_indices[2L, ]
+  i3 <- triplet_indices[3L, ]
+  p1 <- pops[i1]
+  p2 <- pops[i2]
+  p3 <- pops[i3]
+
   # preallocate the results
-  pbs_names <- unlist(lapply(pop_combinations, function(pops) {
-    c(
-      paste0("pbs_", paste(pops[1], pops[2], pops[3], sep = ".")),
-      paste0("pbs_", paste(pops[2], pops[1], pops[3], sep = ".")),
-      paste0("pbs_", paste(pops[3], pops[1], pops[2], sep = ".")),
-      paste0("pbsn1_", paste(pops[1], pops[2], pops[3], sep = ".")),
-      paste0("pbsn1_", paste(pops[2], pops[1], pops[3], sep = ".")),
-      paste0("pbsn1_", paste(pops[3], pops[1], pops[2], sep = "."))
-    )
-  }))
+  pbs_names <- as.vector(rbind(
+    paste0("pbs_", p1, ".", p2, ".", p3),
+    paste0("pbs_", p2, ".", p1, ".", p3),
+    paste0("pbs_", p3, ".", p1, ".", p2),
+    paste0("pbsn1_", p1, ".", p2, ".", p3),
+    paste0("pbsn1_", p2, ".", p1, ".", p3),
+    paste0("pbsn1_", p3, ".", p1, ".", p2)
+  ))
   pbs_results <- matrix(NA_real_,
     nrow = nrow(fst_values),
     ncol = length(pbs_names),
     dimnames = list(NULL, pbs_names)
   )
-  for (i_trip in seq_along(pop_combinations)) {
-    pop1 <- pop_combinations[[i_trip]][1]
-    pop2 <- pop_combinations[[i_trip]][2]
-    pop3 <- pop_combinations[[i_trip]][3]
+
+  # determine whether fst_values columns follow canonical combn(n_pops, 2)
+  # order (avoiding ambiguous "fst_a.b" lookups when pop names contain ".")
+  use_canonical <- isTRUE(canonical_pairs)
+  if (is.null(canonical_pairs) && ncol(fst_values) == n_pairs &&
+        !anyNA(triplet_indices)) {
+    if (is.null(colnames(fst_values))) {
+      use_canonical <- TRUE
+    } else {
+      pair_combn <- utils::combn(n_pops, 2)
+      expected_names <- paste0(
+        "fst_", pops[pair_combn[1L, ]], ".", pops[pair_combn[2L, ]]
+      )
+      use_canonical <- identical(colnames(fst_values), expected_names)
+    }
+  }
+
+  pair_col_idx <- function(a, b) {
+    lo <- pmin(a, b)
+    hi <- pmax(a, b)
+    (lo - 1L) * n_pops - (lo * (lo - 1L)) %/% 2L + (hi - lo)
+  }
+
+  if (use_canonical) {
+    col_12 <- pair_col_idx(i1, i2)
+    col_13 <- pair_col_idx(i1, i3)
+    col_23 <- pair_col_idx(i2, i3)
+  } else {
+    cn <- colnames(fst_values)
+    col_12 <- match(paste0("fst_", p1, ".", p2), cn)
+    col_13 <- match(paste0("fst_", p1, ".", p3), cn)
+    col_23 <- match(paste0("fst_", p2, ".", p3), cn)
+  }
+
+  for (i_trip in seq_len(n_trips)) {
     # branch lengths for the three pairs of this triplet
-    t12 <- t_values[, paste0("fst_", pop1, ".", pop2)]
-    t13 <- t_values[, paste0("fst_", pop1, ".", pop3)]
-    t23 <- t_values[, paste0("fst_", pop2, ".", pop3)]
+    t12 <- t_values[, col_12[i_trip]]
+    t13 <- t_values[, col_13[i_trip]]
+    t23 <- t_values[, col_23[i_trip]]
 
     # Compute PBS values
     pbs_1 <- (t12 + t13 - t23) / 2

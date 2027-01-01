@@ -171,7 +171,7 @@ loci_alt_freq.tbl_df <- function(
   }
   loci_alt_freq(.x$genotypes,
     as_counts = as_counts,
-    n_cores = n_cores, block_size = block_size
+    n_cores = n_cores, block_size = block_size, ...
   )
 }
 

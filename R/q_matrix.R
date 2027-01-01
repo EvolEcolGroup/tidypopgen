@@ -29,11 +29,12 @@ read_q_files <- function(x) {
 
     # Read all .Q files into a list and convert each to a q-matrix
     matrix_list <- lapply(files, function(file) {
-      con <- if (grepl("\\.gz$", file)) gzfile(file, "rt") else file
-      data <- utils::read.table(con, header = FALSE)
-      if (grepl("\\.gz$", file)) {
-        close(con)
+      is_gz <- grepl("\\.gz$", file)
+      con <- if (is_gz) gzfile(file, "rt") else file
+      if (is_gz) {
+        on.exit(close(con), add = TRUE)
       }
+      data <- utils::read.table(con, header = FALSE)
       q_matrix(data)
     })
 
@@ -71,7 +72,9 @@ q_matrix <- function(x) {
     x <- as.matrix(x)
   }
   colnames(x) <- paste0(".Q", seq_len(ncol(x)))
-  class(x) <- c("q_matrix", class(x))
+  if (!inherits(x, "q_matrix")) {
+    class(x) <- c("q_matrix", class(x))
+  }
   return(x) # nolint
 }
 
@@ -101,18 +104,20 @@ get_q_matrix <- function(x, ..., k, run) {
   if (!inherits(x, "gt_admix")) {
     stop("Input must be a 'gt_admix' object")
   }
+  if (!is.numeric(k) || length(k) != 1L || !is.finite(k)) {
+    stop("'k' must be a single numeric value")
+  }
+  if (!is.numeric(run) || length(run) != 1L || !is.finite(run) ||
+        run != round(run)) {
+    stop("'run' must be a single integer value")
+  }
 
   # Check if the requested k exists in k_indices
   if (!k %in% x$k) {
     stop("Specified k value not found in gt_admix")
   }
 
-  k_values <- split(seq_along(x$k), x$k)
-
-  k <- which(names(k_values) == k)
-
-  # Get the indices for the specified k
-  k_indices <- k_values[[k]]
+  k_indices <- which(x$k == k)
 
   # Check if the specified run is valid within the chosen k
   if (run < 1 || run > length(k_indices)) {
@@ -120,20 +125,22 @@ get_q_matrix <- function(x, ..., k, run) {
   }
 
   # Get the index of the desired q-matrix in q_matrices
-  matrix_index <- k_indices[run]
+  matrix_index <- k_indices[as.integer(run)]
 
   # Retrieve and return the q-matrix
-  q_matrix <- x$Q[[matrix_index]]
+  q_mat <- x$Q[[matrix_index]]
   # if the id variable exists, add it as an attribute
   if ("id" %in% names(x)) {
-    attr(q_matrix, "id") <- x$id
+    attr(q_mat, "id") <- x$id
   }
   # if a grouping varible exist, add it as an attribute
   if ("group" %in% names(x)) {
-    attr(q_matrix, "group") <- x$group
+    attr(q_mat, "group") <- x$group
   }
-  class(q_matrix) <- c("q_matrix", class(q_matrix))
-  return(q_matrix) # nolint
+  if (!inherits(q_mat, "q_matrix")) {
+    class(q_mat) <- c("q_matrix", class(q_mat))
+  }
+  return(q_mat) # nolint
 }
 
 #' Return a single P matrix from a `gt_admix` object
@@ -162,9 +169,16 @@ get_p_matrix <- function(x, ..., k, run) {
     stop("Input must be a 'gt_admix' object")
   }
 
-  # Check if p_matrices exists in x
-  if (!"P" %in% names(x)) {
+  # Check if p_matrices exists and is non-empty in x
+  if (!"P" %in% names(x) || length(x$P) == 0L) {
     stop("Input object does not contain any P matrices")
+  }
+  if (!is.numeric(k) || length(k) != 1L || !is.finite(k)) {
+    stop("'k' must be a single numeric value")
+  }
+  if (!is.numeric(run) || length(run) != 1L || !is.finite(run) ||
+        run != round(run)) {
+    stop("'run' must be a single integer value")
   }
 
   # Check if the requested k exists in k_indices
@@ -172,12 +186,7 @@ get_p_matrix <- function(x, ..., k, run) {
     stop("Specified k value not found in gt_admix")
   }
 
-  k_values <- split(seq_along(x$k), x$k)
-
-  k <- which(names(k_values) == k)
-
-  # Get the indices for the specified k
-  k_indices <- k_values[[k]]
+  k_indices <- which(x$k == k)
 
   # Check if the specified run is valid within the chosen k
   if (run < 1 || run > length(k_indices)) {
@@ -185,7 +194,7 @@ get_p_matrix <- function(x, ..., k, run) {
   }
 
   # Get the index of the desired p-matrix in p_matrices
-  matrix_index <- k_indices[run]
+  matrix_index <- k_indices[as.integer(run)]
 
   # Retrieve and return the p-matrix
   p_matrix <- x$P[[matrix_index]]
@@ -278,38 +287,43 @@ tidy.q_matrix <- function(x, data, ...) {
 #'   augment(q_mat_k3, data = example_gt)
 #' }
 augment.q_matrix <- function(x, data = NULL, ...) {
-  if (inherits(data, "grouped_df")) {
-    if (!".rownames" %in% names(data)) {
-      group_vars <- group_vars(data)
-      data <- data %>% dplyr::ungroup()
-      data <- data %>%
-        dplyr::mutate(.rownames = row_number())
-      data <- data %>% dplyr::group_by(across(all_of(group_vars)))
-    }
-  } else {
-    if (!".rownames" %in% names(data)) {
-      data <- data %>%
-        dplyr::mutate(.rownames = data$id)
-    }
-  }
-
   # the Q matrix as a tibble, with the id and group of each individual
   q_tbl <- .q_matrix_to_tbl(x, data)
+  if (is.null(data)) {
+    return(tibble::add_column(q_tbl, .rownames = q_tbl$id, .before = 1))
+  }
+
+  if (!".rownames" %in% names(data)) {
+    data <- tibble::add_column(data, .rownames = data$id)
+  }
+
+  # avoid creating group.x / group.y when data already has a `group` column
+  if ("group" %in% names(data) && "group" %in% names(q_tbl)) {
+    q_tbl <- q_tbl[, setdiff(names(q_tbl), "group"), drop = FALSE]
+  }
 
   # and finally left join
+  was_gen_tbl <- inherits(data, "gen_tbl")
+  sf_col <- attr(data, "sf_column")
   data <- dplyr::left_join(data, q_tbl, by = "id")
 
   # left_join drops the gen_tbl class from grouped tibbles, so we ungroup,
-  # restore the gen_tbl class, and regroup to get a grouped_gen_tbl
-  if (inherits(data, "grouped_df")) {
+  # restore the gen_tbl (and sf) classes, and regroup to get a grouped_gen_tbl
+  if (inherits(data, "grouped_df") && was_gen_tbl) {
     group_vars <- group_vars(data)
     data <- data %>% dplyr::ungroup()
     if (!inherits(data, "gen_tbl")) {
       class(data) <- c("gen_tbl", class(data))
     }
+    if (!is.null(sf_col) && !inherits(data, "sf")) {
+      attr(data, "sf_column") <- sf_col
+      class(data) <- c(
+        "gen_tbl", "sf", setdiff(class(data), c("gen_tbl", "sf"))
+      )
+    }
     data <- data %>% dplyr::group_by(across(all_of(group_vars)))
   }
-  data
+  .prioritise_gen_tbl_class(data)
 }
 
 #' A Q matrix as a tibble, with the id and group of each individual
@@ -337,8 +351,10 @@ augment.q_matrix <- function(x, data = NULL, ...) {
   }
   if (!is.null(attr(x, "id"))) {
     q_tbl$id <- attr(x, "id")
-  } else {
+  } else if (!is.null(data)) {
     q_tbl$id <- data$id
+  } else {
+    q_tbl$id <- seq_len(nrow(q_tbl))
   }
   if (!is.null(attr(x, "group"))) {
     q_tbl$group <- attr(x, "group")
@@ -476,17 +492,6 @@ autoplot.q_matrix <- function(
   # i.e. sorted if arrange_by_group is TRUE, as they are in consecutive blocks
   # once arranged above; fct_inorder_base() orders them by first appearance)
   if (("group" %in% names(q_tbl)) && reorder_within_groups) {
-    q_tbl <- q_tbl %>%
-      dplyr::group_by(.data$group, .data$id) %>%
-      # only sort by group, so that we don't reorder individuals within groups
-      dplyr::arrange(fct_inorder_base(.data$group)) %>%
-      dplyr::mutate(
-        q = factor(
-          .data$q,
-          levels = .data$q[order(.data$percentage, decreasing = FALSE)]
-        )
-      ) # nolint
-
     # within each group, rank the components by their mean proportion
     q_rank <- q_tbl %>%
       dplyr::ungroup() %>%

@@ -100,9 +100,10 @@ is_loci_table_ordered.vctrs_bigSNP <- function(
   }
 
   # check that all positions in a chromosome are adjacent, i.e. that no
-  # chromosome has more than one run of loci (as with rle(), each missing
-  # chromosome is a run of its own, so more than one missing chromosome fails)
-  if (chromosomes_not_adjacent(loci$chromosome)) {
+  # chromosome (grouping equivalent names such as "1" and "chr1") has more
+  # than one run of loci (as with rle(), each missing chromosome is a run of
+  # its own, so more than one missing chromosome fails)
+  if (chromosomes_not_adjacent(loci$chromosome, group_equivalent = TRUE)) {
     if (error_on_false) {
       stop("All SNPs in a chromosome should be adjacent in the loci table")
     } else {
@@ -262,8 +263,13 @@ chromosome_level_group <- function(chr_levels) {
 #' @returns TRUE or FALSE
 #' @keywords internal
 #' @noRd
-chromosomes_not_adjacent <- function(chromosome) {
+chromosomes_not_adjacent <- function(chromosome, group_equivalent = FALSE) {
   groups <- chromosome_group_codes(chromosome)
+  if (group_equivalent && is.factor(groups$codes)) {
+    level_group <- chromosome_level_group(levels(groups$codes))
+    codes <- level_group[as.integer(groups$codes)]
+    return(chromosomes_not_adjacent_cpp(codes, groups$n))
+  }
   chromosomes_not_adjacent_cpp(groups$codes, groups$n)
 }
 

@@ -66,10 +66,10 @@
   }
   # combine chromosome and local block id and number blocks in order of
   # appearance without 53-bit double-hash collisions
-  vctrs::vec_group_id(tibble::new_tibble(
+  as.integer(vctrs::vec_group_id(tibble::new_tibble(
     list(chrom_idx = chrom_idx, local_id = local_id),
     nrow = length(chrom_idx)
-  ))
+  )))
 }
 
 #' Sum a matrix of per locus values within each block
@@ -262,7 +262,7 @@ rep_rows <- function(x, n_rows) {
     names(res) <- stat_names
     res <- dplyr::bind_cols(
       tibble::tibble(quantity = quantities),
-      tibble::as_tibble(res)
+      tibble::as_tibble(res, .name_repair = "unique")
     )
   }
   res

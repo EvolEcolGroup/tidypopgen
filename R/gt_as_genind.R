@@ -36,6 +36,9 @@ gt_as_genind <- function(x) {
     geno_ploidy[geno_ploidy == 1] <- 2
   }
 
+  if (nrow(geno_mat) == 0L || ncol(geno_mat) == 0L) {
+    stop("gt_as_genind() requires at least one individual and one locus")
+  }
   # build a genotype string per individual/locus (ncode = 1 digit per
   # allele, as required by adegenet::df2genind()): `dosage` copies of
   # allele "2" (alt) and `ploidy - dosage` copies of allele "1" (ref). The
@@ -84,10 +87,11 @@ gt_as_genind <- function(x) {
     loc_names <- gsub(".", "_", loc_names, fixed = TRUE)
   }
 
+  pop_vec <- if ("population" %in% names(x)) x$population else NULL
   adegenet::df2genind(
     X = df_for_genind,
     ind.names = x$id,
-    pop = x$population,
+    pop = pop_vec,
     ploidy = geno_ploidy,
     ncode = 1,
     loc.names = loc_names

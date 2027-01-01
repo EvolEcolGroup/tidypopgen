@@ -115,6 +115,12 @@ tidy.gt_dapc <- function(x, matrix = "eigenvalues", ...) {
       # mutate(percent =  (std.dev)^2/nrow(x$d),
       mutate(cumulative = cumsum(.data$eigenvalue))
   } else if (matrix %in% c("rotation", "variables", "v", "loadings")) {
+    if (is.null(x$var.load)) {
+      stop(
+        "This gt_dapc object does not contain locus loadings; ",
+        "re-run gt_dapc() with loadings_by_locus = TRUE"
+      )
+    }
     # build the long table directly, so that loci names (which can be
     # integers in a matrix_int_names) are not cast to characters
     loci_ids <- row_names(x$var.load)
@@ -185,10 +191,15 @@ tidy.gt_dapc <- function(x, matrix = "eigenvalues", ...) {
 #' augment(dapc_res, data = lobsters, k = 2)
 #'
 augment.gt_dapc <- function(x, data = NULL, k = NULL, ...) {
+  max_k <- ncol(x$ind.coord)
   if (is.null(k)) {
-    k <- ncol(x$ind.coord)
+    k <- max_k
+  } else if (!is.numeric(k) || length(k) != 1L || !is.finite(k) ||
+               k < 1L || k > max_k || k != round(k)) {
+    stop("'k' must be an integer between 1 and ", max_k)
   }
-  pred <- as.data.frame(x$ind.coord)[, 1:k, drop = FALSE]
+  k <- as.integer(k)
+  pred <- as.data.frame(x$ind.coord)[, seq_len(k), drop = FALSE]
   names(pred) <- paste0(".fittedLD", seq_len(ncol(pred)))
   ret <- if (!missing(data) && !is.null(data)) {
     # check that names of the two columns are in sync
@@ -198,21 +209,14 @@ augment.gt_dapc <- function(x, data = NULL, k = NULL, ...) {
         "in the gt_dapc object 'x'"
       ))
     }
-    data %>%
-      dplyr::mutate(.rownames = data$id) %>%
+    tibble::add_column(data, .rownames = data$id) %>%
       tibble::add_column(pred)
   } else {
     tibble(.rownames = row_names(pred)) %>%
       add_column(pred)
   }
-  # prioritise "gen_tbl" class over "sf"
-  obj_class <- class(ret)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("gen_tbl", "sf", obj_class[!obj_class %in% c("gen_tbl", "sf")])
-    class(ret) <- obj_class
-  }
-  ret
+  # prioritise "grouped_gen_tbl"/"gen_tbl" class over "sf"
+  .prioritise_gen_tbl_class(ret)
 }
 
 

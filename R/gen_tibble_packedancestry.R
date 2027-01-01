@@ -160,6 +160,17 @@ fbm_read_packedancestry <- function(geno_file,
     init = NULL,
     create_bk = TRUE
   )
+  bk_path <- big_geno$backingfile
+  fbm_done <- FALSE
+  on.exit(
+    if (!fbm_done) {
+      if (exists("big_geno", inherits = FALSE)) {
+        rm(big_geno)
+      }
+      remove_fbm_files(bk_path)
+    },
+    add = TRUE
+  )
   read_packedancestry_to_fbm(
     geno_file,
     big_geno,
@@ -169,6 +180,7 @@ fbm_read_packedancestry <- function(geno_file,
     max_buffer_bytes = max_buffer_bytes
   )
   saveRDS(big_geno, bigstatsr::sub_bk(big_geno$backingfile, ".rds"))
+  fbm_done <- TRUE
   big_geno
 }
 

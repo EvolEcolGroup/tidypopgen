@@ -398,7 +398,7 @@ write_sfs.default <- function(x, ...) {
   rep_dirs <- character(0)
   if (n_bootstrap > 0) {
     rep_dirs <- sprintf(
-      "bootstrap_%0*d", nchar(n_bootstrap),
+      "bootstrap_%0*d", nchar(format(n_bootstrap, scientific = FALSE)),
       seq_len(n_bootstrap)
     )
   }

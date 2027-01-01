@@ -173,7 +173,9 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
       ncores = n_cores,
       block_size = bigstatsr::block_size(nrow(.x), 1)
     )
-    n_hwe_groups <- qc_stats$n_hwe_groups
+    if (hwe && inherits(.x, "grouped_df")) {
+      n_hwe_groups <- qc_stats$n_hwe_groups
+    }
   } else {
     # fallback for continuous dosages or a single individual: compute each
     # statistic separately (suppressing duplicate unknown-sex messages)
@@ -189,9 +191,14 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
         hwe_list <- suppressMessages(
           loci_hwe(.x, type = "list", n_cores = n_cores)
         )
-        n_hwe_groups <- Reduce(`+`, lapply(hwe_list, function(v) !is.na(v)))
-        qc_stats$hwe_p <- do.call(pmin, c(hwe_list, na.rm = TRUE))
-        qc_stats$hwe_p[n_hwe_groups == 0L] <- NA_real_
+        if (length(hwe_list) == 0L) {
+          n_hwe_groups <- integer(count_loci(.x))
+          qc_stats$hwe_p <- rep(NA_real_, count_loci(.x))
+        } else {
+          n_hwe_groups <- Reduce(`+`, lapply(hwe_list, function(v) !is.na(v)))
+          qc_stats$hwe_p <- do.call(pmin, c(hwe_list, na.rm = TRUE))
+          qc_stats$hwe_p[n_hwe_groups == 0L] <- NA_real_
+        }
       } else {
         qc_stats$hwe_p <- suppressMessages(
           loci_hwe(ungrouped, n_cores = n_cores)
@@ -545,7 +552,7 @@ autoplot_l_qc_hwe <- function(object,
 
   if (!"hwe_p" %in% colnames(object)) {
     stop(
-      "Hardy-Weinberg equilibrium test not available for",
+      "Hardy-Weinberg equilibrium test not available for ",
       "pseudohaploid data."
     )
   }

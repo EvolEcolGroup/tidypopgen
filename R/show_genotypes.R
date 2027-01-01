@@ -54,5 +54,23 @@ show_genotypes.vctrs_bigSNP <- function(
   if (!is.null(loci_indices)) {
     loci_big_index <- loci_big_index[loci_indices]
   }
-  attr(.x, "fbm")[indiv_big_index, loci_big_index, drop = FALSE]
+  fbm <- attr(.x, "fbm")
+  if (anyNA(indiv_big_index) || anyNA(loci_big_index)) {
+    out <- matrix(
+      NA_real_,
+      nrow = length(indiv_big_index),
+      ncol = length(loci_big_index)
+    )
+    ok_r <- which(!is.na(indiv_big_index))
+    ok_c <- which(!is.na(loci_big_index))
+    if (length(ok_r) > 0L && length(ok_c) > 0L) {
+      out[ok_r, ok_c] <- fbm[
+        indiv_big_index[ok_r],
+        loci_big_index[ok_c],
+        drop = FALSE
+      ]
+    }
+    return(out)
+  }
+  fbm[indiv_big_index, loci_big_index, drop = FALSE]
 }

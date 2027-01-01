@@ -154,6 +154,8 @@ pop_fis_wg17 <- function(
       as_matrix = TRUE,
       n_cores = n_cores
     )
+  } else {
+    .check_allele_sharing_mat(allele_sharing_mat, .x)
   }
 
   Mij <- allele_sharing_mat

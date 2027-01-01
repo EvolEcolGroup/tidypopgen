@@ -272,11 +272,13 @@ rbind_dry_run_df <- function(ref_df, target_df, ref_key, target_key,
   # fix any missing alleles (the gap can be in either allele column)
   target_sub <- fill_missing_alleles(
     missing_table = target_sub,
-    other_table = ref_sub
+    other_table = ref_sub,
+    flip_strand = flip_strand
   )
   ref_sub <- fill_missing_alleles(
     missing_table = ref_sub,
-    other_table = target_sub
+    other_table = target_sub,
+    flip_strand = flip_strand
   )
 
   # preliminary list of alleles to keep based on whether alleles are correct
@@ -301,9 +303,11 @@ rbind_dry_run_df <- function(ref_df, target_df, ref_key, target_key,
       (target_sub$allele_2 == ref_sub$allele_1)) # nolint end
 
   to_flip <- (to_keep_flip & !to_keep_orig)
-  # and now check which have to be swapped
+  # and now check which have to be swapped (identical alleles such as
+  # "0"/"0" do not need swapping)
   to_swap <- (target_sub$allele_1 == ref_sub$allele_2) &
-    (target_sub$allele_2 == ref_sub$allele_1)
+    (target_sub$allele_2 == ref_sub$allele_1) &
+    (ref_sub$allele_1 != ref_sub$allele_2)
 
   # loci to swap in the reference (none unless flip_strand is TRUE)
   ref_to_swap <- rep(FALSE, length(to_keep_flip))
@@ -390,7 +394,8 @@ rbind_dry_run_df <- function(ref_df, target_df, ref_key, target_key,
 # Returns a list with the inferred allele (`allele`) and the column it belongs
 # to (`col`, either "allele_1" or "allele_2"); both are NA for loci that were
 # not resolved.
-resolve_missing_alleles <- function(missing_table, other_table) {
+resolve_missing_alleles <- function(missing_table, other_table,
+                                    flip_strand = TRUE) {
   missing_replacements <- rep(NA_character_, nrow(missing_table))
   missing_cols <- rep(NA_character_, nrow(missing_table))
   # the loci with exactly one missing allele (we work on these rows only, all
@@ -415,23 +420,27 @@ resolve_missing_alleles <- function(missing_table, other_table) {
   # missing allele is the other one
   same_strand <- other_known &
     (known_allele == other_1 | known_allele == other_2)
-  # else, if it is one of them on the opposite strand, the missing allele is
-  # the other one (on the opposite strand)
-  flip_1 <- flip(other_1)
-  flip_2 <- flip(other_2)
-  opposite_strand <- other_known & !same_strand &
-    (known_allele == flip_1 | known_allele == flip_2)
   replacement <- rep(NA_character_, length(rows))
   replacement[same_strand] <- ifelse(
     known_allele[same_strand] == other_1[same_strand],
     other_2[same_strand],
     other_1[same_strand]
   )
-  replacement[opposite_strand] <- ifelse(
-    known_allele[opposite_strand] == flip_1[opposite_strand],
-    flip_2[opposite_strand],
-    flip_1[opposite_strand]
-  )
+  # else, if strand flipping is enabled and it is one of them on the opposite
+  # strand, the missing allele is the other one (on the opposite strand)
+  if (isTRUE(flip_strand)) {
+    flip_1 <- flip(other_1)
+    flip_2 <- flip(other_2)
+    opposite_strand <- other_known & !same_strand &
+      (known_allele == flip_1 | known_allele == flip_2)
+    replacement[opposite_strand] <- ifelse(
+      known_allele[opposite_strand] == flip_1[opposite_strand],
+      flip_2[opposite_strand],
+      flip_1[opposite_strand]
+    )
+  } else {
+    opposite_strand <- rep(FALSE, length(rows))
+  }
   # if the known allele matches neither strand of the other dataset, we
   # leave the gap, and the locus will be dropped as mismatched
   resolved <- same_strand | opposite_strand
@@ -443,10 +452,12 @@ resolve_missing_alleles <- function(missing_table, other_table) {
 # Resolve the missing alleles in missing_table using other_table, fill them in
 # the appropriate allele column, and record them in the columns
 # missing_allele and missing_allele_col
-fill_missing_alleles <- function(missing_table, other_table) {
+fill_missing_alleles <- function(missing_table, other_table,
+                                 flip_strand = TRUE) {
   resolved <- resolve_missing_alleles(
     missing_table = missing_table,
-    other_table = other_table
+    other_table = other_table,
+    flip_strand = flip_strand
   )
   for (allele_col in c("allele_1", "allele_2")) {
     to_fix <- resolved$col %in% allele_col

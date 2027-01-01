@@ -267,6 +267,16 @@ loci_ld_clump_vec <- function(
   n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
   stopifnot_dip_pseudo(.x)
+  valid_thr <- is.numeric(thr_r2) && length(thr_r2) == 1L &&
+    is.finite(thr_r2) && thr_r2 >= 0 && thr_r2 < 1
+  if (!valid_thr) {
+    stop("'thr_r2' should be at least 0, and less than 1")
+  }
+  valid_size <- is.numeric(size) && length(size) == 1L &&
+    is.finite(size) && size > 0
+  if (!valid_size) {
+    stop("'size' should be a positive finite number")
+  }
   # with pseudohaploid individuals, r^2 is that for pseudohaploid data (see
   # Details)
   pseudo <- ld_pseudohaploid(.x)

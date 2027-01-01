@@ -1134,22 +1134,19 @@ change_duplicated_file_name <- function(file) {
       current_version <- 1
     }
 
-    version_pattern <- paste0(base_name, "_v(\\d+)\\.bk$")
-    # read files to check for existing versions
+    escaped_base <- gsub("([.^$|()*+?{}\\[\\]\\\\])", "\\\\\\1", base_name)
+    version_pattern <- paste0("^", escaped_base, "_v(\\d+)\\.(bk|rds)$")
+    # read files to check for existing versions (.bk or .rds)
     existing_files <- list.files(
       dirname(bk),
-      pattern = paste0(
-        "^",
-        base_name,
-        "_v\\d+\\.bk$"
-      )
+      pattern = version_pattern
     )
 
     if (length(existing_files) > 0) {
       versions <- sub(version_pattern, "\\1", existing_files)
       versions <- as.numeric(versions)
       if (!any(is.na(versions))) {
-        version <- max(versions) + 1 # add 1 to the version number
+        version <- max(c(current_version, versions)) + 1
       }
     }
     # create new file path
@@ -1216,7 +1213,8 @@ cast_chromosome_to_int <- function(chromosome) {
         other_names <- intersect(strip_chr(chr_levels), other)
         other_codes <- match(other, other_names)
       }
-      chr_int[is_other] <- max(c(0L, chr_int[is_numeric])) + other_codes
+      chr_int[is_other] <- max(c(0L, chr_int[is_numeric]), na.rm = TRUE) +
+        other_codes
     }
     chromosome <- chr_int
   }

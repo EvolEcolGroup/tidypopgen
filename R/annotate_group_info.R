@@ -13,7 +13,8 @@ annotate_group_info <- function(q_tbl, plt) {
   group <- q_tbl %>%
     dplyr::distinct(.data$id, .data$group) %>%
     dplyr::pull(dplyr::all_of("group"))
-  if (length(rle(as.character(group))$values) != length(unique(group))) {
+  runs <- vctrs::vec_unrep(group)
+  if (nrow(runs) != length(unique(group))) {
     stop(paste(
       "values in 'group' are not ordered",
       "(they should be in consecutive blocks, one per group"
@@ -22,8 +23,11 @@ annotate_group_info <- function(q_tbl, plt) {
   if (length(group) != length(unique(plt$data$id))) {
     stop("'groups' should be of the same length as the original data")
   }
-  # drop unused levels, which would create empty groups
-  group_x <- cumsum(table(droplevels(fct_inorder_base(group))))
+  # compute block boundaries in order of appearance (including NA blocks)
+  group_x <- stats::setNames(
+    cumsum(runs$times),
+    ifelse(is.na(runs$key), "NA", as.character(runs$key))
+  )
   segment_data <- data.frame(
     x = group_x + 0.5,
     xend = group_x + 0.5,

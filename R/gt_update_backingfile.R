@@ -222,13 +222,8 @@ gt_update_backingfile <- function(
     message("gt_load('", file_name, "')")
   }
 
-  # prioritise "gen_tbl" class over "sf"
-  obj_class <- class(new_gen_tbl)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("gen_tbl", "sf", obj_class[!obj_class %in% c("gen_tbl", "sf")])
-    class(new_gen_tbl) <- obj_class
-  }
+  # prioritise "grouped_gen_tbl"/"gen_tbl" class over "sf"
+  new_gen_tbl <- .prioritise_gen_tbl_class(new_gen_tbl)
 
   return(new_gen_tbl)
 }

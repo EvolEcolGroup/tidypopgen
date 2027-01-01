@@ -33,7 +33,7 @@ gen_tibble_ped <- function(
   if (n_indiv == 0) {
     stop("Nothing read")
   }
-  map <- read_ped_map(map_file)
+  map <- read_ped_map(map_file, allow_duplicates = allow_duplicates)
 
   # create the FBM (diploid dosages, with 3 for missing genotypes), and remove
   # its files if we stop before the gen_tibble is created
@@ -150,19 +150,34 @@ gen_tibble_ped <- function(
 
 # read the map file of a ped file (as snpStats::read.pedfile() does: the
 # names of the loci are the first column of the map file without duplicates)
-read_ped_map <- function(map_file) {
-  map <- utils::read.table(map_file, comment.char = "")
+read_ped_map <- function(map_file, allow_duplicates = FALSE) {
+  map <- utils::read.table(
+    map_file,
+    comment.char = "",
+    quote = "",
+    colClasses = c("character", "character", "numeric", "numeric"),
+    stringsAsFactors = FALSE
+  )
   # the genetic distances, as strtod() reads them (see read_exact_doubles()
   # in gen_tibble_bed.R)
   if (ncol(map) >= 3) {
     map$V3 <- read_exact_doubles(map_file, 3, map$V3)
   }
-  which <- 1
-  while (anyDuplicated(map[, which])) {
-    if (which == ncol(map)) {
-      stop("No unambiguous snp names found on file")
+  if (ncol(map) >= 4) {
+    pos_int <- suppressWarnings(as.integer(map$V4))
+    if (all(is.na(map$V4) == is.na(pos_int)) &&
+          all(pos_int == map$V4, na.rm = TRUE)) {
+      map$V4 <- pos_int
     }
-    which <- which + 1
+  }
+  if (!isTRUE(allow_duplicates)) {
+    which <- 1
+    while (anyDuplicated(map[, which])) {
+      if (which == ncol(map)) {
+        stop("No unambiguous snp names found on file")
+      }
+      which <- which + 1
+    }
   }
   map
 }

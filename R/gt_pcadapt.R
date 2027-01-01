@@ -101,10 +101,12 @@ gt_pcadapt <- function(x, pca, k, n_cores = tidypopgen_cores(),
   if (!inherits(pca, "gt_pca")) {
     stop("pca must be a gt_pca object")
   }
-  # check that k is a scalar
-  if (!is.numeric(k) || length(k) != 1) {
-    stop("k must be a scalar")
+  # check that k is a positive integer
+  if (!is.numeric(k) || length(k) != 1L || !is.finite(k) ||
+        k < 1 || k != round(k)) {
+    stop("k must be a positive integer")
   }
+  k <- as.integer(k)
   # check that k is not larger than the number of components in pca
   if (k > ncol(pca$v)) {
     stop("K must be less than or equal to the number of components in pca")
@@ -268,14 +270,26 @@ gt_pcadapt <- function(x, pca, k, n_cores = tidypopgen_cores(),
   pred_fun <- attr(gwas, "predict")
   med_log10 <- log10(0.5)
   f_opt <- function(x) pred_fun(x) - med_log10
-  rng <- if (stats_vec[["n"]] == 0) {
-    c(Inf, -Inf)
-  } else {
-    c(stats_vec[["min"]], stats_vec[["max"]])
+  if (stats_vec[["n"]] == 0) {
+    stop("invalid 'xmin' value")
+  }
+  lo <- stats_vec[["min"]]
+  hi <- stats_vec[["max"]]
+  if (!is.finite(lo) || !is.finite(hi)) {
+    stop("invalid 'xmin' value")
+  }
+  # widen the search interval when all scores are tightly clustered and do
+  # not bracket the median quantile
+  if (lo >= hi || f_opt(lo) * f_opt(hi) > 0) {
+    lo <- min(lo, 0)
+    hi <- max(hi, 1)
+    while (is.finite(hi) && f_opt(lo) * f_opt(hi) > 0) {
+      hi <- hi * 2
+    }
   }
   root <- stats::uniroot(
     f_opt,
-    interval = rng,
+    interval = c(lo, hi),
     check.conv = TRUE,
     tol = tol
   )$root
