@@ -776,3 +776,22 @@ test_that("B54 & B55.2: DAPC, Q-matrix, PCAdapt, PCA, subset_bigSNP fixes", {
   expect_equal(nrow(ss$genotypes), nrow(gt))
   expect_equal(ncol(ss$genotypes), count_loci(gt))
 })
+
+test_that("Post-review: extract_cross_entropy handles sci notation & spaces", {
+  log_lines <- c(
+    "sNMF K = 2  repetition 1",
+    "Cross-Entropy (all data):   1.23e-04   ",
+    "Cross-Entropy (masked data):  5.67E-03 ",
+    "sNMF K = 3  repetition 2",
+    "Cross-Entropy (all data): 0.456\t",
+    "Cross-Entropy (masked data): NaN  "
+  )
+  res <- tidypopgen:::extract_cross_entropy(log_lines)
+  expect_equal(nrow(res), 2L)
+  expect_identical(res$K, c(2L, 3L))
+  expect_identical(res$repetition, c(1L, 2L))
+  expect_equal(res$cross_entropy_all[1L], 1.23e-4, tolerance = 1e-12)
+  expect_equal(res$cross_entropy_masked[1L], 5.67e-3, tolerance = 1e-12)
+  expect_equal(res$cross_entropy_all[2L], 0.456, tolerance = 1e-12)
+  expect_true(is.na(res$cross_entropy_masked[2L]))
+})

@@ -264,7 +264,7 @@ extract_cross_entropy <- function(log_text) {
     if (grepl("Cross-Entropy \\(all data\\):", line)) {
       matches <- regmatches(
         line,
-        regexec("Cross-Entropy \\(all data\\):\\s+([^\\s]+)", line)
+        regexec("Cross-Entropy \\(all data\\):\\s+([^[:space:]]+)", line)
       ) # nolint
       cross_entropy_all <- suppressWarnings(as.numeric(matches[[1]][2]))
     }
@@ -273,7 +273,7 @@ extract_cross_entropy <- function(log_text) {
     if (grepl("Cross-Entropy \\(masked data\\):", line)) {
       matches <- regmatches(
         line,
-        regexec("Cross-Entropy \\(masked data\\):\\s+([^\\s]+)", line)
+        regexec("Cross-Entropy \\(masked data\\):\\s+([^[:space:]]+)", line)
       ) # nolint
       cross_entropy_masked <- suppressWarnings(as.numeric(matches[[1]][2]))
 

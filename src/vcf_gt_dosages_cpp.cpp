@@ -89,14 +89,14 @@ List vcf_gt_dosages_cpp(const CharacterMatrix& gt, int max_ploidy,
       if (is_invalid) {
         error = 2;
         break;
-      } else if (is_missing) {
-        dosages(i, j) = missing;
-      } else if (dosage >= max_ploidy + 1) {
+      } else if (!is_missing && dosage >= max_ploidy + 1) {
         error = 1;
         break;
       } else if (has_gt1_allele) {
         error = 3;
         break;
+      } else if (is_missing) {
+        dosages(i, j) = missing;
       } else if ((n_alleles == 1) && (dosage == 1)) {
         // a haploid ALT allele: a homozygote of the ploidy of the individual
         dosages(i, j) = (unsigned char) ploidy[i];

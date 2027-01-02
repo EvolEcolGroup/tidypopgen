@@ -271,7 +271,7 @@ tidy_pairwise_dist <- function(dist_matrix) {
   n <- ncol(dist_matrix)
   n_first <- max(n - 1L, 0L)
   index1 <- rep.int(seq_len(n_first), rev(seq_len(n_first)))
-  index2 <- sequence(rev(seq_len(n_first)), from = seq_len(n_first) + 1)
+  index2 <- sequence(rev(seq_len(n_first))) + index1
   lin <- index1 + (index2 - 1) * n
   item_names <- if (n == 0) character(0) else colnames(dist_matrix)
   dist_tbl <- tibble::new_tibble(

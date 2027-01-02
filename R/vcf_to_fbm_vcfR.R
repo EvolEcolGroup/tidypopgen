@@ -73,57 +73,86 @@ vcf_to_fbm_vcfR <- function(
   # remove any 0 length chunks (there could be one at the end)
   chunks_vec <- chunks_vec[chunks_vec > 0L]
 
-  # figure out ploidy from the first marker
-  temp_vcf <- vcfR::read.vcfR(
-    vcf_path,
-    nrows = 1,
-    verbose = !quiet,
-    convertNA = FALSE,
-    ...
-  )
-  temp_gt <- vcfR::extract.gt(temp_vcf, convertNA = FALSE)
-  ploidy <- unname(apply(temp_gt, 2, get_ploidy))
-  # a missing genotype "." gives no information on ploidy, nor does a
-  # haploid genotype on a sex chromosome or mtDNA (e.g. the X of a male), so
-  # for those individuals we use their first genotype that is informative
-  unknown_ploidy <- unname(!ploidy_informative(
-    temp_gt[1, ],
-    vcfR::getCHROM(temp_vcf)
-  ))
-  # whether each individual had a haploid genotype on a sex chromosome or
-  # mtDNA while its ploidy was unknown (to warn if its ploidy can only be
-  # guessed, see below)
-  hemizygous_call <- unname(haploid_hemizygous(
-    temp_gt[1, ],
-    vcfR::getCHROM(temp_vcf)
-  ))
-  # we look for it in the next ploidy_search_variants variants only (as the
-  # cpp parser), reading them a chunk at a time, but never beyond the window
-  # (so that only its rows are used, and reading stops once it is past)
-  n_read <- 1
-  last_search_variant <- min(no_variants, 1 + ploidy_search_variants)
-  while (any(unknown_ploidy) && (n_read < last_search_variant)) {
+  is_single_allele <- function(x) is.na(x) | nchar(x) == 1L
+
+  # figure out ploidy from the first biallelic SNP markers (matching the cpp
+  # parser: skip indels/CNVs before ploidy discovery, and look in at most
+  # 1 + ploidy_search_variants biallelic SNPs)
+  ploidy <- rep(NA_integer_, no_individuals)
+  unknown_ploidy <- rep(TRUE, no_individuals)
+  hemizygous_call <- rep(FALSE, no_individuals)
+  sample_ids <- NULL
+  n_read <- 0L
+  n_bi_read <- 0L
+  max_bi_search <- 1L + ploidy_search_variants
+  while (
+    any(unknown_ploidy) &&
+      (n_read < no_variants) &&
+      (n_bi_read < max_bi_search)
+  ) {
+    n_to_read <- if (n_read == 0L) {
+      1L
+    } else {
+      min(chunk_size, no_variants - n_read, max_bi_search - n_bi_read)
+    }
     next_vcf <- vcfR::read.vcfR(
       vcf_path,
-      nrows = min(chunk_size, last_search_variant - n_read),
+      nrows = n_to_read,
       skip = n_read,
       verbose = !quiet,
       convertNA = FALSE,
       ...
     )
     next_gt <- vcfR::extract.gt(next_vcf, convertNA = FALSE)
-    next_chrom <- vcfR::getCHROM(next_vcf)
-    for (i in which(unknown_ploidy)) {
-      known <- which(ploidy_informative(next_gt[, i], next_chrom))
-      if (length(known) > 0) {
-        ploidy[i] <- get_ploidy(next_gt[known[1], i])
-        unknown_ploidy[i] <- FALSE
+    if (is.null(sample_ids)) {
+      sample_ids <- colnames(next_gt)
+    }
+    if (nrow(next_gt) == 0L) {
+      break
+    }
+    bi <- vcfR::is.biallelic(next_vcf) &
+      is_single_allele(vcfR::getREF(next_vcf)) &
+      is_single_allele(vcfR::getALT(next_vcf))
+    if (any(bi)) {
+      bi_gt <- next_gt[bi, , drop = FALSE]
+      bi_chrom <- vcfR::getCHROM(next_vcf)[bi]
+      n_bi_read <- n_bi_read + nrow(bi_gt)
+      if (nrow(bi_gt) == 1L) {
+        idx <- which(unknown_ploidy)
+        row_gt <- bi_gt[1L, idx]
+        inf <- ploidy_informative(row_gt, bi_chrom[1L])
+        if (any(inf)) {
+          got <- idx[inf]
+          ploidy[got] <- vapply(
+            bi_gt[1L, got],
+            get_ploidy,
+            integer(1L),
+            USE.NAMES = FALSE
+          )
+          unknown_ploidy[got] <- FALSE
+        }
+        still <- idx[!inf]
+        if (length(still) > 0L) {
+          hemizygous_call[still] <- hemizygous_call[still] |
+            haploid_hemizygous(bi_gt[1L, still], bi_chrom[1L])
+        }
       } else {
-        hemizygous_call[i] <- hemizygous_call[i] ||
-          any(haploid_hemizygous(next_gt[, i], next_chrom))
+        for (i in which(unknown_ploidy)) {
+          known <- which(ploidy_informative(bi_gt[, i], bi_chrom))
+          if (length(known) > 0L) {
+            ploidy[i] <- get_ploidy(bi_gt[known[1L], i])
+            unknown_ploidy[i] <- FALSE
+          } else {
+            hemizygous_call[i] <- hemizygous_call[i] ||
+              any(haploid_hemizygous(bi_gt[, i], bi_chrom))
+          }
+        }
       }
     }
     n_read <- n_read + nrow(next_gt)
+  }
+  if (n_bi_read == 0L) {
+    stop("the VCF has no biallelic SNPs")
   }
   # individuals with only missing genotypes get the largest ploidy of the
   # other individuals (or 2 if no ploidy could be estimated, with a warning
@@ -131,7 +160,7 @@ vcf_to_fbm_vcfR <- function(
   # no ploidy was known or known ploidies are mixed, as in the cpp parser)
   if (any(unknown_ploidy)) {
     if (all(unknown_ploidy)) {
-      ploidy[unknown_ploidy] <- 2
+      ploidy[unknown_ploidy] <- 2L
       warn_hemizygous_ploidy(sum(hemizygous_call & unknown_ploidy), 2L)
     } else {
       known_ploidies <- ploidy[!unknown_ploidy]
@@ -170,7 +199,7 @@ vcf_to_fbm_vcfR <- function(
   code256[1:(max_ploidy + 1)] <- seq(0, max_ploidy)
 
   indiv_meta <- list(
-    id = colnames(temp_gt)
+    id = sample_ids
   )
 
   loci <- tibble::tibble(
@@ -205,7 +234,6 @@ vcf_to_fbm_vcfR <- function(
     )
     # filter any marker that is not a biallelic SNP (as in the cpp parser, REF
     # and ALT must be a single character; a missing allele "." is NA)
-    is_single_allele <- function(x) is.na(x) | nchar(x) == 1
     bi <- vcfR::is.biallelic(temp_vcf) &
       is_single_allele(vcfR::getREF(temp_vcf)) &
       is_single_allele(vcfR::getALT(temp_vcf))

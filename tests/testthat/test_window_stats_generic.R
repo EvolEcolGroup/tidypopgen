@@ -278,6 +278,7 @@ test_that("windows generic correctly catches errors", {
 })
 
 test_that("windows_stats_generic matches runner on each chromosome", {
+  skip_if_not_installed("runner")
   set.seed(1)
   # chromosomes as a factor, not contiguous in the table, with tied positions
   chr1_pos <- sort(sample(1:200, 30, replace = TRUE))

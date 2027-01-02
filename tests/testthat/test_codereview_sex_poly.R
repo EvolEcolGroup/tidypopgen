@@ -1379,3 +1379,167 @@ test_that("B55.1: gt_impute_xgboost rejects duplicate FBM rows or cols", {
     ignore.case = TRUE
   )
 })
+
+test_that("Post-review: ZW symmetry, vcf partial missing, vcfR indel", {
+  td <- tempfile("post_sex_")
+  dir.create(td, recursive = TRUE)
+  on.exit(unlink(td, recursive = TRUE), add = TRUE)
+
+  # 1. ZW symmetry: Z + W + Z-PAR matches XY with male/female swapped
+  geno_xy <- matrix(
+    c(
+      0, 1, 2, 1, 0, NA,
+      2, 1, 0, 2, 2, NA,
+      0, 2, 1, 0, 0, NA,
+      2, 0, 2, 1, 2, NA,
+      0, 0, 2, 2, 0, 2,
+      2, 2, 0, 0, 2, 0,
+      0, 2, 2, 1, 2, 2,
+      2, 0, 0, 2, 0, 0
+    ),
+    nrow = 8L, ncol = 6L, byrow = TRUE
+  )
+  loci_xy <- data.frame(
+    name = paste0("s", 1:6),
+    chromosome = c("1", "1", "X", "X", "X", "Y"),
+    position = c(10L, 20L, 50L, 500L, 1500L, 100L),
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  indiv_xy <- data.frame(
+    id = paste0("i", 1:8),
+    sex = c(rep("female", 4L), rep("male", 4L)),
+    population = rep(c("p1", "p2"), 4L)
+  )
+  gt_xy <- make_cr_gt(geno_xy, loci_xy, indiv_xy, td = td)
+  gt_xy <- gt_set_chromosome_types(
+    gt_xy,
+    par = data.frame(chromosome = "X", start = 1L, end = 100L)
+  )
+
+  loci_zw <- loci_xy
+  loci_zw$chromosome <- c("1", "1", "Z", "Z", "Z", "W")
+  indiv_zw <- indiv_xy
+  indiv_zw$sex <- c(rep("male", 4L), rep("female", 4L))
+  gt_zw <- make_cr_gt(geno_xy, loci_zw, indiv_zw, td = td)
+  gt_zw <- gt_set_chromosome_types(
+    gt_zw,
+    par = data.frame(chromosome = "Z", start = 1L, end = 100L)
+  )
+
+  expect_equal(loci_alt_freq(gt_zw), loci_alt_freq(gt_xy), tolerance = 1e-12)
+  expect_equal(loci_hwe(gt_zw), loci_hwe(gt_xy), tolerance = 1e-12)
+  expect_equal(
+    suppressMessages(
+      pairwise_pop_fst(gt_zw %>% dplyr::group_by(population), method = "Hudson")
+    ),
+    suppressMessages(
+      pairwise_pop_fst(gt_xy %>% dplyr::group_by(population), method = "Hudson")
+    ),
+    tolerance = 1e-12
+  )
+  # Pure non-PAR Z vs non-PAR X and pure W vs Y sex-aware Hudson Fst
+  expect_equal(
+    pairwise_pop_fst(
+      gt_zw %>% select_loci(4:5) %>% dplyr::group_by(population),
+      method = "Hudson"
+    ),
+    pairwise_pop_fst(
+      gt_xy %>% select_loci(4:5) %>% dplyr::group_by(population),
+      method = "Hudson"
+    ),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    pairwise_pop_fst(
+      gt_zw %>% select_loci(6L) %>% dplyr::group_by(population),
+      method = "Hudson"
+    ),
+    pairwise_pop_fst(
+      gt_xy %>% select_loci(6L) %>% dplyr::group_by(population),
+      method = "Hudson"
+    ),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    show_genotypes(gt_impute_simple(gt_zw, method = "mode")),
+    show_genotypes(gt_impute_simple(gt_xy, method = "mode"))
+  )
+
+  # 2. vcf_gt_dosages_cpp: partial-missing multi-allelic '2/.' -> error 3,
+  #    while '2/1' keeps error 1 (test_gen_tibble_vcf.R:1074 contract)
+  res_pm <- tidypopgen:::vcf_gt_dosages_cpp(matrix("2/."), 2L, 2L)
+  expect_identical(res_pm$error, 3L)
+  res_21 <- tidypopgen:::vcf_gt_dosages_cpp(matrix("2/1"), 2L, 2L)
+  expect_identical(res_21$error, 1L)
+
+  # 3. vcf_to_fbm_vcfR skips leading indels during ploidy discovery
+  if (requireNamespace("vcfR", quietly = TRUE)) {
+    vcf_indel <- file.path(td, "vcfr_indel.vcf")
+    writeLines(c(
+      "##fileformat=VCFv4.2",
+      "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+      "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\ts2",
+      "1\t10\ti1\tAT\tA\t.\tPASS\t.\tGT\t0/0/1\t0/1/1",
+      "1\t20\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1\t1/1"
+    ), vcf_indel)
+    gt_vcfr <- gen_tibble(
+      vcf_indel,
+      parser = "vcfR",
+      backingfile = file.path(td, "vcfr_indel_bk"),
+      quiet = TRUE
+    )
+    expect_identical(show_ploidy(gt_vcfr), 2L)
+    expect_identical(count_loci(gt_vcfr), 1L)
+  }
+})
+
+test_that("Post-review: large-n SNPHWE_X telescoping accuracy and bounds", {
+  td <- tempfile("post_hwe_x_")
+  dir.create(td, recursive = TRUE)
+  on.exit(unlink(td, recursive = TRUE), add = TRUE)
+
+  # 10,000 females + 5,000 males on X (> 2048 telescoping slices in SNPHWE_X)
+  # Locus 1: exact HWE (F: 2500/5000/2500, M: 2500/2500) -> p ~ 1
+  # Locus 2 & 3: symmetric moderate deviations (F: 2700/4800/2500, M: 2600/2400
+  #              vs swapped F: 2500/4800/2700, M: 2400/2600) -> identical p
+  col1 <- c(
+    rep(0L, 2500L), rep(1L, 5000L), rep(2L, 2500L),
+    rep(0L, 2500L), rep(2L, 2500L)
+  )
+  col2 <- c(
+    rep(0L, 2700L), rep(1L, 4800L), rep(2L, 2500L),
+    rep(0L, 2600L), rep(2L, 2400L)
+  )
+  col3 <- c(
+    rep(0L, 2500L), rep(1L, 4800L), rep(2L, 2700L),
+    rep(0L, 2400L), rep(2L, 2600L)
+  )
+  geno <- cbind(col1, col2, col3)
+  loci <- data.frame(
+    name = paste0("x", 1:3),
+    chromosome = "X",
+    position = c(100L, 200L, 300L),
+    genetic_dist = 0,
+    allele_ref = "A",
+    allele_alt = "G"
+  )
+  indiv <- data.frame(
+    id = paste0("i", seq_len(15000L)),
+    sex = c(rep("female", 10000L), rep("male", 5000L))
+  )
+  gt_big <- make_cr_gt(geno, loci, indiv, td = td)
+
+  p_exact <- loci_hwe(gt_big, mid_p = FALSE)
+  expect_true(all(is.finite(p_exact)))
+  expect_true(p_exact[1L] > 0.99 && p_exact[1L] <= 1.0)
+  expect_equal(p_exact[2L], 0.0001720329513586, tolerance = 1e-11)
+  expect_equal(p_exact[2L], p_exact[3L], tolerance = 1e-12)
+
+  p_mid <- loci_hwe(gt_big, mid_p = TRUE)
+  expect_true(all(is.finite(p_mid)))
+  expect_true(p_mid[1L] > 0.99 && p_mid[1L] <= 1.0)
+  expect_equal(p_mid[2L], 0.0001720156254243, tolerance = 1e-11)
+  expect_equal(p_mid[2L], p_mid[3L], tolerance = 1e-12)
+})

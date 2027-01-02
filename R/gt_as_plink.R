@@ -493,7 +493,14 @@ plink_chromosome_codes <- function(x) {
   # their codes (or their chromosome index when cast_chromosome_to_int gave NA)
   named <- !other & !numeric_name & !is.na(chr$index)
   if (any(named)) {
-    named_key <- ifelse(is.na(codes[named]), chr$index[named], codes[named])
+    raw_codes <- as.double(codes[named])
+    has_code <- !is.na(raw_codes)
+    max_code <- max(c(0, raw_codes[has_code]))
+    named_key <- ifelse(
+      has_code,
+      raw_codes,
+      max_code + as.double(chr$index[named])
+    )
     codes[named] <- n + 4L + match(named_key, sort(unique(named_key)))
   }
   codes[other] <- n + locus_offset[other]

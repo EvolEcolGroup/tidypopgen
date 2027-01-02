@@ -44,7 +44,7 @@ dist_matrix_pairs <- function(mat) {
   # (there are no pairs with fewer than two individuals)
   n_first <- max(n - 1L, 0L)
   index1 <- rep.int(seq_len(n_first), rev(seq_len(n_first)))
-  index2 <- sequence(rev(seq_len(n_first)), from = seq_len(n_first) + 1)
+  index2 <- sequence(rev(seq_len(n_first))) + index1
   # (the names of an empty matrix are NULL, which would drop the columns)
   item_names <- if (n == 0) character(0) else colnames(mat)
   list(

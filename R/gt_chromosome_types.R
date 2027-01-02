@@ -563,7 +563,12 @@ loci_type_index <- function(.x) {
 # representations of the integer codes (numbers are never auto-recognised,
 # so only declared types matching canonical integer strings apply).
 int_chromosome_types <- function(.x, chr_types = NULL) {
-  none <- data.frame(code = integer(0), name = character(0), type = integer(0))
+  none <- data.frame(
+    code = integer(0),
+    name = character(0),
+    type = integer(0),
+    stringsAsFactors = FALSE
+  )
   declared <- chr_types$types
   path <- chromosomes_sidecar_path(.x)
   if (!file.exists(path)) {
@@ -586,7 +591,8 @@ int_chromosome_types <- function(.x, chr_types = NULL) {
     return(data.frame(
       code = codes[keep],
       name = decl_names[keep],
-      type = types_decl[keep]
+      type = types_decl[keep],
+      stringsAsFactors = FALSE
     ))
   }
   info <- file.info(path, extra_cols = FALSE)
@@ -608,7 +614,8 @@ int_chromosome_types <- function(.x, chr_types = NULL) {
     base_res <- data.frame(
       code = sidecar[[1]][special$index],
       name = sidecar[[2]][special$index],
-      type = special$type
+      type = special$type,
+      stringsAsFactors = FALSE
     )
     assign(cache_key,
       list(size = info$size, mtime = info$mtime, table = base_res),
@@ -645,7 +652,8 @@ int_chromosome_types <- function(.x, chr_types = NULL) {
   res <- data.frame(
     code = c(base_res$code[keep_base], decl_codes[keep_decl]),
     name = c(base_res$name[keep_base], decl_matched[keep_decl]),
-    type = c(base_res$type[keep_base], decl_types[keep_decl])
+    type = c(base_res$type[keep_base], decl_types[keep_decl]),
+    stringsAsFactors = FALSE
   )
   if (nrow(res) > 1L) {
     res <- res[order(res$code), , drop = FALSE]
@@ -1598,9 +1606,9 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
     new_idx[is_par] <- pair_level[1L]
   } else {
     # map each PAR locus to its pair_level
-    n_chr <- length(chr$names)
-    pair_key <- (pair_df$reg - 1L) * n_chr + pair_df$chr_i
-    loc_key <- (par_reg - 1L) * n_chr + par_chr_idx
+    n_chr <- as.double(length(chr$names))
+    pair_key <- as.double(pair_df$reg - 1L) * n_chr + as.double(pair_df$chr_i)
+    loc_key <- as.double(par_reg - 1L) * n_chr + as.double(par_chr_idx)
     new_idx[is_par] <- pair_level[match(loc_key, pair_key)]
   }
   loci_table$chromosome <- structure(

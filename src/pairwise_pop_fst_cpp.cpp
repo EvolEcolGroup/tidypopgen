@@ -3,6 +3,7 @@
 #include "fbm_byte_acc.h"
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <string>
 
 /******************************************************************************/
@@ -376,14 +377,16 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
   // the terms of a group are ts = bs + 8 doubles apart (one cache line more
   // than a block), so that they do not all map to the same cache sets
   size_t ts = bs + 8;
-  std::vector<double> b_terms(ngroups * n_terms * ts);
+  std::unique_ptr<double[]> b_terms(new double[ngroups * n_terms * ts]);
   // for Nei87 and WC84, the reference sample size term of each group in the
   // block, and the loci where its sample size differs (see below)
   std::vector<double> ref_size(ngroups);
   std::vector<std::vector<size_t> > other_loci(ngroups);
   const size_t pair_stride = pad_cache_line<double>(bs);
-  std::vector<double> num_buf(static_cast<size_t>(n_threads) * pair_stride);
-  std::vector<double> den_buf(static_cast<size_t>(n_threads) * pair_stride);
+  std::unique_ptr<double[]> num_buf(
+    new double[static_cast<size_t>(n_threads) * pair_stride]);
+  std::unique_ptr<double[]> den_buf(
+    new double[static_cast<size_t>(n_threads) * pair_stride]);
 
   for (size_t j0 = 0; j0 < m; j0 += bs) {
     // number of loci in this block
@@ -394,19 +397,19 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
     // instantiation per method, so that the callback stays small enough to
     // be inlined into the loop over loci)
     if (method_id == 0) {
-      fst_block_terms<0>(summ, j0, nb, n_threads, ts, n_terms, b_terms.data());
+      fst_block_terms<0>(summ, j0, nb, n_threads, ts, n_terms, b_terms.get());
     } else if (method_id == 1) {
-      fst_block_terms<1>(summ, j0, nb, n_threads, ts, n_terms, b_terms.data());
+      fst_block_terms<1>(summ, j0, nb, n_threads, ts, n_terms, b_terms.get());
     } else {
-      fst_block_terms<2>(summ, j0, nb, n_threads, ts, n_terms, b_terms.data());
+      fst_block_terms<2>(summ, j0, nb, n_threads, ts, n_terms, b_terms.get());
     }
 
     // now compute fst for each pair of groups
 #pragma omp parallel num_threads(n_threads)
 {
     const size_t tid = omp_thread_id();
-    double* p_num = num_buf.data() + tid * pair_stride;
-    double* p_den = den_buf.data() + tid * pair_stride;
+    double* p_num = num_buf.get() + tid * pair_stride;
+    double* p_den = den_buf.get() + tid * pair_stride;
 
     if (method_id != 0) {
       // Nei87 and WC84: the terms of a pair that depend only on the sample
@@ -774,10 +777,12 @@ void pairwise_fst_hudson_class_blocks(const FBMByteAcc& acc,
   // pad stride by one cache line (matching pairwise_fst_blocks()) to avoid
   // power-of-two L1D cache-set aliasing across group terms
   size_t ts = bs + 8;
-  std::vector<double> b_terms(ngroups * n_terms * ts);
+  std::unique_ptr<double[]> b_terms(new double[ngroups * n_terms * ts]);
   const size_t pair_stride = pad_cache_line<double>(bs);
-  std::vector<double> num_buf(static_cast<size_t>(n_threads) * pair_stride);
-  std::vector<double> den_buf(static_cast<size_t>(n_threads) * pair_stride);
+  std::unique_ptr<double[]> num_buf(
+    new double[static_cast<size_t>(n_threads) * pair_stride]);
+  std::unique_ptr<double[]> den_buf(
+    new double[static_cast<size_t>(n_threads) * pair_stride]);
 
   alt_valid_counts_by_class_blocks(
     acc, locusClass, indivMode, group_ids, ngroups, n_threads, bs,
@@ -804,8 +809,8 @@ void pairwise_fst_hudson_class_blocks(const FBMByteAcc& acc,
       }
 
       const size_t tid = omp_thread_id();
-      double* p_num = num_buf.data() + tid * pair_stride;
-      double* p_den = den_buf.data() + tid * pair_stride;
+      double* p_num = num_buf.get() + tid * pair_stride;
+      double* p_den = den_buf.get() + tid * pair_stride;
 
 #pragma omp for schedule(dynamic, 16)
       for (size_t k = 0; k < n_combn; k++) {

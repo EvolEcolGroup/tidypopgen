@@ -216,9 +216,9 @@ double SNPHWE2(int32_t obs_hets, int32_t obs_hom1, int32_t obs_hom2, uint32_t mi
  *
  * @details Each of the 256 entries (one per byte value of the FBM) packs
  *   four 16-bit counters: dosage 0, 1 and 2 (counters 0 to 2) and missing
- *   genotypes (counter 3). As in the original implementation, non-integer
- *   dosages are truncated; dosages above 2 (which only occur for non-diploid
- *   data) are not counted. Used by gt_grouped_hwe() and loci_qc_cpp(), with
+ *   genotypes (counter 3). Exact integer dosages 0, 1 and 2 are counted;
+ *   fractional dosages and dosages above 2 (which only occur for non-diploid
+ *   data) are ignored. Used by gt_grouped_hwe() and loci_qc_cpp(), with
  *   LutSums<4>.
  * @param acc the accessor, which gives the decoded value of each byte
  * @return the 256 packed entries
@@ -820,6 +820,15 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
       const double hi_tie = (1.0 + tie_eps) * thresh;
       const double lo_tie = (1.0 - tie_eps) * thresh;
 
+      // Periodically re-anchor p_mode and force a clean cold-start tracker
+      // re-anchor (p_lo, p_hi, F_lo, U_hi) every 2048 slices to prevent any
+      // long-range floating-point drift on huge n (> 1e6).
+      if (steps_since_reanchor >= 2048) {
+        p_mode = slice_norm_mode(nfA, f1_mode);
+        has_tracker = false;
+        steps_since_reanchor = 0;
+      }
+
       if (hi_tie >= p_mode) {
         // Entire slice is in the tail: conditional tail probability = 1.0
         tailp.add(p_marg);
@@ -932,9 +941,9 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
             if (F_lo > F_peak) F_peak = F_lo;
           }
 
-          // Adjust f_lo to exact hi_tie boundary on slice nfA
+          // Adjust f_lo to exact hi_tie boundary on slice nfA (strictly < f1_mode)
           if (!lo_empty) {
-            while (p_lo > hi_tie) {
+            while (f_lo >= f1_mode || p_lo > hi_tie) {
               F_lo -= p_lo;
               if (f_lo == f1_min) {
                 lo_empty = true;
@@ -992,9 +1001,9 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
             if (U_hi > U_peak) U_peak = U_hi;
           }
 
-          // Adjust f_hi to exact hi_tie boundary on slice nfA
+          // Adjust f_hi to exact hi_tie boundary on slice nfA (strictly > f1_mode)
           if (!hi_empty) {
-            while (p_hi > hi_tie) {
+            while (f_hi <= f1_mode || p_hi > hi_tie) {
               U_hi -= p_hi;
               if (f_hi == f1_max) {
                 hi_empty = true;
@@ -1026,14 +1035,6 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
 
           tr_nfA = nfA;
           steps_since_reanchor++;
-          // Periodically re-anchor p_mode/tracker every 2048 slices to prevent
-          // any long-range floating-point drift on huge n (> 1e6)
-          if (steps_since_reanchor >= 2048) {
-            p_mode = slice_norm_mode(nfA, f1_mode);
-            if (!lo_empty) resum_lo(nfA);
-            if (!hi_empty) resum_hi(nfA);
-            steps_since_reanchor = 0;
-          }
         }
 
         double cond_tail = (lo_empty ? 0.0 : F_lo) + (hi_empty ? 0.0 : U_hi);

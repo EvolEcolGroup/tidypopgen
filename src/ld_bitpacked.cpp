@@ -194,7 +194,7 @@ PW_ALWAYS_INLINE LdR2 ld_r2_body(const uint64_t* a, const uint64_t* b,
   const bool pseudo_b = pseudo && cls_b < 2;
   if (pseudo_a || pseudo_b) {
     double xz_scale = 1.0;
-    if ((pseudo_a && cls_a == 1 || pseudo_b && cls_b == 1) &&
+    if (((pseudo_a && cls_a == 1) || (pseudo_b && cls_b == 1)) &&
         hetero_mask != nullptr && nj > 0) {
       int64_t n_h = n_hetero_xz;
       if (!complete) {

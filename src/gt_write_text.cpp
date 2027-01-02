@@ -695,7 +695,9 @@ List gt_as_snpbin_cpp(Environment BM,
     (void) ncores;
 #endif
     const std::ptrdiff_t n_p = static_cast<std::ptrdiff_t>(n);
+#ifdef _OPENMP
 #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 16)
+#endif
     for (std::ptrdiff_t ii = 0; ii < n_p; ii++) {
       const size_t i = static_cast<size_t>(ii);
       const size_t row_i = rows[i];

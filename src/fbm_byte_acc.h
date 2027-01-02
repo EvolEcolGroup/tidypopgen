@@ -61,13 +61,14 @@ inline size_t omp_thread_id() {
 #endif
 }
 
-// Pad an element count to a 64-byte cache-line boundary to avoid false sharing
-// between hoisted per-thread scratch buffers.
+// Pad an element count to a 128-byte multiple plus a full 128-byte guard band
+// so adjacent threads' hoisted scratch buffers never share a 64-byte cache
+// line or 128-byte spatial-prefetch pair regardless of heap base alignment.
 template <typename T>
 inline size_t pad_cache_line(size_t count) {
-  const size_t elems_per_line = (64 + sizeof(T) - 1) / sizeof(T);
+  const size_t elems_128 = (128 + sizeof(T) - 1) / sizeof(T);
   const size_t min_count = std::max<size_t>(count, 1);
-  return ((min_count + elems_per_line - 1) / elems_per_line) * elems_per_line;
+  return ((min_count + elems_128 - 1) / elems_128 + 1) * elems_128;
 }
 
 // Validate non-negative group count before converting to size_t (ngroups == 0
@@ -1509,7 +1510,6 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
         return sub_mode[i] == sub_mode[k];
       }, first);
       std::vector<uint64_t> luts;
-      const double alt_div = use_int_luts ? 2.0 : 200.0;
       if (use_int_luts) {
         luts = build_luts(acc, first.size(), [&](size_t cls, double x) {
           int mode = sub_mode[first[cls]];
@@ -1572,9 +1572,16 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
           for (size_t r = 0; r < 4; r++) {
             size_t slot = (idx - i0 + r) * ngroups;
             const uint64_t* t = tot + r * stride;
-            for (size_t g = 0; g < ngroups; g++) {
-              b_alt[slot + g] = t[2 * g] / alt_div;
-              b_valid[slot + g] = static_cast<double>(t[2 * g + 1]);
+            if (use_int_luts) {
+              for (size_t g = 0; g < ngroups; g++) {
+                b_alt[slot + g] = 0.5 * t[2 * g];
+                b_valid[slot + g] = static_cast<double>(t[2 * g + 1]);
+              }
+            } else {
+              for (size_t g = 0; g < ngroups; g++) {
+                b_alt[slot + g] = t[2 * g] / 200.0;
+                b_valid[slot + g] = static_cast<double>(t[2 * g + 1]);
+              }
             }
           }
         }
@@ -1582,9 +1589,16 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
         for (size_t idx = i_rest; idx < i1; idx++) {
           sums.locus(idx_ptr[idx], tot);
           size_t slot = (idx - i0) * ngroups;
-          for (size_t g = 0; g < ngroups; g++) {
-            b_alt[slot + g] = tot[2 * g] / alt_div;
-            b_valid[slot + g] = static_cast<double>(tot[2 * g + 1]);
+          if (use_int_luts) {
+            for (size_t g = 0; g < ngroups; g++) {
+              b_alt[slot + g] = 0.5 * tot[2 * g];
+              b_valid[slot + g] = static_cast<double>(tot[2 * g + 1]);
+            }
+          } else {
+            for (size_t g = 0; g < ngroups; g++) {
+              b_alt[slot + g] = tot[2 * g] / 200.0;
+              b_valid[slot + g] = static_cast<double>(tot[2 * g + 1]);
+            }
           }
         }
 }
@@ -1865,13 +1879,25 @@ public:
                     double* het2, uint64_t* buffer) const {
     if (_use_luts) {
       LutSums<3>(_acc, _grouped, _luts, _ngroups).loci4(j, buffer);
-      for (size_t u = 0; u < 4; u++) {
-        const uint64_t* b = buffer + u * 3 * _ngroups;
-        size_t o = u * _ngroups;
-        for (size_t g = 0; g < _ngroups; g++) {
-          alt_sum[o + g] = b[3 * g] / _alt_div;
-          n_alleles[o + g] = static_cast<double>(b[3 * g + 1]);
-          het2[o + g] = 2.0 * b[3 * g + 2];
+      if (_alt_div == 2.0) {
+        for (size_t u = 0; u < 4; u++) {
+          const uint64_t* b = buffer + u * 3 * _ngroups;
+          size_t o = u * _ngroups;
+          for (size_t g = 0; g < _ngroups; g++) {
+            alt_sum[o + g] = 0.5 * b[3 * g];
+            n_alleles[o + g] = static_cast<double>(b[3 * g + 1]);
+            het2[o + g] = 2.0 * b[3 * g + 2];
+          }
+        }
+      } else {
+        for (size_t u = 0; u < 4; u++) {
+          const uint64_t* b = buffer + u * 3 * _ngroups;
+          size_t o = u * _ngroups;
+          for (size_t g = 0; g < _ngroups; g++) {
+            alt_sum[o + g] = b[3 * g] / _alt_div;
+            n_alleles[o + g] = static_cast<double>(b[3 * g + 1]);
+            het2[o + g] = 2.0 * b[3 * g + 2];
+          }
         }
       }
     } else {
@@ -1895,10 +1921,18 @@ public:
                     double* het2, uint64_t* buffer) const {
     if (_use_luts) {
       LutSums<3>(_acc, _grouped, _luts, _ngroups).locus(j, buffer);
-      for (size_t g = 0; g < _ngroups; g++) {
-        alt_sum[g] = buffer[3 * g] / _alt_div;
-        n_alleles[g] = static_cast<double>(buffer[3 * g + 1]);
-        het2[g] = 2.0 * buffer[3 * g + 2];
+      if (_alt_div == 2.0) {
+        for (size_t g = 0; g < _ngroups; g++) {
+          alt_sum[g] = 0.5 * buffer[3 * g];
+          n_alleles[g] = static_cast<double>(buffer[3 * g + 1]);
+          het2[g] = 2.0 * buffer[3 * g + 2];
+        }
+      } else {
+        for (size_t g = 0; g < _ngroups; g++) {
+          alt_sum[g] = buffer[3 * g] / _alt_div;
+          n_alleles[g] = static_cast<double>(buffer[3 * g + 1]);
+          het2[g] = 2.0 * buffer[3 * g + 2];
+        }
       }
     } else {
       std::fill(alt_sum, alt_sum + _ngroups, 0.0);
