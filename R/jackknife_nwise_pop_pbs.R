@@ -152,8 +152,7 @@ jackknife_nwise_pop_pbs.gen_tbl <- function(
     # pbs on all loci (first row) and leaving out each block in turn
     pbs_all <- pbs_all_triplets(fst_values,
       pops = pops,
-      triplet_indices = trip_idx[, i_trip, drop = FALSE],
-      canonical_pairs = TRUE
+      triplets = trip_idx[, i_trip, drop = FALSE]
     )
     # the block weight is the average number of loci across the three pairs
     # of each triplet, so a block is only dropped (weight 0) when all three

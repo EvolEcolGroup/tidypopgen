@@ -247,7 +247,6 @@ loci_alt_freq.vctrs_bigSNP <- function(
       ncores = n_cores,
       as_counts = as_counts,
       block_size = block_size,
-      freq_only = TRUE,
       as_maf = as_maf
     )
   }
@@ -476,14 +475,7 @@ grouped_alt_freq <- function(.x,
                              block_size,
                              by_locus = FALSE,
                              as_maf = FALSE,
-                             groups = NULL) {
-  if (is.null(groups)) {
-    group_ids <- dplyr::group_indices(.x) - 1L
-    n_groups <- dplyr::n_groups(.x)
-  } else {
-    group_ids <- groups$ids
-    n_groups <- groups$n
-  }
+                             groups) {
   locus_types <- non_autosomal_locus_types(.x$genotypes)
   if (is.null(locus_types)) {
     # purely autosomal/PAR fast path: zero extra allocations or sex lookups
@@ -491,8 +483,8 @@ grouped_alt_freq <- function(.x,
       BM = .gt_get_fbm(.x),
       rowInd = .gt_fbm_rows(.x),
       colInd = .gt_fbm_cols(.x),
-      groupIds = group_ids,
-      ngroups = n_groups,
+      groupIds = groups$ids,
+      ngroups = groups$n,
       ploidy = indiv_ploidy(.x),
       is_pseudohaploid = is_pseudohaploid(.x),
       ncores = n_cores,
@@ -508,14 +500,13 @@ grouped_alt_freq <- function(.x,
     BM = .gt_get_fbm(.x),
     rowInd = .gt_fbm_rows(.x),
     colInd = .gt_fbm_cols(.x),
-    groupIds = group_ids,
-    ngroups = n_groups,
+    groupIds = groups$ids,
+    ngroups = groups$n,
     locusClass = plan$locus_class,
     indivMode = plan$indiv_mode,
     ncores = n_cores,
     as_counts = as_counts,
     block_size = block_size,
-    freq_only = TRUE,
     by_locus = by_locus,
     as_maf = as_maf
   )
@@ -673,9 +664,8 @@ format_grouped_counts <- function(n_alt, n_valid, groups, loci_names, type,
       attributes(n_valid_values) <- NULL
     }
     gk <- groups$keys
-    if (is.null(gk) || ncol(gk) <= 1L) {
-      group_col <- if (is.null(gk)) as.character(groups$labels) else gk[[1L]]
-      group <- rep(group_col, times = n_loci)
+    if (ncol(gk) == 1L) {
+      group <- rep(gk[[1L]], times = n_loci)
       loci <- rep(loci_names, each = n_groups)
       return(tibble::new_tibble(
         list(

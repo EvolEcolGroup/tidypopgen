@@ -69,6 +69,8 @@
 * backing files whose names have brackets or `+` can be written more than twice
 * functions keep the class and geometries of grouped `gen_tibble`s with an `sf`
   geometry
+* `gen_tibble(parser = "vcfR")` stops if the last line of the *VCF* has no
+  newline, as vcfR silently drops its last variant (use `parser = "cpp"`)
 * `gen_tibble(parser = "vcfR")` skips indels at the start of the file, also when
   the variants have no names
 * `loci_hwe()` and `qc_report_loci()` work on a single individual

@@ -60,7 +60,7 @@ genotypes.
 | A statistic per individual (row-wise) | the pattern in `src/gt_ind_counts.h` | `indiv_het_obs()`, `indiv_missingness()` |
 | A statistic per pair of individuals | `src/pairwise_bitpacked.h` | `pairwise_ibs()`, `pairwise_king()`, `pairwise_allele_sharing()` |
 | Copying genotypes into a new FBM (subset, reorder, swap alleles, stack) | `gt_copy_fbm()` (`src/gt_copy_fbm.cpp`) | `gt_update_backingfile()`, `rbind()` |
-| Writing genotypes to a text format | `gt_write_text_by_locus()` / `gt_write_text_by_indiv()` (`src/gt_write_text.cpp`) | `gt_as_vcf()`, `gt_as_geno_lea()`, `gt_as_plink()` |
+| Writing genotypes to a text format | `gt_write_vcf_chunk_cpp()` / `gt_write_text_by_locus()` / `gt_write_text_by_indiv()` (`src/gt_write_text.cpp`) | `gt_as_vcf()`, `gt_as_geno_lea()`, `gt_as_plink()` |
 
 ## Principles that apply to every kernel
 
@@ -352,8 +352,9 @@ for one word of a pair.
   swapping alleles through a 256-entry table at flagged loci. Raw bytes are
   copied as they are, so imputed values are preserved. Use it instead of
   decoding genotypes into R and writing them back.
-- `gt_write_text_by_locus()` (one line per locus: VCF, geno) and
-  `gt_write_text_by_indiv()` (one line per individual: ped, raw) write text
+- `gt_write_vcf_chunk_cpp()` (VCF), `gt_write_text_by_locus()` (one line per
+  locus, without separators: geno) and `gt_write_text_by_indiv()` (one line
+  per individual: ped, raw) write text
   from the raw bytes through a table of 256 strings that R builds from
   `code256`. To add a new text format, build the table in R with the same
   recoding as the format needs, and reuse these functions.

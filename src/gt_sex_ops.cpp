@@ -39,54 +39,28 @@ inline int round_half_to_even_012(double x) {
   return 2;
 }
 
-// Check if all 1-based column indices at loci_idx are distinct so OpenMP
-// column-parallel writes cannot race on the same FBM column.
-inline bool selected_cols_unique(const IntegerVector& colInd,
-                                 const std::vector<size_t>& loci_idx,
-                                 size_t ncol_fbm) {
-  const size_t k = loci_idx.size();
-  if (k <= 1) return true;
-  bool strictly_inc = true;
-  int prev = colInd[loci_idx[0]];
-  for (size_t idx = 1; idx < k; ++idx) {
-    int cur = colInd[loci_idx[idx]];
-    if (cur <= prev) {
-      strictly_inc = false;
-      break;
-    }
-    prev = cur;
+// Check if the k 1-based column indices given by col_at(0), ..., col_at(k - 1)
+// are distinct, so that OpenMP column-parallel writes cannot race on the same
+// FBM column.
+template <class ColAt>
+inline bool distinct_cols(size_t k, ColAt col_at, size_t ncol_fbm) {
+  size_t n_increasing = 1;
+  while (n_increasing < k && col_at(n_increasing) > col_at(n_increasing - 1)) {
+    n_increasing++;
   }
-  if (strictly_inc) return true;
+  if (n_increasing >= k) return true;
   std::vector<uint8_t> seen(ncol_fbm, 0);
   for (size_t idx = 0; idx < k; ++idx) {
-    size_t c0 = static_cast<size_t>(colInd[loci_idx[idx]] - 1);
+    const size_t c0 = static_cast<size_t>(col_at(idx) - 1);
     if (seen[c0]) return false;
     seen[c0] = 1;
   }
   return true;
 }
 
-inline bool col_vec_unique(const IntegerVector& colInd, size_t ncol_fbm) {
-  const size_t k = static_cast<size_t>(colInd.size());
-  if (k <= 1) return true;
-  bool strictly_inc = true;
-  int prev = colInd[0];
-  for (size_t idx = 1; idx < k; ++idx) {
-    int cur = colInd[idx];
-    if (cur <= prev) {
-      strictly_inc = false;
-      break;
-    }
-    prev = cur;
-  }
-  if (strictly_inc) return true;
-  std::vector<uint8_t> seen(ncol_fbm, 0);
-  for (size_t idx = 0; idx < k; ++idx) {
-    size_t c0 = static_cast<size_t>(colInd[idx] - 1);
-    if (seen[c0]) return false;
-    seen[c0] = 1;
-  }
-  return true;
+inline bool distinct_cols(const IntegerVector& colInd, size_t ncol_fbm) {
+  return distinct_cols(static_cast<size_t>(colInd.size()),
+                       [&](size_t idx) { return colInd[idx]; }, ncol_fbm);
 }
 
 // Check if row offsets are contiguous: rows[i] == rows[0] + i.
@@ -286,7 +260,8 @@ int impute_sex_loci_simple_cpp(Environment BM,
 
     const bool can_parallel = (meth != IMP_RANDOM) && (m_cls >= 4) &&
       (omp_n_threads(ncores) > 1) &&
-      selected_cols_unique(colInd, loci_idx, m_fbm);
+      distinct_cols(loci_idx.size(),
+                    [&](size_t idx) { return colInd[loci_idx[idx]]; }, m_fbm);
     const int n_threads = can_parallel
       ? std::min<int>(omp_n_threads(ncores),
                       static_cast<int>(std::max<size_t>(1, m_cls / 4)))
@@ -1285,7 +1260,7 @@ void erase_incoherent_sex_cpp(Environment BM,
     const size_t mx = static_cast<size_t>(xColInd.size());
     const int* x_ptr = INTEGER(xColInd);
     const bool can_par = (!do_reimpute || meth != IMP_RANDOM) && (mx >= 4) &&
-      (max_t > 1) && col_vec_unique(xColInd, m_fbm);
+      (max_t > 1) && distinct_cols(xColInd, m_fbm);
     const int nt = can_par
       ? std::min<int>(max_t, static_cast<int>(std::max<size_t>(1, mx / 4)))
       : 1;
@@ -1351,7 +1326,7 @@ void erase_incoherent_sex_cpp(Environment BM,
     const size_t my = static_cast<size_t>(yColInd.size());
     const int* y_ptr = INTEGER(yColInd);
     const bool can_par = (my >= 4) && (max_t > 1) &&
-      col_vec_unique(yColInd, m_fbm);
+      distinct_cols(yColInd, m_fbm);
     const int nt = can_par
       ? std::min<int>(max_t, static_cast<int>(std::max<size_t>(1, my / 4)))
       : 1;
@@ -1376,7 +1351,7 @@ void erase_incoherent_sex_cpp(Environment BM,
     const size_t my = static_cast<size_t>(yColInd.size());
     const int* y_ptr = INTEGER(yColInd);
     const bool can_par = (!do_reimpute || meth != IMP_RANDOM) && (my >= 4) &&
-      (max_t > 1) && col_vec_unique(yColInd, m_fbm);
+      (max_t > 1) && distinct_cols(yColInd, m_fbm);
     const int nt = can_par
       ? std::min<int>(max_t, static_cast<int>(std::max<size_t>(1, my / 4)))
       : 1;
@@ -1428,7 +1403,7 @@ void erase_incoherent_sex_cpp(Environment BM,
     const size_t mm = static_cast<size_t>(mtColInd.size());
     const int* mt_ptr = INTEGER(mtColInd);
     const bool can_par = (!do_reimpute || meth != IMP_RANDOM) && (mm >= 4) &&
-      (max_t > 1) && col_vec_unique(mtColInd, m_fbm);
+      (max_t > 1) && distinct_cols(mtColInd, m_fbm);
     const int nt = can_par
       ? std::min<int>(max_t, static_cast<int>(std::max<size_t>(1, mm / 4)))
       : 1;

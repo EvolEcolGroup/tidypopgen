@@ -240,37 +240,37 @@ gt_impute_xgboost <- function(
   if (length(skip_complete_cols) > 0L) {
     infos[1, skip_complete_cols] <- miss_rate_all[skip_complete_cols]
   }
+  # the class of each locus, and the alleles of each individual in each class
+  # (NULL with diploid autosomes only): with pseudohaploids but no sex
+  # chromosomes, all loci are of class 0
+  class_plan <- plan
+  if (is.null(plan) && has_pseudo) {
+    ploidy <- attr(x$genotypes, "fbm_ploidy")[fbm_rows]
+    class_plan <- list(
+      locus_class = integer(count_loci(x)),
+      indiv_mode = matrix(ifelse(ploidy == 1, -1L, 2L), ncol = 1L)
+    )
+  }
+  plan_classes <- seq_len(NCOL(class_plan$indiv_mode)) - 1L
   fallback_cols <- sort(unique(c(no_predictors, too_few_obs)))
   if (length(fallback_cols) > 0L) {
-    if (is.null(plan) && !has_pseudo) {
+    if (is.null(class_plan)) {
       fill_most_common_genotype(
         fbm, infos, fallback_cols,
         report_cols = no_predictors
       )
     } else {
       infos[1, fallback_cols] <- miss_rate_all[fallback_cols]
-      if (is.null(plan)) {
-        base_mode <- ifelse(
-          attr(x$genotypes, "fbm_ploidy")[fbm_rows] == 1, -1L, 2L
-        )
-        cls_vec <- integer(count_loci(x))
-        im_mat <- matrix(base_mode, nrow = length(fbm_rows), ncol = 1L)
-        fb_classes <- 0L
-      } else {
-        cls_vec <- plan$locus_class
-        im_mat <- plan$indiv_mode
-        fb_classes <- c(0L, 1L, 2L, 3L)
-      }
       alone <- which(fbm_cols %in% fallback_cols)
       no_pred_mask <- fbm_cols[alone] %in% no_predictors
       n_filled <- impute_sex_loci_simple(
         fbm = fbm,
         fbm_rows = fbm_rows,
         fbm_cols = fbm_cols[alone],
-        locus_class = cls_vec[alone],
-        indiv_mode = im_mat,
+        locus_class = class_plan$locus_class[alone],
+        indiv_mode = class_plan$indiv_mode,
         method = "mode",
-        classes = fb_classes,
+        classes = plan_classes,
         report_mask = no_pred_mask,
         n_cores = n_cores
       )
@@ -285,26 +285,15 @@ gt_impute_xgboost <- function(
     }
   }
 
-  if (!is.null(plan) || has_pseudo) {
-    if (is.null(plan)) {
-      base_mode <- ifelse(
-        attr(x$genotypes, "fbm_ploidy")[fbm_rows] == 1, -1L, 2L
-      )
-      cls_vec <- integer(count_loci(x))
-      im_mat <- matrix(base_mode, nrow = length(fbm_rows), ncol = 1L)
-      clean_classes <- 0L
-    } else {
-      cls_vec <- plan$locus_class
-      im_mat <- plan$indiv_mode
-      clean_classes <- if (has_pseudo) c(0L, 1L, 2L, 3L) else c(1L, 2L, 3L)
-    }
+  if (!is.null(class_plan)) {
     clean_imputed_sex_loci_xgboost(
       fbm = fbm,
       fbm_rows = fbm_rows,
       fbm_cols = fbm_cols,
-      locus_class = cls_vec,
-      indiv_mode = im_mat,
-      classes = clean_classes
+      locus_class = class_plan$locus_class,
+      indiv_mode = class_plan$indiv_mode,
+      # (diploid autosomes need no cleaning)
+      classes = if (has_pseudo) plan_classes else setdiff(plan_classes, 0L)
     )
   }
 

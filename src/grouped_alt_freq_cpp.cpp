@@ -186,13 +186,13 @@ SEXP grouped_alt_freq_cpp(Environment BM,
  *   individual's ploidy mode per class (see alt_valid_counts_by_class())
  * @param ncores the number of OpenMP threads
  * @param as_counts if TRUE, return alternate and valid allele counts
+ *   (otherwise, only frequencies)
  * @param block_size the number of loci in each block
- * @param freq_only if TRUE (and as_counts = FALSE), return only frequencies
- * @param by_locus if TRUE (with freq_only = TRUE or as_counts = TRUE), return
- *   plain vectors in tidy row order (j * ngroups + g)
+ * @param by_locus if TRUE, return plain vectors in tidy row order
+ *   (j * ngroups + g)
  * @param as_maf if TRUE (and as_counts = FALSE), fold frequencies > 0.5 to
  *   1 - f directly in C++
- * @return same layout as grouped_alt_freq_cpp()
+ * @return same layout as grouped_alt_freq_cpp() (with freq_only = TRUE)
  */
 // [[Rcpp::export]]
 SEXP grouped_alt_freq_classes_cpp(Environment BM,
@@ -205,7 +205,6 @@ SEXP grouped_alt_freq_classes_cpp(Environment BM,
                                   int ncores,
                                   bool as_counts,
                                   double block_size = 100000,
-                                  bool freq_only = false,
                                   bool by_locus = false,
                                   bool as_maf = false) {
 
@@ -218,10 +217,6 @@ SEXP grouped_alt_freq_classes_cpp(Environment BM,
 
   std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
 
-  bool with_valid = as_counts || !freq_only;
-  if (by_locus && !as_counts && !freq_only) {
-    stop("by_locus needs freq_only = TRUE or as_counts = TRUE");
-  }
   if (by_locus && as_counts) {
     NumericVector n_alt(m * n_grp), n_valid(m * n_grp);
     double* p_alt = n_alt.begin();
@@ -237,7 +232,7 @@ SEXP grouped_alt_freq_classes_cpp(Environment BM,
   }
   NumericVector freq_mat = by_locus ?
     NumericVector(m * n_grp) :
-    NumericVector(NumericMatrix(m, with_valid ? n_grp * 2 : n_grp));
+    NumericVector(NumericMatrix(m, as_counts ? n_grp * 2 : n_grp));
   double* out = freq_mat.begin();
 
   if (as_counts) {
@@ -268,7 +263,7 @@ SEXP grouped_alt_freq_classes_cpp(Environment BM,
                                     (valid > 0) ? alt / valid : NA_REAL;
                                 });
     }
-  } else if (freq_only) {
+  } else {
     if (as_maf) {
       alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
                                 ncores, bs,
@@ -288,16 +283,6 @@ SEXP grouped_alt_freq_classes_cpp(Environment BM,
                                     (valid > 0) ? alt / valid : NA_REAL;
                                 });
     }
-  } else {
-    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
-                              ncores, bs,
-                              [&](size_t j, size_t g, double alt,
-                                  double valid) {
-                                double f = (valid > 0) ? alt / valid : NA_REAL;
-                                if (as_maf && f > 0.5) f = 1.0 - f;
-                                out[j + g * m] = f;
-                                out[j + (n_grp + g) * m] = valid;
-                              });
   }
 
   return freq_mat;

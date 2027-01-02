@@ -96,8 +96,7 @@ test_that("the text writers check their arguments", {
   # one line per locus: the rows and columns within the FBM
   write_by_locus <- function(rows = 1:3, cols = 1:6) {
     gt_write_text_by_locus(fbm,
-      rowInd = rows, colInd = cols, lut = as.character(0:255),
-      prefix = character(0), sep = "", file = out_file
+      rowInd = rows, colInd = cols, lut = as.character(0:255), file = out_file
     )
   }
   expect_error(write_by_locus(rows = 0:2), "'rowInd' is out of the")

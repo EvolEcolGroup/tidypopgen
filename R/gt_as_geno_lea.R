@@ -47,8 +47,6 @@ gt_as_geno_lea <- function(x, file = NULL) {
     rowInd = .gt_fbm_rows(x),
     colInd = .gt_fbm_cols(x),
     lut = genotypes_lut,
-    prefix = character(0),
-    sep = "",
     file = path.expand(file)
   )
   # return the file name

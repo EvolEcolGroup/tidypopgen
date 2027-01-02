@@ -726,11 +726,9 @@ int_chromosome_types <- function(.x, chr_types = NULL, cached_only = FALSE) {
 # Lightweight check for callers with sex_chromosomes = FALSE to avoid
 # allocating a length-m loci_type_index() vector when both autosomes (code 1L,
 # strictly excluding PAR) and non-autosomal chromosomes are present. Returns
-# "autosomes_only", "mixed_with_autosomes", or "unknown".
+# "autosomes_only", "mixed_with_autosomes", or "unknown" (for genotypes without
+# the attribute "autosomes_only", checked by the callers).
 .fast_autosome_status <- function(geno) {
-  if (isTRUE(attr(geno, "autosomes_only"))) {
-    return("autosomes_only")
-  }
   chr_types <- attr(geno, "chr_types")
   chromosome <- attr(geno, "loci")$chromosome
   n_loci <- length(chromosome)
@@ -849,26 +847,17 @@ non_autosomal_locus_types <- function(.x) {
 # `.split_par_chromosomes()` can split PAR stretches on X/Z even for "snp"/"cM".
 .block_autosome_cols <- function(size_unit, geno = NULL) {
   has_par <- !is.null(geno) && !is.null(attr(geno, "chr_types")$par)
-  if (is.character(size_unit) && length(size_unit) >= 1L) {
-    if (identical(size_unit[1L], "snp")) {
-      return(if (has_par) {
-        c("big_index", "chromosome", "position")
-      } else {
-        c("big_index", "chromosome")
-      })
-    }
-    if (identical(size_unit[1L], "bp")) {
-      return(c("big_index", "chromosome", "position"))
-    }
-    if (identical(size_unit[1L], "cM")) {
-      return(if (has_par) {
-        c("big_index", "chromosome", "position", "genetic_dist")
-      } else {
-        c("big_index", "chromosome", "genetic_dist")
-      })
-    }
+  unit <- if (is.character(size_unit) && length(size_unit) >= 1L) {
+    size_unit[1L]
+  } else {
+    ""
   }
-  c("big_index", "chromosome", "position", "genetic_dist")
+  known <- unit %in% c("snp", "bp", "cM")
+  c(
+    "big_index", "chromosome",
+    if (has_par || !known || unit == "bp") "position",
+    if (!known || unit == "cM") "genetic_dist"
+  )
 }
 
 # slice a per-locus vector using the `keep` record returned by
@@ -1448,44 +1437,30 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
   if (isTRUE(attr(geno, "autosomes_only"))) {
     return(list(x = .x, plan = NULL, keep = NULL))
   }
-  if (!sex_chromosomes) {
-    status <- .fast_autosome_status(geno)
-    if (identical(status, "autosomes_only")) {
-      return(list(x = .set_autosomes_only(.x), plan = NULL, keep = NULL))
-    }
-    if (identical(status, "mixed_with_autosomes")) {
-      if (return_keep) {
-        res <- .gt_autosomes_only(
-          .x, loci_cols = loci_cols, return_keep = TRUE
-        )
-        return(list(x = res$x, plan = NULL, keep = res$keep))
-      }
-      return(list(
-        x = .gt_autosomes_only(.x, loci_cols = loci_cols),
-        plan = NULL,
-        keep = NULL
-      ))
+  status <- if (sex_chromosomes) "unknown" else .fast_autosome_status(geno)
+  if (identical(status, "unknown")) {
+    locus_types <- non_autosomal_locus_types(geno)
+    present <- tabulate(locus_types, length(chromosome_type_levels)) > 0L
+    if (is.null(locus_types)) {
+      status <- "autosomes_only"
+    } else if (sex_chromosomes) {
+      plan <- .sex_class_plan(geno, locus_types, tbl = tbl)
+      return(list(x = .x, plan = plan, keep = NULL))
+    } else if (present[1L]) {
+      status <- "mixed_with_autosomes"
     }
   }
-  locus_types <- non_autosomal_locus_types(geno)
-  if (is.null(locus_types)) {
+  if (identical(status, "autosomes_only")) {
     return(list(x = .set_autosomes_only(.x), plan = NULL, keep = NULL))
   }
-  present <- tabulate(locus_types, nbins = length(chromosome_type_levels)) > 0L
-  if (sex_chromosomes) {
-    plan <- .sex_class_plan(geno, locus_types, tbl = tbl)
-    return(list(x = .x, plan = plan, keep = NULL))
-  }
-  if (present[1L]) {
+  if (identical(status, "mixed_with_autosomes")) {
+    res <- .gt_autosomes_only(
+      .x, loci_cols = loci_cols, return_keep = return_keep
+    )
     if (return_keep) {
-      res <- .gt_autosomes_only(.x, loci_cols = loci_cols, return_keep = TRUE)
       return(list(x = res$x, plan = NULL, keep = res$keep))
     }
-    return(list(
-      x = .gt_autosomes_only(.x, loci_cols = loci_cols),
-      plan = NULL,
-      keep = NULL
-    ))
+    return(list(x = res, plan = NULL, keep = NULL))
   }
   # without autosomes, PAR loci are a class of their own (e.g. chromosome X
   # with a declared PAR: neither drop its X loci nor pool them with the PAR)
@@ -1535,9 +1510,6 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
   chr <- chromosome_index(genotypes, loci$chromosome)
   chr_name_types <- chromosome_name_type_index(chr$names, chr_types)
   xz_chr_idx <- which(chr_name_types %in% c(x_code, z_code))
-  if (length(xz_chr_idx) == 0L) {
-    return(NULL)
-  }
   on_xz <- which(chr$index %in% xz_chr_idx)
   if (length(on_xz) == 0L) {
     return(NULL)
@@ -1550,9 +1522,6 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
       target_chr <- xz_chr_idx[chr_name_types[xz_chr_idx] == x_code]
     } else {
       target_chr <- xz_chr_idx[chr$names[xz_chr_idx] == par$chromosome[i]]
-    }
-    if (length(target_chr) == 0L) {
-      next
     }
     in_region <- !is.na(pos_xz) & (chr_xz %in% target_chr) &
       (pos_xz >= par$start[i]) & (pos_xz <= par$end[i])
@@ -1641,11 +1610,8 @@ merge_chr_types <- function(chr_types_1, chr_types_2) {
     return(vctrs::vec_unrep(chrom))
   }
   n <- length(chrom)
-  if (n == 0L) {
-    return(list(key = chrom, times = integer(0)))
-  }
   chr_runs <- vctrs::vec_unrep(chrom)
-  if (n == 1L) {
+  if (n < 2L) {
     return(chr_runs)
   }
   cls <- if (is.null(plan)) {

@@ -80,16 +80,17 @@ test_that("loci_hwe on X is exact for common, rare and extreme tables", {
   }
 })
 
-test_that("LD with pseudohaploids on X agrees with R, with and without PCA", {
+test_that("LD adjusted for PCs agrees with R with pseudohaploids, X and MT", {
   # females and males, some of each pseudohaploid (with homozygotes only), on
-  # autosomes and X, with few and many missing genotypes
+  # autosomes, X and mtDNA, with few and many missing genotypes (but for some
+  # individuals without any)
   set.seed(12)
-  n <- 150
+  n <- 300
   sex <- rep(c("female", "male"), length.out = n)
   pcs <- matrix(rnorm(n * 2), n)
   # the squared correlation of (residual) dosages, in which the variance of
   # the pseudohaploids is halved (only that of females on X, where males have
-  # one allele whether pseudohaploid or not)
+  # one allele whether pseudohaploid or not; on mtDNA, all have one allele)
   ref_r2 <- function(a, b, pseudo, adjust) {
     residuals_of <- function(v) {
       ok <- !is.na(v)
@@ -106,7 +107,7 @@ test_that("LD with pseudohaploids on X agrees with R, with and without PCA", {
   }
   pairs <- rbind(rep(1:5, each = 5), rep(6:10, 5))
   for (which_pseudo in c("females", "some", "all")) {
-    for (chromosome in c("1", "X")) {
+    for (chromosome in c("1", "X", "MT")) {
       for (missing in c(0.02, 0.7)) {
         pseudo <- switch(which_pseudo,
           females = sex == "female",
@@ -117,12 +118,13 @@ test_that("LD with pseudohaploids on X agrees with R, with and without PCA", {
         geno <- base[, rep(1:2, 5)]
         noise <- runif(length(geno)) < 0.3
         geno[noise] <- rbinom(sum(noise), 2, 0.5)
-        one_allele <- pseudo | (chromosome == "X" & sex == "male")
+        one_allele <- pseudo | chromosome == "MT" |
+          (chromosome == "X" & sex == "male")
         geno[one_allele, ] <- 2 * (geno[one_allele, ] > 0)
-        geno[runif(length(geno)) < missing] <- NA
+        geno[runif(length(geno)) < missing & !(row(geno) %in% 65:128)] <- NA
         test_gt <- make_ref_gt(geno, chromosome = chromosome, sex = sex)
         locus_class <- indiv_mode <- NULL
-        if (chromosome == "X") {
+        if (chromosome != "1") {
           plan <- .sex_class_plan(test_gt$genotypes,
             non_autosomal_locus_types(test_gt$genotypes),
             tbl = test_gt
@@ -130,7 +132,8 @@ test_that("LD with pseudohaploids on X agrees with R, with and without PCA", {
           locus_class <- plan$locus_class
           indiv_mode <- plan$indiv_mode
         }
-        half <- pseudo & (chromosome == "1" | sex == "female")
+        half <- pseudo &
+          (chromosome == "1" | (chromosome == "X" & sex == "female"))
         observed <- ld_r2_pairs_pca_cpp(
           .gt_get_fbm(test_gt), .gt_fbm_rows(test_gt), .gt_fbm_cols(test_gt),
           pairs = pairs, C = ld_pca_basis(test_gt$genotypes, pcs, 2),
@@ -422,4 +425,220 @@ test_that("unadjusted LD of pseudohaploids on X agrees with R", {
       expect_equal(observed, expected, label = paste(chromosome, missing))
     }
   }
+})
+
+test_that("loci_hwe on X is exact with thousands of individuals", {
+  # (tables far from the mode, whose p-values are too small for doubles; rare
+  # alleles; and many more possible tables than are added up in one go)
+  tables <- list(
+    list(c(0, 3000, 0), c(2600, 0)), list(c(0, 3000, 0), c(0, 2600)),
+    list(c(1500, 0, 1500), c(1300, 1300)), list(c(2999, 1, 0), c(2600, 0)),
+    list(c(3000, 0, 0), c(2598, 2)), list(c(0, 2, 2998), c(1, 2599)),
+    list(c(750, 1500, 750), c(1300, 1300)),
+    list(c(700, 1600, 700), c(1250, 1350)),
+    list(c(2000, 900, 100), c(2210, 390)), list(c(0, 0, 3000), c(0, 2600)),
+    list(c(2990, 0, 10), c(2590, 10)), list(c(40, 600, 2360), c(300, 2300))
+  )
+  geno <- vapply(tables, function(x) {
+    c(rep(0:2, x[[1]]), rep(c(0, 2), x[[2]]))
+  }, numeric(5600))
+  test_gt <- make_ref_gt(geno,
+    chromosome = "X", sex = rep(c("female", "male"), c(3000, 2600))
+  )
+  for (mid_p in c(FALSE, TRUE)) {
+    expected <- vapply(tables, function(x) {
+      ref_hwe_x(x[[1]], x[[2]], mid_p)
+    }, numeric(1))
+    observed <- loci_hwe(test_gt, mid_p = mid_p)
+    expect_true(any(expected == 0))
+    expect_identical(observed == 0, expected == 0)
+    positive <- expected > 0
+    expect_lt(max(abs(observed[positive] / expected[positive] - 1)), 1e-7)
+  }
+})
+
+test_that("counts are right for groups of contiguous and scattered rows", {
+  set.seed(18)
+  n <- 400
+  geno <- matrix(rbinom(n * 15, 2, 0.3), n)
+  geno[runif(length(geno)) < 0.1] <- NA
+  # each group has isolated individuals before, between and after long runs
+  group <- rep("b", n)
+  group[c(seq(1, 21, 2), 40:120, seq(130, 150, 2), 200:290, 295, 300)] <- "a"
+  test_gt <- make_ref_gt(geno)
+  test_gt$population <- group
+  grouped <- dplyr::group_by(test_gt, population)
+  by_group <- function(f) {
+    unname(vapply(c("a", "b"), function(g) {
+      apply(geno[group == g, ], 2, f)
+    }, numeric(15)))
+  }
+  expect_equal(
+    unname(loci_alt_freq(grouped, type = "matrix")),
+    by_group(function(g) mean(g, na.rm = TRUE) / 2),
+    ignore_attr = TRUE
+  )
+  expect_equal(
+    unname(loci_missingness(grouped, type = "matrix")),
+    by_group(function(g) mean(is.na(g))),
+    ignore_attr = TRUE
+  )
+  # the frequencies and numbers of alleles used by gt_extract_f2()
+  counts <- grouped_alt_freq_cpp(
+    .gt_get_fbm(test_gt), .gt_fbm_rows(test_gt), .gt_fbm_cols(test_gt),
+    groupIds = as.integer(group == "b"), ngroups = 2L, ploidy = rep(2L, n),
+    is_pseudohaploid = FALSE, ncores = 1L, as_counts = FALSE
+  )
+  expect_equal(counts, cbind(
+    by_group(function(g) mean(g, na.rm = TRUE) / 2),
+    by_group(function(g) 2 * sum(!is.na(g)))
+  ))
+})
+
+test_that("gen_tibbles with scattered individuals are merged", {
+  set.seed(19)
+  geno <- matrix(rbinom(30 * 12, 2, 0.5), 30)
+  geno[runif(length(geno)) < 0.1] <- NA
+  ref <- make_ref_gt(geno[1:15, ])
+  target <- make_ref_gt(geno[16:30, ])
+  # in the target, the alleles of half of the loci are swapped
+  loci <- show_loci(target)
+  swapped <- seq_len(12) %% 2 == 0
+  loci$allele_ref[swapped] <- "G"
+  loci$allele_alt[swapped] <- "A"
+  geno_target <- geno[16:30, ]
+  geno_target[, swapped] <- 2 - geno_target[, swapped]
+  loci_cols <- c(
+    "name", "chromosome", "position", "genetic_dist", "allele_ref", "allele_alt"
+  )
+  target <- suppressMessages(gen_tibble(
+    geno_target,
+    loci = loci[loci_cols], indiv_meta = data.frame(id = paste0("t", 1:15)),
+    backingfile = tempfile("target_"), quiet = TRUE
+  ))
+  rows_ref <- c(2, 3, 7, 11, 12)
+  rows_target <- c(1, 5, 6, 14)
+  merged <- rbind(ref[rows_ref, ], target[rows_target, ],
+    flip_strand = FALSE, quiet = TRUE, backingfile = tempfile("merged_")
+  )
+  expect_equal(
+    show_genotypes(merged), geno[c(rows_ref, 15 + rows_target), ],
+    ignore_attr = TRUE
+  )
+})
+
+test_that("the SVD of pseudohaploids is that of their scaled genotypes", {
+  set.seed(20)
+  n <- 40
+  freq <- runif(200, 0.2, 0.8)
+  geno <- vapply(freq, function(p) as.numeric(rbinom(n, 2, p)), numeric(n))
+  pseudo <- seq_len(n) <= 25
+  geno[pseudo, ] <- vapply(freq, function(p) 2 * rbinom(25, 1, p), numeric(25))
+  test_gt <- suppressMessages(gt_pseudohaploid(make_ref_gt(geno)))
+  # the frequencies count one allele in each pseudohaploid
+  alleles <- colSums(geno * ifelse(pseudo, 0.5, 1))
+  freq <- alleles / sum(ifelse(pseudo, 1, 2))
+  scaled <- sweep(geno, 2, 2 * freq)
+  scaled <- sweep(scaled, 2, sqrt(2 * freq * (1 - freq)), "/")
+  expected <- svd(scaled, nu = 3, nv = 0)
+  auto <- suppressMessages(suppressWarnings(
+    gt_pca_autoSVD(test_gt,
+      k = 3, thr_r2 = NA, max_iter = 0, min_mac = 1, size = 100,
+      verbose = FALSE
+    )
+  ))
+  random <- suppressMessages(gt_pca(test_gt, k = 3, method = "random"))
+  for (pca in list(auto, random)) {
+    expect_equal(pca$d, expected$d[1:3], tolerance = 1e-6)
+    expect_equal(abs(crossprod(pca$u, expected$u)), diag(3),
+      tolerance = 1e-4, ignore_attr = TRUE
+    )
+  }
+})
+
+test_that("the pcadapt statistics agree with bigsnpr for many components", {
+  skip_if_not_installed("bigutilsr")
+  set.seed(25)
+  n <- 60
+  pops <- rep(1:10, each = 6)
+  freq <- matrix(runif(10 * 300, 0.1, 0.9), 10)
+  geno <- matrix(rbinom(n * 300, 2, freq[pops, ]), n)
+  test_gt <- make_ref_gt(geno)
+  pca <- suppressMessages(gt_pca(test_gt, k = 9))
+  for (k in c(5, 6, 7, 8, 9)) {
+    expected <- bigsnpr::snp_pcadapt(.gt_get_fbm(test_gt),
+      U.row = pca$u[, seq_len(k)],
+      ind.row = .gt_fbm_rows(test_gt), ind.col = .gt_fbm_cols(test_gt)
+    )
+    observed <- gt_pcadapt(test_gt, pca, k = k)
+    expect_equal(observed$score, expected$score, tolerance = 1e-6)
+  }
+})
+
+test_that("individuals projected with OADP are not shrunk towards 0", {
+  skip_if_not_installed("bigutilsr")
+  set.seed(26)
+  n <- 60
+  freq <- matrix(runif(3 * 800, 0.05, 0.95), 3)
+  pops <- rep(1:3, length.out = n)
+  geno <- matrix(rbinom(n * 800, 2, freq[pops, ]), n)
+  both <- make_ref_gt(geno)
+  pca <- suppressMessages(gt_pca(both[1:40, ], k = 2))
+  simple <- predict(pca, both[41:60, ], project_method = "simple")
+  oadp <- predict(pca, both[41:60, ], project_method = "OADP")
+  lsq <- predict(pca, both[41:60, ], project_method = "least_squares")
+  expect_equal(lsq, simple, ignore_attr = TRUE, tolerance = 1e-5)
+  expect_gt(min(abs(diag(cor(oadp, simple)))), 0.999)
+  # closer to the centre of their population among the individuals of the PCA
+  centres <- rowsum(pca$u %*% diag(pca$d), pops[1:40]) / tabulate(pops[1:40])
+  distance <- function(x) mean(rowSums((x - centres[pops[41:60], ])^2))
+  expect_lt(distance(oadp), distance(simple))
+})
+
+test_that("ancestral alleles can be factors or characters", {
+  set.seed(27)
+  geno <- matrix(rbinom(10 * 30, 2, 0.4), 10)
+  test_gt <- make_ref_gt(geno)
+  ancestral <- sample(c("A", "g", "C", NA), 30, replace = TRUE)
+  derived <- ifelse(toupper(ancestral) == "A", colSums(geno),
+    ifelse(toupper(ancestral) == "G", 20 - colSums(geno), NA)
+  )
+  expected <- tabulate(derived[!is.na(derived)] + 1, 21)
+  for (alleles_as in c("factor", "character")) {
+    loci <- show_loci(test_gt)
+    convert <- if (alleles_as == "factor") as.factor else as.character
+    loci$allele_ref <- convert(as.character(loci$allele_ref))
+    loci$allele_alt <- convert(as.character(loci$allele_alt))
+    attr(test_gt$genotypes, "loci") <- loci
+    for (this_ancestral in list(ancestral, factor(ancestral))) {
+      sfs <- suppressMessages(pop_sfs(test_gt,
+        ancestral = this_ancestral, folded = FALSE, type = "array"
+      ))
+      expect_equal(as.numeric(sfs), expected)
+    }
+  }
+})
+
+test_that("the geometry of an sf gen_tibble is kept by cbind and augment", {
+  skip_if_not_installed("sf")
+  test_gt <- make_ref_gt(matrix(c(0, 1, 2, 1, 0, 2), 3))
+  test_gt$group <- c("x", "x", "y")
+  test_gt$lon <- 1:3
+  test_gt$lat <- 4:6
+  test_sf <- gt_add_sf(test_gt, c("lon", "lat"))
+  sf::st_agr(test_sf) <- c(group = "constant")
+  bound <- cbind(test_sf, extra = 7:9)
+  expect_identical(
+    as.character(sf::st_agr(bound)[c("group", "extra")]), c("constant", NA)
+  )
+  # (the group of the Q matrix is not added to that of the data)
+  q <- q_matrix(matrix(c(0.1, 0.9, 0.4, 0.6, 0.5, 0.5), 3, byrow = TRUE))
+  attr(q, "id") <- test_gt$id
+  attr(q, "group") <- test_gt$group
+  augmented <- augment(q, data = dplyr::group_by(test_sf, group))
+  expect_s3_class(augmented, "sf")
+  expect_s3_class(augmented, "gen_tbl")
+  expect_identical(dplyr::group_vars(augmented), "group")
+  expect_identical(augmented$group, test_gt$group)
+  expect_equal(augmented[[".Q1"]], c(0.1, 0.4, 0.5))
 })

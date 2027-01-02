@@ -144,11 +144,13 @@ static LdPlanes ld_pack(
 // covariance estimates 4 D and variance 4 p (1 - p), so scaling the expected
 // variance by (nj + n_h) / nj accounts for the n_h shared heterogametic
 // individuals exactly (and reduces to exact sample variance when n_h == nj).
+// Both loci are of class cls: the windows never span two classes (see
+// .ld_chrom_runs() in R).
 PW_ALWAYS_INLINE LdR2 ld_r2_body(const uint64_t* a, const uint64_t* b,
                                  std::size_t nw, bool complete,
                                  int64_t n_a, int64_t s_a, int64_t q_a,
                                  int64_t s_b, int64_t q_b, bool pseudo,
-                                 uint8_t cls_a = 0, uint8_t cls_b = 0,
+                                 uint8_t cls = 0,
                                  const uint64_t* hetero_mask = nullptr,
                                  int64_t n_hetero_xz = 0) {
   const uint64_t* a1 = a + nw;
@@ -190,12 +192,10 @@ PW_ALWAYS_INLINE LdR2 ld_r2_body(const uint64_t* a, const uint64_t* b,
   const double cov = static_cast<double>(nj * sxy - sx * sy);
   LdR2 res;
   res.n_shared = nj;
-  const bool pseudo_a = pseudo && cls_a < 2;
-  const bool pseudo_b = pseudo && cls_b < 2;
-  if (pseudo_a || pseudo_b) {
-    double xz_scale = 1.0;
-    if (((pseudo_a && cls_a == 1) || (pseudo_b && cls_b == 1)) &&
-        hetero_mask != nullptr && nj > 0) {
+  if (pseudo && cls < 2) {
+    double var_x = 0.5 * static_cast<double>(sx * (2 * nj - sx));
+    double var_y = 0.5 * static_cast<double>(sy * (2 * nj - sy));
+    if (cls == 1 && hetero_mask != nullptr && nj > 0) {
       int64_t n_h = n_hetero_xz;
       if (!complete) {
         n_h = 0;
@@ -203,16 +203,11 @@ PW_ALWAYS_INLINE LdR2 ld_r2_body(const uint64_t* a, const uint64_t* b,
           n_h += ld_pop(a[w] & b[w] & hetero_mask[w]);
         }
       }
-      xz_scale = static_cast<double>(nj + n_h) / static_cast<double>(nj);
+      const double xz_scale =
+        static_cast<double>(nj + n_h) / static_cast<double>(nj);
+      var_x *= xz_scale;
+      var_y *= xz_scale;
     }
-    double var_x = pseudo_a
-      ? (0.5 * static_cast<double>(sx * (2 * nj - sx)))
-      : static_cast<double>(nj * sxx - sx * sx);
-    if (pseudo_a && cls_a == 1) var_x *= xz_scale;
-    double var_y = pseudo_b
-      ? (0.5 * static_cast<double>(sy * (2 * nj - sy)))
-      : static_cast<double>(nj * syy - sy * sy);
-    if (pseudo_b && cls_b == 1) var_y *= xz_scale;
     res.r2 = cov * cov / (var_x * var_y);
     if (res.r2 > 1) res.r2 = 1;
     return res;
@@ -237,12 +232,10 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdPlanesT<Ring>& lp, std::size_t ka,
                       lp.n_valid[sa], lp.sum[sa], lp.ssq[sa], lp.sum[sb],
                       lp.ssq[sb], lp.pseudo);
   }
-  const uint8_t cls_a = lp.locus_class[sa];
-  const uint8_t cls_b = lp.locus_class[sb];
   const uint64_t* hm = lp.hetero_mask.empty() ? nullptr : lp.hetero_mask.data();
   return ld_r2_body(lp.locus(ka), lp.locus(kb), lp.nw, complete,
                     lp.n_valid[sa], lp.sum[sa], lp.ssq[sa], lp.sum[sb],
-                    lp.ssq[sb], true, cls_a, cls_b, hm, lp.n_hetero_xz);
+                    lp.ssq[sb], true, lp.locus_class[sa], hm, lp.n_hetero_xz);
 }
 
 /******************************************************************************/

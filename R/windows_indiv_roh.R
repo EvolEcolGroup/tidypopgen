@@ -554,32 +554,28 @@ roh_select_loci <- function(.x, sex_chromosomes) {
   if (isTRUE(attr(geno, "autosomes_only"))) {
     return(list(x = .x, xz_info = NULL))
   }
-  if (!sex_chromosomes) {
-    status <- .fast_autosome_status(geno)
-    if (identical(status, "autosomes_only")) {
-      return(list(x = .set_autosomes_only(.x), xz_info = NULL))
-    }
-    if (identical(status, "mixed_with_autosomes")) {
-      return(list(
-        x = .gt_autosomes_only(.x, loci_cols = loci_cols),
-        xz_info = NULL
-      ))
+  status <- if (sex_chromosomes) "unknown" else .fast_autosome_status(geno)
+  if (identical(status, "unknown")) {
+    locus_types <- non_autosomal_locus_types(geno)
+    present <- tabulate(locus_types, length(chromosome_type_levels)) > 0L
+    if (is.null(locus_types)) {
+      status <- "autosomes_only"
+    } else if (!sex_chromosomes && present[1L]) {
+      # (without autosomes, X/Z loci are used even if a PAR is declared)
+      status <- "mixed_with_autosomes"
     }
   }
-  locus_types <- non_autosomal_locus_types(geno)
-  if (is.null(locus_types)) {
+  if (identical(status, "autosomes_only")) {
     return(list(x = .set_autosomes_only(.x), xz_info = NULL))
   }
-  present <- tabulate(locus_types, nbins = length(chromosome_type_levels)) > 0L
-  has_auto <- present[1L] || present[6L]
-  has_xz <- present[2L] || present[4L]
-  # (without autosomes, X/Z loci are used even if a PAR is declared)
-  if (!sex_chromosomes && present[1L]) {
+  if (identical(status, "mixed_with_autosomes")) {
     return(list(
       x = .gt_autosomes_only(.x, loci_cols = loci_cols),
       xz_info = NULL
     ))
   }
+  has_auto <- present[1L] || present[6L]
+  has_xz <- present[2L] || present[4L]
   if (!has_xz) {
     if (has_auto) {
       return(list(

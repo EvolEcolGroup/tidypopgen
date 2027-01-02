@@ -55,6 +55,14 @@ vcf_to_fbm_vcfR <- function(
   if (no_variants == 0L) {
     stop("the VCF has no biallelic SNPs")
   }
+  # vcfR::read.vcfR() drops a last line without a newline
+  if (isFALSE(attr(no_variants, "lastLineHasNewline"))) {
+    stop(
+      "the last line of the VCF does not end with a newline, so vcfR would ",
+      "not read its last variant: check that the file is complete, and add a ",
+      "newline, or use parser = \"cpp\""
+    )
+  }
   # count individuals in the file
   no_individuals <- count_vcf_individuals(vcf_path)
   if (no_individuals == 0L) {

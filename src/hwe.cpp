@@ -645,7 +645,8 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
   bool any_above = false;
 
   // Direct exact summation of a single slice using ScaledProb (used for tiny
-  // slices with <= 65 states or extreme tails where hi_tie < 1e-260)
+  // slices with <= 65 states or extreme tails where hi_tie < 1e-260), whose
+  // mode is not in the tail
   auto eval_slice_direct = [&](int64_t nfA, int64_t f1_mode, double p_mode,
                                const ScaledProb& p_marg) {
     int64_t nfB = 2LL * nf - nfA;
@@ -666,28 +667,6 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
 
     ScaledProb slice_tail, slice_tie;
     ScaledProb pm(p_mode, 0);
-    if (leq(pm, thresh_hi)) {
-      // entire slice is in the tail
-      tailp.add(p_marg);
-      if (midp && geq(pm, thresh_lo)) {
-        slice_tie.add(pm);
-        ScaledProb p = pm;
-        for (int64_t f = f1_mode; f - 2 >= f1_min; f -= 2) {
-          p.mul(ratio_f1_down(nfA, f));
-          if (!geq(p, thresh_lo)) break;
-          slice_tie.add(p);
-        }
-        p = pm;
-        for (int64_t f = f1_mode; f + 2 <= f1_max; f += 2) {
-          p.mul(ratio_f1_up(nfA, f));
-          if (!geq(p, thresh_lo)) break;
-          slice_tie.add(p);
-        }
-        tie_p.add(ScaledProb(p_marg.m * slice_tie.m, p_marg.e + slice_tie.e));
-      }
-      return;
-    }
-
     any_above = true;
     // step down from f1_mode
     {

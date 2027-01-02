@@ -119,17 +119,6 @@ inline std::vector<std::string> as_string_vector(const CharacterVector& x) {
   return res;
 }
 
-// Zero-copy append of an R character element (NA -> "NA")
-inline void append_sexp_char_na(BufferedTextWriter& out, SEXP vec,
-                                R_xlen_t idx) {
-  SEXP s = STRING_ELT(vec, idx);
-  if (s == NA_STRING) {
-    out.append("NA", 2);
-  } else {
-    out.append(CHAR(s), static_cast<size_t>(LENGTH(s)));
-  }
-}
-
 // Zero-copy append of an arbitrary VCF metadata column element (NA -> ".")
 inline void append_vcf_field(BufferedTextWriter& out, SEXP col, SEXP levels,
                              int type, bool is_fac, R_xlen_t idx) {
@@ -174,15 +163,9 @@ inline void append_vcf_field(BufferedTextWriter& out, SEXP col, SEXP levels,
           std::min<int>(n, static_cast<int>(sizeof(tmp) - 1))));
       }
     }
-  } else if (type == LGLSXP) {
-    int v = LOGICAL(col)[idx];
-    if (v == NA_LOGICAL) {
-      out.append_char('.');
-    } else if (v) {
-      out.append("TRUE", 4);
-    } else {
-      out.append("FALSE", 5);
-    }
+  } else if (type == LGLSXP && LOGICAL(col)[idx] == NA_LOGICAL) {
+    // (a column with missing values only is logical)
+    out.append_char('.');
   } else {
     stop("unsupported VCF metadata column type");
   }
@@ -218,133 +201,44 @@ inline std::vector<size_t> zero_based_indices(const IntegerVector& ind,
 /******************************************************************************/
 
 /**
- * @brief Write the genotypes of a FBM.code256 to a text file, one line per
+ * @brief Append the genotypes of a FBM.code256 to a text file, one line per
  *   locus
- * @details The genotypes are taken from the raw bytes of the FBM, and each
- *   byte is written as the corresponding element of `lut` (a vector of 256
- *   strings, built in R by decoding code256, so that the same function can
- *   write any text format). Each line starts with the matching element of
- *   `prefix` (if `prefix` is not empty), and the genotypes are separated by
- *   `sep`. Lines are appended to `file` (which is opened in text mode, as
- *   done by utils::write.table()).
- *
- *   Individuals can also use different sets of strings (e.g. to write the
- *   haploid genotypes of males on the X chromosome): `lut` then holds 256
- *   strings for each set, and `indiv_lut` gives the (0-based) set of each
- *   individual. Used by gt_as_vcf() and gt_as_geno_lea().
- * @param BM the FBM.code256
- * @param rowInd the (1-based) rows of the FBM (individuals) to write (an
- *   error if any is outside the FBM)
- * @param colInd the (1-based) columns of the FBM (loci) to write (an error
- *   if any is outside the FBM)
- * @param lut a vector of 256 strings for each set (one for each raw value)
- * @param prefix a vector of strings to start each line (one per locus), or
- *   an empty vector
- * @param sep the separator between genotypes
- * @param file the file to append to
- * @param indiv_lut the set of strings of each individual, or an empty vector
- *   (all individuals use the first set)
- * @param flag an empty vector, or a logical for each string of `lut`
- * @return the number of genotypes written with a string that is flagged
+ * @details Each genotype is written as the string in `lut` for its raw byte,
+ *   with no separator between individuals. The file is written sequentially:
+ *   the lines are formatted in a buffer, which is written to the file as it
+ *   fills up.
+ * @param BM the FBM.code256 (an R environment) with the genotypes
+ * @param rowInd the rows (1-based) of the individuals to write
+ * @param colInd the columns (1-based) of the loci to write
+ * @param lut 256 strings, one for each raw byte of the FBM
+ * @param file the path of the file, to which the lines are appended
  */
 // [[Rcpp::export]]
-double gt_write_text_by_locus(Environment BM,
-                              const IntegerVector& rowInd,
-                              const IntegerVector& colInd,
-                              const CharacterVector& lut,
-                              const CharacterVector& prefix,
-                              const std::string& sep,
-                              const std::string& file,
-                              const IntegerVector& indiv_lut =
-                                IntegerVector::create(),
-                              const LogicalVector& flag =
-                                LogicalVector::create()) {
+void gt_write_text_by_locus(Environment BM,
+                            const IntegerVector& rowInd,
+                            const IntegerVector& colInd,
+                            const CharacterVector& lut,
+                            const std::string& file) {
   XPtr<FBM> xpBM = BM["address"];
   const unsigned char* fbm_ptr =
     static_cast<const unsigned char*>(xpBM->matrix());
   size_t n_fbm = xpBM->nrow(); // number of rows in the full FBM
 
-  size_t n = rowInd.size(); // number of individuals to write
-  size_t m = colInd.size(); // number of loci to write
-  bool has_prefix = prefix.size() > 0;
-  if ((lut.size() == 0) || (lut.size() % 256 != 0)) {
-    stop("'lut' should have 256 elements for each set of strings");
-  }
-  size_t n_sets = lut.size() / 256;
-  bool by_indiv = indiv_lut.size() > 0;
-  if (by_indiv && ((size_t) indiv_lut.size() != n)) {
-    stop("'indiv_lut' should have one element per individual");
-  }
-  if (has_prefix && ((size_t) prefix.size() != m)) {
-    stop("'prefix' should have one element per locus");
-  }
-  bool has_flag = flag.size() > 0;
-  if (has_flag && (flag.size() != lut.size())) {
-    stop("'flag' should have one element per string of 'lut'");
+  if (lut.size() != 256) {
+    stop("'lut' should have 256 elements");
   }
   std::vector<std::string> lut_str = as_string_vector(lut);
-  std::vector<std::string> lut_sep(lut_str.size());
-  for (size_t k = 0; k < lut_str.size(); k++) {
-    lut_sep[k] = sep + lut_str[k];
-  }
   // convert the rows and columns to 0-based indices once (checking that
-  // they are within the FBM), and find the offset of the set of strings of
-  // each individual in lut
+  // they are within the FBM)
   std::vector<size_t> rows = zero_based_indices(rowInd, n_fbm, "rowInd");
   std::vector<size_t> cols = zero_based_indices(colInd, xpBM->ncol(),
                                                 "colInd");
-  std::vector<size_t> lut_offset(n, 0);
-  for (size_t i = 0; i < n; i++) {
-    if (by_indiv) {
-      if ((indiv_lut[i] == NA_INTEGER) || (indiv_lut[i] < 0) ||
-          ((size_t) indiv_lut[i] >= n_sets)) {
-        stop("'indiv_lut' should give sets of strings of 'lut'");
-      }
-      lut_offset[i] = 256 * (size_t) indiv_lut[i];
-    }
-  }
-  std::vector<char> flag_vec(lut.size(), 0);
-  if (has_flag) {
-    for (R_xlen_t k = 0; k < flag.size(); k++) {
-      flag_vec[k] = (flag[k] == TRUE);
-    }
-  }
-  double n_flagged = 0;
 
   BufferedTextWriter out(file, "a");
-  SEXP prefix_sexp = prefix;
-  for (size_t j = 0; j < m; j++) {
+  for (size_t j = 0; j < cols.size(); j++) {
     const unsigned char* col_ptr = fbm_ptr + n_fbm * cols[j];
-    if (has_prefix) {
-      append_sexp_char_na(out, prefix_sexp, static_cast<R_xlen_t>(j));
-      if (has_flag) {
-        for (size_t i = 0; i < n; i++) {
-          size_t k = lut_offset[i] + col_ptr[rows[i]];
-          out.append(lut_sep[k]);
-          n_flagged += flag_vec[k];
-        }
-      } else {
-        for (size_t i = 0; i < n; i++) {
-          size_t k = lut_offset[i] + col_ptr[rows[i]];
-          out.append(lut_sep[k]);
-        }
-      }
-    } else if (n > 0) {
-      size_t k0 = lut_offset[0] + col_ptr[rows[0]];
-      out.append(lut_str[k0]);
-      if (has_flag) n_flagged += flag_vec[k0];
-      if (has_flag) {
-        for (size_t i = 1; i < n; i++) {
-          size_t k = lut_offset[i] + col_ptr[rows[i]];
-          out.append(lut_sep[k]);
-          n_flagged += flag_vec[k];
-        }
-      } else {
-        for (size_t i = 1; i < n; i++) {
-          size_t k = lut_offset[i] + col_ptr[rows[i]];
-          out.append(lut_sep[k]);
-        }
-      }
+    for (size_t row : rows) {
+      out.append(lut_str[col_ptr[row]]);
     }
     out.append_char('\n');
     out.maybe_flush();
@@ -353,7 +247,6 @@ double gt_write_text_by_locus(Environment BM,
     }
   }
   out.close();
-  return n_flagged;
 }
 
 /******************************************************************************/
@@ -373,10 +266,8 @@ double gt_write_vcf_chunk_cpp(Environment BM,
                               SEXP alt,
                               const CharacterVector& lut,
                               const std::string& file,
-                              const IntegerVector& indiv_lut =
-                                IntegerVector::create(),
-                              const LogicalVector& flag =
-                                LogicalVector::create()) {
+                              const IntegerVector& indiv_lut,
+                              const LogicalVector& flag) {
   XPtr<FBM> xpBM = BM["address"];
   const unsigned char* fbm_ptr =
     static_cast<const unsigned char*>(xpBM->matrix());
@@ -391,12 +282,12 @@ double gt_write_vcf_chunk_cpp(Environment BM,
     stop("'lut' should have 256 elements for each set of strings");
   }
   size_t n_sets = lut.size() / 256;
+  // (without indiv_lut, all individuals use the first set)
   bool by_indiv = indiv_lut.size() > 0;
   if (by_indiv && ((size_t) indiv_lut.size() != n)) {
     stop("'indiv_lut' should have one element per individual");
   }
-  bool has_flag = flag.size() > 0;
-  if (has_flag && (flag.size() != lut.size())) {
+  if (flag.size() != lut.size()) {
     stop("'flag' should have one element per string of 'lut'");
   }
   R_xlen_t n_meta = Rf_xlength(chrom);
@@ -416,20 +307,16 @@ double gt_write_vcf_chunk_cpp(Environment BM,
   std::vector<size_t> meta_idx = zero_based_indices(
     lociIdx, static_cast<size_t>(n_meta), "lociIdx");
   std::vector<size_t> lut_offset(n, 0);
-  for (size_t i = 0; i < n; i++) {
-    if (by_indiv) {
-      if ((indiv_lut[i] == NA_INTEGER) || (indiv_lut[i] < 0) ||
-          ((size_t) indiv_lut[i] >= n_sets)) {
-        stop("'indiv_lut' should give sets of strings of 'lut'");
-      }
-      lut_offset[i] = 256 * (size_t) indiv_lut[i];
+  for (size_t i = 0; by_indiv && i < n; i++) {
+    if ((indiv_lut[i] == NA_INTEGER) || (indiv_lut[i] < 0) ||
+        ((size_t) indiv_lut[i] >= n_sets)) {
+      stop("'indiv_lut' should give sets of strings of 'lut'");
     }
+    lut_offset[i] = 256 * (size_t) indiv_lut[i];
   }
   std::vector<char> flag_vec(lut.size(), 0);
-  if (has_flag) {
-    for (R_xlen_t k = 0; k < flag.size(); k++) {
-      flag_vec[k] = (flag[k] == TRUE);
-    }
+  for (R_xlen_t k = 0; k < flag.size(); k++) {
+    flag_vec[k] = (flag[k] == TRUE);
   }
 
   const bool chrom_fac = Rf_isFactor(chrom);
@@ -467,17 +354,10 @@ double gt_write_vcf_chunk_cpp(Environment BM,
     out.append(fixed_cols, fixed_len);
 
     const unsigned char* col_ptr = fbm_ptr + n_fbm * cols[j];
-    if (has_flag) {
-      for (size_t i = 0; i < n; i++) {
-        size_t k = lut_offset[i] + col_ptr[rows[i]];
-        out.append(lut_tab[k]);
-        n_flagged += flag_vec[k];
-      }
-    } else {
-      for (size_t i = 0; i < n; i++) {
-        size_t k = lut_offset[i] + col_ptr[rows[i]];
-        out.append(lut_tab[k]);
-      }
+    for (size_t i = 0; i < n; i++) {
+      size_t k = lut_offset[i] + col_ptr[rows[i]];
+      out.append(lut_tab[k]);
+      n_flagged += flag_vec[k];
     }
     out.append_char('\n');
     out.maybe_flush();

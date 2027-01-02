@@ -120,11 +120,7 @@ windows_nwise_pop_pbs.gen_tbl <- function(
     !names(fst_values) %in% c("chromosome", "start", "end")
   ]
   fst_mat <- as.matrix(fst_values[fst_cols])
-  pbs_mat <- pbs_all_triplets(
-    fst_mat,
-    pops = groups$labels,
-    canonical_pairs = TRUE
-  )
+  pbs_mat <- pbs_all_triplets(fst_mat, pops = groups$labels)
   if (type == "tidy") {
     out_mat <- if (return_fst) cbind(fst_mat, pbs_mat) else pbs_mat
     return(.windows_as_tidy(fst_values, out_mat))

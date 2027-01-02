@@ -1027,14 +1027,9 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdAdjView<Ring, ClumpScratch>& v,
     }
     double r2 = (cov * cov) / (va * vb);
     bool cap = B.cap_at_one;
-    if (!lp.locus_class.empty()) {
-      const uint8_t ca = lp.locus_class[sa];
-      const uint8_t cb = lp.locus_class[sb];
-      const bool cap_a = (ca == 0) ? B.cap_at_one :
-        ((ca == 1) ? B.cap_at_one_xz : false);
-      const bool cap_b = (cb == 0) ? B.cap_at_one :
-        ((cb == 1) ? B.cap_at_one_xz : false);
-      cap = cap_a || cap_b;
+    if (!lp.locus_class.empty() && lp.locus_class[sa] != 0) {
+      // (both loci are of the same class, see .ld_chrom_runs() in R)
+      cap = lp.locus_class[sa] == 1 && B.cap_at_one_xz;
     }
     if (cap && r2 > 1.0) r2 = 1.0;
     return LdR2{r2, n};
@@ -1142,43 +1137,26 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdAdjView<Ring, ClumpScratch>& v,
   double var_x = sxx - sx * mean_x;
   double var_y = syy - sy * mean_y;
 
-  LdAdjPloidyMode mode_a = B.mode, mode_b = B.mode;
-  const uint64_t* mask_a = B.ph_mask.data();
-  const uint64_t* mask_b = B.ph_mask.data();
+  // (both loci are of the same class: the windows never span two classes, see
+  // .ld_chrom_runs() in R)
+  LdAdjPloidyMode mode = B.mode;
+  const uint64_t* mask = B.ph_mask.data();
   bool cap = B.cap_at_one;
-  if (!lp.locus_class.empty()) {
-    const uint8_t ca = lp.locus_class[sa];
-    const uint8_t cb = lp.locus_class[sb];
-    if (ca == 1) {
-      mode_a = B.mode_xz;
-      mask_a = B.ph_mask_xz.data();
-    } else if (ca >= 2) {
-      mode_a = LD_ADJ_ALL_DIPLOID;
-      mask_a = nullptr;
-    }
-    if (cb == 1) {
-      mode_b = B.mode_xz;
-      mask_b = B.ph_mask_xz.data();
-    } else if (cb >= 2) {
-      mode_b = LD_ADJ_ALL_DIPLOID;
-      mask_b = nullptr;
-    }
-    const bool cap_a = (ca == 0) ? B.cap_at_one :
-      ((ca == 1) ? B.cap_at_one_xz : false);
-    const bool cap_b = (cb == 0) ? B.cap_at_one :
-      ((cb == 1) ? B.cap_at_one_xz : false);
-    cap = cap_a || cap_b;
+  if (!lp.locus_class.empty() && lp.locus_class[sa] != 0) {
+    const bool on_xz = lp.locus_class[sa] == 1;
+    mode = on_xz ? B.mode_xz : LD_ADJ_ALL_DIPLOID;
+    mask = B.ph_mask_xz.data();
+    cap = on_xz && B.cap_at_one_xz;
   }
 
-  if (mode_a == LD_ADJ_ALL_PSEUDO && mode_b == LD_ADJ_ALL_PSEUDO) {
+  if (mode == LD_ADJ_ALL_PSEUDO) {
     var_x *= 0.5;
     var_y *= 0.5;
-  } else if (mode_a == LD_ADJ_MIXED_PSEUDO && mode_b == LD_ADJ_MIXED_PSEUDO &&
-             mask_a == mask_b) {
+  } else if (mode == LD_ADJ_MIXED_PSEUDO) {
     int64_t nj_ph = 0;
     double sx_ph = 0.0, sxx_ph = 0.0, sy_ph = 0.0, syy_ph = 0.0;
     for (std::size_t w = 0; w < nw; w++) {
-      uint64_t sh_ph = a[w] & b[w] & mask_a[w];
+      uint64_t sh_ph = a[w] & b[w] & mask[w];
       if (!sh_ph) continue;
       nj_ph += ld_pop(sh_ph);
       const std::size_t i0 = w * 64;
@@ -1199,37 +1177,6 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdAdjView<Ring, ClumpScratch>& v,
       var_x -= 0.5 * (sxx_ph - 2.0 * mean_x * sx_ph + dnj_ph * mean_x * mean_x);
       var_y -= 0.5 * (syy_ph - 2.0 * mean_y * sy_ph + dnj_ph * mean_y * mean_y);
     }
-  } else if (mode_a != LD_ADJ_ALL_DIPLOID || mode_b != LD_ADJ_ALL_DIPLOID) {
-    auto adjust_var = [&](LdAdjPloidyMode md, const uint64_t* phm,
-                          const float* e_vec, double mean_v, double& var_v) {
-      if (md == LD_ADJ_ALL_PSEUDO) {
-        var_v *= 0.5;
-      } else if (md == LD_ADJ_MIXED_PSEUDO) {
-        int64_t nj_ph = 0;
-        double s_ph = 0.0, ss_ph = 0.0;
-        for (std::size_t w = 0; w < nw; w++) {
-          uint64_t sh_ph = a[w] & b[w] & phm[w];
-          if (!sh_ph) continue;
-          nj_ph += ld_pop(sh_ph);
-          const std::size_t i0 = w * 64;
-          while (sh_ph) {
-            const std::size_t idx =
-              i0 + static_cast<std::size_t>(__builtin_ctzll(sh_ph));
-            sh_ph &= sh_ph - 1;
-            const double xv = static_cast<double>(e_vec[idx]);
-            s_ph += xv;
-            ss_ph += xv * xv;
-          }
-        }
-        if (nj_ph > 0) {
-          const double dnj_ph = static_cast<double>(nj_ph);
-          var_v -= 0.5 * (ss_ph - 2.0 * mean_v * s_ph +
-                          dnj_ph * mean_v * mean_v);
-        }
-      }
-    };
-    adjust_var(mode_a, mask_a, ea, mean_x, var_x);
-    adjust_var(mode_b, mask_b, eb, mean_y, var_y);
   }
 
   const double zero_tol = 1e-11 * dnj;

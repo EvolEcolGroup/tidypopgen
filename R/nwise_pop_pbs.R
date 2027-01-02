@@ -98,11 +98,7 @@ nwise_pop_pbs.gen_tbl <- function(
   )
   # compute the pbs for all 3 way combinations of populations, in a
   # single matrix (loci as rows)
-  pbs_results <- pbs_all_triplets(
-    fst_values,
-    pops = groups$labels,
-    canonical_pairs = TRUE
-  )
+  pbs_results <- pbs_all_triplets(fst_values, pops = groups$labels)
   # add fst values if requested
   if (return_fst) {
     pbs_results <- cbind(fst_values, pbs_results)
@@ -132,44 +128,29 @@ nwise_pop_pbs.gen_tbl <- function(
 #' into a preallocated matrix.
 #'
 #' @param fst_values A numeric matrix of Fst values (rows are markers/windows,
-#'   columns are named as fst_pop1.pop2, fst_pop1.pop3, fst_pop2.pop3, etc.)
+#'   columns are the pairs of populations, in the order of
+#'   `utils::combn(pops, 2)`; they are found by position, as names such as
+#'   fst_pop1.pop2 are ambiguous if the populations have dots in their names)
 #' @param pops A vector of population names (in the order used to create the
 #'   pairs)
-#' @param pop_combinations A list of triplets of populations (by default, all
-#'   triplets of `pops`, as given by `utils::combn()`); a subset can be given
-#'   to compute the PBS of some triplets only
+#' @param triplets An integer matrix with a column for each triplet, with the
+#'   positions in `pops` of its three populations in increasing order (by
+#'   default, all the triplets, as given by `utils::combn()`)
 #' @return A matrix with one row per row of `fst_values`, and 6 columns for
-#'   each triplet of populations a, b and c (in `pop_combinations`):
+#'   each triplet of populations a, b and c (in `triplets`):
 #'   `pbs_a.b.c`, `pbs_b.a.c`, `pbs_c.a.b`, `pbsn1_a.b.c`, `pbsn1_b.a.c` and
 #'   `pbsn1_c.a.b`
 #' @keywords internal
 #' @noRd
 pbs_all_triplets <- function(fst_values, pops,
-                             pop_combinations = utils::combn(pops, 3,
-                               simplify = FALSE
-                             ),
-                             triplet_indices = NULL,
-                             canonical_pairs = NULL) {
+                             triplets = utils::combn(length(pops), 3)) {
   # branch lengths for all pairs of populations (computed once per pair)
   t_values <- -log(1 - fst_values)
   n_pops <- length(pops)
-  n_pairs <- (n_pops * (n_pops - 1L)) %/% 2L
-
-  if (is.null(triplet_indices)) {
-    if (missing(pop_combinations)) {
-      triplet_indices <- utils::combn(n_pops, 3)
-    } else {
-      trip_mat <- matrix(0L, nrow = 3L, ncol = length(pop_combinations))
-      for (k in seq_along(pop_combinations)) {
-        trip_mat[, k] <- match(pop_combinations[[k]], pops)
-      }
-      triplet_indices <- trip_mat
-    }
-  }
-  n_trips <- ncol(triplet_indices)
-  i1 <- triplet_indices[1L, ]
-  i2 <- triplet_indices[2L, ]
-  i3 <- triplet_indices[3L, ]
+  n_trips <- ncol(triplets)
+  i1 <- triplets[1L, ]
+  i2 <- triplets[2L, ]
+  i3 <- triplets[3L, ]
   p1 <- pops[i1]
   p2 <- pops[i2]
   p3 <- pops[i3]
@@ -189,38 +170,13 @@ pbs_all_triplets <- function(fst_values, pops,
     dimnames = list(NULL, pbs_names)
   )
 
-  # determine whether fst_values columns follow canonical combn(n_pops, 2)
-  # order (avoiding ambiguous "fst_a.b" lookups when pop names contain ".")
-  use_canonical <- isTRUE(canonical_pairs)
-  if (is.null(canonical_pairs) && ncol(fst_values) == n_pairs &&
-        !anyNA(triplet_indices)) {
-    if (is.null(colnames(fst_values))) {
-      use_canonical <- TRUE
-    } else {
-      pair_combn <- utils::combn(n_pops, 2)
-      expected_names <- paste0(
-        "fst_", pops[pair_combn[1L, ]], ".", pops[pair_combn[2L, ]]
-      )
-      use_canonical <- identical(colnames(fst_values), expected_names)
-    }
+  # the column of the pair of populations a < b in utils::combn(n_pops, 2)
+  pair_col <- function(a, b) {
+    (a - 1L) * n_pops - (a * (a - 1L)) %/% 2L + (b - a)
   }
-
-  pair_col_idx <- function(a, b) {
-    lo <- pmin(a, b)
-    hi <- pmax(a, b)
-    (lo - 1L) * n_pops - (lo * (lo - 1L)) %/% 2L + (hi - lo)
-  }
-
-  if (use_canonical) {
-    col_12 <- pair_col_idx(i1, i2)
-    col_13 <- pair_col_idx(i1, i3)
-    col_23 <- pair_col_idx(i2, i3)
-  } else {
-    cn <- colnames(fst_values)
-    col_12 <- match(paste0("fst_", p1, ".", p2), cn)
-    col_13 <- match(paste0("fst_", p1, ".", p3), cn)
-    col_23 <- match(paste0("fst_", p2, ".", p3), cn)
-  }
+  col_12 <- pair_col(i1, i2)
+  col_13 <- pair_col(i1, i3)
+  col_23 <- pair_col(i2, i3)
 
   for (i_trip in seq_len(n_trips)) {
     # branch lengths for the three pairs of this triplet

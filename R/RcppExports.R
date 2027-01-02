@@ -17,8 +17,8 @@ grouped_alt_freq_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, 
     .Call(`_tidypopgen_grouped_alt_freq_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size, freq_only, by_locus, as_maf)
 }
 
-grouped_alt_freq_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size = 100000, freq_only = FALSE, by_locus = FALSE, as_maf = FALSE) {
-    .Call(`_tidypopgen_grouped_alt_freq_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size, freq_only, by_locus, as_maf)
+grouped_alt_freq_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size = 100000, by_locus = FALSE, as_maf = FALSE) {
+    .Call(`_tidypopgen_grouped_alt_freq_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size, by_locus, as_maf)
 }
 
 pop_het_obs_polyploid_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus, include_global, ncores, block_size = 100000) {
@@ -105,11 +105,11 @@ clear_stale_imputed_bytes_cpp <- function(BM, naByte, ncores) {
     invisible(.Call(`_tidypopgen_clear_stale_imputed_bytes_cpp`, BM, naByte, ncores))
 }
 
-gt_write_text_by_locus <- function(BM, rowInd, colInd, lut, prefix, sep, file, indiv_lut = as.integer( c()), flag = as.logical( c())) {
-    .Call(`_tidypopgen_gt_write_text_by_locus`, BM, rowInd, colInd, lut, prefix, sep, file, indiv_lut, flag)
+gt_write_text_by_locus <- function(BM, rowInd, colInd, lut, file) {
+    invisible(.Call(`_tidypopgen_gt_write_text_by_locus`, BM, rowInd, colInd, lut, file))
 }
 
-gt_write_vcf_chunk_cpp <- function(BM, rowInd, colInd, lociIdx, chrom, pos, id, ref, alt, lut, file, indiv_lut = as.integer( c()), flag = as.logical( c())) {
+gt_write_vcf_chunk_cpp <- function(BM, rowInd, colInd, lociIdx, chrom, pos, id, ref, alt, lut, file, indiv_lut, flag) {
     .Call(`_tidypopgen_gt_write_vcf_chunk_cpp`, BM, rowInd, colInd, lociIdx, chrom, pos, id, ref, alt, lut, file, indiv_lut, flag)
 }
 
