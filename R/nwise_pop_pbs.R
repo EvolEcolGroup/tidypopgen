@@ -100,7 +100,8 @@ nwise_pop_pbs.gen_tbl <- function(
   # single matrix (loci as rows)
   pbs_results <- pbs_all_triplets(
     fst_values,
-    pops = groups$labels
+    pops = groups$labels,
+    canonical_pairs = TRUE
   )
   # add fst values if requested
   if (return_fst) {
@@ -152,7 +153,7 @@ pbs_all_triplets <- function(fst_values, pops,
   # branch lengths for all pairs of populations (computed once per pair)
   t_values <- -log(1 - fst_values)
   n_pops <- length(pops)
-  n_pairs <- n_pops * (n_pops - 1L) %/% 2L
+  n_pairs <- (n_pops * (n_pops - 1L)) %/% 2L
 
   if (is.null(triplet_indices)) {
     if (missing(pop_combinations)) {

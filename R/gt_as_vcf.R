@@ -109,8 +109,15 @@ gt_as_vcf <- function(x, file = NULL, chunk_size = NULL, overwrite = FALSE) {
     '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">',
     chrom_header
   )
-  # create copy of loci table
+  # create copy of loci table, resolving chromosome sidecar names when present
+  # so VCF headers and records keep original names instead of raw integer codes
   loci_tbl <- show_loci(x)
+  if (is_int_column(loci_tbl$chromosome) &&
+        file.exists(chromosomes_sidecar_path(x$genotypes))) {
+    loci_tbl$chromosome <- chromosome_sidecar_factor(
+      x$genotypes, loci_tbl$chromosome
+    )
+  }
   # write the header to file
   vcf_write_header(
     file = file,
