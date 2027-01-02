@@ -44,7 +44,7 @@ test_that("conda_env can be the path to an environment", {
   # (the file is quoted, as its path can have spaces)
   expect_error(
     gt_admixture(bed_file, k = 2, conda_env = env),
-    paste("running in", env, "on", shQuote(bed_file)),
+    paste("running in", env, "on", shQuote(normalizePath(bed_file))),
     fixed = TRUE
   )
   expect_error(

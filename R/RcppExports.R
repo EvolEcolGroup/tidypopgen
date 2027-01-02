@@ -205,16 +205,16 @@ pairwise_pop_fst_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, 
     .Call(`_tidypopgen_pairwise_pop_fst_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, pairwise_combn, method, by_locus, return_num_dem, block_size, ncores)
 }
 
-windows_pairwise_pop_fst_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, pairwise_combn, method, locus_first, locus_last, n_windows, both_valid, block_size, ncores) {
-    .Call(`_tidypopgen_windows_pairwise_pop_fst_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, pairwise_combn, method, locus_first, locus_last, n_windows, both_valid, block_size, ncores)
+windows_pairwise_pop_fst_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, pairwise_combn, method, locus_first, locus_last, n_windows, block_size, ncores) {
+    .Call(`_tidypopgen_windows_pairwise_pop_fst_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, pairwise_combn, method, locus_first, locus_last, n_windows, block_size, ncores)
 }
 
 pairwise_pop_fst_hudson_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, by_locus, return_num_dem, block_size, ncores) {
     .Call(`_tidypopgen_pairwise_pop_fst_hudson_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, by_locus, return_num_dem, block_size, ncores)
 }
 
-windows_pairwise_pop_fst_hudson_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, locus_first, locus_last, n_windows, both_valid, block_size, ncores) {
-    .Call(`_tidypopgen_windows_pairwise_pop_fst_hudson_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, locus_first, locus_last, n_windows, both_valid, block_size, ncores)
+windows_pairwise_pop_fst_hudson_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, locus_first, locus_last, n_windows, block_size, ncores) {
+    .Call(`_tidypopgen_windows_pairwise_pop_fst_hudson_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, locus_first, locus_last, n_windows, block_size, ncores)
 }
 
 pcadapt_tscores_cpp <- function(BM, rowInd, colInd, U, max_missing, ncores) {

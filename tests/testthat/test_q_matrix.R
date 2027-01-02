@@ -416,3 +416,20 @@ test_that("the distruct colours are unique, and recycled when needed", {
   expect_warning(fills <- ggplot2::layer_data(p)$fill, "recycled")
   expect_identical(fills, rep_len(distruct_colours, 60))
 })
+
+test_that("compressed Q files are read as the others", {
+  q_dir <- withr::local_tempdir()
+  q_values <- rbind(c(0.2, 0.8), c(0.7, 0.3), c(0.5, 0.5))
+  write.table(q_values, file.path(q_dir, "run.2.Q"),
+    row.names = FALSE, col.names = FALSE
+  )
+  plain <- read_q_files(q_dir)
+  con <- gzfile(file.path(q_dir, "run.2.Q.gz"), "wt")
+  writeLines(readLines(file.path(q_dir, "run.2.Q")), con)
+  close(con)
+  n_connections <- nrow(showConnections())
+  both <- read_q_files(q_dir)
+  expect_equal(nrow(showConnections()), n_connections)
+  expect_equal(both$k, c(2, 2))
+  expect_equal(both$Q, rep(plain$Q, 2))
+})

@@ -147,7 +147,6 @@ windows_pairwise_pop_fst.gen_tbl <- function(
       locus_first = win$locus_first,
       locus_last = win$locus_last,
       n_windows = nrow(win$windows),
-      both_valid = TRUE,
       block_size = 1024,
       ncores = n_cores
     )
@@ -164,7 +163,6 @@ windows_pairwise_pop_fst.gen_tbl <- function(
       locus_first = win$locus_first,
       locus_last = win$locus_last,
       n_windows = nrow(win$windows),
-      both_valid = TRUE,
       block_size = 1024,
       ncores = n_cores
     )
@@ -182,8 +180,8 @@ windows_pairwise_pop_fst.gen_tbl <- function(
     }
     means
   }
-  window_fst <- window_means(win_sums$sum_num, win_sums$n_num) /
-    window_means(win_sums$sum_den, win_sums$n_den)
+  window_fst <- window_means(win_sums$sum_num, win_sums$n) /
+    window_means(win_sums$sum_den, win_sums$n)
 
   pair_names <- paste0(
     "fst_",

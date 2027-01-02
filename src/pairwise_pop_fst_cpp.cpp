@@ -667,12 +667,12 @@ List pairwise_pop_fst_cpp(Environment BM,
 // locus_first). For each window and pair, we accumulate the sum and the
 // number of the non-missing numerators and denominators, in the order of the
 // loci (as runner::mean_run() does when applied to each column of numerators
-// and denominators). If both_valid is TRUE, a locus is only used (for both
-// the numerator and the denominator) if both are non-missing, as for the
-// genome-wide Fst in pairwise_pop_fst_cpp(); this is used for the blocks of
-// the jackknife, where each block is a window (and n_num equals n_den).
-// Returns a list of 4 matrices (windows x pairs): sum_num, n_num, sum_den and
-// n_den.
+// and denominators). A locus is only used (for both the numerator and the
+// denominator) if both are non-missing, as for the genome-wide Fst in
+// pairwise_pop_fst_cpp(). This is also used for the blocks of the jackknife,
+// where each block is a window.
+// Returns a list of 3 matrices (windows x pairs): sum_num, sum_den and n (the
+// number of loci used).
 
 // [[Rcpp::export]]
 List windows_pairwise_pop_fst_cpp(Environment BM,
@@ -686,7 +686,6 @@ List windows_pairwise_pop_fst_cpp(Environment BM,
                                   const IntegerVector& locus_first,
                                   const IntegerVector& locus_last,
                                   int n_windows,
-                                  bool both_valid,
                                   double block_size,
                                   int ncores) {
   const size_t ng = check_ngroups(ngroups);
@@ -714,16 +713,12 @@ List windows_pairwise_pop_fst_cpp(Environment BM,
   const int* p_first = locus_first.begin();
   const int* p_last = locus_last.begin();
 
-  // sums and counts for each window (rows) and pair (columns); when
-  // both_valid is true, n_den is identical to n_num and is shared on return
-  NumericMatrix sum_num(n_windows, n_combn), n_num(n_windows, n_combn);
-  NumericMatrix sum_den(n_windows, n_combn);
-  NumericMatrix n_den = both_valid ? NumericMatrix(0, 0)
-                                   : NumericMatrix(n_windows, n_combn);
+  // sums and counts for each window (rows) and pair (columns)
+  NumericMatrix sum_num(n_windows, n_combn), sum_den(n_windows, n_combn);
+  NumericMatrix n_used(n_windows, n_combn);
   double* p_sum_num = REAL(sum_num);
-  double* p_n_num = REAL(n_num);
   double* p_sum_den = REAL(sum_den);
-  double* p_n_den = both_valid ? nullptr : REAL(n_den);
+  double* p_n_used = REAL(n_used);
 
   pairwise_fst_blocks(summ, pop1, pop2, method_id, block_size, ncores,
     [&](size_t k, size_t j0, size_t nb, const double* num,
@@ -745,48 +740,26 @@ List windows_pairwise_pop_fst_cpp(Environment BM,
                p_last[j0 + run_end] == w_last) {
           run_end++;
         }
-        if (both_valid) {
-          for (int w = w_first; w <= w_last; w++) {
-            double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
-            double s_den = p_sum_den[offset + w];
-            for (size_t i = jj; i < run_end; i++) {
-              if (std::isfinite(num[i]) && std::isfinite(den[i])) {
-                s_num += num[i];
-                s_den += den[i];
-                c_num += 1.0;
-              }
+        for (int w = w_first; w <= w_last; w++) {
+          double s_num = p_sum_num[offset + w], s_den = p_sum_den[offset + w];
+          double n_loci = p_n_used[offset + w];
+          for (size_t i = jj; i < run_end; i++) {
+            if (std::isfinite(num[i]) && std::isfinite(den[i])) {
+              s_num += num[i];
+              s_den += den[i];
+              n_loci += 1.0;
             }
-            p_sum_num[offset + w] = s_num;
-            p_n_num[offset + w] = c_num;
-            p_sum_den[offset + w] = s_den;
           }
-        } else {
-          for (int w = w_first; w <= w_last; w++) {
-            double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
-            double s_den = p_sum_den[offset + w], c_den = p_n_den[offset + w];
-            for (size_t i = jj; i < run_end; i++) {
-              if (std::isfinite(num[i])) {
-                s_num += num[i];
-                c_num += 1.0;
-              }
-              if (std::isfinite(den[i])) {
-                s_den += den[i];
-                c_den += 1.0;
-              }
-            }
-            p_sum_num[offset + w] = s_num;
-            p_n_num[offset + w] = c_num;
-            p_sum_den[offset + w] = s_den;
-            p_n_den[offset + w] = c_den;
-          }
+          p_sum_num[offset + w] = s_num;
+          p_sum_den[offset + w] = s_den;
+          p_n_used[offset + w] = n_loci;
         }
         jj = run_end;
       }
     });
 
-  return List::create(_["sum_num"] = sum_num, _["n_num"] = n_num,
-                      _["sum_den"] = sum_den,
-                      _["n_den"] = both_valid ? n_num : n_den);
+  return List::create(_["sum_num"] = sum_num, _["sum_den"] = sum_den,
+                      _["n"] = n_used);
 }
 
 /******************************************************************************/
@@ -954,7 +927,6 @@ List windows_pairwise_pop_fst_hudson_classes_cpp(
     const IntegerVector& locus_first,
     const IntegerVector& locus_last,
     int n_windows,
-    bool both_valid,
     double block_size,
     int ncores) {
   const size_t ng = check_ngroups(ngroups);
@@ -982,14 +954,11 @@ List windows_pairwise_pop_fst_hudson_classes_cpp(
   const int* p_first = locus_first.begin();
   const int* p_last = locus_last.begin();
 
-  NumericMatrix sum_num(n_windows, n_combn), n_num(n_windows, n_combn);
-  NumericMatrix sum_den(n_windows, n_combn);
-  NumericMatrix n_den = both_valid ? NumericMatrix(0, 0)
-                                   : NumericMatrix(n_windows, n_combn);
+  NumericMatrix sum_num(n_windows, n_combn), sum_den(n_windows, n_combn);
+  NumericMatrix n_used(n_windows, n_combn);
   double* p_sum_num = REAL(sum_num);
-  double* p_n_num = REAL(n_num);
   double* p_sum_den = REAL(sum_den);
-  double* p_n_den = both_valid ? nullptr : REAL(n_den);
+  double* p_n_used = REAL(n_used);
 
   pairwise_fst_hudson_class_blocks(
     acc, locusClass, indivMode, group_ids, ng, pop1, pop2,
@@ -1006,48 +975,26 @@ List windows_pairwise_pop_fst_hudson_classes_cpp(
                p_last[orig_j[run_end]] == w_last) {
           run_end++;
         }
-        if (both_valid) {
-          for (int w = w_first; w <= w_last; w++) {
-            double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
-            double s_den = p_sum_den[offset + w];
-            for (size_t i = jj; i < run_end; i++) {
-              if (std::isfinite(num[i]) && std::isfinite(den[i])) {
-                s_num += num[i];
-                s_den += den[i];
-                c_num += 1.0;
-              }
+        for (int w = w_first; w <= w_last; w++) {
+          double s_num = p_sum_num[offset + w], s_den = p_sum_den[offset + w];
+          double n_loci = p_n_used[offset + w];
+          for (size_t i = jj; i < run_end; i++) {
+            if (std::isfinite(num[i]) && std::isfinite(den[i])) {
+              s_num += num[i];
+              s_den += den[i];
+              n_loci += 1.0;
             }
-            p_sum_num[offset + w] = s_num;
-            p_n_num[offset + w] = c_num;
-            p_sum_den[offset + w] = s_den;
           }
-        } else {
-          for (int w = w_first; w <= w_last; w++) {
-            double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
-            double s_den = p_sum_den[offset + w], c_den = p_n_den[offset + w];
-            for (size_t i = jj; i < run_end; i++) {
-              if (std::isfinite(num[i])) {
-                s_num += num[i];
-                c_num += 1.0;
-              }
-              if (std::isfinite(den[i])) {
-                s_den += den[i];
-                c_den += 1.0;
-              }
-            }
-            p_sum_num[offset + w] = s_num;
-            p_n_num[offset + w] = c_num;
-            p_sum_den[offset + w] = s_den;
-            p_n_den[offset + w] = c_den;
-          }
+          p_sum_num[offset + w] = s_num;
+          p_sum_den[offset + w] = s_den;
+          p_n_used[offset + w] = n_loci;
         }
         jj = run_end;
       }
     });
 
-  return List::create(_["sum_num"] = sum_num, _["n_num"] = n_num,
-                      _["sum_den"] = sum_den,
-                      _["n_den"] = both_valid ? n_num : n_den);
+  return List::create(_["sum_num"] = sum_num, _["sum_den"] = sum_den,
+                      _["n"] = n_used);
 }
 
 /******************************************************************************/

@@ -192,7 +192,6 @@
       locus_first = block_id - 1L,
       locus_last = block_id - 1L,
       n_windows = n_blocks,
-      both_valid = TRUE,
       block_size = 1024,
       ncores = n_cores
     )
@@ -209,7 +208,6 @@
       locus_first = block_id - 1L,
       locus_last = block_id - 1L,
       n_windows = n_blocks,
-      both_valid = TRUE,
       block_size = 1024,
       ncores = n_cores
     )
@@ -225,7 +223,7 @@
   names(full) <- stat_names
   colnames(loo) <- stat_names
   # the number of loci used in each block
-  m <- block_sums$n_num
+  m <- block_sums$n
   colnames(m) <- stat_names
   list(full = full, loo = loo, m = m)
 }

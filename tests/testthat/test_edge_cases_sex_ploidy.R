@@ -223,15 +223,15 @@ test_that("unadjusted LD on X with pseudohaploid does not inflate r^2", {
   expect_identical(keep, c(TRUE, TRUE))
 })
 
-test_that("windows_pairwise_pop_fst uses both_valid = TRUE", {
+test_that("windows_pairwise_pop_fst uses loci valid in both parts of Fst", {
   td <- tempfile("b04_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
 
   # Pure Y dataset: pop1 has 1 male (n_al = 1) at locus 1 (fixed ref in both
   # pops -> num = NaN, den = 0), and fixed opposite alleles at locus 2
-  # (num = 1, den = 1). With both_valid = FALSE, mean(num)/mean(den)
-  # = 1.0 / 0.5 = 2.0 > 1! With both_valid = TRUE (lib_new), Fst = 1.0.
+  # (num = 1, den = 1). If locus 1 counted for the denominator only,
+  # mean(num) / mean(den) = 1.0 / 0.5 = 2.0 > 1! Without it, Fst = 1.0.
   geno <- matrix(
     c(
       0,  0,

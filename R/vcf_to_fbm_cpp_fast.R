@@ -66,11 +66,17 @@ vcf_to_fbm_cpp <- function(
   loci_file <- sidecar_path_from_bk(bk_file, "loci")
   chromosomes_file <- sidecar_path_from_bk(bk_file, "chromosomes")
   remove_stale_sidecars(bk_file)
-  # remove the backing file (and sidecars) if we stop before creating the FBM
-  # (also if the VCF was read, but the loci table could not be created)
+  # remove the backing file (and sidecars) if we stop before the gen_tibble is
+  # ready (also if the VCF was read, but the loci table could not be created),
+  # dropping the FBM first, so that its backing file can be unmapped (see
+  # remove_fbm_files())
   fbm_created <- FALSE
+  file_backed_matrix <- NULL
   on.exit(
-    if (!fbm_created) unlink(c(bk_file, loci_file, chromosomes_file)),
+    if (!fbm_created) {
+      file_backed_matrix <- NULL
+      remove_fbm_files(c(bk_file, loci_file, chromosomes_file))
+    },
     add = TRUE
   )
   # read the VCF once: create a loci_table, figure out no_individuals and

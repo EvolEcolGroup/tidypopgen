@@ -214,16 +214,21 @@ vcf_to_fbm_vcfR <- function(
     allele_alt = NULL
   )
 
-  # create the file backed matrix (removing it on error before completion)
+  # create the file backed matrix (removing its file on error before
+  # completion, once it can be unmapped, see remove_fbm_files())
   file_backed_matrix <- bigstatsr::FBM.code256(
     nrow = no_individuals,
     ncol = 0,
     code = code256,
     backingfile = backingfile
   )
+  bk_file <- file_backed_matrix$backingfile
   fbm_created <- FALSE
   on.exit(
-    if (!fbm_created) unlink(file_backed_matrix$backingfile),
+    if (!fbm_created) {
+      file_backed_matrix <- NULL
+      remove_fbm_files(bk_file)
+    },
     add = TRUE
   )
 

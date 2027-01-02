@@ -925,8 +925,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // windows_pairwise_pop_fst_cpp
-List windows_pairwise_pop_fst_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, const IntegerMatrix& pairwise_combn, std::string method, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, bool both_valid, double block_size, int ncores);
-RcppExport SEXP _tidypopgen_windows_pairwise_pop_fst_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP pairwise_combnSEXP, SEXP methodSEXP, SEXP locus_firstSEXP, SEXP locus_lastSEXP, SEXP n_windowsSEXP, SEXP both_validSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP) {
+List windows_pairwise_pop_fst_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, const IntegerMatrix& pairwise_combn, std::string method, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, double block_size, int ncores);
+RcppExport SEXP _tidypopgen_windows_pairwise_pop_fst_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP pairwise_combnSEXP, SEXP methodSEXP, SEXP locus_firstSEXP, SEXP locus_lastSEXP, SEXP n_windowsSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -941,10 +941,9 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type locus_first(locus_firstSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type locus_last(locus_lastSEXP);
     Rcpp::traits::input_parameter< int >::type n_windows(n_windowsSEXP);
-    Rcpp::traits::input_parameter< bool >::type both_valid(both_validSEXP);
     Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    rcpp_result_gen = Rcpp::wrap(windows_pairwise_pop_fst_cpp(BM, rowInd, colInd, groupIds, ngroups, ploidy, pairwise_combn, method, locus_first, locus_last, n_windows, both_valid, block_size, ncores));
+    rcpp_result_gen = Rcpp::wrap(windows_pairwise_pop_fst_cpp(BM, rowInd, colInd, groupIds, ngroups, ploidy, pairwise_combn, method, locus_first, locus_last, n_windows, block_size, ncores));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -971,8 +970,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // windows_pairwise_pop_fst_hudson_classes_cpp
-List windows_pairwise_pop_fst_hudson_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, const IntegerMatrix& pairwise_combn, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, bool both_valid, double block_size, int ncores);
-RcppExport SEXP _tidypopgen_windows_pairwise_pop_fst_hudson_classes_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP pairwise_combnSEXP, SEXP locus_firstSEXP, SEXP locus_lastSEXP, SEXP n_windowsSEXP, SEXP both_validSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP) {
+List windows_pairwise_pop_fst_hudson_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, const IntegerMatrix& pairwise_combn, const IntegerVector& locus_first, const IntegerVector& locus_last, int n_windows, double block_size, int ncores);
+RcppExport SEXP _tidypopgen_windows_pairwise_pop_fst_hudson_classes_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP pairwise_combnSEXP, SEXP locus_firstSEXP, SEXP locus_lastSEXP, SEXP n_windowsSEXP, SEXP block_sizeSEXP, SEXP ncoresSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -987,10 +986,9 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type locus_first(locus_firstSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type locus_last(locus_lastSEXP);
     Rcpp::traits::input_parameter< int >::type n_windows(n_windowsSEXP);
-    Rcpp::traits::input_parameter< bool >::type both_valid(both_validSEXP);
     Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    rcpp_result_gen = Rcpp::wrap(windows_pairwise_pop_fst_hudson_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, locus_first, locus_last, n_windows, both_valid, block_size, ncores));
+    rcpp_result_gen = Rcpp::wrap(windows_pairwise_pop_fst_hudson_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, pairwise_combn, locus_first, locus_last, n_windows, block_size, ncores));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1882,9 +1880,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_write_chromosome_sidecar_cpp", (DL_FUNC) &_tidypopgen_write_chromosome_sidecar_cpp, 3},
     {"_tidypopgen_sidecar_gather", (DL_FUNC) &_tidypopgen_sidecar_gather, 9},
     {"_tidypopgen_pairwise_pop_fst_cpp", (DL_FUNC) &_tidypopgen_pairwise_pop_fst_cpp, 12},
-    {"_tidypopgen_windows_pairwise_pop_fst_cpp", (DL_FUNC) &_tidypopgen_windows_pairwise_pop_fst_cpp, 14},
+    {"_tidypopgen_windows_pairwise_pop_fst_cpp", (DL_FUNC) &_tidypopgen_windows_pairwise_pop_fst_cpp, 13},
     {"_tidypopgen_pairwise_pop_fst_hudson_classes_cpp", (DL_FUNC) &_tidypopgen_pairwise_pop_fst_hudson_classes_cpp, 12},
-    {"_tidypopgen_windows_pairwise_pop_fst_hudson_classes_cpp", (DL_FUNC) &_tidypopgen_windows_pairwise_pop_fst_hudson_classes_cpp, 14},
+    {"_tidypopgen_windows_pairwise_pop_fst_hudson_classes_cpp", (DL_FUNC) &_tidypopgen_windows_pairwise_pop_fst_hudson_classes_cpp, 13},
     {"_tidypopgen_pcadapt_tscores_cpp", (DL_FUNC) &_tidypopgen_pcadapt_tscores_cpp, 6},
     {"_tidypopgen_ogk_step_cpp", (DL_FUNC) &_tidypopgen_ogk_step_cpp, 2},
     {"_tidypopgen_ogk_dist_cpp", (DL_FUNC) &_tidypopgen_ogk_dist_cpp, 2},
