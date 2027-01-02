@@ -9,12 +9,12 @@ write_dosage_matrix_cpp <- function(x, BM, na_byte) {
     invisible(.Call(`_tidypopgen_write_dosage_matrix_cpp`, x, BM, na_byte))
 }
 
-grouped_alt_freq_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size = 100000, freq_only = FALSE, by_locus = FALSE) {
-    .Call(`_tidypopgen_grouped_alt_freq_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size, freq_only, by_locus)
+grouped_alt_freq_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size = 100000, freq_only = FALSE, by_locus = FALSE, as_maf = FALSE) {
+    .Call(`_tidypopgen_grouped_alt_freq_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size, freq_only, by_locus, as_maf)
 }
 
-grouped_alt_freq_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size = 100000, freq_only = FALSE, by_locus = FALSE) {
-    .Call(`_tidypopgen_grouped_alt_freq_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size, freq_only, by_locus)
+grouped_alt_freq_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size = 100000, freq_only = FALSE, by_locus = FALSE, as_maf = FALSE) {
+    .Call(`_tidypopgen_grouped_alt_freq_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size, freq_only, by_locus, as_maf)
 }
 
 grouped_het_obs_polyploid <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, ncores, block_size = 100000) {
@@ -71,6 +71,34 @@ gt_ind_missingness_classes_cpp <- function(BM, rowInd, colInd, locusClass, indiv
 
 pca_project_cpp <- function(BM, rowInd, colInd, center, scale, V, lsq_pcs, block_size, use_blas, ncores) {
     .Call(`_tidypopgen_pca_project_cpp`, BM, rowInd, colInd, center, scale, V, lsq_pcs, block_size, use_blas, ncores)
+}
+
+impute_sex_loci_simple_cpp <- function(BM, rowInd, colInd, locusClass, indivMode, method, classes, reportMask, ncores) {
+    .Call(`_tidypopgen_impute_sex_loci_simple_cpp`, BM, rowInd, colInd, locusClass, indivMode, method, classes, reportMask, ncores)
+}
+
+sex_check_scan_x_cpp <- function(BM, rowInd, colInd, hemiFounder, dipFounder, ncores) {
+    .Call(`_tidypopgen_sex_check_scan_x_cpp`, BM, rowInd, colInd, hemiFounder, dipFounder, ncores)
+}
+
+sex_check_scan_y_mt_cpp <- function(BM, rowInd, yColInd, mtColInd, ncores) {
+    .Call(`_tidypopgen_sex_check_scan_y_mt_cpp`, BM, rowInd, yColInd, mtColInd, ncores)
+}
+
+find_suspicious_x_loci_cpp <- function(BM, rowInd, colInd, ncores) {
+    .Call(`_tidypopgen_find_suspicious_x_loci_cpp`, BM, rowInd, colInd, ncores)
+}
+
+scan_incoherent_sex_cpp <- function(BM, rowInd, xColInd, yColInd, mtColInd, isHetero, isHomo, wasImputed, ncores) {
+    .Call(`_tidypopgen_scan_incoherent_sex_cpp`, BM, rowInd, xColInd, yColInd, mtColInd, isHetero, isHomo, wasImputed, ncores)
+}
+
+erase_incoherent_sex_cpp <- function(BM, rowInd, xColInd, yColInd, mtColInd, isHetero, isHomo, isPseudo, doX, doYHomo, doYHet, doMT, wasImputed, reimputeMethod, naByte, ncores) {
+    invisible(.Call(`_tidypopgen_erase_incoherent_sex_cpp`, BM, rowInd, xColInd, yColInd, mtColInd, isHetero, isHomo, isPseudo, doX, doYHomo, doYHet, doMT, wasImputed, reimputeMethod, naByte, ncores))
+}
+
+clear_stale_imputed_bytes_cpp <- function(BM, naByte, ncores) {
+    invisible(.Call(`_tidypopgen_clear_stale_imputed_bytes_cpp`, BM, naByte, ncores))
 }
 
 gt_write_text_by_locus <- function(BM, rowInd, colInd, lut, prefix, sep, file, indiv_lut = as.integer( c()), flag = as.logical( c())) {

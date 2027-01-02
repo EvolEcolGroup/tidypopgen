@@ -202,7 +202,7 @@ loci_alt_freq.vctrs_bigSNP <- function(
 # (`tbl` is the parent gen_tibble when available, so its `sex` column can be
 # used on X/Y/Z/W; purely autosomal/PAR data take the fast path directly).
 .loci_alt_freq_bigsnp <- function(.x, as_counts, n_cores, block_size,
-                                  tbl = NULL) {
+                                  tbl = NULL, as_maf = FALSE) {
   # rows (individuals) that we want to use
   rows_to_keep <- vctrs::vec_data(.x)
   # no individuals (e.g. an empty group in group_map()): no valid alleles
@@ -225,7 +225,8 @@ loci_alt_freq.vctrs_bigSNP <- function(
       ncores = n_cores,
       as_counts = as_counts,
       block_size = block_size,
-      freq_only = TRUE
+      freq_only = TRUE,
+      as_maf = as_maf
     )
   } else {
     plan <- .sex_class_plan(.x, locus_types, tbl = tbl)
@@ -240,7 +241,8 @@ loci_alt_freq.vctrs_bigSNP <- function(
       ncores = n_cores,
       as_counts = as_counts,
       block_size = block_size,
-      freq_only = TRUE
+      freq_only = TRUE,
+      as_maf = as_maf
     )
   }
   if (as_counts) {
@@ -275,8 +277,8 @@ loci_alt_freq.grouped_gen_tbl <- function(
 
   rlang::check_dots_empty()
   type <- match.arg(type)
-  # number of groups (used to define dimensions of objects)
-  n_groups <- dplyr::n_groups(.x)
+  groups <- .group_info(.x)
+  n_groups <- groups$n
 
   # any ploidy (diploid, pseudohaploid, polyploid or mixed): each individual
   # contributes as many alleles as its ploidy (see grouped_alt_freq()). For
@@ -288,10 +290,10 @@ loci_alt_freq.grouped_gen_tbl <- function(
     as_counts = as_counts,
     n_cores = n_cores,
     block_size = block_size,
-    by_locus = by_locus
+    by_locus = by_locus,
+    groups = groups
   )
 
-  groups <- .group_info(.x)
   if (as_counts && by_locus) {
     # the counts of alternate and valid alleles, each in the order of the
     # rows of the tidy output
@@ -358,16 +360,14 @@ loci_maf.tbl_df <- function(
   }
   if (inherits(.x$genotypes, "vctrs_bigSNP")) {
     rlang::check_dots_empty()
-    freq <- .loci_alt_freq_bigsnp(
+    return(.loci_alt_freq_bigsnp(
       .x$genotypes,
       as_counts = FALSE,
       n_cores = n_cores,
       block_size = block_size,
-      tbl = .x
-    )
-    to_fold <- which(freq > 0.5)
-    freq[to_fold] <- 1 - freq[to_fold]
-    return(freq)
+      tbl = .x,
+      as_maf = TRUE
+    ))
   }
   loci_maf(.x$genotypes, n_cores = n_cores, block_size = block_size, ...)
 }
@@ -383,13 +383,15 @@ loci_maf.vctrs_bigSNP <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
-  freq <- loci_alt_freq(.x, n_cores = n_cores, block_size = block_size, ...)
-  # fold the frequencies above 0.5 (which() skips missing values, and only
-  # stores the indices of the loci to fold, rather than creating several
-  # logical vectors as long as the number of loci)
-  to_fold <- which(freq > 0.5)
-  freq[to_fold] <- 1 - freq[to_fold]
-  freq
+  rlang::check_dots_empty()
+  .loci_alt_freq_bigsnp(
+    .x,
+    as_counts = FALSE,
+    n_cores = n_cores,
+    block_size = block_size,
+    tbl = NULL,
+    as_maf = TRUE
+  )
 }
 
 #' @export
@@ -414,23 +416,20 @@ loci_maf.grouped_gen_tbl <- function(
 
   rlang::check_dots_empty()
   type <- match.arg(type)
-  # matrix of frequencies (loci x groups), without names, for any ploidy
-  # (see grouped_alt_freq()), or, for the tidy output, a vector in the order
-  # of its rows (by_locus)
+  groups <- .group_info(.x)
+  # matrix of minor allele frequencies (loci x groups), folded directly in C++,
+  # or, for the tidy output, a vector in the order of its rows (by_locus)
   by_locus <- type == "tidy"
   freq_mat <- grouped_alt_freq(
     .x,
     as_counts = FALSE,
     n_cores = n_cores,
     block_size = block_size,
-    by_locus = by_locus
+    by_locus = by_locus,
+    as_maf = TRUE,
+    groups = groups
   )
-  # fold the frequencies above 0.5 (which() skips missing values, and only
-  # stores the indices of the values to fold)
-  to_fold <- which(freq_mat > 0.5)
-  freq_mat[to_fold] <- 1 - freq_mat[to_fold]
 
-  groups <- .group_info(.x)
   freq_mat <- format_grouped_output(
     out_mat = freq_mat,
     group_ids = groups$labels,
@@ -469,7 +468,16 @@ grouped_alt_freq <- function(.x,
                              as_counts = FALSE,
                              n_cores,
                              block_size,
-                             by_locus = FALSE) {
+                             by_locus = FALSE,
+                             as_maf = FALSE,
+                             groups = NULL) {
+  if (is.null(groups)) {
+    group_ids <- dplyr::group_indices(.x) - 1L
+    n_groups <- dplyr::n_groups(.x)
+  } else {
+    group_ids <- groups$ids
+    n_groups <- groups$n
+  }
   locus_types <- non_autosomal_locus_types(.x$genotypes)
   if (is.null(locus_types)) {
     # purely autosomal/PAR fast path: zero extra allocations or sex lookups
@@ -477,15 +485,16 @@ grouped_alt_freq <- function(.x,
       BM = .gt_get_fbm(.x),
       rowInd = .gt_fbm_rows(.x),
       colInd = .gt_fbm_cols(.x),
-      groupIds = dplyr::group_indices(.x) - 1L,
-      ngroups = dplyr::n_groups(.x),
+      groupIds = group_ids,
+      ngroups = n_groups,
       ploidy = indiv_ploidy(.x),
       is_pseudohaploid = is_pseudohaploid(.x),
       ncores = n_cores,
       as_counts = as_counts,
       block_size = block_size,
       freq_only = TRUE,
-      by_locus = by_locus
+      by_locus = by_locus,
+      as_maf = as_maf
     ))
   }
   plan <- .sex_class_plan(.x$genotypes, locus_types, tbl = .x)
@@ -493,15 +502,16 @@ grouped_alt_freq <- function(.x,
     BM = .gt_get_fbm(.x),
     rowInd = .gt_fbm_rows(.x),
     colInd = .gt_fbm_cols(.x),
-    groupIds = dplyr::group_indices(.x) - 1L,
-    ngroups = dplyr::n_groups(.x),
+    groupIds = group_ids,
+    ngroups = n_groups,
     locusClass = plan$locus_class,
     indivMode = plan$indiv_mode,
     ncores = n_cores,
     as_counts = as_counts,
     block_size = block_size,
     freq_only = TRUE,
-    by_locus = by_locus
+    by_locus = by_locus,
+    as_maf = as_maf
   )
 }
 
@@ -569,6 +579,14 @@ format_grouped_output <- function(out_mat, group_ids, loci_names, type,
     }
     if (!is.null(group_keys) && ncol(group_keys) > 1) {
       # one column per grouping variable (as dplyr::summarise())
+      if (!any(names(group_keys) %in% c("loci", "value"))) {
+        group_cols <- lapply(group_keys, rep, times = n_loci)
+        loci <- rep(loci_names, each = n_groups)
+        return(tibble::new_tibble(
+          c(list(loci = loci), group_cols, list(value = values)),
+          nrow = as.integer(n_rows)
+        ))
+      }
       return(dplyr::bind_cols(
         tibble::tibble(loci = rep(loci_names, each = n_groups)),
         group_keys[rep(seq_len(n_groups), times = n_loci), , drop = FALSE],
@@ -628,28 +646,59 @@ format_grouped_output <- function(out_mat, group_ids, loci_names, type,
 format_grouped_counts <- function(n_alt, n_valid, groups, loci_names, type,
                                   by_locus = FALSE) {
   if (type == "tidy") {
-    # the tidy tibble of the alternate allele counts: the loci and the
-    # grouping variables, then the counts in the last column (value)
+    n_loci <- length(loci_names)
+    n_groups <- length(groups$labels)
+    n_rows <- as.double(n_loci) * as.double(n_groups)
+    if (n_rows > .Machine$integer.max) {
+      stop(
+        "Tidy output would have ", format(n_rows, scientific = FALSE),
+        " rows (", n_loci, " loci x ", n_groups, " groups), which exceeds ",
+        "the maximum number of rows supported by a tibble (2^31 - 1). ",
+        "Use type = 'matrix' or type = 'list' instead."
+      )
+    }
+    if (by_locus) {
+      n_alt_values <- n_alt
+      n_valid_values <- n_valid
+    } else {
+      n_alt_values <- t(n_alt)
+      attributes(n_alt_values) <- NULL
+      n_valid_values <- t(n_valid)
+      attributes(n_valid_values) <- NULL
+    }
+    gk <- groups$keys
+    if (is.null(gk) || ncol(gk) <= 1L) {
+      group_col <- if (is.null(gk)) as.character(groups$labels) else gk[[1L]]
+      group <- rep(group_col, times = n_loci)
+      loci <- rep(loci_names, each = n_groups)
+      return(tibble::new_tibble(
+        list(
+          loci = loci, group = group,
+          n_alt = n_alt_values, n_valid = n_valid_values
+        ),
+        nrow = as.integer(n_rows)
+      ))
+    }
+    if (!any(names(gk) %in% c("loci", "n_alt", "n_valid"))) {
+      group_cols <- lapply(gk, rep, times = n_loci)
+      loci <- rep(loci_names, each = n_groups)
+      return(tibble::new_tibble(
+        c(
+          list(loci = loci),
+          group_cols,
+          list(n_alt = n_alt_values, n_valid = n_valid_values)
+        ),
+        nrow = as.integer(n_rows)
+      ))
+    }
     counts <- format_grouped_output(
       out_mat = n_alt,
       group_ids = groups$labels,
       loci_names = loci_names,
       type = "tidy",
-      group_keys = groups$keys,
+      group_keys = gk,
       by_locus = by_locus
     )
-    # the valid allele counts, in the same order (loci in the outer loop, as
-    # in format_grouped_output())
-    if (by_locus) {
-      n_valid_values <- n_valid
-    } else {
-      n_valid_values <- t(n_valid)
-      attributes(n_valid_values) <- NULL
-    }
-    # replace the value column with n_alt and n_valid; bind_cols() renames a
-    # grouping variable called n_alt or n_valid (with a message), as
-    # format_grouped_output() does for one called value, so that the groups
-    # keep their values
     return(dplyr::bind_cols(
       counts[-ncol(counts)],
       tibble::tibble(n_alt = counts[[ncol(counts)]], n_valid = n_valid_values)

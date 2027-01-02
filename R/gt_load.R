@@ -101,6 +101,9 @@ gt_load <- function(file = NULL, reattach_to = NULL) {
     attr(x$genotypes, "fbm_file") <- reattach_to
     attr(x$genotypes, "fbm_md5sum") <- tools::md5sum(reattach_to)
   }
+  if (is.null(attr(x$genotypes, "autosomes_only"))) {
+    x$genotypes <- .refresh_autosomes_only(x$genotypes)
+  }
 
   return(x)
 }

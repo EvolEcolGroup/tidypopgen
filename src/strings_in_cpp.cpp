@@ -296,12 +296,20 @@ IntegerVector chromosome_name_candidates_cpp(const CharacterVector& chr_names,
   if (n > INT_MAX) {
     Rcpp::stop("too many chromosome names");
   }
-  // the CHARSXPs of the declared ASCII names, sorted for a binary search
+  // the CHARSXPs of the declared ASCII names, sorted for a binary search;
+  // all auto-recognised chromosome names are strictly ASCII, so non-ASCII
+  // entries in chr_names only need to be returned as candidates when at least
+  // one declared name is non-ASCII
   std::vector<SEXP> declared_ascii;
+  bool any_declared_non_ascii = false;
   for (R_xlen_t j = 0; j < declared.size(); j++) {
     SEXP d = declared[j];
-    if (d != NA_STRING && bytes_are_ascii(CHAR(d), LENGTH(d))) {
-      declared_ascii.push_back(d);
+    if (d != NA_STRING) {
+      if (bytes_are_ascii(CHAR(d), LENGTH(d))) {
+        declared_ascii.push_back(d);
+      } else {
+        any_declared_non_ascii = true;
+      }
     }
   }
   std::sort(declared_ascii.begin(), declared_ascii.end(), std::less<SEXP>());
@@ -314,11 +322,11 @@ IntegerVector chromosome_name_candidates_cpp(const CharacterVector& chr_names,
     if (s == NA_STRING) continue;
     int len = LENGTH(s);
     const char* c = CHAR(s);
-    if (!bytes_are_ascii(c, len) ||
-        (len <= max_chars && ascii_is_recognised_chr(c, len)) ||
+    if ((len <= max_chars && ascii_is_recognised_chr(c, len)) ||
         (any_declared && std::binary_search(declared_ascii.begin(),
                                             declared_ascii.end(), s,
-                                            std::less<SEXP>()))) {
+                                            std::less<SEXP>())) ||
+        (any_declared_non_ascii && !bytes_are_ascii(c, len))) {
       found.push_back((int)(i + 1));
     }
   }

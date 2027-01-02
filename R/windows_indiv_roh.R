@@ -544,7 +544,23 @@ roh_par_length <- function(position, is_par, par = NULL) {
 # autosomes are present.
 roh_select_loci <- function(.x, sex_chromosomes) {
   loci_cols <- c("big_index", "chromosome", "position")
-  locus_types <- non_autosomal_locus_types(.x$genotypes)
+  geno <- .x$genotypes
+  if (isTRUE(attr(geno, "autosomes_only"))) {
+    return(list(x = .x, xz_info = NULL))
+  }
+  if (!sex_chromosomes) {
+    status <- .fast_autosome_status(geno)
+    if (identical(status, "autosomes_only")) {
+      return(list(x = .set_autosomes_only(.x), xz_info = NULL))
+    }
+    if (identical(status, "mixed_with_autosomes")) {
+      return(list(
+        x = .gt_autosomes_only(.x, loci_cols = loci_cols),
+        xz_info = NULL
+      ))
+    }
+  }
+  locus_types <- non_autosomal_locus_types(geno)
   if (is.null(locus_types)) {
     return(list(x = .set_autosomes_only(.x), xz_info = NULL))
   }
@@ -585,6 +601,7 @@ roh_select_loci <- function(.x, sex_chromosomes) {
     new_loci <- loci[keep_mask, intersect(loci_cols, names(loci)), drop = FALSE]
     geno <- .x[["genotypes"]]
     attr(geno, "loci") <- new_loci
+    attr(geno, "autosomes_only") <- NULL
     attrs <- attributes(.x)
     .x <- unclass(.x)
     .x[["genotypes"]] <- geno

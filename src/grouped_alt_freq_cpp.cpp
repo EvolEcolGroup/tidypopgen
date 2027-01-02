@@ -59,7 +59,8 @@ SEXP grouped_alt_freq_cpp(Environment BM,
                                    bool as_counts,
                                    double block_size = 100000,
                                    bool freq_only = false,
-                                   bool by_locus = false) {
+                                   bool by_locus = false,
+                                   bool as_maf = false) {
 
   FBMByteAcc acc(BM, rowInd, colInd);
 
@@ -108,12 +109,7 @@ SEXP grouped_alt_freq_cpp(Environment BM,
 
   // The layout of the output is chosen here, once, with one call of
   // alt_valid_counts() per layout, so that the callback run at each locus
-  // and group has no tests of as_counts and freq_only. A single callback
-  // testing them ran 11-13 more instructions per locus (50 individuals),
-  // which, with the loop over the groups (see alt_valid_counts()), made
-  // loci_alt_freq() 6-11% slower at 1-2 threads than dev's dedicated
-  // ungrouped kernel on data with many loci and few individuals (SGDP, RAD;
-  // benchmark of November 2026).
+  // and group has no tests of as_counts, freq_only, or as_maf.
   if (as_counts) {
     // counts of alternate alleles, then counts of valid alleles
     alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
@@ -122,24 +118,42 @@ SEXP grouped_alt_freq_cpp(Environment BM,
                        out[j + (n_grp + g) * m] = valid;
                      });
   } else if (by_locus) {
-    // frequencies only (as below), with the groups of each locus next to
-    // each other (a separate call, so that the code of the matrix layout,
-    // also used for ungrouped data, does not change)
-    alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
-                     [&](size_t j, size_t g, double alt, double valid) {
-                       out[j * n_grp + g] = (valid > 0) ? alt / valid : NA_REAL;
-                     });
+    if (as_maf) {
+      alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
+                       [&](size_t j, size_t g, double alt, double valid) {
+                         double f = (valid > 0) ? alt / valid : NA_REAL;
+                         if (f > 0.5) f = 1.0 - f;
+                         out[j * n_grp + g] = f;
+                       });
+    } else {
+      alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
+                       [&](size_t j, size_t g, double alt, double valid) {
+                         out[j * n_grp + g] =
+                           (valid > 0) ? alt / valid : NA_REAL;
+                       });
+    }
   } else if (freq_only) {
-    // frequencies only: alt count / valid count (NA if no valid alleles)
-    alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
-                     [&](size_t j, size_t g, double alt, double valid) {
-                       out[j + g * m] = (valid > 0) ? alt / valid : NA_REAL;
-                     });
+    if (as_maf) {
+      alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
+                       [&](size_t j, size_t g, double alt, double valid) {
+                         double f = (valid > 0) ? alt / valid : NA_REAL;
+                         if (f > 0.5) f = 1.0 - f;
+                         out[j + g * m] = f;
+                       });
+    } else {
+      // frequencies only: alt count / valid count (NA if no valid alleles)
+      alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
+                       [&](size_t j, size_t g, double alt, double valid) {
+                         out[j + g * m] = (valid > 0) ? alt / valid : NA_REAL;
+                       });
+    }
   } else {
     // frequencies, then counts of valid alleles
     alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
                      [&](size_t j, size_t g, double alt, double valid) {
-                       out[j + g * m] = (valid > 0) ? alt / valid : NA_REAL;
+                       double f = (valid > 0) ? alt / valid : NA_REAL;
+                       if (as_maf && f > 0.5) f = 1.0 - f;
+                       out[j + g * m] = f;
                        out[j + (n_grp + g) * m] = valid;
                      });
   }
@@ -171,6 +185,8 @@ SEXP grouped_alt_freq_cpp(Environment BM,
  * @param freq_only if TRUE (and as_counts = FALSE), return only frequencies
  * @param by_locus if TRUE (with freq_only = TRUE or as_counts = TRUE), return
  *   plain vectors in tidy row order (j * ngroups + g)
+ * @param as_maf if TRUE (and as_counts = FALSE), fold frequencies > 0.5 to
+ *   1 - f directly in C++
  * @return same layout as grouped_alt_freq_cpp()
  */
 // [[Rcpp::export]]
@@ -185,7 +201,8 @@ SEXP grouped_alt_freq_classes_cpp(Environment BM,
                                   bool as_counts,
                                   double block_size = 100000,
                                   bool freq_only = false,
-                                  bool by_locus = false) {
+                                  bool by_locus = false,
+                                  bool as_maf = false) {
 
   FBMByteAcc acc(BM, rowInd, colInd);
 
@@ -227,28 +244,53 @@ SEXP grouped_alt_freq_classes_cpp(Environment BM,
                                 out[j + (n_grp + g) * m] = valid;
                               });
   } else if (by_locus) {
-    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
-                              ncores, bs,
-                              [&](size_t j, size_t g, double alt,
-                                  double valid) {
-                                out[j * n_grp + g] =
-                                  (valid > 0) ? alt / valid : NA_REAL;
-                              });
+    if (as_maf) {
+      alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
+                                ncores, bs,
+                                [&](size_t j, size_t g, double alt,
+                                    double valid) {
+                                  double f =
+                                    (valid > 0) ? alt / valid : NA_REAL;
+                                  if (f > 0.5) f = 1.0 - f;
+                                  out[j * n_grp + g] = f;
+                                });
+    } else {
+      alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
+                                ncores, bs,
+                                [&](size_t j, size_t g, double alt,
+                                    double valid) {
+                                  out[j * n_grp + g] =
+                                    (valid > 0) ? alt / valid : NA_REAL;
+                                });
+    }
   } else if (freq_only) {
-    alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
-                              ncores, bs,
-                              [&](size_t j, size_t g, double alt,
-                                  double valid) {
-                                out[j + g * m] =
-                                  (valid > 0) ? alt / valid : NA_REAL;
-                              });
+    if (as_maf) {
+      alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
+                                ncores, bs,
+                                [&](size_t j, size_t g, double alt,
+                                    double valid) {
+                                  double f =
+                                    (valid > 0) ? alt / valid : NA_REAL;
+                                  if (f > 0.5) f = 1.0 - f;
+                                  out[j + g * m] = f;
+                                });
+    } else {
+      alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
+                                ncores, bs,
+                                [&](size_t j, size_t g, double alt,
+                                    double valid) {
+                                  out[j + g * m] =
+                                    (valid > 0) ? alt / valid : NA_REAL;
+                                });
+    }
   } else {
     alt_valid_counts_by_class(acc, locusClass, indivMode, group_ids, n_grp,
                               ncores, bs,
                               [&](size_t j, size_t g, double alt,
                                   double valid) {
-                                out[j + g * m] =
-                                  (valid > 0) ? alt / valid : NA_REAL;
+                                double f = (valid > 0) ? alt / valid : NA_REAL;
+                                if (as_maf && f > 0.5) f = 1.0 - f;
+                                out[j + g * m] = f;
                                 out[j + (n_grp + g) * m] = valid;
                               });
   }

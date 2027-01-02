@@ -95,6 +95,9 @@ qc_report_indiv.gen_tbl <- function(.x, kings_threshold = NULL,
   }
 
   kings_threshold <- .validate_kings_threshold(kings_threshold)
+  if (!is.null(kings_threshold)) {
+    stopifnot_diploid(.x)
+  }
 
   n_loci <- nrow(show_loci(.x))
   qc_report <- .x %>%
@@ -157,6 +160,9 @@ qc_report_indiv.grouped_gen_tbl <- function(.x, kings_threshold = NULL,
   }
 
   kings_threshold <- .validate_kings_threshold(kings_threshold)
+  if (!is.null(kings_threshold)) {
+    stopifnot_diploid(.x)
+  }
 
   n_loci <- nrow(show_loci(.x))
   qc_report <- .x %>%

@@ -37,8 +37,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // grouped_alt_freq_cpp
-SEXP grouped_alt_freq_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool is_pseudohaploid, int ncores, bool as_counts, double block_size, bool freq_only, bool by_locus);
-RcppExport SEXP _tidypopgen_grouped_alt_freq_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP is_pseudohaploidSEXP, SEXP ncoresSEXP, SEXP as_countsSEXP, SEXP block_sizeSEXP, SEXP freq_onlySEXP, SEXP by_locusSEXP) {
+SEXP grouped_alt_freq_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool is_pseudohaploid, int ncores, bool as_counts, double block_size, bool freq_only, bool by_locus, bool as_maf);
+RcppExport SEXP _tidypopgen_grouped_alt_freq_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP is_pseudohaploidSEXP, SEXP ncoresSEXP, SEXP as_countsSEXP, SEXP block_sizeSEXP, SEXP freq_onlySEXP, SEXP by_locusSEXP, SEXP as_mafSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -54,13 +54,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< bool >::type freq_only(freq_onlySEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus(by_locusSEXP);
-    rcpp_result_gen = Rcpp::wrap(grouped_alt_freq_cpp(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size, freq_only, by_locus));
+    Rcpp::traits::input_parameter< bool >::type as_maf(as_mafSEXP);
+    rcpp_result_gen = Rcpp::wrap(grouped_alt_freq_cpp(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size, freq_only, by_locus, as_maf));
     return rcpp_result_gen;
 END_RCPP
 }
 // grouped_alt_freq_classes_cpp
-SEXP grouped_alt_freq_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, int ncores, bool as_counts, double block_size, bool freq_only, bool by_locus);
-RcppExport SEXP _tidypopgen_grouped_alt_freq_classes_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP ncoresSEXP, SEXP as_countsSEXP, SEXP block_sizeSEXP, SEXP freq_onlySEXP, SEXP by_locusSEXP) {
+SEXP grouped_alt_freq_classes_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const IntegerVector& locusClass, const IntegerMatrix& indivMode, int ncores, bool as_counts, double block_size, bool freq_only, bool by_locus, bool as_maf);
+RcppExport SEXP _tidypopgen_grouped_alt_freq_classes_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP ncoresSEXP, SEXP as_countsSEXP, SEXP block_sizeSEXP, SEXP freq_onlySEXP, SEXP by_locusSEXP, SEXP as_mafSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -76,7 +77,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
     Rcpp::traits::input_parameter< bool >::type freq_only(freq_onlySEXP);
     Rcpp::traits::input_parameter< bool >::type by_locus(by_locusSEXP);
-    rcpp_result_gen = Rcpp::wrap(grouped_alt_freq_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size, freq_only, by_locus));
+    Rcpp::traits::input_parameter< bool >::type as_maf(as_mafSEXP);
+    rcpp_result_gen = Rcpp::wrap(grouped_alt_freq_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size, freq_only, by_locus, as_maf));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -329,6 +331,126 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     rcpp_result_gen = Rcpp::wrap(pca_project_cpp(BM, rowInd, colInd, center, scale, V, lsq_pcs, block_size, use_blas, ncores));
     return rcpp_result_gen;
+END_RCPP
+}
+// impute_sex_loci_simple_cpp
+int impute_sex_loci_simple_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& locusClass, const IntegerMatrix& indivMode, const std::string& method, const IntegerVector& classes, const LogicalVector& reportMask, int ncores);
+RcppExport SEXP _tidypopgen_impute_sex_loci_simple_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP locusClassSEXP, SEXP indivModeSEXP, SEXP methodSEXP, SEXP classesSEXP, SEXP reportMaskSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type locusClass(locusClassSEXP);
+    Rcpp::traits::input_parameter< const IntegerMatrix& >::type indivMode(indivModeSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type method(methodSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type classes(classesSEXP);
+    Rcpp::traits::input_parameter< const LogicalVector& >::type reportMask(reportMaskSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(impute_sex_loci_simple_cpp(BM, rowInd, colInd, locusClass, indivMode, method, classes, reportMask, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sex_check_scan_x_cpp
+List sex_check_scan_x_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const LogicalVector& hemiFounder, const LogicalVector& dipFounder, int ncores);
+RcppExport SEXP _tidypopgen_sex_check_scan_x_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP hemiFounderSEXP, SEXP dipFounderSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
+    Rcpp::traits::input_parameter< const LogicalVector& >::type hemiFounder(hemiFounderSEXP);
+    Rcpp::traits::input_parameter< const LogicalVector& >::type dipFounder(dipFounderSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(sex_check_scan_x_cpp(BM, rowInd, colInd, hemiFounder, dipFounder, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sex_check_scan_y_mt_cpp
+List sex_check_scan_y_mt_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& yColInd, const IntegerVector& mtColInd, int ncores);
+RcppExport SEXP _tidypopgen_sex_check_scan_y_mt_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP yColIndSEXP, SEXP mtColIndSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type yColInd(yColIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type mtColInd(mtColIndSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(sex_check_scan_y_mt_cpp(BM, rowInd, yColInd, mtColInd, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
+// find_suspicious_x_loci_cpp
+List find_suspicious_x_loci_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, int ncores);
+RcppExport SEXP _tidypopgen_find_suspicious_x_loci_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(find_suspicious_x_loci_cpp(BM, rowInd, colInd, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
+// scan_incoherent_sex_cpp
+List scan_incoherent_sex_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& xColInd, const IntegerVector& yColInd, const IntegerVector& mtColInd, const LogicalVector& isHetero, const LogicalVector& isHomo, bool wasImputed, int ncores);
+RcppExport SEXP _tidypopgen_scan_incoherent_sex_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP xColIndSEXP, SEXP yColIndSEXP, SEXP mtColIndSEXP, SEXP isHeteroSEXP, SEXP isHomoSEXP, SEXP wasImputedSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type xColInd(xColIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type yColInd(yColIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type mtColInd(mtColIndSEXP);
+    Rcpp::traits::input_parameter< const LogicalVector& >::type isHetero(isHeteroSEXP);
+    Rcpp::traits::input_parameter< const LogicalVector& >::type isHomo(isHomoSEXP);
+    Rcpp::traits::input_parameter< bool >::type wasImputed(wasImputedSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(scan_incoherent_sex_cpp(BM, rowInd, xColInd, yColInd, mtColInd, isHetero, isHomo, wasImputed, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
+// erase_incoherent_sex_cpp
+void erase_incoherent_sex_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& xColInd, const IntegerVector& yColInd, const IntegerVector& mtColInd, const LogicalVector& isHetero, const LogicalVector& isHomo, const LogicalVector& isPseudo, bool doX, bool doYHomo, bool doYHet, bool doMT, bool wasImputed, const std::string& reimputeMethod, int naByte, int ncores);
+RcppExport SEXP _tidypopgen_erase_incoherent_sex_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP xColIndSEXP, SEXP yColIndSEXP, SEXP mtColIndSEXP, SEXP isHeteroSEXP, SEXP isHomoSEXP, SEXP isPseudoSEXP, SEXP doXSEXP, SEXP doYHomoSEXP, SEXP doYHetSEXP, SEXP doMTSEXP, SEXP wasImputedSEXP, SEXP reimputeMethodSEXP, SEXP naByteSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type xColInd(xColIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type yColInd(yColIndSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type mtColInd(mtColIndSEXP);
+    Rcpp::traits::input_parameter< const LogicalVector& >::type isHetero(isHeteroSEXP);
+    Rcpp::traits::input_parameter< const LogicalVector& >::type isHomo(isHomoSEXP);
+    Rcpp::traits::input_parameter< const LogicalVector& >::type isPseudo(isPseudoSEXP);
+    Rcpp::traits::input_parameter< bool >::type doX(doXSEXP);
+    Rcpp::traits::input_parameter< bool >::type doYHomo(doYHomoSEXP);
+    Rcpp::traits::input_parameter< bool >::type doYHet(doYHetSEXP);
+    Rcpp::traits::input_parameter< bool >::type doMT(doMTSEXP);
+    Rcpp::traits::input_parameter< bool >::type wasImputed(wasImputedSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type reimputeMethod(reimputeMethodSEXP);
+    Rcpp::traits::input_parameter< int >::type naByte(naByteSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    erase_incoherent_sex_cpp(BM, rowInd, xColInd, yColInd, mtColInd, isHetero, isHomo, isPseudo, doX, doYHomo, doYHet, doMT, wasImputed, reimputeMethod, naByte, ncores);
+    return R_NilValue;
+END_RCPP
+}
+// clear_stale_imputed_bytes_cpp
+void clear_stale_imputed_bytes_cpp(Environment BM, int naByte, int ncores);
+RcppExport SEXP _tidypopgen_clear_stale_imputed_bytes_cpp(SEXP BMSEXP, SEXP naByteSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
+    Rcpp::traits::input_parameter< int >::type naByte(naByteSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    clear_stale_imputed_bytes_cpp(BM, naByte, ncores);
+    return R_NilValue;
 END_RCPP
 }
 // gt_write_text_by_locus
@@ -1634,8 +1756,8 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_check_dosage_matrix_cpp", (DL_FUNC) &_tidypopgen_check_dosage_matrix_cpp, 3},
     {"_tidypopgen_write_dosage_matrix_cpp", (DL_FUNC) &_tidypopgen_write_dosage_matrix_cpp, 3},
-    {"_tidypopgen_grouped_alt_freq_cpp", (DL_FUNC) &_tidypopgen_grouped_alt_freq_cpp, 12},
-    {"_tidypopgen_grouped_alt_freq_classes_cpp", (DL_FUNC) &_tidypopgen_grouped_alt_freq_classes_cpp, 12},
+    {"_tidypopgen_grouped_alt_freq_cpp", (DL_FUNC) &_tidypopgen_grouped_alt_freq_cpp, 13},
+    {"_tidypopgen_grouped_alt_freq_classes_cpp", (DL_FUNC) &_tidypopgen_grouped_alt_freq_classes_cpp, 13},
     {"_tidypopgen_grouped_het_obs_polyploid", (DL_FUNC) &_tidypopgen_grouped_het_obs_polyploid, 8},
     {"_tidypopgen_grouped_missingness_cpp", (DL_FUNC) &_tidypopgen_grouped_missingness_cpp, 10},
     {"_tidypopgen_grouped_missingness_classes_cpp", (DL_FUNC) &_tidypopgen_grouped_missingness_classes_cpp, 12},
@@ -1650,6 +1772,13 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_gt_ind_hetero", (DL_FUNC) &_tidypopgen_gt_ind_hetero, 6},
     {"_tidypopgen_gt_ind_missingness_classes_cpp", (DL_FUNC) &_tidypopgen_gt_ind_missingness_classes_cpp, 7},
     {"_tidypopgen_pca_project_cpp", (DL_FUNC) &_tidypopgen_pca_project_cpp, 10},
+    {"_tidypopgen_impute_sex_loci_simple_cpp", (DL_FUNC) &_tidypopgen_impute_sex_loci_simple_cpp, 9},
+    {"_tidypopgen_sex_check_scan_x_cpp", (DL_FUNC) &_tidypopgen_sex_check_scan_x_cpp, 6},
+    {"_tidypopgen_sex_check_scan_y_mt_cpp", (DL_FUNC) &_tidypopgen_sex_check_scan_y_mt_cpp, 5},
+    {"_tidypopgen_find_suspicious_x_loci_cpp", (DL_FUNC) &_tidypopgen_find_suspicious_x_loci_cpp, 4},
+    {"_tidypopgen_scan_incoherent_sex_cpp", (DL_FUNC) &_tidypopgen_scan_incoherent_sex_cpp, 9},
+    {"_tidypopgen_erase_incoherent_sex_cpp", (DL_FUNC) &_tidypopgen_erase_incoherent_sex_cpp, 16},
+    {"_tidypopgen_clear_stale_imputed_bytes_cpp", (DL_FUNC) &_tidypopgen_clear_stale_imputed_bytes_cpp, 3},
     {"_tidypopgen_gt_write_text_by_locus", (DL_FUNC) &_tidypopgen_gt_write_text_by_locus, 9},
     {"_tidypopgen_gt_write_text_by_indiv", (DL_FUNC) &_tidypopgen_gt_write_text_by_indiv, 11},
     {"_tidypopgen_gt_grouped_hwe", (DL_FUNC) &_tidypopgen_gt_grouped_hwe, 9},

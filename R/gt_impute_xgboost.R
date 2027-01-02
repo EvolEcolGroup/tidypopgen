@@ -271,7 +271,8 @@ gt_impute_xgboost <- function(
         indiv_mode = im_mat,
         method = "mode",
         classes = fb_classes,
-        report_mask = no_pred_mask
+        report_mask = no_pred_mask,
+        n_cores = n_cores
       )
       if (n_filled > 0L) {
         message(

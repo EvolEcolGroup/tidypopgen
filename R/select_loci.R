@@ -88,6 +88,9 @@ select_loci <- function(.data, .sel_arg, .engine = c("auto", "tidyselect")) {
   # with less overhead)
   attr(.data$genotypes, "loci") <-
     vctrs::vec_slice(attr(.data$genotypes, "loci"), unname(loci_sel))
+  if (!isTRUE(attr(.data$genotypes, "autosomes_only"))) {
+    .data$genotypes <- .refresh_autosomes_only(.data$genotypes)
+  }
   # prioritise "grouped_gen_tbl"/"gen_tbl" class over "sf"
   .prioritise_gen_tbl_class(.data)
 }

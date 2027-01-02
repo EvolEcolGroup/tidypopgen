@@ -90,6 +90,9 @@ select_loci_if <- function(.data, .sel_logical) {
 
   # subset the loci table
   attr(.data$genotypes, "loci") <- attr(.data$genotypes, "loci")[loci_sel, ]
+  if (!isTRUE(attr(.data$genotypes, "autosomes_only"))) {
+    .data$genotypes <- .refresh_autosomes_only(.data$genotypes)
+  }
   # prioritise "grouped_gen_tbl"/"gen_tbl" class over "sf"
   .prioritise_gen_tbl_class(.data)
 }

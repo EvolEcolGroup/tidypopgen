@@ -219,6 +219,7 @@ loci_hwe.grouped_gen_tbl <- function(
   # kernel returns the p-values in the order of its rows (by_locus, see
   # format_grouped_output())
   by_locus <- type == "tidy"
+  groups <- .group_info(.x)
   locus_types <- non_autosomal_locus_types(.x$genotypes)
   if (is.null(locus_types)) {
     # purely autosomal/PAR fast path: zero extra allocations or sex lookups
@@ -226,8 +227,8 @@ loci_hwe.grouped_gen_tbl <- function(
       BM = .gt_get_fbm(.x),
       rowInd = .gt_fbm_rows(.x),
       colInd = .gt_fbm_cols(.x),
-      groupIds = dplyr::group_indices(.x) - 1L,
-      ngroups = dplyr::n_groups(.x),
+      groupIds = groups$ids,
+      ngroups = groups$n,
       midp = mid_p,
       ncores = n_cores,
       block_size = block_size,
@@ -239,8 +240,8 @@ loci_hwe.grouped_gen_tbl <- function(
       BM = .gt_get_fbm(.x),
       rowInd = .gt_fbm_rows(.x),
       colInd = .gt_fbm_cols(.x),
-      groupIds = dplyr::group_indices(.x) - 1L,
-      ngroups = dplyr::n_groups(.x),
+      groupIds = groups$ids,
+      ngroups = groups$n,
       locusClass = plan$locus_class,
       indivMode = plan$indiv_mode,
       midp = mid_p,
@@ -250,18 +251,6 @@ loci_hwe.grouped_gen_tbl <- function(
     )
   }
 
-  groups <- .group_info(.x)
-  # empty groups have no genotypes to test, so they are NA (rather than the
-  # p-value of a test on zero counts)
-  if (any(groups$sizes == 0)) {
-    if (by_locus) {
-      # the groups of each locus are next to each other, so the logical
-      # index of the empty groups is repeated over the loci
-      hwe_mat[rep_len(groups$sizes == 0, length(hwe_mat))] <- NA_real_
-    } else {
-      hwe_mat[, groups$sizes == 0] <- NA_real_
-    }
-  }
   hwe_mat <- format_grouped_output(
     out_mat = hwe_mat,
     group_ids = groups$labels,

@@ -199,13 +199,44 @@ gt_assign_sex <- function(
 
   # optionally erase sporadic incoherent genotypes into a new backing file
   if (fix_incoherent) {
+    precomputed_scan <- if (!gt_has_imputed(.x)) {
+      n_indiv <- nrow(.x)
+      list(
+        n_x_called = check$n_x_called,
+        n_x_het = check$n_x_het,
+        n_y_called = if ("n_y_called" %in% names(check)) {
+          check$n_y_called
+        } else {
+          integer(n_indiv)
+        },
+        n_y_het = if ("n_y_het" %in% names(check)) {
+          check$n_y_het
+        } else {
+          integer(n_indiv)
+        },
+        n_mt_het = if ("n_mt_het" %in% names(check)) {
+          check$n_mt_het
+        } else {
+          integer(n_indiv)
+        },
+        n_imp_x_het = 0L,
+        n_imp_y_homo = 0L,
+        n_imp_y_het = 0L,
+        n_imp_mt_het = 0L,
+        susp_x_idx = integer(0)
+      )
+    } else {
+      NULL
+    }
     .x <- gt_fix_sex_genotypes_impl(
       .x = .x,
       backingfile = backingfile,
       max_incoherent_rate = max_incoherent_rate,
       reimpute_method = reimpute_method,
       quiet = quiet,
-      warn_suspicious = FALSE
+      warn_suspicious = FALSE,
+      precomputed_scan = precomputed_scan,
+      precomputed_sys = sys
     )
   }
   .x

@@ -488,7 +488,7 @@ gen_tibble.matrix <- function(
         "positive integers"
       )
     }
-    fbm_ploidy <- as.integer(ploidy)
+    fbm_ploidy <- ploidy
     max_ploidy <- max(fbm_ploidy)
   } else {
     if ((ploidy == 0) || (ploidy == -2)) {
@@ -500,10 +500,10 @@ gen_tibble.matrix <- function(
     if (!is.finite(ploidy) || ploidy <= 0 || ploidy != round(ploidy)) {
       stop("'ploidy' must be a positive integer")
     }
-    max_ploidy <- as.integer(ploidy)
+    max_ploidy <- ploidy
     fbm_ploidy <- rep(max_ploidy, nrow(x))
   }
-  if (max_ploidy > 254L) {
+  if (max_ploidy > 254) {
     stop("ploidy larger than 254 is not supported")
   }
 
@@ -665,7 +665,8 @@ new_vctrs_bigsnp <- function(fbm_obj, fbm_file, loci, indiv_id, ploidy = 2,
     ploidy = max_ploidy,
     class = "vctrs_bigSNP"
   )
-  .gt_set_fbm_ploidy(new_vectr, fbm_ploidy)
+  new_vectr <- .gt_set_fbm_ploidy(new_vectr, fbm_ploidy)
+  .refresh_autosomes_only(new_vectr)
 }
 
 # set the per-row ploidies ("fbm_ploidy", for all the rows of the FBM) of a
@@ -785,6 +786,18 @@ vec_ptype2.vctrs_bigSNP.vctrs_bigSNP <- function(x, y, ...) {
     y <- vctrs::vec_ptype(y)
     attr(x, "ploidy") <- common_ploidy
     attr(y, "ploidy") <- common_ploidy
+    # normalize the cached autosomes_only flag so objects saved before it
+    # existed (or with/without the flag) combine cleanly whenever their loci
+    # and chr_types match
+    ao <- if (
+      isTRUE(attr(x, "autosomes_only")) || isTRUE(attr(y, "autosomes_only"))
+    ) {
+      TRUE
+    } else {
+      NULL
+    }
+    attr(x, "autosomes_only") <- ao
+    attr(y, "autosomes_only") <- ao
   }
   # the default method checks that all the other attributes (the FBM, the
   # loci, ...) are identical, and refuses to combine them otherwise
@@ -818,6 +831,7 @@ vec_cast.vctrs_bigSNP.vctrs_bigSNP <- function(x, to, ...) {
     # check all the other attributes with the default method (which returns
     # `x` if they are identical to those of `to`)
     attr(x, "ploidy") <- to_ploidy
+    attr(x, "autosomes_only") <- attr(to, "autosomes_only")
     out <- vctrs::vec_default_cast(x, to, ...)
     # (values without individuals, e.g. no rows, or only the missing rows
     # added by a join, bring no pseudohaploid)

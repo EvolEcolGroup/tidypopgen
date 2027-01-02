@@ -203,8 +203,9 @@ gt_update_backingfile <- function(
   if (!is.null(original_imputation_code)) {
     attr(new_gen_tbl$genotypes, "imputed") <- original_imputation_code
   }
-  # keep the declared types of chromosomes
+  # keep the declared types of chromosomes and refresh autosomes_only cache
   attr(new_gen_tbl$genotypes, "chr_types") <- original_chr_types
+  new_gen_tbl$genotypes <- .refresh_autosomes_only(new_gen_tbl$genotypes)
   # and the ancestry labels
   if (!is.null(original_ancestry_labels)) {
     attr(new_gen_tbl$genotypes, "ancestry_labels") <- original_ancestry_labels

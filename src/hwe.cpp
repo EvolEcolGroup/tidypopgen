@@ -295,6 +295,12 @@ NumericVector gt_grouped_hwe(Environment BM,
   GroupedRows grouped(acc.rows(), group_ids, std::vector<size_t>(n, 0),
                       max_run_length<4>(lut));
 
+  // count individuals per group so empty groups receive NA_REAL directly in C++
+  std::vector<size_t> grp_size(n_grp, 0);
+  for (size_t i = 0; i < n; i++) {
+    grp_size[group_ids[i]]++;
+  }
+
   // a loci x groups matrix or, with by_locus, a plain vector (in the order
   // of the tidy output: the groups of each locus next to each other)
   NumericVector hwe_p = by_locus ? NumericVector(m * n_grp) :
@@ -304,20 +310,116 @@ NumericVector gt_grouped_hwe(Environment BM,
   size_t step_locus = by_locus ? n_grp : 1;
   size_t step_group = by_locus ? 1 : m;
 
-  // the HWE test (pure C++) is run within the parallel loop
-  lut_sums<4>(acc, grouped, lut, n_grp, ncores, bs,
-              [&](size_t j, const uint64_t* tot) {
-                for (size_t group_i = 0; group_i < n_grp; group_i++) {
-                  const uint64_t* genotypes = tot + 4 * group_i;
-                  out[j * step_locus + group_i * step_group] =
-                    SNPHWE2(genotypes[1], genotypes[0], genotypes[2], midp);
-                }
-              });
+  // the HWE test (pure C++) is run within the parallel loop with guided
+  // scheduling to balance rare vs common loci
+  lut_sums_dynamic<4>(acc, grouped, lut, n_grp, ncores, bs,
+                      [&](size_t j, const uint64_t* tot) {
+                        for (size_t group_i = 0; group_i < n_grp; group_i++) {
+                          if (grp_size[group_i] == 0) {
+                            out[j * step_locus + group_i * step_group] =
+                              NA_REAL;
+                            continue;
+                          }
+                          const uint64_t* genotypes = tot + 4 * group_i;
+                          out[j * step_locus + group_i * step_group] =
+                            SNPHWE2(genotypes[1], genotypes[0], genotypes[2],
+                                    midp);
+                        }
+                      });
 
   return hwe_p;
 }
 
 /******************************************************************************/
+
+namespace {
+
+// Mantissa + binary exponent pair (value = m * 2^e, m >= 0) so extreme tail
+// probabilities (down to 1e-308 and beyond) never underflow or overflow during
+// ratio stepping in SNPHWE_X().
+struct ScaledProb {
+  double m;
+  int e;
+
+  ScaledProb() : m(0.0), e(0) {}
+  ScaledProb(double val, int exp2 = 0) : m(val), e(exp2) { renorm(); }
+
+  inline void renorm() {
+    if (m <= 0.0 || !std::isfinite(m)) {
+      if (m <= 0.0) {
+        m = 0.0;
+        e = 0;
+      }
+      return;
+    }
+    int de = 0;
+    m = std::frexp(m, &de);
+    e += de;
+  }
+
+  inline void mul(double factor) {
+    if (m == 0.0 || factor <= 0.0) {
+      m = 0.0;
+      e = 0;
+      return;
+    }
+    m *= factor;
+    renorm();
+  }
+
+  inline ScaledProb scaled(double factor) const {
+    if (m == 0.0 || factor <= 0.0) return ScaledProb();
+    return ScaledProb(m * factor, e);
+  }
+
+  inline double ratio_to(const ScaledProb& denom) const {
+    if (m == 0.0) return 0.0;
+    int de = e - denom.e;
+    if (de < -1080) return 0.0;
+    if (de > 1024) return R_PosInf;
+    return std::ldexp(m / denom.m, de);
+  }
+
+  inline void add(const ScaledProb& other) {
+    if (other.m == 0.0) return;
+    if (m == 0.0) {
+      m = other.m;
+      e = other.e;
+      return;
+    }
+    if (e >= other.e) {
+      int diff = other.e - e;
+      if (diff >= -60) {
+        m += std::ldexp(other.m, diff);
+        renorm();
+      }
+    } else {
+      int diff = e - other.e;
+      if (diff >= -60) {
+        m = other.m + std::ldexp(m, diff);
+        e = other.e;
+        renorm();
+      } else {
+        m = other.m;
+        e = other.e;
+      }
+    }
+  }
+
+  inline double to_double() const {
+    if (m == 0.0) return 0.0;
+    if (e < -1080) return 0.0;
+    if (e > 1024) return R_PosInf;
+    return std::ldexp(m, e);
+  }
+
+  inline double log2_approx() const {
+    if (m <= 0.0) return -1e30;
+    return std::log2(m) + static_cast<double>(e);
+  }
+};
+
+} // namespace
 
 /**
  * @brief Exact HWE test for X/Z-linked biallelic markers (Graffelman & Weir
@@ -325,13 +427,12 @@ NumericVector gt_grouped_hwe(Environment BM,
  *
  * @details Tests HWE jointly across homogametic diploid genotypes (f0, f1, f2)
  *   and heterogametic hemizygous allele counts (m0, m2), conditioning on
- *   (nf, nm, nA). Under the null, the probability of (mA, f1) is proportional
- *   to 2^f1 / (mA! mB! fAA! f1! fBB!). Computed by exact rational ratio
- *   stepping along the ridge of the 2D distribution (no lgamma calls and no
- *   heap allocations), stopping each direction once increments fall below the
- *   double precision of the tail (not of the total, whose center can be many
- *   orders of magnitude larger than the tail). Reduces identically to
- *   SNPHWE2() when nm == 0.
+ *   (nf, nm, nA). Factorises P(mA, f1) = P_marg(mA) * P_cond(f1 | nfA), where
+ *   P_marg is exact hypergeometric and P_cond is exact autosomal HWE summing
+ *   to 1 on every mA slice. Sweeps away from mA_mode in O(sqrt(n)) total work
+ *   using exact O(1) telescoping CDF updates across adjacent slices (with
+ *   cancellation guards on outward steps and ScaledProb underflow protection
+ *   down to 1e-308). Reduces identically to SNPHWE2() when nm == 0.
  *
  *   Reference: Graffelman J, Weir BS (2016) Testing for Hardy-Weinberg
  *   equilibrium at biallelic genetic markers on the X chromosome. Heredity
@@ -364,37 +465,32 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
   const int64_t nt = nA + nB;
   const int64_t mA_min = std::max<int64_t>(0, nA - 2LL * nf);
   const int64_t mA_max = std::min<int64_t>(nm, nA);
+  const int64_t mA_span = mA_max - mA_min + 1;
   // mode of the marginal hypergeometric distribution of mA
-  const int64_t mA_mode = std::max(
+  int64_t mA_mode = std::max(
     mA_min,
     std::min(mA_max, static_cast<int64_t>(
       (static_cast<double>(nA + 1) * static_cast<double>(nm + 1)) /
       static_cast<double>(nt + 2)
     ))
   );
+  // polish mA_mode to exact discrete maximum of P_marg(mA)
+  while (mA_mode < mA_max) {
+    double num = static_cast<double>(nm - mA_mode) *
+      static_cast<double>(nA - mA_mode);
+    double den = static_cast<double>(mA_mode + 1) *
+      static_cast<double>(2LL * nf - nA + mA_mode + 1);
+    if (num > den) mA_mode++; else break;
+  }
+  while (mA_mode > mA_min) {
+    double num = static_cast<double>(mA_mode) *
+      static_cast<double>(2LL * nf - nA + mA_mode);
+    double den = static_cast<double>(nm - mA_mode + 1) *
+      static_cast<double>(nA - mA_mode + 1);
+    if (num > den) mA_mode--; else break;
+  }
 
-  const double obs_val = EXACT_TEST_BIAS;
-  const double tie_eps = 1e-11;
-  const double lo_tie = (1.0 - tie_eps) * obs_val;
-  const double hi_tie = (1.0 + tie_eps) * obs_val;
-
-  double tailp = 0.0;
-  double centerp = 0.0;
-  double tie_p = 0.0;
-
-  auto accum = [&](double p) {
-    if (p <= hi_tie) {
-      tailp += p;
-      if (p >= lo_tie) {
-        tie_p += p;
-      }
-    } else {
-      centerp += p;
-    }
-  };
-
-  auto slice_mode_f1 = [&](int64_t mA) -> int64_t {
-    int64_t nfA = nA - mA;
+  auto slice_mode_f1 = [&](int64_t nfA) -> int64_t {
     int64_t nfB = 2LL * nf - nfA;
     int64_t f1_min = nfA & 1LL;
     int64_t f1_max = std::min(nfA, nfB);
@@ -408,7 +504,8 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
     while (m + 2 <= f1_max) {
       int64_t fAA = (nfA - m) >> 1;
       int64_t fBB = nf - fAA - m;
-      if (4.0 * fAA * fBB > static_cast<double>(m + 2) * (m + 1)) {
+      if (4.0 * static_cast<double>(fAA) * static_cast<double>(fBB) >
+          static_cast<double>(m + 2) * static_cast<double>(m + 1)) {
         m += 2;
       } else {
         break;
@@ -417,7 +514,8 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
     while (m - 2 >= f1_min) {
       int64_t fAA = (nfA - m) >> 1;
       int64_t fBB = nf - fAA - m;
-      if (static_cast<double>(m) * (m - 1) > 4.0 * (fAA + 1) * (fBB + 1)) {
+      if (static_cast<double>(m) * static_cast<double>(m - 1) >
+          4.0 * static_cast<double>(fAA + 1) * static_cast<double>(fBB + 1)) {
         m -= 2;
       } else {
         break;
@@ -426,164 +524,610 @@ double SNPHWE_X(int32_t f0, int32_t f1, int32_t f2,
     return m;
   };
 
-  auto step_f1_up = [&](int64_t nfA, int64_t& cur_f1, double& p) {
+  auto ratio_f1_up = [&](int64_t nfA, int64_t cur_f1) -> double {
     int64_t fAA = (nfA - cur_f1) >> 1;
     int64_t fBB = nf - fAA - cur_f1;
-    p *= (4.0 * static_cast<double>(fAA) * static_cast<double>(fBB)) /
-         (static_cast<double>(cur_f1 + 2) * static_cast<double>(cur_f1 + 1));
-    cur_f1 += 2;
+    return (4.0 * static_cast<double>(fAA) * static_cast<double>(fBB)) /
+           (static_cast<double>(cur_f1 + 2) * static_cast<double>(cur_f1 + 1));
   };
 
-  auto step_f1_down = [&](int64_t nfA, int64_t& cur_f1, double& p) {
+  auto ratio_f1_down = [&](int64_t nfA, int64_t cur_f1) -> double {
     int64_t fAA = (nfA - cur_f1) >> 1;
     int64_t fBB = nf - fAA - cur_f1;
-    p *= (static_cast<double>(cur_f1) * static_cast<double>(cur_f1 - 1)) /
-         (4.0 * static_cast<double>(fAA + 1) * static_cast<double>(fBB + 1));
-    cur_f1 -= 2;
+    return (static_cast<double>(cur_f1) * static_cast<double>(cur_f1 - 1)) /
+           (4.0 * static_cast<double>(fAA + 1) * static_cast<double>(fBB + 1));
   };
 
-  // Sum an entire mA slice starting from its mode (f1_mode, p_mode).
-  // Returns false if centerp overflows to INFINITY (p-value == 0).
-  auto sum_slice_from_mode = [&](int64_t mA, int64_t f1_mode,
-                                 double p_mode) -> bool {
-    if (!std::isfinite(p_mode)) return false;
-    accum(p_mode);
-    if (!std::isfinite(centerp)) return false;
-    int64_t nfA = nA - mA;
+  // Compute P_cond(f1_mode | nfA) = 1 / Z_cond in O(sqrt(nf))
+  auto slice_norm_mode = [&](int64_t nfA, int64_t f1_mode) -> double {
     int64_t nfB = 2LL * nf - nfA;
     int64_t f1_min = nfA & 1LL;
     int64_t f1_max = std::min(nfA, nfB);
-
-    // step downward from mode
-    int64_t cur_f1 = f1_mode;
-    double p = p_mode;
-    while (cur_f1 - 2 >= f1_min) {
-      step_f1_down(nfA, cur_f1, p);
-      double prev = tailp;
-      accum(p);
-      if (p <= hi_tie && tailp <= prev) break;
+    double z = 1.0;
+    double w = 1.0;
+    for (int64_t f = f1_mode; f - 2 >= f1_min; f -= 2) {
+      w *= ratio_f1_down(nfA, f);
+      double prev = z;
+      z += w;
+      if (z <= prev) break;
     }
-    // step upward from mode
-    cur_f1 = f1_mode;
-    p = p_mode;
-    while (cur_f1 + 2 <= f1_max) {
-      step_f1_up(nfA, cur_f1, p);
-      double prev = tailp;
-      accum(p);
-      if (p <= hi_tie && tailp <= prev) break;
+    w = 1.0;
+    for (int64_t f = f1_mode; f + 2 <= f1_max; f += 2) {
+      w *= ratio_f1_up(nfA, f);
+      double prev = z;
+      z += w;
+      if (z <= prev) break;
     }
-    return std::isfinite(centerp);
+    return 1.0 / z;
   };
 
-  // First, walk from (obs_mA, obs_f1) to the mode of slice obs_mA so we
-  // obtain the exact ridge probability p_obs_mode (strictly increasing path)
+  // 1. Exact normalization of marginal hypergeometric P_marg(mA) around mA_mode
+  double z_marg = 1.0;
+  {
+    double w = 1.0;
+    for (int64_t mA = mA_mode; mA < mA_max; mA++) {
+      w *= (static_cast<double>(nm - mA) * static_cast<double>(nA - mA)) /
+           (static_cast<double>(mA + 1) *
+            static_cast<double>(2LL * nf - nA + mA + 1));
+      double prev = z_marg;
+      z_marg += w;
+      if (z_marg <= prev) break;
+    }
+    w = 1.0;
+    for (int64_t mA = mA_mode; mA > mA_min; mA--) {
+      w *= (static_cast<double>(mA) * static_cast<double>(2LL * nf - nA + mA)) /
+           (static_cast<double>(nm - mA + 1) *
+            static_cast<double>(nA - mA + 1));
+      double prev = z_marg;
+      z_marg += w;
+      if (z_marg <= prev) break;
+    }
+  }
+  const ScaledProb p_marg_mode(1.0 / z_marg, 0);
+
+  // Provable underflow cutoff: if max_cells * P_obs < 2^-1080 (~1e-325),
+  // the exact p-value is strictly below IEEE 754 subnormal min -> exact 0.0
+  const double underflow_log2 =
+    -1082.0 - std::log2(static_cast<double>(mA_span) *
+                        static_cast<double>(nf + 1));
+
+  // 2. Compute exact P_marg(obs_mA) by walking from mA_mode to obs_mA
+  ScaledProb p_marg_obs = p_marg_mode;
+  if (obs_mA > mA_mode) {
+    for (int64_t mA = mA_mode; mA < obs_mA; mA++) {
+      p_marg_obs.mul(
+        (static_cast<double>(nm - mA) * static_cast<double>(nA - mA)) /
+        (static_cast<double>(mA + 1) *
+         static_cast<double>(2LL * nf - nA + mA + 1))
+      );
+      if (p_marg_obs.log2_approx() < underflow_log2) return 0.0;
+    }
+  } else if (obs_mA < mA_mode) {
+    for (int64_t mA = mA_mode; mA > obs_mA; mA--) {
+      p_marg_obs.mul(
+        (static_cast<double>(mA) * static_cast<double>(2LL * nf - nA + mA)) /
+        (static_cast<double>(nm - mA + 1) *
+         static_cast<double>(nA - mA + 1))
+      );
+      if (p_marg_obs.log2_approx() < underflow_log2) return 0.0;
+    }
+  }
+
+  // 3. Compute exact P_cond(obs_f1 | obs_nfA) and joint P_obs
   const int64_t obs_nfA = nA - obs_mA;
-  const int64_t obs_mode_f1 = slice_mode_f1(obs_mA);
-  int64_t cur_f1 = obs_f1;
-  double p_obs_mode = obs_val;
-  while (cur_f1 < obs_mode_f1) {
-    step_f1_up(obs_nfA, cur_f1, p_obs_mode);
-    if (!std::isfinite(p_obs_mode)) return 0.0;
+  const int64_t obs_mode_f1 = slice_mode_f1(obs_nfA);
+  const double p_obs_cond_mode = slice_norm_mode(obs_nfA, obs_mode_f1);
+  ScaledProb p_obs_cond(p_obs_cond_mode, 0);
+  if (obs_f1 < obs_mode_f1) {
+    for (int64_t f = obs_mode_f1; f > obs_f1; f -= 2) {
+      p_obs_cond.mul(ratio_f1_down(obs_nfA, f));
+      if (p_marg_obs.log2_approx() + p_obs_cond.log2_approx() < underflow_log2) {
+        return 0.0;
+      }
+    }
+  } else if (obs_f1 > obs_mode_f1) {
+    for (int64_t f = obs_mode_f1; f < obs_f1; f += 2) {
+      p_obs_cond.mul(ratio_f1_up(obs_nfA, f));
+      if (p_marg_obs.log2_approx() + p_obs_cond.log2_approx() < underflow_log2) {
+        return 0.0;
+      }
+    }
   }
-  while (cur_f1 > obs_mode_f1) {
-    step_f1_down(obs_nfA, cur_f1, p_obs_mode);
-    if (!std::isfinite(p_obs_mode)) return 0.0;
-  }
-  if (!sum_slice_from_mode(obs_mA, obs_mode_f1, p_obs_mode)) {
+  const ScaledProb p_obs(p_marg_obs.m * p_obs_cond.m,
+                         p_marg_obs.e + p_obs_cond.e);
+  if (p_obs.log2_approx() < underflow_log2) {
     return 0.0;
   }
 
-  // Move ridge anchor from (mA, f1) to (mA + 1, target_f1)
-  auto advance_mA_up = [&](int64_t& mA, int64_t& rf1, double& rp) -> bool {
-    int64_t mB = nm - mA;
-    int64_t nfA = nA - mA;
-    int64_t fAA = (nfA - rf1) >> 1;
-    int64_t fBB = nf - fAA - rf1;
-    if (rf1 >= 1) {
-      rp *= (static_cast<double>(mB) * static_cast<double>(rf1)) /
-            (2.0 * static_cast<double>(mA + 1) * static_cast<double>(fBB + 1));
-      mA += 1;
-      rf1 -= 1;
-    } else {
-      rp *= (2.0 * static_cast<double>(mB) * static_cast<double>(fAA)) /
-            (static_cast<double>(mA + 1) * static_cast<double>(rf1 + 1));
-      mA += 1;
-      rf1 += 1;
+  const double tie_eps = 1e-11;
+  ScaledProb tailp;
+  ScaledProb tie_p;
+  bool any_above = false;
+
+  // Direct exact summation of a single slice using ScaledProb (used for tiny
+  // slices with <= 65 states or extreme tails where hi_tie < 1e-260)
+  auto eval_slice_direct = [&](int64_t nfA, int64_t f1_mode, double p_mode,
+                               const ScaledProb& p_marg) {
+    int64_t nfB = 2LL * nf - nfA;
+    int64_t f1_min = nfA & 1LL;
+    int64_t f1_max = std::min(nfA, nfB);
+    const ScaledProb hi_t(p_obs.m * (1.0 + tie_eps), p_obs.e);
+    const ScaledProb lo_t(p_obs.m * (1.0 - tie_eps), p_obs.e);
+    // threshold in conditional probability space: p_obs / p_marg
+    ScaledProb thresh_hi(hi_t.m / p_marg.m, hi_t.e - p_marg.e);
+    ScaledProb thresh_lo(lo_t.m / p_marg.m, lo_t.e - p_marg.e);
+
+    auto leq = [](const ScaledProb& a, const ScaledProb& b) -> bool {
+      return a.ratio_to(b) <= 1.0;
+    };
+    auto geq = [](const ScaledProb& a, const ScaledProb& b) -> bool {
+      return a.ratio_to(b) >= 1.0;
+    };
+
+    ScaledProb slice_tail, slice_tie;
+    ScaledProb pm(p_mode, 0);
+    if (leq(pm, thresh_hi)) {
+      // entire slice is in the tail
+      tailp.add(p_marg);
+      if (midp && geq(pm, thresh_lo)) {
+        slice_tie.add(pm);
+        ScaledProb p = pm;
+        for (int64_t f = f1_mode; f - 2 >= f1_min; f -= 2) {
+          p.mul(ratio_f1_down(nfA, f));
+          if (!geq(p, thresh_lo)) break;
+          slice_tie.add(p);
+        }
+        p = pm;
+        for (int64_t f = f1_mode; f + 2 <= f1_max; f += 2) {
+          p.mul(ratio_f1_up(nfA, f));
+          if (!geq(p, thresh_lo)) break;
+          slice_tie.add(p);
+        }
+        tie_p.add(ScaledProb(p_marg.m * slice_tie.m, p_marg.e + slice_tie.e));
+      }
+      return;
     }
-    if (!std::isfinite(rp)) return false;
-    int64_t target = slice_mode_f1(mA);
-    int64_t new_nfA = nA - mA;
-    while (rf1 < target) {
-      step_f1_up(new_nfA, rf1, rp);
-      if (!std::isfinite(rp)) return false;
+
+    any_above = true;
+    // step down from f1_mode
+    {
+      ScaledProb p = pm;
+      for (int64_t f = f1_mode; f - 2 >= f1_min; f -= 2) {
+        p.mul(ratio_f1_down(nfA, f));
+        if (leq(p, thresh_hi)) {
+          slice_tail.add(p);
+          if (midp && geq(p, thresh_lo)) slice_tie.add(p);
+          if (p.ratio_to(slice_tail) < 1e-17) break;
+        }
+      }
     }
-    while (rf1 > target) {
-      step_f1_down(new_nfA, rf1, rp);
-      if (!std::isfinite(rp)) return false;
+    // step up from f1_mode
+    {
+      ScaledProb p = pm;
+      for (int64_t f = f1_mode; f + 2 <= f1_max; f += 2) {
+        p.mul(ratio_f1_up(nfA, f));
+        if (leq(p, thresh_hi)) {
+          slice_tail.add(p);
+          if (midp && geq(p, thresh_lo)) slice_tie.add(p);
+          if (p.ratio_to(slice_tail) < 1e-17) break;
+        }
+      }
     }
-    return true;
+    if (slice_tail.m > 0.0) {
+      tailp.add(ScaledProb(p_marg.m * slice_tail.m, p_marg.e + slice_tail.e));
+    }
+    if (midp && slice_tie.m > 0.0) {
+      tie_p.add(ScaledProb(p_marg.m * slice_tie.m, p_marg.e + slice_tie.e));
+    }
   };
 
-  // Move ridge anchor from (mA, f1) to (mA - 1, target_f1)
-  auto advance_mA_down = [&](int64_t& mA, int64_t& rf1, double& rp) -> bool {
-    int64_t mB = nm - mA;
-    int64_t nfA = nA - mA;
-    int64_t fAA = (nfA - rf1) >> 1;
-    int64_t fBB = nf - fAA - rf1;
-    if (rf1 >= 1) {
-      rp *= (static_cast<double>(mA) * static_cast<double>(rf1)) /
-            (2.0 * static_cast<double>(mB + 1) * static_cast<double>(fAA + 1));
-      mA -= 1;
-      rf1 -= 1;
+  // Advance (f1_mode, p_mode) when nfA changes by delta (+1 or -1) in O(1)
+  auto advance_mode = [&](int64_t nfA_old, int delta,
+                          int64_t& f1_m, double& p_m) {
+    int64_t nfB_old = 2LL * nf - nfA_old;
+    int64_t fAA = (nfA_old - f1_m) >> 1;
+    int64_t fBB = nf - fAA - f1_m;
+    if (delta == -1) {
+      // nfA -> nfA - 1, nfB -> nfB + 1
+      if (f1_m >= 1) {
+        p_m *= (static_cast<double>(f1_m) * static_cast<double>(nfB_old + 1)) /
+               (2.0 * static_cast<double>(fBB + 1) *
+                static_cast<double>(nfA_old));
+        f1_m -= 1;
+      } else {
+        p_m *= static_cast<double>(nfB_old + 1);
+        f1_m = 1;
+      }
     } else {
-      rp *= (2.0 * static_cast<double>(mA) * static_cast<double>(fBB)) /
-            (static_cast<double>(mB + 1) * static_cast<double>(rf1 + 1));
-      mA -= 1;
-      rf1 += 1;
+      // nfA -> nfA + 1, nfB -> nfB - 1
+      if (f1_m >= 1) {
+        p_m *= (static_cast<double>(f1_m) * static_cast<double>(nfA_old + 1)) /
+               (2.0 * static_cast<double>(fAA + 1) *
+                static_cast<double>(nfB_old));
+        f1_m -= 1;
+      } else {
+        p_m *= static_cast<double>(nfA_old + 1);
+        f1_m = 1;
+      }
     }
-    if (!std::isfinite(rp)) return false;
-    int64_t target = slice_mode_f1(mA);
-    int64_t new_nfA = nA - mA;
-    while (rf1 < target) {
-      step_f1_up(new_nfA, rf1, rp);
-      if (!std::isfinite(rp)) return false;
+    int64_t nfA_new = nfA_old + delta;
+    int64_t target = slice_mode_f1(nfA_new);
+    while (f1_m < target) {
+      p_m *= ratio_f1_up(nfA_new, f1_m);
+      f1_m += 2;
     }
-    while (rf1 > target) {
-      step_f1_down(new_nfA, rf1, rp);
-      if (!std::isfinite(rp)) return false;
+    while (f1_m > target) {
+      p_m *= ratio_f1_down(nfA_new, f1_m);
+      f1_m -= 2;
     }
-    return true;
   };
 
-  // Sweep upward: mA = obs_mA + 1 .. mA_max
-  {
-    int64_t mA = obs_mA;
-    int64_t rf1 = obs_mode_f1;
-    double rp = p_obs_mode;
-    while (mA < mA_max) {
-      if (!advance_mA_up(mA, rf1, rp)) return 0.0;
-      double prev = tailp;
-      if (!sum_slice_from_mode(mA, rf1, rp)) return 0.0;
-      if (mA > mA_mode && rp <= hi_tie && tailp <= prev) break;
+  // Sweep helper: dir = +1 sweeps mA = mA_mode .. mA_max (nfA decreases by 1);
+  // dir = -1 sweeps mA = mA_mode - 1 .. mA_min (nfA increases by 1).
+  auto sweep_dir = [&](int dir, int64_t start_mA, const ScaledProb& start_pmarg,
+                       int64_t start_f1m, double start_pmode) {
+    int64_t mA = start_mA;
+    ScaledProb p_marg = start_pmarg;
+    int64_t f1_mode = start_f1m;
+    double p_mode = start_pmode;
+
+    // Telescoping CDF tracker state on large normal-range crossing slices
+    bool has_tracker = false;
+    int64_t tr_nfA = 0;
+    bool lo_empty = true, hi_empty = true;
+    int64_t f_lo = 0, f_hi = 0;
+    double p_lo = 0.0, F_lo = 0.0, F_peak = 0.0;
+    double p_hi = 0.0, U_hi = 0.0, U_peak = 0.0;
+
+    auto resum_lo = [&](int64_t nfA_cur) {
+      int64_t f1_min = nfA_cur & 1LL;
+      double s = p_lo;
+      double q = p_lo;
+      for (int64_t f = f_lo; f - 2 >= f1_min; f -= 2) {
+        q *= ratio_f1_down(nfA_cur, f);
+        double prev = s;
+        s += q;
+        if (s <= prev) break;
+      }
+      F_lo = s;
+      F_peak = s;
+    };
+
+    auto resum_hi = [&](int64_t nfA_cur) {
+      int64_t nfB_cur = 2LL * nf - nfA_cur;
+      int64_t f1_max = std::min(nfA_cur, nfB_cur);
+      double s = p_hi;
+      double q = p_hi;
+      for (int64_t f = f_hi; f + 2 <= f1_max; f += 2) {
+        q *= ratio_f1_up(nfA_cur, f);
+        double prev = s;
+        s += q;
+        if (s <= prev) break;
+      }
+      U_hi = s;
+      U_peak = s;
+    };
+
+    int64_t steps_since_reanchor = 0;
+
+    while (true) {
+      const int64_t nfA = nA - mA;
+      const int64_t nfB = 2LL * nf - nfA;
+      const int64_t f1_min = nfA & 1LL;
+      const int64_t f1_max = std::min(nfA, nfB);
+
+      const double thresh = p_obs.ratio_to(p_marg);
+      const double hi_tie = (1.0 + tie_eps) * thresh;
+      const double lo_tie = (1.0 - tie_eps) * thresh;
+
+      if (hi_tie >= p_mode) {
+        // Entire slice is in the tail: conditional tail probability = 1.0
+        tailp.add(p_marg);
+        if (midp && p_mode >= lo_tie) {
+          double cond_tie = p_mode;
+          double q = p_mode;
+          for (int64_t f = f1_mode; f - 2 >= f1_min; f -= 2) {
+            q *= ratio_f1_down(nfA, f);
+            if (q < lo_tie) break;
+            cond_tie += q;
+          }
+          q = p_mode;
+          for (int64_t f = f1_mode; f + 2 <= f1_max; f += 2) {
+            q *= ratio_f1_up(nfA, f);
+            if (q < lo_tie) break;
+            cond_tie += q;
+          }
+          tie_p.add(p_marg.scaled(cond_tie));
+        }
+        has_tracker = false;
+      } else if ((f1_max - f1_min) <= 128 || hi_tie < 1e-260) {
+        // Small slice or extreme-underflow threshold: direct ScaledProb walk
+        eval_slice_direct(nfA, f1_mode, p_mode, p_marg);
+        has_tracker = false;
+      } else {
+        any_above = true;
+        if (!has_tracker) {
+          // Initialize lower tail tracker from (f1_mode, p_mode)
+          lo_empty = true;
+          double q = p_mode;
+          int64_t f = f1_mode;
+          while (f - 2 >= f1_min) {
+            q *= ratio_f1_down(nfA, f);
+            f -= 2;
+            if (q <= hi_tie) {
+              lo_empty = false;
+              f_lo = f;
+              p_lo = q;
+              resum_lo(nfA);
+              break;
+            }
+          }
+          if (lo_empty) {
+            f_lo = f1_min;
+            p_lo = q;
+            F_lo = 0.0;
+            F_peak = 0.0;
+          }
+          // Initialize upper tail tracker from (f1_mode, p_mode)
+          hi_empty = true;
+          q = p_mode;
+          f = f1_mode;
+          while (f + 2 <= f1_max) {
+            q *= ratio_f1_up(nfA, f);
+            f += 2;
+            if (q <= hi_tie) {
+              hi_empty = false;
+              f_hi = f;
+              p_hi = q;
+              resum_hi(nfA);
+              break;
+            }
+          }
+          if (hi_empty) {
+            f_hi = f1_max;
+            p_hi = q;
+            U_hi = 0.0;
+            U_peak = 0.0;
+          }
+          has_tracker = true;
+          tr_nfA = nfA;
+          steps_since_reanchor = 0;
+        } else {
+          // Exact O(1) telescoping CDF update from tr_nfA -> nfA (= tr_nfA + d)
+          const int d = static_cast<int>(nfA - tr_nfA); // -1 (dir=+1) or +1
+          const int64_t nfA_old = tr_nfA;
+          const int64_t nfB_old = 2LL * nf - nfA_old;
+          const double denom = static_cast<double>(d == 1 ? nfB_old : nfA_old);
+          auto hom_old = [&](int64_t fv) -> double {
+            return static_cast<double>(
+              ((d == 1 ? nfB_old : nfA_old) - fv) >> 1
+            );
+          };
+
+          // --- Lower tail O(1) slice shift ---
+          if (lo_empty) {
+            int64_t old_min = nfA_old & 1LL;
+            if (old_min == 0) {
+              double p2 = p_lo * ratio_f1_up(nfA_old, 0);
+              p_lo = (2.0 * hom_old(0) * p_lo + 2.0 * p2) / denom;
+              f_lo = 1;
+            } else {
+              p_lo = p_lo / denom;
+              f_lo = 0;
+            }
+            F_lo = 0.0;
+            F_peak = 0.0;
+            if (p_lo <= hi_tie) {
+              lo_empty = false;
+              F_lo = p_lo;
+              F_peak = p_lo;
+            }
+          } else {
+            int64_t k = f_lo + 2;
+            double p_k = p_lo * ratio_f1_up(nfA_old, f_lo);
+            F_lo += (static_cast<double>(k) / denom) * p_k;
+            p_lo = (static_cast<double>(k) * p_k +
+                    2.0 * hom_old(f_lo) * p_lo) / denom;
+            f_lo += 1;
+            if (F_lo > F_peak) F_peak = F_lo;
+          }
+
+          // Adjust f_lo to exact hi_tie boundary on slice nfA
+          if (!lo_empty) {
+            while (p_lo > hi_tie) {
+              F_lo -= p_lo;
+              if (f_lo == f1_min) {
+                lo_empty = true;
+                F_lo = 0.0;
+                F_peak = 0.0;
+                break;
+              }
+              p_lo *= ratio_f1_down(nfA, f_lo);
+              f_lo -= 2;
+            }
+            if (!lo_empty) {
+              while (f_lo + 2 < f1_mode) {
+                double p_next = p_lo * ratio_f1_up(nfA, f_lo);
+                if (p_next <= hi_tie) {
+                  f_lo += 2;
+                  p_lo = p_next;
+                  F_lo += p_lo;
+                  if (F_lo > F_peak) F_peak = F_lo;
+                } else {
+                  break;
+                }
+              }
+              // Cancellation guard on outward steps
+              if (F_lo < 0.25 * F_peak || F_lo < p_lo) {
+                resum_lo(nfA);
+              }
+            }
+          }
+
+          // --- Upper tail O(1) slice shift ---
+          if (hi_empty) {
+            int64_t old_max = std::min(nfA_old, nfB_old);
+            if (f1_max == old_max + 1) {
+              p_hi = (2.0 * hom_old(old_max) * p_hi) / denom;
+            } else {
+              double pm2 = p_hi * ratio_f1_down(nfA_old, old_max);
+              p_hi = (static_cast<double>(old_max) * p_hi +
+                      2.0 * hom_old(old_max - 2) * pm2) / denom;
+            }
+            f_hi = f1_max;
+            U_hi = 0.0;
+            U_peak = 0.0;
+            if (p_hi <= hi_tie) {
+              hi_empty = false;
+              U_hi = p_hi;
+              U_peak = p_hi;
+            }
+          } else {
+            int64_t km2 = f_hi - 2;
+            double pm2 = p_hi * ratio_f1_down(nfA_old, f_hi);
+            U_hi += (2.0 * hom_old(km2) / denom) * pm2;
+            p_hi = (static_cast<double>(f_hi) * p_hi +
+                    2.0 * hom_old(km2) * pm2) / denom;
+            f_hi -= 1;
+            if (U_hi > U_peak) U_peak = U_hi;
+          }
+
+          // Adjust f_hi to exact hi_tie boundary on slice nfA
+          if (!hi_empty) {
+            while (p_hi > hi_tie) {
+              U_hi -= p_hi;
+              if (f_hi == f1_max) {
+                hi_empty = true;
+                U_hi = 0.0;
+                U_peak = 0.0;
+                break;
+              }
+              p_hi *= ratio_f1_up(nfA, f_hi);
+              f_hi += 2;
+            }
+            if (!hi_empty) {
+              while (f_hi - 2 > f1_mode) {
+                double p_prev = p_hi * ratio_f1_down(nfA, f_hi);
+                if (p_prev <= hi_tie) {
+                  f_hi -= 2;
+                  p_hi = p_prev;
+                  U_hi += p_hi;
+                  if (U_hi > U_peak) U_peak = U_hi;
+                } else {
+                  break;
+                }
+              }
+              // Cancellation guard on outward steps
+              if (U_hi < 0.25 * U_peak || U_hi < p_hi) {
+                resum_hi(nfA);
+              }
+            }
+          }
+
+          tr_nfA = nfA;
+          steps_since_reanchor++;
+          // Periodically re-anchor p_mode/tracker every 2048 slices to prevent
+          // any long-range floating-point drift on huge n (> 1e6)
+          if (steps_since_reanchor >= 2048) {
+            p_mode = slice_norm_mode(nfA, f1_mode);
+            if (!lo_empty) resum_lo(nfA);
+            if (!hi_empty) resum_hi(nfA);
+            steps_since_reanchor = 0;
+          }
+        }
+
+        double cond_tail = (lo_empty ? 0.0 : F_lo) + (hi_empty ? 0.0 : U_hi);
+        if (cond_tail > 0.0) {
+          tailp.add(p_marg.scaled(cond_tail));
+        }
+        if (midp) {
+          double cond_tie = 0.0;
+          if (!lo_empty && p_lo >= lo_tie) {
+            double q = p_lo;
+            cond_tie += q;
+            for (int64_t f = f_lo; f - 2 >= f1_min; f -= 2) {
+              q *= ratio_f1_down(nfA, f);
+              if (q < lo_tie) break;
+              cond_tie += q;
+            }
+          }
+          if (!hi_empty && p_hi >= lo_tie) {
+            double q = p_hi;
+            cond_tie += q;
+            for (int64_t f = f_hi; f + 2 <= f1_max; f += 2) {
+              q *= ratio_f1_up(nfA, f);
+              if (q < lo_tie) break;
+              cond_tie += q;
+            }
+          }
+          if (cond_tie > 0.0) {
+            tie_p.add(p_marg.scaled(cond_tie));
+          }
+        }
+      }
+
+      // Advance mA in direction `dir`
+      if (dir == 1) {
+        if (mA >= mA_max) break;
+        int64_t rem = mA_max - mA;
+        if (tailp.m > 0.0 && mA >= obs_mA &&
+            p_marg.ratio_to(tailp) * static_cast<double>(rem) < 1e-16) {
+          break;
+        }
+        p_marg.mul(
+          (static_cast<double>(nm - mA) * static_cast<double>(nA - mA)) /
+          (static_cast<double>(mA + 1) *
+           static_cast<double>(2LL * nf - nA + mA + 1))
+        );
+        if (p_marg.log2_approx() < underflow_log2) break;
+        advance_mode(nfA, -1, f1_mode, p_mode);
+        mA += 1;
+      } else {
+        if (mA <= mA_min) break;
+        int64_t rem = mA - mA_min;
+        if (tailp.m > 0.0 && mA <= obs_mA &&
+            p_marg.ratio_to(tailp) * static_cast<double>(rem) < 1e-16) {
+          break;
+        }
+        p_marg.mul(
+          (static_cast<double>(mA) * static_cast<double>(2LL * nf - nA + mA)) /
+          (static_cast<double>(nm - mA + 1) *
+           static_cast<double>(nA - mA + 1))
+        );
+        if (p_marg.log2_approx() < underflow_log2) break;
+        advance_mode(nfA, 1, f1_mode, p_mode);
+        mA -= 1;
+      }
+    }
+  };
+
+  // Start both sweeps from mA_mode
+  const int64_t mode_nfA = nA - mA_mode;
+  const int64_t mode_f1 = slice_mode_f1(mode_nfA);
+  const double mode_p_cond = slice_norm_mode(mode_nfA, mode_f1);
+
+  sweep_dir(1, mA_mode, p_marg_mode, mode_f1, mode_p_cond);
+  if (mA_mode > mA_min) {
+    ScaledProb p_marg_dn = p_marg_mode;
+    p_marg_dn.mul(
+      (static_cast<double>(mA_mode) *
+       static_cast<double>(2LL * nf - nA + mA_mode)) /
+      (static_cast<double>(nm - mA_mode + 1) *
+       static_cast<double>(nA - mA_mode + 1))
+    );
+    if (p_marg_dn.log2_approx() >= underflow_log2) {
+      int64_t dn_f1 = mode_f1;
+      double dn_pm = mode_p_cond;
+      advance_mode(mode_nfA, 1, dn_f1, dn_pm);
+      sweep_dir(-1, mA_mode - 1, p_marg_dn, dn_f1, dn_pm);
     }
   }
 
-  // Sweep downward: mA = obs_mA - 1 .. mA_min
-  {
-    int64_t mA = obs_mA;
-    int64_t rf1 = obs_mode_f1;
-    double rp = p_obs_mode;
-    while (mA > mA_min) {
-      if (!advance_mA_down(mA, rf1, rp)) return 0.0;
-      double prev = tailp;
-      if (!sum_slice_from_mode(mA, rf1, rp)) return 0.0;
-      if (mA < mA_mode && rp <= hi_tie && tailp <= prev) break;
-    }
+  if (!any_above && !midp) {
+    return 1.0;
   }
-
-  double total = tailp + centerp;
-  if (total <= 0.0 || !std::isfinite(total)) return 0.0;
-  double pval = midp ? (tailp - 0.5 * tie_p) / total : tailp / total;
+  double tp = tailp.to_double();
+  double pval = midp ? (tp - 0.5 * tie_p.to_double()) : tp;
   if (pval < 0.0) pval = 0.0;
   if (pval > 1.0) pval = 1.0;
   return pval;
@@ -664,7 +1208,7 @@ NumericVector gt_grouped_hwe_classes_cpp(Environment BM,
     if (!active_rows.empty()) {
       GroupedRows grouped(active_rows, active_groups,
                           std::vector<size_t>(active_rows.size(), 0), run_cap);
-      lut_sums_indexed<4>(
+      lut_sums_indexed_dynamic<4>(
         acc, class_loci[0], grouped, lut, n_grp, ncores, bs,
         [&](size_t j, const uint64_t* tot) {
           for (size_t g = 0; g < n_grp; g++) {
@@ -700,7 +1244,7 @@ NumericVector gt_grouped_hwe_classes_cpp(Environment BM,
     if (!active_rows.empty()) {
       GroupedRows grouped(active_rows, active_counts,
                           std::vector<size_t>(active_rows.size(), 0), run_cap);
-      lut_sums_indexed<4>(
+      lut_sums_indexed_dynamic<4>(
         acc, class_loci[1], grouped, lut, n_grp * 2, ncores, bs,
         [&](size_t j, const uint64_t* tot) {
           for (size_t g = 0; g < n_grp; g++) {

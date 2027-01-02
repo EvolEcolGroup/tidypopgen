@@ -472,6 +472,7 @@ rbind.gen_tbl <- function(
 
   # the declared types of chromosomes of both gen_tibbles
   attr(merged_tbl$genotypes, "chr_types") <- merged_chr_types
+  merged_tbl$genotypes <- .refresh_autosomes_only(merged_tbl$genotypes)
 
   merged_tibble <- tibble::new_tibble(
     merged_tbl,

@@ -137,11 +137,14 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
     n_groups <- 1L
   }
   code256 <- geno_fbm$code256
-  int_012 <- all(is.na(code256) | code256 %in% c(0, 1, 2))
+  int_codes <- all(
+    is.na(code256) |
+      (code256 >= 0 & code256 <= 255 & code256 == trunc(code256))
+  )
   locus_types <- non_autosomal_locus_types(.x$genotypes)
   has_non_auto <- !is.null(locus_types)
   n_hwe_groups <- NULL
-  if (int_012 && nrow(.x) > 1 && !has_non_auto) {
+  if (int_codes && nrow(.x) > 1 && !has_non_auto) {
     # purely autosomal/PAR fast path: single pass over the genotypes
     qc_stats <- loci_qc_cpp(
       BM = geno_fbm,
@@ -155,7 +158,7 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
       ncores = n_cores,
       block_size = bigstatsr::block_size(nrow(.x), 1)
     )
-  } else if (int_012 && nrow(.x) > 1 && has_non_auto) {
+  } else if (int_codes && nrow(.x) > 1 && has_non_auto) {
     # class-aware single pass over the genotypes (emits any unknown-sex
     # message once and computes sex-aware maf, missingness, hwe_p and
     # n_het_haploid)
@@ -215,7 +218,7 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
       # code256 carries the CODE_DOSAGE prefix 0, 1, 2, NA, 0, 1, 2: a dosage
       # of 1.00 is not a heterozygous call, matching is_hemizygous_het_byte())
       is_het <- code256 %in% 1
-      if (!int_012) {
+      if (!int_codes) {
         has_dosage_prefix <- length(code256) >= 7L &&
           identical(as.numeric(code256[1:3]), c(0, 1, 2)) &&
           is.na(code256[4]) &&
