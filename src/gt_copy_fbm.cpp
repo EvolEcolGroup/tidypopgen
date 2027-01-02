@@ -1,6 +1,7 @@
 /******************************************************************************/
 
 #include <bigstatsr/BMCodeAcc.h>
+#include <cstring>
 #include "fbm_geno_codes.h"
 
 /******************************************************************************/
@@ -104,18 +105,56 @@ int gt_copy_fbm(Environment BM_from,
     // lookup tables of raw values: at loci that are not swapped (usually
     // unchanged), and with swapped alleles
     unsigned char same[256], swapped[256];
+    bool same_is_identity = true;
     for (int b = 0; b < 256; b++) {
       same[b] = (unsigned char) copy_lut[b];
       swapped[b] = (unsigned char) swap_lut[b];
+      if (copy_lut[b] != b) {
+        same_is_identity = false;
+      }
     }
 
-    for (size_t j = 0; j < m; j++) {
-      const unsigned char* col_from = from_ptr + n_from * (colInd[j] - 1);
-      unsigned char* col_to = to_ptr + n_to * (col_offset + j) + row_offset;
-      const unsigned char* lut =
-        (any_swap && (swap[j] == TRUE)) ? swapped : same;
-      for (size_t i = 0; i < n; i++) {
-        col_to[i] = lut[col_from[rows[i]]];
+    bool contig_rows = true;
+    for (size_t i = 1; i < n; i++) {
+      if (rows[i] != rows[0] + i) {
+        contig_rows = false;
+        break;
+      }
+    }
+    const size_t row_base = (n > 0) ? rows[0] : 0;
+
+    if (contig_rows) {
+      for (size_t j = 0; j < m; j++) {
+        const unsigned char* col_from =
+          from_ptr + n_from * (colInd[j] - 1) + row_base;
+        unsigned char* col_to = to_ptr + n_to * (col_offset + j) + row_offset;
+        const bool do_swap = any_swap && (swap[j] == TRUE);
+        if (!do_swap && same_is_identity) {
+          if (n > 0) {
+            std::memcpy(col_to, col_from, n);
+          }
+        } else {
+          const unsigned char* lut = do_swap ? swapped : same;
+          for (size_t i = 0; i < n; i++) {
+            col_to[i] = lut[col_from[i]];
+          }
+        }
+      }
+    } else {
+      for (size_t j = 0; j < m; j++) {
+        const unsigned char* col_from = from_ptr + n_from * (colInd[j] - 1);
+        unsigned char* col_to = to_ptr + n_to * (col_offset + j) + row_offset;
+        const bool do_swap = any_swap && (swap[j] == TRUE);
+        if (!do_swap && same_is_identity) {
+          for (size_t i = 0; i < n; i++) {
+            col_to[i] = col_from[rows[i]];
+          }
+        } else {
+          const unsigned char* lut = do_swap ? swapped : same;
+          for (size_t i = 0; i < n; i++) {
+            col_to[i] = lut[col_from[rows[i]]];
+          }
+        }
       }
     }
     return -1;

@@ -358,53 +358,80 @@ List ped_to_fbm(std::string filename, Environment BM,
 
     // code the genotypes, in parallel over blocks of loci (each locus is
     // coded from the individuals in order, from its state after the previous
-    // chunks), writing them straight into the FBM (the genotypes of a locus
-    // in this chunk are consecutive bytes of the backing file)
-    const long block_loci = 256;
-    const long n_blocks = (n_loci + block_loci - 1) / block_loci;
-#pragma omp parallel for num_threads(n_threads) schedule(dynamic, 1)
-    for (long blk = 0; blk < n_blocks; blk++) {
-      size_t j_end = std::min(n_loci, (size_t) (blk + 1) * block_loci);
-      for (size_t j = blk * block_loci; j < j_end; j++) {
-        uint16_t a1 = allele_1[j];
-        uint16_t a2 = allele_2[j];
-        bool multi = multiallelic[j];
-        unsigned char* out = fbm + j * n_indiv + n_read;
-        const uint16_t* gt_ids = &ids[2 * j];
-        for (size_t b = 0; b < n_lines; b++, gt_ids += n_ids) {
-          bool one = false;
-          bool two = false;
-          for (int k = 0; k < 2; k++) {
-            uint16_t ak = gt_ids[k];
-            // a missing allele changes nothing
-            if (ak == 0) {
-              continue;
-            }
-            // the first allele found is the first allele of the locus
-            if (a1 == 0) {
-              a1 = ak;
-            }
-            if (ak == a1) {
-              one = true;
-            } else {
-              // the first allele that differs from the first is the second
-              if (a2 == 0) {
-                a2 = ak;
+    // chunks), using 64 x 64 L1-cached tiles so reads from `ids` are
+    // contiguous along each individual and writes to the FBM are contiguous
+    // memcpy bursts per locus
+    const size_t block_loci = 64;
+    const size_t block_indiv = 64;
+    const long n_blocks = static_cast<long>((n_loci + block_loci - 1) / block_loci);
+#pragma omp parallel num_threads(n_threads)
+    {
+      unsigned char tile[block_loci * block_indiv];
+      uint16_t a1_blk[block_loci];
+      uint16_t a2_blk[block_loci];
+      bool multi_blk[block_loci];
+#pragma omp for schedule(dynamic, 1)
+      for (long blk = 0; blk < n_blocks; blk++) {
+        const size_t j0 = static_cast<size_t>(blk) * block_loci;
+        const size_t nb_j = std::min(block_loci, n_loci - j0);
+        for (size_t k = 0; k < nb_j; k++) {
+          a1_blk[k] = allele_1[j0 + k];
+          a2_blk[k] = allele_2[j0 + k];
+          multi_blk[k] = multiallelic[j0 + k];
+        }
+        for (size_t b0 = 0; b0 < n_lines; b0 += block_indiv) {
+          const size_t nb_b = std::min(block_indiv, n_lines - b0);
+          for (size_t b = 0; b < nb_b; b++) {
+            const uint16_t* row_ids = &ids[(b0 + b) * n_ids + 2 * j0];
+            for (size_t k = 0; k < nb_j; k++) {
+              uint16_t a1 = a1_blk[k];
+              uint16_t a2 = a2_blk[k];
+              bool one = false;
+              bool two = false;
+              const uint16_t gt0 = row_ids[2 * k];
+              const uint16_t gt1 = row_ids[2 * k + 1];
+              if (gt0 != 0) {
+                if (a1 == 0) a1 = gt0;
+                if (gt0 == a1) {
+                  one = true;
+                } else {
+                  if (a2 == 0) a2 = gt0;
+                  if (gt0 == a2) {
+                    two = true;
+                  } else {
+                    multi_blk[k] = true;
+                  }
+                }
               }
-              if (ak == a2) {
-                two = true;
-              } else {
-                // a third allele (in either position of the genotype)
-                // makes the locus multi-allelic
-                multi = true;
+              if (gt1 != 0) {
+                if (a1 == 0) a1 = gt1;
+                if (gt1 == a1) {
+                  one = true;
+                } else {
+                  if (a2 == 0) a2 = gt1;
+                  if (gt1 == a2) {
+                    two = true;
+                  } else {
+                    multi_blk[k] = true;
+                  }
+                }
               }
+              a1_blk[k] = a1;
+              a2_blk[k] = a2;
+              tile[k * block_indiv + b] =
+                one ? (two ? 1 : 0) : (two ? 2 : na_byte);
             }
           }
-          out[b] = one ? (two ? 1 : 0) : (two ? 2 : na_byte);
+          for (size_t k = 0; k < nb_j; k++) {
+            std::memcpy(fbm + (j0 + k) * n_indiv + n_read + b0,
+                        &tile[k * block_indiv], nb_b);
+          }
         }
-        allele_1[j] = a1;
-        allele_2[j] = a2;
-        multiallelic[j] = multi;
+        for (size_t k = 0; k < nb_j; k++) {
+          allele_1[j0 + k] = a1_blk[k];
+          allele_2[j0 + k] = a2_blk[k];
+          multiallelic[j0 + k] = multi_blk[k];
+        }
       }
     }
     n_read += n_lines;

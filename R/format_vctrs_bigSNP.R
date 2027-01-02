@@ -17,12 +17,14 @@ format.vctrs_bigSNP <- function(x, ..., width = 2) {
   }
   geno <- show_genotypes(x, loci_indices = seq_len(width))
   geno[is.na(geno)] <- "."
-  geno <- paste0(
-    "[",
-    apply(geno, 1, function(row) {
-      paste(row, collapse = ",")
-    }), ",...]"
-  )
+  joined <- if (ncol(geno) == 1L) {
+    as.character(geno[, 1L])
+  } else {
+    do.call(paste, c(lapply(seq_len(ncol(geno)), function(j) geno[, j]),
+      list(sep = ",")
+    ))
+  }
+  geno <- paste0("[", joined, ",...]")
   geno[na_rows] <- NA_character_
   return(geno)
 }

@@ -109,3 +109,66 @@ NumericMatrix king_counts_within_groups(Environment BM,
 }
 
 /******************************************************************************/
+
+// Direct within-group KING-robust matrices: computes the bit-packed counts
+// once across all groups and scatters each group's k x k matrix directly in
+// C++ using the exact formula of king_matrix_cpp().
+// [[Rcpp::export]]
+List king_matrices_within_groups_cpp(Environment BM,
+                                     const IntegerVector& rowInd,
+                                     const IntegerVector& colInd,
+                                     const IntegerVector& groupSizes,
+                                     int ncores) {
+  const std::size_t n_total = rowInd.size();
+  const R_xlen_t n_grp = groupSizes.size();
+  std::vector<std::size_t> row_end(n_total);
+  std::size_t offset = 0;
+  for (R_xlen_t g = 0; g < n_grp; g++) {
+    int k = groupSizes[g];
+    if (k < 0) Rcpp::stop("groupSizes must be non-negative.");
+    std::size_t end_g = offset + static_cast<std::size_t>(k);
+    if (end_g > n_total) {
+      Rcpp::stop("sum(groupSizes) must equal length(rowInd).");
+    }
+    for (std::size_t i = offset; i < end_g; i++) row_end[i] = end_g;
+    offset = end_g;
+  }
+  if (offset != n_total) {
+    Rcpp::stop("sum(groupSizes) must equal length(rowInd).");
+  }
+
+  std::vector<std::size_t> tri_start;
+  std::vector<uint32_t> counts =
+    pw_bitpacked_counts<PwKing>(BM, rowInd, colInd, tri_start, ncores, row_end);
+
+  List out(n_grp);
+  offset = 0;
+  for (R_xlen_t g = 0; g < n_grp; g++) {
+    const std::size_t k = static_cast<std::size_t>(groupSizes[g]);
+    if (k == 0) {
+      out[g] = NumericMatrix(0, 0);
+      continue;
+    }
+    NumericMatrix mat(no_init(k, k));
+    double* K = mat.begin();
+    for (std::size_t i = 0; i < k; i++) {
+      const std::size_t base = tri_start[offset + i];
+      for (std::size_t j = i; j < k; j++) {
+        const uint32_t* c = &counts[(base + (j - i)) * PwKing::N_COUNTS];
+        double numerator = static_cast<double>(c[0]) - 2.0 * c[1];
+        double n_aa_i = c[2];
+        double n_aa_j = c[3];
+        double n_min = std::min(n_aa_i, n_aa_j);
+        double phi = numerator / (2 * n_min) + 0.5 -
+          0.25 * (n_aa_i + n_aa_j) / n_min;
+        K[i + j * k] = phi;
+        K[j + i * k] = phi;
+      }
+    }
+    out[g] = mat;
+    offset += k;
+  }
+  return out;
+}
+
+/******************************************************************************/

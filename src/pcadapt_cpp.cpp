@@ -326,9 +326,9 @@ NumericMatrix pcadapt_tscores_cpp(Environment BM,
     }
   }
 
-  NumericMatrix tscores(m, K);
+  NumericMatrix tscores(no_init(m, K));
   double* p_t = tscores.begin();
-  IntegerVector n_missing(m);
+  IntegerVector n_missing(no_init(m));
   int* p_na = n_missing.begin();
   // (NA_REAL is read once, outside the parallel loops)
   const double na = NA_REAL;
@@ -877,7 +877,7 @@ List ogk_step_cpp(const NumericMatrix& X, int ncores) {
   const std::size_t m = X.nrow();
   const std::size_t p = X.ncol();
   const double* p_X = X.begin();
-  NumericMatrix scaled(m, p);
+  NumericMatrix scaled(no_init(m, p));
   double* p_sc = scaled.begin();
   NumericMatrix S(p, p);
   std::fill(S.begin(), S.end(), 1.0);
@@ -893,13 +893,16 @@ List ogk_step_cpp(const NumericMatrix& X, int ncores) {
   // 1. the scale of each column, and the scaled columns (contiguous by column)
   std::vector<double> mu(p), sigma(p);
   ogk_column_scales(p_X, m, p, n_threads, mu, sigma);
-  for (std::size_t j = 0; j < p; j++) {
-    const double* col_in = p_X + j * m;
-    double* col_out = p_sc + j * m;
-    const double sig = sigma[j];
-    #pragma omp parallel for num_threads(n_threads) schedule(static)
-    for (std::size_t i = 0; i < m; i++) {
-      col_out[i] = col_in[i] / sig;
+  #pragma omp parallel num_threads(n_threads)
+  {
+    for (std::size_t j = 0; j < p; j++) {
+      const double* col_in = p_X + j * m;
+      double* col_out = p_sc + j * m;
+      const double sig = sigma[j];
+      #pragma omp for schedule(static) nowait
+      for (std::size_t i = 0; i < m; i++) {
+        col_out[i] = col_in[i] / sig;
+      }
     }
   }
   // 2. the scales of the sums and differences of the pairs of scaled columns

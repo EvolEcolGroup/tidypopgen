@@ -111,21 +111,6 @@ rbind_dry_run <- function(
     quiet = quiet
   )
 
-  # create a data.frame with loci names, numeric_id, and alleles
-  # it requires a specific formatting to work
-  target_df <- target_df %>% mutate(id = seq_len(nrow(target_df)))
-  ref_df <- ref_df %>% mutate(id = seq_len(nrow(ref_df)))
-  # replace NA with "0" for missing allele to avoid subsetting headaches
-  # (NA does not play nice with subsetting). Both allele columns need this:
-  # gen_tibble_bed() maps allele_ref to the bim file's allele2 column, so a
-  # missing allele can arrive in either one, and an NA left in allele_ref
-  # propagates through the == comparisons below into the logical vectors used
-  # as subscripts.
-  ref_df$allele_alt[is.na(ref_df$allele_alt)] <- "0"
-  target_df$allele_alt[is.na(target_df$allele_alt)] <- "0"
-  ref_df$allele_ref[is.na(ref_df$allele_ref)] <- "0"
-  target_df$allele_ref[is.na(target_df$allele_ref)] <- "0"
-
   # the keys used to match loci: their names, or a combination of chromosome
   # and position (the loci keep their names in the report)
   if (use_position) {
@@ -151,13 +136,6 @@ rbind_dry_run <- function(
     )
   }
 
-  # rename the alleles
-  ref_df <- ref_df %>% rename(allele_1 = "allele_alt", allele_2 = "allele_ref")
-  target_df <- target_df %>%
-    rename(
-      allele_1 = "allele_alt",
-      allele_2 = "allele_ref"
-    )
   rbind_dry_run_df(
     ref_df = ref_df,
     target_df = target_df,
@@ -225,7 +203,8 @@ chromosome_codes <- function(chromosome) {
 }
 
 # get the loci table of a gen_tibble, or read it from the path to a PLINK bim
-# file
+# file (keeping factor alleles as factors so rbind_dry_run_df() can encode them
+# into shared integer codes without materializing millions of strings)
 dry_run_loci <- function(x) {
   if (is.character(x)) {
     # duplicated loci are reported by rbind_dry_run()
@@ -239,12 +218,108 @@ dry_run_loci <- function(x) {
       loci$chromosome <- chromosome_sidecar_factor(x, loci$chromosome)
     }
   }
-  # the alleles are compared, flipped and filled in as strings (factor
-  # alleles of two datasets can have different levels, which `==` does not
-  # allow, and missing alleles are coded as "0", which is not a level)
-  loci$allele_ref <- as.character(loci$allele_ref)
-  loci$allele_alt <- as.character(loci$allele_alt)
   loci
+}
+
+# Encode allele_ref and allele_alt vectors from ref and target into a shared
+# integer vocabulary: 1 = "0" (missing/NA), 2 = "A", 3 = "C", 4 = "G", 5 = "T",
+# and >= 6 for any other alleles. Factor columns are mapped on their levels.
+encode_dry_run_alleles <- function(r1, r2, t1, t2) {
+  base_vocab <- c("0", "A", "C", "G", "T")
+  col_vals <- function(v) {
+    if (is.factor(v)) levels(v) else unique(as.character(v))
+  }
+  extras <- unique(c(col_vals(r1), col_vals(r2), col_vals(t1), col_vals(t2)))
+  extras <- extras[!is.na(extras) & !(extras %in% base_vocab)]
+  vocab <- c(base_vocab, extras)
+  flip_lut <- c(1L, 5L, 4L, 3L, 2L, seq_along(extras) + 5L)
+
+  to_code <- function(v) {
+    if (is.factor(v)) {
+      lv_map <- match(levels(v), vocab)
+      lv_map[is.na(lv_map)] <- 1L
+      out <- lv_map[unclass(v)]
+    } else {
+      out <- match(as.character(v), vocab)
+    }
+    out[is.na(out)] <- 1L
+    out
+  }
+  list(
+    vocab = vocab,
+    flip_lut = flip_lut,
+    ref_1 = to_code(r1),
+    ref_2 = to_code(r2),
+    target_1 = to_code(t1),
+    target_2 = to_code(t2)
+  )
+}
+
+# Integer-coded strand-ambiguity check: A(2)/T(5) and C(3)/G(4)
+ambiguous_codes <- function(a1, a2) {
+  (a1 + a2 == 7L) & (a1 >= 2L) & (a1 <= 5L) & (a2 >= 2L) & (a2 <= 5L)
+}
+
+# Integer-coded missing-allele resolution (1L = missing "0") matching
+# resolve_missing_alleles() and fill_missing_alleles() exactly
+fill_missing_allele_codes <- function(m1, m2, o1, o2, flip_lut, vocab,
+                                      flip_strand = TRUE) {
+  n <- length(m1)
+  missing_replacements <- rep(NA_character_, n)
+  missing_cols <- rep(NA_character_, n)
+  rows <- which(xor(m1 == 1L, m2 == 1L))
+  if (length(rows) == 0L) {
+    return(list(
+      a1 = m1, a2 = m2,
+      missing_allele = missing_replacements,
+      missing_allele_col = missing_cols
+    ))
+  }
+  first_missing <- m1[rows] == 1L
+  known_allele <- ifelse(first_missing, m2[rows], m1[rows])
+  other_1 <- o1[rows]
+  other_2 <- o2[rows]
+  other_known <- (other_1 != 1L) & (other_2 != 1L)
+  same_strand <- other_known &
+    ((known_allele == other_1) | (known_allele == other_2))
+  rep_code <- rep(NA_integer_, length(rows))
+  if (any(same_strand)) {
+    rep_code[same_strand] <- ifelse(
+      known_allele[same_strand] == other_1[same_strand],
+      other_2[same_strand],
+      other_1[same_strand]
+    )
+  }
+  if (isTRUE(flip_strand)) {
+    flip_1 <- flip_lut[other_1]
+    flip_2 <- flip_lut[other_2]
+    opposite_strand <- other_known & !same_strand &
+      ((known_allele == flip_1) | (known_allele == flip_2))
+    if (any(opposite_strand)) {
+      rep_code[opposite_strand] <- ifelse(
+        known_allele[opposite_strand] == flip_1[opposite_strand],
+        flip_2[opposite_strand],
+        flip_1[opposite_strand]
+      )
+    }
+  } else {
+    opposite_strand <- rep(FALSE, length(rows))
+  }
+  resolved <- same_strand | opposite_strand
+  if (any(resolved)) {
+    res_rows <- rows[resolved]
+    res_codes <- rep_code[resolved]
+    res_first <- first_missing[resolved]
+    m1[res_rows[res_first]] <- res_codes[res_first]
+    m2[res_rows[!res_first]] <- res_codes[!res_first]
+    missing_replacements[res_rows] <- vocab[res_codes]
+    missing_cols[res_rows] <- ifelse(res_first, "allele_1", "allele_2")
+  }
+  list(
+    a1 = m1, a2 = m2,
+    missing_allele = missing_replacements,
+    missing_allele_col = missing_cols
+  )
 }
 
 ##############################################################################
@@ -257,72 +332,81 @@ dry_run_loci <- function(x) {
 # position_keys()), unique within each table
 rbind_dry_run_df <- function(ref_df, target_df, ref_key, target_key,
                              flip_strand, quiet) {
+  # encode alleles (allele_1 = allele_alt, allele_2 = allele_ref) into shared
+  # integer codes once (factor columns are encoded via their levels)
+  enc <- encode_dry_run_alleles(
+    r1 = ref_df$allele_alt, r2 = ref_df$allele_ref,
+    t1 = target_df$allele_alt, t2 = target_df$allele_ref
+  )
+  ref_a1 <- enc$ref_1
+  ref_a2 <- enc$ref_2
+  target_a1 <- enc$target_1
+  target_a2 <- enc$target_2
+  flip_lut <- enc$flip_lut
+  vocab <- enc$vocab
+
   # match the loci only once (matching is slow for many loci), and keep the
   # rows of the loci in common in each table: keys are unique within each
   # table, so the loci of target are in the same order as in ref
   ref_in_target <- vctrs::vec_match(ref_key, target_key)
   ref_sub_rows <- which(!is.na(ref_in_target))
   target_sub_rows <- ref_in_target[ref_sub_rows]
-  # now filter for alleles in common
-  ref_sub <- ref_df[ref_sub_rows, ]
-  target_sub <- target_df[target_sub_rows, ]
-  # we now have two data.frames with the same loci and in the same order
-  # (their names can differ if loci were matched by position)
+
+  r1_sub <- ref_a1[ref_sub_rows]
+  r2_sub <- ref_a2[ref_sub_rows]
+  t1_sub <- target_a1[target_sub_rows]
+  t2_sub <- target_a2[target_sub_rows]
 
   # fix any missing alleles (the gap can be in either allele column)
-  target_sub <- fill_missing_alleles(
-    missing_table = target_sub,
-    other_table = ref_sub,
-    flip_strand = flip_strand
+  t_filled <- fill_missing_allele_codes(
+    m1 = t1_sub, m2 = t2_sub, o1 = r1_sub, o2 = r2_sub,
+    flip_lut = flip_lut, vocab = vocab, flip_strand = flip_strand
   )
-  ref_sub <- fill_missing_alleles(
-    missing_table = ref_sub,
-    other_table = target_sub,
-    flip_strand = flip_strand
+  t1_sub <- t_filled$a1
+  t2_sub <- t_filled$a2
+  r_filled <- fill_missing_allele_codes(
+    m1 = r1_sub, m2 = r2_sub, o1 = t1_sub, o2 = t2_sub,
+    flip_lut = flip_lut, vocab = vocab, flip_strand = flip_strand
   )
+  r1_sub <- r_filled$a1
+  r2_sub <- r_filled$a2
 
   # preliminary list of alleles to keep based on whether alleles are correct
   # (irrespective of order, we will deal with that later)
-  to_keep_orig <- (((target_sub$allele_1 == ref_sub$allele_1) & # nolint start
-    (target_sub$allele_2 == ref_sub$allele_2)) |
-    (target_sub$allele_1 == ref_sub$allele_2) &
-      (target_sub$allele_2 == ref_sub$allele_1)) # nolint end
+  to_keep_orig <- ((t1_sub == r1_sub) & (t2_sub == r2_sub)) |
+    ((t1_sub == r2_sub) & (t2_sub == r1_sub))
 
   if (flip_strand) {
     # flip the ones that are not correct (in case it solves the problem)
-    target_sub$allele_1[!to_keep_orig] <-
-      flip(target_sub$allele_1[!to_keep_orig])
-    target_sub$allele_2[!to_keep_orig] <-
-      flip(target_sub$allele_2[!to_keep_orig])
+    not_keep <- !to_keep_orig
+    if (any(not_keep)) {
+      t1_sub[not_keep] <- flip_lut[t1_sub[not_keep]]
+      t2_sub[not_keep] <- flip_lut[t2_sub[not_keep]]
+    }
   }
 
   # redefine alleles to keep (to include the ones we fixed with the flip)
-  to_keep_flip <- (((target_sub$allele_1 == ref_sub$allele_1) & # nolint start
-    (target_sub$allele_2 == ref_sub$allele_2)) |
-    (target_sub$allele_1 == ref_sub$allele_2) &
-      (target_sub$allele_2 == ref_sub$allele_1)) # nolint end
+  to_keep_flip <- ((t1_sub == r1_sub) & (t2_sub == r2_sub)) |
+    ((t1_sub == r2_sub) & (t2_sub == r1_sub))
 
-  to_flip <- (to_keep_flip & !to_keep_orig)
+  to_flip <- to_keep_flip & !to_keep_orig
   # and now check which have to be swapped (identical alleles such as
   # "0"/"0" do not need swapping)
-  to_swap <- (target_sub$allele_1 == ref_sub$allele_2) &
-    (target_sub$allele_2 == ref_sub$allele_1) &
-    (ref_sub$allele_1 != ref_sub$allele_2)
+  to_swap <- (t1_sub == r2_sub) & (t2_sub == r1_sub) & (r1_sub != r2_sub)
 
   # loci to swap in the reference (none unless flip_strand is TRUE)
   ref_to_swap <- rep(FALSE, length(to_keep_flip))
   if (flip_strand) {
     # remove ambiguous snps from the boolean vectors
-    ambiguous_sub <- ambiguous(target_sub)
+    ambiguous_sub <- ambiguous_codes(t1_sub, t2_sub)
     to_keep_flip <- to_keep_flip & !ambiguous_sub
     to_flip <- to_flip & !ambiguous_sub
     to_swap <- to_swap & !ambiguous_sub
     # kept loci whose allele_ref is missing in both datasets (so it could not
-    # be resolved, and is still "0") but whose allele_alt is observed: we swap
-    # them in the reference, so that the observed allele becomes allele_ref
-    ref_to_swap <- to_keep_flip &
-      ref_sub$allele_2 == "0" &
-      ref_sub$allele_1 != "0"
+    # be resolved, and is still "0" = code 1L) but whose allele_alt is observed:
+    # we swap them in the reference, so that the observed allele becomes
+    # allele_ref
+    ref_to_swap <- to_keep_flip & (r2_sub == 1L) & (r1_sub != 1L)
     # the target has to follow the new orientation of the reference: loci that
     # matched the reference as is now need swapping, and those that needed
     # swapping already match it
@@ -338,42 +422,44 @@ rbind_dry_run_df <- function(ref_df, target_df, ref_key, target_key,
   # note that they include all loci (including the ones we dropped because they
   # did not exist in one of the datasets)
   # first create a report for the ref
-  ref_new_id <- rep(NA_integer_, nrow(ref_df))
+  n_ref <- nrow(ref_df)
+  ref_new_id <- rep(NA_integer_, n_ref)
   ref_new_id[ref_sub_rows] <- new_id_sub
   ref_report <- data.frame(
-    id = ref_df$id,
+    id = seq_len(n_ref),
     new_id = ref_new_id,
     name = ref_df$name,
     to_swap = FALSE,
     missing_allele = NA,
     missing_allele_col = NA,
-    ambiguous = ambiguous(ref_df)
+    ambiguous = ambiguous_codes(ref_a1, ref_a2)
   )
   # (using the rows of the loci in common in ref)
   ref_report$to_swap[ref_sub_rows[ref_to_swap]] <- TRUE
-  ref_report$missing_allele[ref_sub_rows] <- ref_sub$missing_allele
+  ref_report$missing_allele[ref_sub_rows] <- r_filled$missing_allele
   ref_report$missing_allele_col[ref_sub_rows] <-
-    allele_col_names(ref_sub$missing_allele_col)
+    allele_col_names(r_filled$missing_allele_col)
   # and now one for target
-  target_new_id <- rep(NA_integer_, nrow(target_df))
+  n_target <- nrow(target_df)
+  target_new_id <- rep(NA_integer_, n_target)
   target_new_id[target_sub_rows] <- new_id_sub
   target_report <- data.frame(
-    id = target_df$id,
+    id = seq_len(n_target),
     new_id = target_new_id,
     name = target_df$name,
     to_flip = FALSE,
     to_swap = FALSE,
     missing_allele = NA,
     missing_allele_col = NA,
-    ambiguous = ambiguous(target_df)
+    ambiguous = ambiguous_codes(target_a1, target_a2)
   )
 
   # update the to_keep list (using the rows of the loci in common in target)
   target_report$to_flip[target_sub_rows[to_flip]] <- TRUE
   target_report$to_swap[target_sub_rows[to_swap]] <- TRUE
-  target_report$missing_allele[target_sub_rows] <- target_sub$missing_allele
+  target_report$missing_allele[target_sub_rows] <- t_filled$missing_allele
   target_report$missing_allele_col[target_sub_rows] <-
-    allele_col_names(target_sub$missing_allele_col)
+    allele_col_names(t_filled$missing_allele_col)
 
   report <- list(target = target_report, ref = ref_report)
   class(report) <- c("rbind_report", class(report))

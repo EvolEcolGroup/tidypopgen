@@ -265,6 +265,8 @@ gt_write_ped_raw <- function(
     # to avoid creating a string for each locus at once)
     con <- file(file, open = "w")
     writeLines("FID IID PAT MAT SEX PHENOTYPE", con, sep = "")
+    allele_alt_up <- .allele_apply(loci$allele_alt, toupper)
+    allele_ref_up <- .allele_apply(loci$allele_ref, toupper)
     for (chunk_i in seq_len(ceiling(nrow(loci) / chunk_size))) {
       chunk <- seq(
         (chunk_i - 1) * chunk_size + 1,
@@ -275,9 +277,9 @@ gt_write_ped_raw <- function(
           " ",
           loci$name[chunk],
           "_",
-          toupper(loci$allele_alt[chunk]),
+          allele_alt_up[chunk],
           "(/",
-          toupper(loci$allele_ref[chunk]),
+          allele_ref_up[chunk],
           ")",
           collapse = ""
         ),
@@ -348,9 +350,9 @@ gt_write_ped_raw <- function(
   ## create info for the map file
   loci_meta <- show_loci(x)
   map_file <- paste0(substr(file, 1, nchar(file) - 4), ".map")
-  # integer positions are written as they are (write.table() never writes
-  # integers in scientific notation), rather than creating a string for each
-  # locus; other positions are formatted as plain integers
+  # integer positions are written as they are (never in scientific notation),
+  # rather than creating a string for each locus; other positions are formatted
+  # as plain integers
   position <- pull_na(loci_meta, "position")
   if (!is.integer(position)) {
     position <- format_position(position)
@@ -377,10 +379,10 @@ gt_write_ped_raw <- function(
     }
   }
 
-  utils::write.table(
+  data.table::fwrite(
     map_table,
     file = map_file,
-    row.names = FALSE,
+    sep = " ",
     col.names = FALSE,
     quote = FALSE
   )

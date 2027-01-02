@@ -106,6 +106,39 @@ NumericMatrix ibs_prop_cpp(Environment BM,
 
 /******************************************************************************/
 
+// [[Rcpp::export]]
+List ibs_dist_counts_cpp(Environment BM,
+                         const IntegerVector& rowInd,
+                         const IntegerVector& colInd,
+                         int ncores) {
+  std::size_t n = rowInd.size();
+
+  std::vector<std::size_t> tri_start;
+  std::vector<uint32_t> counts =
+    pw_bitpacked_counts<PwIbs>(BM, rowInd, colInd, tri_start, ncores);
+
+  NumericMatrix dist(no_init(n, n));
+  NumericMatrix n_loci(no_init(n, n));
+  double* D = dist.begin();
+  double* N = n_loci.begin();
+  const double na = NA_REAL;
+  pw_scatter<PwIbs>(counts, tri_start, n,
+                    [D, N, na](const uint32_t* c, std::size_t ij,
+                               std::size_t ji) {
+    double n_valid = c[0];
+    double d_val = (n_valid > 0.0)
+      ? (1.0 - (2.0 * n_valid - c[1]) / (2.0 * n_valid))
+      : na;
+    D[ij] = d_val;
+    D[ji] = d_val;
+    N[ij] = n_valid;
+    N[ji] = n_valid;
+  });
+  return List::create(_["d"] = dist, _["n_loci"] = n_loci);
+}
+
+/******************************************************************************/
+
 /**
  * @brief The allele count distance of all pairs of individuals with PLINK
  *   1.9's weighted correction for missing genotypes, as a matrix.

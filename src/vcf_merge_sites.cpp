@@ -89,9 +89,23 @@ public:
     std::vector<char> ref = allele_codes(ref_r);
     std::vector<char> alt = allele_codes(alt_r);
     int f = site_of_locus.size();
+    if (f == 0 && sites.empty() && n_loci > 0) {
+      const size_t n_u = static_cast<size_t>(n_loci);
+      sites.reserve(n_u);
+      size_t target_slots = 1024;
+      while (target_slots < n_u * 2 && target_slots < (size_t(1) << 30)) {
+        target_slots <<= 1;
+      }
+      if (target_slots > slots.size()) {
+        slots.assign(target_slots, -1);
+      }
+    }
     std::vector<int> site(n_loci, -1);
     std::vector<char> swap(n_loci, 0);
     std::vector<int> new_loci;
+    if (f == 0 && n_loci > 0) {
+      new_loci.reserve(static_cast<size_t>(n_loci));
+    }
     const int* chr_ptr = chr.begin();
     const int* pos_ptr = pos.begin();
     R_xlen_t k = 0;

@@ -361,15 +361,24 @@ gt_merge_vcfs <- function(
   if (names_as_int) {
     loci_name <- seq_along(keep)
     # the sidecar lines of the sites that are kept, in the order of the
-    # merged loci (keyed by their integer names)
-    sites_index <- sidecar_index(
-      sidecars$sites, loci_sidecar_header, sidecar_block()
-    )
-    sidecar_gather(sidecars$sites, loci_sidecar_header,
-      index_keys = sites_index$keys, index_offsets = sites_index$offsets,
-      keys = keep, path_out = sidecars$loci,
-      first_new_key = 1, append = FALSE
-    )
+    # merged loci (keyed by their integer names); when keep is strictly
+    # increasing, stream in one pass without building a sparse index
+    if (length(keep) <= 1L || !is.unsorted(keep, strictly = TRUE)) {
+      sidecar_gather(sidecars$sites, loci_sidecar_header,
+        index_keys = integer(0), index_offsets = numeric(0),
+        keys = keep, path_out = sidecars$loci,
+        first_new_key = 1, append = FALSE
+      )
+    } else {
+      sites_index <- sidecar_index(
+        sidecars$sites, loci_sidecar_header, sidecar_block()
+      )
+      sidecar_gather(sidecars$sites, loci_sidecar_header,
+        index_keys = sites_index$keys, index_offsets = sites_index$offsets,
+        keys = keep, path_out = sidecars$loci,
+        first_new_key = 1, append = FALSE
+      )
+    }
     unlink(sidecars$sites)
   } else {
     # each locus takes the name it has in the first file where it is found

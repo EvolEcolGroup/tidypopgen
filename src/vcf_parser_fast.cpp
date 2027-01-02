@@ -572,6 +572,13 @@ inline bool unphased_fixed_width(const char* p, unsigned char* alt_counts,
     const __m128i expected_phased = _mm_set1_epi32(
       (int) ((uint32_t) '0' | ((uint32_t) '|' << 8) |
         ((uint32_t) '0' << 16) | ((uint32_t) '\t' << 24)));
+    const __m128i miss_unphased = _mm_set1_epi32(
+      (int) ((uint32_t) '.' | ((uint32_t) '/' << 8) |
+        ((uint32_t) '.' << 16) | ((uint32_t) '\t' << 24)));
+    const __m128i miss_phased = _mm_set1_epi32(
+      (int) ((uint32_t) '.' | ((uint32_t) '|' << 8) |
+        ((uint32_t) '.' << 16) | ((uint32_t) '\t' << 24)));
+    const __m128i v_miss_val = _mm_set1_epi32((int) missing_value);
     const __m128i one = _mm_set1_epi32(1);
     // (with alt_allele '0', the count of the REF allele: 2 - the count of
     // the ALT allele)
@@ -581,16 +588,23 @@ inline bool unphased_fixed_width(const char* p, unsigned char* alt_counts,
     for (; i + 16 < n; i += 16) {
       const unsigned char* gi = g + 4 * i;
       __m128i v[4];
+      __m128i miss_k[4];
       __m128i ok = _mm_set1_epi32(-1);
+      __m128i any_valid = _mm_setzero_si128();
       for (int k = 0; k < 4; k++) {
         v[k] = _mm_loadu_si128(reinterpret_cast<const __m128i*>(gi + 16 * k));
         const __m128i masked = _mm_and_si128(v[k], mask);
-        ok = _mm_and_si128(ok, _mm_or_si128(
+        const __m128i valid_k = _mm_or_si128(
           _mm_cmpeq_epi32(masked, expected_unphased),
-          _mm_cmpeq_epi32(masked, expected_phased)));
+          _mm_cmpeq_epi32(masked, expected_phased));
+        miss_k[k] = _mm_or_si128(
+          _mm_cmpeq_epi32(v[k], miss_unphased),
+          _mm_cmpeq_epi32(v[k], miss_phased));
+        ok = _mm_and_si128(ok, _mm_or_si128(valid_k, miss_k[k]));
+        any_valid = _mm_or_si128(any_valid, valid_k);
       }
       if (_mm_movemask_epi8(ok) != 0xFFFF) {
-        // (a missing genotype, or one that is not valid)
+        // (a partially missing genotype, or one that is not valid)
         bad |= unphased_fixed_width_scalar(g, alt_counts, i, i + 16, n,
                                            missing_value, alt_allele,
                                            called);
@@ -604,10 +618,16 @@ inline bool unphased_fixed_width(const char* p, unsigned char* alt_counts,
         if (count_ref) {
           out[k] = _mm_sub_epi32(two, out[k]);
         }
+        // select missing_value AFTER count_ref so missing lanes are preserved
+        out[k] = _mm_or_si128(
+          _mm_and_si128(miss_k[k], v_miss_val),
+          _mm_andnot_si128(miss_k[k], out[k]));
       }
       _mm_storeu_si128(reinterpret_cast<__m128i*>(alt_counts + i),
                        sse2_pack_bytes(out[0], out[1], out[2], out[3]));
-      called = 1;
+      if (_mm_movemask_epi8(any_valid) != 0) {
+        called = 1;
+      }
     }
   }
 #endif
@@ -1398,23 +1418,24 @@ List vcf_to_bk(std::string filename, std::string bk_file,
     writer.reset(new BkWriter(bk_file));
   }
 
-  // loci metadata (preallocate 10 million loci, as a start)
+  // loci metadata (start modest so small VCFs do not allocate ~280 MB upfront)
   // chromosomes are stored as an index into the table of their names
+  const size_t init_cap = 65536;
   std::vector<int> chromosome_index;
-  chromosome_index.reserve(10e6);
+  chromosome_index.reserve(init_cap);
   ChromosomeTable chromosomes;
   int this_chromosome = -1; // index of the chromosome of the previous locus
   StringBuffer marker_id;
   if (read_names) {
-    marker_id.reserve(10e6, 10e7);
+    marker_id.reserve(init_cap, init_cap * 10);
   }
   std::vector<int32_t> physical_pos;
-  physical_pos.reserve(10e6);
+  physical_pos.reserve(init_cap);
   // alleles of biallelic snps are a single character
   std::vector<char> allele1;
-  allele1.reserve(10e6);
+  allele1.reserve(init_cap);
   std::vector<char> allele2;
-  allele2.reserve(10e6);
+  allele2.reserve(init_cap);
   // individual metadata (and whether the ploidy of each individual was
   // guessed, because its genotypes were all missing in the first variants)
   std::vector<int> ploidy;

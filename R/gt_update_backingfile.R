@@ -152,6 +152,7 @@ gt_update_backingfile <- function(
     fbm_ploidy <- fbm_ploidy[.gt_fbm_rows(.x)]
   }
 
+  loci <- show_loci(.x)
   # if we remove unsorted genetic distance, set it to zero if it is not sorted
   if (rm_unsorted_dist) {
     # missing genetic distances can not be used either; otherwise, check the
@@ -160,20 +161,20 @@ gt_update_backingfile <- function(
     # all zero, as when read from a VCF), they are sorted within each
     # chromosome, and we skip grouping the loci by chromosome, which takes
     # seconds with millions of chromosomes (e.g. RAD loci)
-    if (anyNA(show_loci(.x)$genetic_dist)) {
+    if (anyNA(loci$genetic_dist)) {
       if (!quiet) {
         message("Some genetic distances are missing, setting them all to zero")
       }
-      show_loci(.x)$genetic_dist <- 0
-    } else if (is.unsorted(show_loci(.x)$genetic_dist) &&
+      loci$genetic_dist <- rep(0, nrow(loci))
+    } else if (is.unsorted(loci$genetic_dist) &&
       any_unsorted_by_chromosome(
-        show_loci(.x)$genetic_dist,
-        show_loci(.x)$chromosome
+        loci$genetic_dist,
+        loci$chromosome
       )[["unsorted"]]) {
       if (!quiet) {
         message("Genetic distances are not sorted, setting them to zero")
       }
-      show_loci(.x)$genetic_dist <- 0
+      loci$genetic_dist <- rep(0, nrow(loci))
     }
   }
 
@@ -187,14 +188,11 @@ gt_update_backingfile <- function(
   new_gen_tbl$genotypes <- new_vctrs_bigsnp(
     fbm_obj = new_bk_matrix,
     fbm_file = fbm_file,
-    loci = show_loci(.x),
+    loci = loci,
     indiv_id = .x$id,
     ploidy = attr(.x$genotypes, "ploidy"),
     fbm_ploidy = fbm_ploidy
   )
-
-  # reorder the bignsp column in the loci table
-  show_loci(new_gen_tbl)$big_index <- 1:count_loci(new_gen_tbl)
 
   # derive .gt filename from .bk backing file path
   file_name <- bigstatsr::sub_bk(gt_get_file_names(new_gen_tbl)[2], ".gt")

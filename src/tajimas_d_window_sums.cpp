@@ -410,24 +410,62 @@ List tajimas_d_window_sums_classes_cpp(Environment BM,
           p_nloci[g_off] = s_nl;
           continue;
         }
-        for (size_t jj = 0; jj < nb; jj++) {
+        size_t jj = 0;
+        while (jj < nb) {
           size_t j = orig_j[jj];
           int w_first = p_first[j], w_last = p_last[j];
-          if (w_last < w_first) continue;
-          size_t slot = jj * ng + g;
-          double n_x = b_valid[slot];
-          if (!(n_x > 0.0)) continue;
-          double pi = pi_from_counts(b_alt[slot], n_x, 0.0);
-          double is_seg = (pi > 0.0) ? 1.0 : 0.0;
-          double tw = (pi > 0.0) ? inv_a1[static_cast<size_t>(n_x)] : 0.0;
-          for (int w = w_first; w <= w_last; w++) {
-            size_t cell = g_off + w;
-            k_hat[cell] += pi;
-            p_seg[cell] += is_seg;
-            theta_w[cell] += tw;
-            p_n[cell] += n_x;
-            p_nloci[cell] += 1.0;
+          size_t run_end = jj + 1;
+          while (run_end < nb && p_first[orig_j[run_end]] == w_first &&
+                 p_last[orig_j[run_end]] == w_last) {
+            run_end++;
           }
+          if (w_last >= w_first) {
+            if (run_end == jj + 1) {
+              size_t slot = jj * ng + g;
+              double n_x = b_valid[slot];
+              if (n_x > 0.0) {
+                double pi = pi_from_counts(b_alt[slot], n_x, 0.0);
+                double is_seg = (pi > 0.0) ? 1.0 : 0.0;
+                double tw = (pi > 0.0) ? inv_a1[static_cast<size_t>(n_x)] : 0.0;
+                for (int w = w_first; w <= w_last; w++) {
+                  size_t cell = g_off + w;
+                  k_hat[cell] += pi;
+                  p_seg[cell] += is_seg;
+                  theta_w[cell] += tw;
+                  p_n[cell] += n_x;
+                  p_nloci[cell] += 1.0;
+                }
+              }
+            } else {
+              for (int w = w_first; w <= w_last; w++) {
+                size_t cell = g_off + w;
+                long double s_k = k_hat[cell];
+                long double s_tw = theta_w[cell];
+                double s_seg = p_seg[cell];
+                double s_n = p_n[cell];
+                double s_nl = p_nloci[cell];
+                for (size_t idx = jj; idx < run_end; idx++) {
+                  size_t slot = idx * ng + g;
+                  double n_x = b_valid[slot];
+                  if (!(n_x > 0.0)) continue;
+                  double pi = pi_from_counts(b_alt[slot], n_x, 0.0);
+                  s_k += pi;
+                  if (pi > 0.0) {
+                    s_seg += 1.0;
+                    s_tw += inv_a1[static_cast<size_t>(n_x)];
+                  }
+                  s_n += n_x;
+                  s_nl += 1.0;
+                }
+                k_hat[cell] = s_k;
+                theta_w[cell] = s_tw;
+                p_seg[cell] = s_seg;
+                p_n[cell] = s_n;
+                p_nloci[cell] = s_nl;
+              }
+            }
+          }
+          jj = run_end;
         }
       }
     });
@@ -724,10 +762,11 @@ List jackknife_tajimas_d_cpp(const NumericMatrix& k_hat,
     const double theta_full = taj_from_sums(tot_k, tot_s, tot_t);
     p_est[grp] = theta_full;
 
-    // Pass 1: count non-empty blocks, sum their weights, check finiteness
+    // Pass 1: count non-empty blocks, sum their weights, compute & cache LOO
     int g = 0;
     long double m_sum = 0.0;
     bool all_finite = true;
+    std::vector<double> theta_loo(n_blocks);
     for (size_t b = 0; b < n_blocks; b++) {
       const double mb = nlc[b];
       if (mb > 0.0) {
@@ -735,6 +774,7 @@ List jackknife_tajimas_d_cpp(const NumericMatrix& k_hat,
         m_sum += mb;
         const double tb = taj_from_sums(tot_k - kc[b], tot_s - sc[b],
                                         tot_t - tc[b]);
+        theta_loo[b] = tb;
         if (!std::isfinite(tb)) all_finite = false;
       }
     }
@@ -749,9 +789,7 @@ List jackknife_tajimas_d_cpp(const NumericMatrix& k_hat,
     for (size_t b = 0; b < n_blocks; b++) {
       const double mb = nlc[b];
       if (mb > 0.0) {
-        const double tb = taj_from_sums(tot_k - kc[b], tot_s - sc[b],
-                                        tot_t - tc[b]);
-        w_sum += (1.0 - mb / n_m) * tb;
+        w_sum += (1.0 - mb / n_m) * theta_loo[b];
       }
     }
     const double je = static_cast<double>(g) * theta_full -
@@ -762,10 +800,8 @@ List jackknife_tajimas_d_cpp(const NumericMatrix& k_hat,
     for (size_t b = 0; b < n_blocks; b++) {
       const double mb = nlc[b];
       if (mb > 0.0) {
-        const double tb = taj_from_sums(tot_k - kc[b], tot_s - sc[b],
-                                        tot_t - tc[b]);
         const double h = n_m / mb;
-        const double tau = h * theta_full - (h - 1.0) * tb;
+        const double tau = h * theta_full - (h - 1.0) * theta_loo[b];
         const double diff = tau - je;
         var_sum += (diff * diff) / (h - 1.0);
       }

@@ -262,7 +262,7 @@ augment_loci.gt_pca <- function(x, data = NULL, k = NULL, ...) {
   if (any(is.null(k), (k > ncol(x$v)))) {
     k <- ncol(x$v)
   }
-  loadings <- as.data.frame(x$v)[, 1:k, drop = FALSE]
+  loadings <- as.data.frame(x$v[, seq_len(k), drop = FALSE])
   names(loadings) <- paste0(".loadingPC", seq_len(ncol(loadings)))
   ret <- if (!missing(data) && !is.null(data)) {
     # check that names of the two columns are in sync

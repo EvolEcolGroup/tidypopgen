@@ -185,22 +185,36 @@ windows_pairwise_pop_fst.gen_tbl <- function(
   window_fst <- window_means(win_sums$sum_num, win_sums$n_num) /
     window_means(win_sums$sum_den, win_sums$n_den)
 
-  # name the columns after the pairs of populations
-  colnames(window_fst) <- paste0(
+  pair_names <- paste0(
     "fst_",
     .pair_labels(groups$labels, pairwise_combn)
   )
-  res <- dplyr::bind_cols(
-    win$windows,
-    tibble::as_tibble(window_fst, .name_repair = "unique")
-  )
+  colnames(window_fst) <- pair_names
   if (type == "matrix") {
-    return(res)
+    return(dplyr::bind_cols(
+      win$windows,
+      tibble::as_tibble(window_fst, .name_repair = "unique")
+    ))
   } else if (type == "tidy") {
-    cols <- names(res)[!names(res) %in% c("chromosome", "start", "end")]
-    res <-
-      res %>% tidyr::pivot_longer(cols = all_of(cols), names_to = "stat_name")
-    return(res)
+    n_win <- nrow(win$windows)
+    n_cols <- length(pair_names)
+    if (as.numeric(n_win) * n_cols > .Machine$integer.max) {
+      stop(
+        "tidy output would have ", format(as.numeric(n_win) * n_cols),
+        " rows (exceeding R's maximum vector length); use type = 'matrix'"
+      )
+    }
+    row_idx <- rep(seq_len(n_win), each = n_cols)
+    return(tibble::new_tibble(
+      list(
+        chromosome = win$windows$chromosome[row_idx],
+        start = win$windows$start[row_idx],
+        end = win$windows$end[row_idx],
+        stat_name = rep(pair_names, times = n_win),
+        value = as.vector(t(window_fst))
+      ),
+      nrow = n_win * n_cols
+    ))
   }
 }
 

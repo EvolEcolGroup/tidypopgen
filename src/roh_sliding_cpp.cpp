@@ -376,7 +376,9 @@ List roh_sliding_cpp(Environment BM,
 
   // individuals are processed in groups (in parallel), each with its own
   // list of runs; each individual has its state and its two rings
-  const size_t group_size = 16;
+  const size_t group_size = std::max<size_t>(
+    1, std::min<size_t>(16, (n + static_cast<size_t>(n_threads) - 1) /
+                            static_cast<size_t>(n_threads)));
   size_t n_groups = (n + group_size - 1) / group_size;
   std::vector<RohState> states(n);
   for (size_t i = 0; i < n; i++) {

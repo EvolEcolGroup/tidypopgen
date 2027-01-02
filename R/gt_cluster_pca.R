@@ -155,24 +155,30 @@ gt_cluster_pca <- function(
   # get the scores
   x_scores <- sweep(x$u, 2, x$d, "*")[, seq_len(n_pca), drop = FALSE]
 
+  # hoist Ward distance matrix + clustering once across all tested k values
+  hc <- if (method == "ward" && length(nb_clust) > 0L) {
+    stats::hclust(stats::dist(x_scores), method = "ward.D2")
+  } else {
+    NULL
+  }
+
   # TODO this is an obvious place to parallelise
   for (i in seq_along(nb_clust)) {
     if (method == "kmeans") {
       ## kmeans clustering (original method)
-      groups_assignments <- stats::kmeans(
+      km <- stats::kmeans(
         x_scores,
         centers = nb_clust[i],
         iter.max = n_iter,
         nstart = n_start
-      )$cluster
+      )
+      groups_assignments <- km$cluster
+      wss[i] <- km$tot.withinss
     } else {
       ## ward clustering ("ward.D2" squares Euclidean distances internally)
-      groups_assignments <- stats::cutree(
-        stats::hclust(stats::dist(x_scores), method = "ward.D2"),
-        k = nb_clust[i]
-      )
+      groups_assignments <- stats::cutree(hc, k = nb_clust[i])
+      wss[i] <- compute_wss(x_scores, groups_assignments)
     }
-    wss[i] <- compute_wss(x_scores, groups_assignments)
     cluster_list$groups[[i]] <- groups_assignments
   }
   # compute statistics of goodnees of fit

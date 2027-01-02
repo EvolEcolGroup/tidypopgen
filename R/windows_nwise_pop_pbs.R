@@ -119,13 +119,37 @@ windows_nwise_pop_pbs.gen_tbl <- function(
   fst_cols <- names(fst_values)[
     !names(fst_values) %in% c("chromosome", "start", "end")
   ]
-  pbs_results <- pbs_all_triplets(
-    as.matrix(fst_values[fst_cols]),
+  fst_mat <- as.matrix(fst_values[fst_cols])
+  pbs_mat <- pbs_all_triplets(
+    fst_mat,
     pops = groups$labels,
     canonical_pairs = TRUE
   )
-  pbs_results <- tibble::as_tibble(pbs_results, .name_repair = "unique")
-  # if we returns fst, we simply cbind the whole thing
+  if (type == "tidy") {
+    out_mat <- if (return_fst) cbind(fst_mat, pbs_mat) else pbs_mat
+    stat_names <- colnames(out_mat)
+    n_win <- nrow(fst_values)
+    n_cols <- length(stat_names)
+    if (as.numeric(n_win) * n_cols > .Machine$integer.max) {
+      stop(
+        "tidy output would have ", format(as.numeric(n_win) * n_cols),
+        " rows (exceeding R's maximum vector length); use type = 'matrix'"
+      )
+    }
+    row_idx <- rep(seq_len(n_win), each = n_cols)
+    return(tibble::new_tibble(
+      list(
+        chromosome = fst_values$chromosome[row_idx],
+        start = fst_values$start[row_idx],
+        end = fst_values$end[row_idx],
+        stat_name = rep(stat_names, times = n_win),
+        value = as.vector(t(out_mat))
+      ),
+      nrow = n_win * n_cols
+    ))
+  }
+  pbs_results <- tibble::as_tibble(pbs_mat, .name_repair = "unique")
+  # if we return fst, we simply cbind the whole thing
   if (return_fst) {
     pbs_results <- dplyr::bind_cols(fst_values, pbs_results)
   } else {
@@ -136,18 +160,7 @@ windows_nwise_pop_pbs.gen_tbl <- function(
       pbs_results
     )
   }
-
-  if (type == "matrix") {
-    return(pbs_results)
-  } else if (type == "tidy") {
-    cols <- names(pbs_results)[
-      !names(pbs_results) %in% c("chromosome", "start", "end")
-    ]
-    pbs_results <-
-      pbs_results %>%
-      tidyr::pivot_longer(cols = all_of(cols), names_to = "stat_name")
-    return(pbs_results)
-  }
+  pbs_results
 }
 
 # a data frame that has lost the class of its tibble (e.g. a gen_tibble

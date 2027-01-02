@@ -179,20 +179,6 @@ pop_fis_wg17 <- function(
       mean(Mij[pop_levels, pop_levels], na.rm = TRUE)
     }
   ))
-  Mb <- 0
-  mMij <- matrix(numeric(n_pop^2), ncol = n_pop)
-  for (i in 2:n_pop) {
-    p1 <- wil[[i]]
-    for (j in 1:(i - 1)) {
-      p2 <- wil[[j]]
-      mMij[i, j] <- mMij[j, i] <- mean(Mij[p1, p2], na.rm = TRUE)
-      Mb <- Mb + mMij[i, j]
-    }
-  }
-  diag(mMij) <- Fsts
-
-  Mb <- Mb * 2 / (n_pop * (n_pop - 1))
-
   # estimate individual Fi (inbreeding)
   for (i in 1:n_pop) {
     Fi[[i]] <- (Fi[[i]] - Fsts[[i]]) / (1 - Fsts[[i]])

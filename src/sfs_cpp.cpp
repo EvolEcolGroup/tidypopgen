@@ -970,8 +970,51 @@ List sfs_project_cpp(const List& configs,
           v.lo = std::max(0, p - (nn - kk));
           v.hi = std::min(kk, p);
           v.offset = probs.size();
-          for (int j = v.lo; j <= v.hi; j++) {
-            probs.push_back(R::dhyper(j, kk, nn - kk, p, 0));
+          const size_t len = static_cast<size_t>(v.hi - v.lo + 1);
+          if (len == 1) {
+            probs.push_back(1.0);
+          } else {
+            uint64_t mirror_key = sfs_tri(nn, nn - kk);
+            auto mit = (kk != nn - kk) ? table.find(mirror_key) : table.end();
+            if (mit != table.end()) {
+              size_t m_off = mit->second.offset;
+              probs.resize(v.offset + len);
+              double* dst = probs.data() + v.offset;
+              const double* src = probs.data() + m_off;
+              for (size_t idx = 0; idx < len; idx++) {
+                dst[idx] = src[len - 1 - idx];
+              }
+            } else {
+              int64_t mode64 = (static_cast<int64_t>(p) + 1) *
+                               (static_cast<int64_t>(kk) + 1) /
+                               (static_cast<int64_t>(nn) + 2);
+              int mode = static_cast<int>(
+                std::max<int64_t>(v.lo, std::min<int64_t>(v.hi, mode64))
+              );
+              double pm = R::dhyper(mode, kk, nn - kk, p, 0);
+              probs.resize(v.offset + len, 0.0);
+              double* dst = probs.data() + v.offset;
+              dst[mode - v.lo] = pm;
+              const double d_kk = static_cast<double>(kk);
+              const double d_p = static_cast<double>(p);
+              const double d_nk_p = static_cast<double>(nn - kk - p);
+              double cur = pm;
+              for (int j = mode; j < v.hi; j++) {
+                double dj = static_cast<double>(j);
+                cur *= ((d_kk - dj) * (d_p - dj)) /
+                       ((dj + 1.0) * (d_nk_p + dj + 1.0));
+                if (cur == 0.0) break;
+                dst[j + 1 - v.lo] = cur;
+              }
+              cur = pm;
+              for (int j = mode; j > v.lo; j--) {
+                double dj = static_cast<double>(j);
+                cur *= (dj * (d_nk_p + dj)) /
+                       ((d_kk - dj + 1.0) * (d_p - dj + 1.0));
+                if (cur == 0.0) break;
+                dst[j - 1 - v.lo] = cur;
+              }
+            }
           }
           table.emplace(key, v);
         }
@@ -1079,6 +1122,68 @@ List sfs_preview_cpp(const IntegerVector& n,
     n_seg[p] = (double) seg[p];
   }
   return List::create(_["n_seg_sites"] = n_seg, _["n_loci"] = n_loci);
+}
+
+/******************************************************************************/
+
+// Pool per-block SFS configuration counts across blocks into a single block 0
+// so write_sfs(n_bootstrap > 0) computes the unbootstrapped full-dataset
+// spectra bit-for-bit identically to n_bootstrap == 0 without a second FBM
+// scan.
+// [[Rcpp::export]]
+List sfs_pool_configs_cpp(const List& configs) {
+  const size_t n_spectra = configs.size();
+  List res(n_spectra);
+  for (size_t s = 0; s < n_spectra; s++) {
+    List conf = configs[s];
+    IntegerMatrix n = conf["n"];
+    IntegerMatrix k = conf["k"];
+    NumericVector count = conf["count"];
+    NumericVector n_dropped = conf["n_dropped"];
+    NumericVector n_unpolarised = conf["n_unpolarised"];
+    const size_t K = static_cast<size_t>(n.ncol());
+    const size_t n_rows = static_cast<size_t>(count.size());
+
+    std::map<std::vector<int>, double> pooled;
+    std::vector<int> key(2 * K);
+    for (size_t r = 0; r < n_rows; r++) {
+      for (size_t i = 0; i < K; i++) {
+        key[2 * i] = n(r, i);
+        key[2 * i + 1] = k(r, i);
+      }
+      pooled[key] += count[r];
+    }
+
+    const size_t n_out = pooled.size();
+    IntegerMatrix n_mat(n_out, K);
+    IntegerMatrix k_mat(n_out, K);
+    IntegerVector block(n_out, 0);
+    NumericVector count_out(n_out);
+    size_t row = 0;
+    for (const auto& kv : pooled) {
+      for (size_t i = 0; i < K; i++) {
+        n_mat(row, i) = kv.first[2 * i];
+        k_mat(row, i) = kv.first[2 * i + 1];
+      }
+      count_out[row] = kv.second;
+      row++;
+    }
+    double tot_dropped = 0.0;
+    for (R_xlen_t i = 0; i < n_dropped.size(); i++) tot_dropped += n_dropped[i];
+    double tot_unpol = 0.0;
+    for (R_xlen_t i = 0; i < n_unpolarised.size(); i++) {
+      tot_unpol += n_unpolarised[i];
+    }
+    res[s] = List::create(
+      _["n"] = n_mat,
+      _["k"] = k_mat,
+      _["block"] = block,
+      _["count"] = count_out,
+      _["n_dropped"] = NumericVector::create(tot_dropped),
+      _["n_unpolarised"] = NumericVector::create(tot_unpol)
+    );
+  }
+  return res;
 }
 
 /******************************************************************************/

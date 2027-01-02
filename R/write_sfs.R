@@ -413,6 +413,15 @@ write_sfs.default <- function(x, ...) {
     )
   }
 
+  unique_idx <- !duplicated(spectra_key)
+  unique_spectra_def <- spectra_def[unique_idx]
+  unique_map <- match(spectra_key, spectra_key[unique_idx])
+  write_idx <- if (format == "dadi") {
+    which(!duplicated(set_files))
+  } else {
+    seq_along(spectra_def)
+  }
+
   # draw the blocks of the bootstrap replicates before writing any file, so
   # that we stop early if they cannot be drawn
   if (n_bootstrap > 0) {
@@ -422,27 +431,40 @@ write_sfs.default <- function(x, ...) {
       block_size = bootstrap_block_size,
       size_unit = bootstrap_size_unit
     )
+    configs <- .sfs_config_counts(data,
+      spectra = unique_spectra_def,
+      min_n = n_proj,
+      n_cores = n_cores,
+      block_size = block_size,
+      block_ids = blocks$block_id
+    )
+    spectra <- .sfs_from_configs(
+      sfs_pool_configs_cpp(configs),
+      unique_spectra_def, n_proj,
+      folded = folded,
+      n_cores = n_cores
+    )
+  } else {
+    configs <- .sfs_config_counts(data,
+      spectra = unique_spectra_def,
+      min_n = n_proj,
+      n_cores = n_cores,
+      block_size = block_size
+    )
+    spectra <- .sfs_from_configs(configs, unique_spectra_def, n_proj,
+      folded = folded,
+      n_cores = n_cores
+    )
   }
-
-  configs <- .sfs_config_counts(data,
-    spectra = spectra_def,
-    min_n = n_proj,
-    n_cores = n_cores,
-    block_size = block_size
-  )
-  spectra <- .sfs_from_configs(configs, spectra_def, n_proj,
-    folded = folded,
-    n_cores = n_cores
-  )
   # write the spectra of a set (all loci, or a bootstrap replicate)
-  write_set <- function(spectra, set_dir) {
-    spectra <- lapply(spectra, .sfs_finalise,
+  write_set <- function(unique_spectra, set_dir) {
+    unique_spectra <- lapply(unique_spectra, .sfs_finalise,
       total_length = total_length,
       round = round
     )
     dir.create(set_dir, recursive = TRUE, showWarnings = FALSE)
-    for (i in seq_along(spectra)) {
-      fs <- spectra[[i]]
+    for (i in write_idx) {
+      fs <- unique_spectra[[unique_map[i]]]
       if (format == "dadi") {
         lines <- .sfs_dadi_lines(fs, fastest = fastest)
       } else {
@@ -459,18 +481,10 @@ write_sfs.default <- function(x, ...) {
   }
   write_set(spectra, out_dir)
 
-  # bootstrap replicates: the configurations are counted in each block, in a
-  # second pass over the genotypes, and the replicates are projected in
-  # chunks, to limit the memory used
+  # bootstrap replicates: reuse the per-block configurations counted above
+  # and project the replicates in chunks to limit peak memory
   if (n_bootstrap > 0) {
-    configs <- .sfs_config_counts(data,
-      spectra = spectra_def,
-      min_n = n_proj,
-      n_cores = n_cores,
-      block_size = block_size,
-      block_ids = blocks$block_id
-    )
-    n_cells <- sum(vapply(spectra_def, function(x) {
+    n_cells <- sum(vapply(unique_spectra_def, function(x) {
       prod(as.numeric(n_proj[x]) + 1)
     }, numeric(1)))
     # (the maximum number of cells of a chunk can be set with an option, for
@@ -482,7 +496,7 @@ write_sfs.default <- function(x, ...) {
       ceiling(seq_len(n_bootstrap) / chunk_size)
     )
     for (chunk in chunks) {
-      projected <- .sfs_project(configs, spectra_def, n_proj,
+      projected <- .sfs_project(configs, unique_spectra_def, n_proj,
         folded = folded,
         n_cores = n_cores,
         weights = blocks$weights[chunk, , drop = FALSE]

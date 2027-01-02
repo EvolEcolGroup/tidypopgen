@@ -122,48 +122,37 @@ gt_as_vcf <- function(x, file = NULL, chunk_size = NULL, overwrite = FALSE) {
   )
   .gt_message_incomplete_sex(x, vcf = TRUE)
   n_het_haploid <- 0
+  pos_col <- loci_tbl$position
+  if (!is.integer(pos_col) &&
+        any(!is.na(pos_col) & (pos_col != trunc(pos_col) |
+                                 abs(pos_col) >= 9007199254740992))) {
+    pos_col <- format_position(pos_col)
+  }
+  fbm_obj <- .gt_get_fbm(x)
+  fbm_rows <- .gt_fbm_rows(x)
+  out_file <- path.expand(file)
   # iterate over loci in chunks and append to the vcf body
   for (chunk_i in seq_along(chunks_vec)) {
     this_chunk <- (chunks_vec_index[chunk_i] + 1):chunks_vec_index[chunk_i + 1]
-    # subset loci to this chunk
-    loci_sub <- loci_tbl[this_chunk, ]
-    # add the other columns needed for the
-    loci_cols <- c("chromosome", "position", "name", "allele_ref", "allele_alt")
-    loci_sub <- loci_sub %>%
-      select(any_of(loci_cols)) %>%
-      mutate(
-        position = format_position(.data$position),
-        qual = ".",
-        filter = ".",
-        info = "PR",
-        format = "GT"
-      )
-    # write missing values as "." (the columns are converted to text first, as
-    # a factor, e.g. of chromosomes, or integer names can not store ".")
-    loci_sub <- lapply(loci_sub, function(col) {
-      col <- as.character(col)
-      col[is.na(col)] <- "."
-      col
-    })
-    # the start of each line, with the information on the locus
-    loci_prefix <- do.call(paste, c(unname(loci_sub), sep = "\t"))
-    # append the lines of this chunk to the file (the genotypes are read and
-    # written in C++, one line per locus), a run of loci of the same type at
-    # a time (each type gives a set of strings to each individual)
+    # append the lines of this chunk directly in C++ (one run per locus type)
     chunk_types <- hemizygous$locus_types[this_chunk]
     run_ends <- c(which(diff(chunk_types) != 0), length(this_chunk))
     run_starts <- c(1, run_ends[-length(run_ends)] + 1)
     for (r in seq_along(run_starts)) {
-      run <- run_starts[r]:run_ends[r]
-      n_het_haploid <- n_het_haploid + gt_write_text_by_locus(
-        BM = .gt_get_fbm(x),
-        rowInd = .gt_fbm_rows(x),
-        colInd = loci_tbl$big_index[this_chunk[run]],
+      run_idx <- this_chunk[run_starts[r]:run_ends[r]]
+      n_het_haploid <- n_het_haploid + gt_write_vcf_chunk_cpp(
+        BM = fbm_obj,
+        rowInd = fbm_rows,
+        colInd = loci_tbl$big_index[run_idx],
+        lociIdx = as.integer(run_idx),
+        chrom = loci_tbl$chromosome,
+        pos = pos_col,
+        id = loci_tbl$name,
+        ref = loci_tbl$allele_ref,
+        alt = loci_tbl$allele_alt,
         lut = hemizygous$lut,
-        prefix = loci_prefix[run],
-        sep = "\t",
-        file = path.expand(file),
-        indiv_lut = hemizygous$indiv_lut[[chunk_types[run[1]]]],
+        file = out_file,
+        indiv_lut = hemizygous$indiv_lut[[chunk_types[run_starts[r]]]],
         flag = hemizygous$flag
       )
     }

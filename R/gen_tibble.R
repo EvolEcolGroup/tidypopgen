@@ -651,8 +651,13 @@ new_vctrs_bigsnp <- function(fbm_obj, fbm_file, loci, indiv_id, ploidy = 2,
   # alleles are factors with canonical levels (see R/loci_alleles.R); loci
   # tables from validate_loci() already have them, and are not copied
   loci <- loci_alleles_as_factors(loci)
-  # add the big_index column
-  loci <- loci %>% dplyr::mutate(big_index = dplyr::row_number(), .before = 1)
+  # add (or reset) the big_index column at position 1 without dplyr::mutate
+  n_loci <- nrow(loci)
+  other_cols <- setdiff(names(loci), "big_index")
+  loci <- tibble::new_tibble(
+    c(list(big_index = seq_len(n_loci)), unclass(loci)[other_cols]),
+    nrow = n_loci
+  )
 
   new_vectr <- vctrs::new_vctr(
     seq_along(indiv_id),

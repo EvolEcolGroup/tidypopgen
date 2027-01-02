@@ -671,13 +671,16 @@ List windows_pairwise_pop_fst_cpp(Environment BM,
   const int* p_first = locus_first.begin();
   const int* p_last = locus_last.begin();
 
-  // sums and counts for each window (rows) and pair (columns)
+  // sums and counts for each window (rows) and pair (columns); when
+  // both_valid is true, n_den is identical to n_num and is shared on return
   NumericMatrix sum_num(n_windows, n_combn), n_num(n_windows, n_combn);
-  NumericMatrix sum_den(n_windows, n_combn), n_den(n_windows, n_combn);
+  NumericMatrix sum_den(n_windows, n_combn);
+  NumericMatrix n_den = both_valid ? NumericMatrix(0, 0)
+                                   : NumericMatrix(n_windows, n_combn);
   double* p_sum_num = REAL(sum_num);
   double* p_n_num = REAL(n_num);
   double* p_sum_den = REAL(sum_den);
-  double* p_n_den = REAL(n_den);
+  double* p_n_den = both_valid ? nullptr : REAL(n_den);
 
   pairwise_fst_blocks(summ, pop1, pop2, method_id, block_size, ncores,
     [&](size_t k, size_t j0, size_t nb, const double* num,
@@ -699,35 +702,48 @@ List windows_pairwise_pop_fst_cpp(Environment BM,
                p_last[j0 + run_end] == w_last) {
           run_end++;
         }
-        for (int w = w_first; w <= w_last; w++) {
-          double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
-          double s_den = p_sum_den[offset + w], c_den = p_n_den[offset + w];
-          for (size_t i = jj; i < run_end; i++) {
-            bool num_valid = std::isfinite(num[i]);
-            bool den_valid = std::isfinite(den[i]);
-            if (both_valid) {
-              num_valid = den_valid = num_valid && den_valid;
+        if (both_valid) {
+          for (int w = w_first; w <= w_last; w++) {
+            double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
+            double s_den = p_sum_den[offset + w];
+            for (size_t i = jj; i < run_end; i++) {
+              if (std::isfinite(num[i]) && std::isfinite(den[i])) {
+                s_num += num[i];
+                s_den += den[i];
+                c_num += 1.0;
+              }
             }
-            if (num_valid) {
-              s_num += num[i];
-              c_num += 1;
-            }
-            if (den_valid) {
-              s_den += den[i];
-              c_den += 1;
-            }
+            p_sum_num[offset + w] = s_num;
+            p_n_num[offset + w] = c_num;
+            p_sum_den[offset + w] = s_den;
           }
-          p_sum_num[offset + w] = s_num;
-          p_n_num[offset + w] = c_num;
-          p_sum_den[offset + w] = s_den;
-          p_n_den[offset + w] = c_den;
+        } else {
+          for (int w = w_first; w <= w_last; w++) {
+            double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
+            double s_den = p_sum_den[offset + w], c_den = p_n_den[offset + w];
+            for (size_t i = jj; i < run_end; i++) {
+              if (std::isfinite(num[i])) {
+                s_num += num[i];
+                c_num += 1.0;
+              }
+              if (std::isfinite(den[i])) {
+                s_den += den[i];
+                c_den += 1.0;
+              }
+            }
+            p_sum_num[offset + w] = s_num;
+            p_n_num[offset + w] = c_num;
+            p_sum_den[offset + w] = s_den;
+            p_n_den[offset + w] = c_den;
+          }
         }
         jj = run_end;
       }
     });
 
   return List::create(_["sum_num"] = sum_num, _["n_num"] = n_num,
-                      _["sum_den"] = sum_den, _["n_den"] = n_den);
+                      _["sum_den"] = sum_den,
+                      _["n_den"] = both_valid ? n_num : n_den);
 }
 
 /******************************************************************************/
@@ -755,7 +771,9 @@ void pairwise_fst_hudson_class_blocks(const FBMByteAcc& acc,
   size_t bs = sanitize_block_size(
     block_size, m, false,
     std::max<size_t>(1, 4000000 / std::max<size_t>(ngroups * n_terms, 1)));
-  size_t ts = (bs + 7) & ~(size_t) 7;
+  // pad stride by one cache line (matching pairwise_fst_blocks()) to avoid
+  // power-of-two L1D cache-set aliasing across group terms
+  size_t ts = bs + 8;
   std::vector<double> b_terms(ngroups * n_terms * ts);
   const size_t pair_stride = pad_cache_line<double>(bs);
   std::vector<double> num_buf(static_cast<size_t>(n_threads) * pair_stride);
@@ -921,11 +939,13 @@ List windows_pairwise_pop_fst_hudson_classes_cpp(
   const int* p_last = locus_last.begin();
 
   NumericMatrix sum_num(n_windows, n_combn), n_num(n_windows, n_combn);
-  NumericMatrix sum_den(n_windows, n_combn), n_den(n_windows, n_combn);
+  NumericMatrix sum_den(n_windows, n_combn);
+  NumericMatrix n_den = both_valid ? NumericMatrix(0, 0)
+                                   : NumericMatrix(n_windows, n_combn);
   double* p_sum_num = REAL(sum_num);
   double* p_n_num = REAL(n_num);
   double* p_sum_den = REAL(sum_den);
-  double* p_n_den = REAL(n_den);
+  double* p_n_den = both_valid ? nullptr : REAL(n_den);
 
   pairwise_fst_hudson_class_blocks(
     acc, locusClass, indivMode, group_ids, ng, pop1, pop2,
@@ -942,35 +962,48 @@ List windows_pairwise_pop_fst_hudson_classes_cpp(
                p_last[orig_j[run_end]] == w_last) {
           run_end++;
         }
-        for (int w = w_first; w <= w_last; w++) {
-          double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
-          double s_den = p_sum_den[offset + w], c_den = p_n_den[offset + w];
-          for (size_t i = jj; i < run_end; i++) {
-            bool num_valid = std::isfinite(num[i]);
-            bool den_valid = std::isfinite(den[i]);
-            if (both_valid) {
-              num_valid = den_valid = num_valid && den_valid;
+        if (both_valid) {
+          for (int w = w_first; w <= w_last; w++) {
+            double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
+            double s_den = p_sum_den[offset + w];
+            for (size_t i = jj; i < run_end; i++) {
+              if (std::isfinite(num[i]) && std::isfinite(den[i])) {
+                s_num += num[i];
+                s_den += den[i];
+                c_num += 1.0;
+              }
             }
-            if (num_valid) {
-              s_num += num[i];
-              c_num += 1;
-            }
-            if (den_valid) {
-              s_den += den[i];
-              c_den += 1;
-            }
+            p_sum_num[offset + w] = s_num;
+            p_n_num[offset + w] = c_num;
+            p_sum_den[offset + w] = s_den;
           }
-          p_sum_num[offset + w] = s_num;
-          p_n_num[offset + w] = c_num;
-          p_sum_den[offset + w] = s_den;
-          p_n_den[offset + w] = c_den;
+        } else {
+          for (int w = w_first; w <= w_last; w++) {
+            double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
+            double s_den = p_sum_den[offset + w], c_den = p_n_den[offset + w];
+            for (size_t i = jj; i < run_end; i++) {
+              if (std::isfinite(num[i])) {
+                s_num += num[i];
+                c_num += 1.0;
+              }
+              if (std::isfinite(den[i])) {
+                s_den += den[i];
+                c_den += 1.0;
+              }
+            }
+            p_sum_num[offset + w] = s_num;
+            p_n_num[offset + w] = c_num;
+            p_sum_den[offset + w] = s_den;
+            p_n_den[offset + w] = c_den;
+          }
         }
         jj = run_end;
       }
     });
 
   return List::create(_["sum_num"] = sum_num, _["n_num"] = n_num,
-                      _["sum_den"] = sum_den, _["n_den"] = n_den);
+                      _["sum_den"] = sum_den,
+                      _["n_den"] = both_valid ? n_num : n_den);
 }
 
 /******************************************************************************/

@@ -187,23 +187,32 @@ select_loci_fast <- function(sel_quo, .data) {
     # tidyselect, it gives the warning itself
     warn_external_vector(as.character(expr), rlang::quo_get_env(sel_quo))
   } else if (rlang::is_call(expr, tidyselect_name_helpers, ns = tidy_ns)) {
-    # selection helpers that only need the names of the loci: evaluate them
-    # (with their arguments evaluated in the caller environment, as in
-    # tidyselect) with the loci names as the current variables, which does
-    # not require a data mask
-    helper <- get(rlang::call_name(expr), envir = asNamespace("tidyselect"))
-    helper_call <- rlang::call2(helper, !!!rlang::call_args(expr))
-    pos <- tryCatch(
-      tidyselect::with_vars(
-        as.character(loci_names(.data)),
-        eval(helper_call, rlang::quo_get_env(sel_quo))
-      ),
-      error = function(e) NULL
-    )
-    if (!is.numeric(pos) || anyNA(pos)) {
-      return(NULL)
+    helper_name <- rlang::call_name(expr)
+    helper_args <- rlang::call_args(expr)
+    if (helper_name == "everything" && length(helper_args) == 0L) {
+      pos <- seq_len(n_loci)
+    } else if (helper_name == "last_col" && length(helper_args) == 0L &&
+                 n_loci > 0L) {
+      pos <- n_loci
+    } else {
+      # selection helpers that only need the names of the loci: evaluate them
+      # (with their arguments evaluated in the caller environment, as in
+      # tidyselect) with the loci names as the current variables, which does
+      # not require a data mask
+      helper <- get(helper_name, envir = asNamespace("tidyselect"))
+      helper_call <- rlang::call2(helper, !!!helper_args)
+      pos <- tryCatch(
+        tidyselect::with_vars(
+          as.character(loci_names(.data)),
+          eval(helper_call, rlang::quo_get_env(sel_quo))
+        ),
+        error = function(e) NULL
+      )
+      if (!is.numeric(pos) || anyNA(pos)) {
+        return(NULL)
+      }
+      pos <- as.integer(pos)
     }
-    pos <- as.integer(pos)
   } else if (is_numeric_literal_selection(expr)) {
     # only numeric literals, so evaluating the expression has no side effects
     sel <- eval(expr, baseenv())
@@ -521,12 +530,18 @@ is_numeric_literal_selection <- function(expr) {
 #' @keywords internal
 #' @noRd
 match_loci_names <- function(sel, loci_names) {
+  if (length(sel) == 0L) {
+    return(integer(0))
+  }
   if (is.integer(loci_names)) {
     sel_int <- suppressWarnings(as.integer(sel))
     # only strings that are the canonical representation of an integer
     # (e.g. "30", but not "030" or "3e1") can match an integer name
     sel_int[is.na(sel_int) | as.character(sel_int) != sel] <- NA_integer_
     sel <- sel_int
+  }
+  if (length(sel) > length(loci_names) %/% 16L) {
+    return(match(sel, loci_names, incomparables = NA))
   }
   # candidate loci, i.e. the loci whose name is in the selection (names
   # that are not valid, now NA, can not match a missing locus name)

@@ -330,13 +330,15 @@ loci_ld_clump_vec <- function(
   # the statistic to prioritise loci: by default, the minor allele
   # frequencies (of the genotyped individuals)
   if (is.null(S)) {
-    S <- if (is.null(plan)) { # nolint
-      loci_maf(.x, n_cores = n_cores)
-    } else if (is.null(tbl)) {
-      suppressMessages(loci_maf(.x, n_cores = n_cores))
-    } else {
-      suppressMessages(loci_maf(dplyr::ungroup(tbl), n_cores = n_cores))
-    }
+    S <- .loci_alt_freq_bigsnp( # nolint
+      .x,
+      as_counts = FALSE,
+      n_cores = n_cores,
+      block_size = bigstatsr::block_size(length(.x), 1),
+      tbl = tbl,
+      as_maf = TRUE,
+      plan = plan
+    )
   } else if (length(S) == ncol(attr(.x, "fbm"))) {
     # (one value per column of the backing matrix)
     S <- S[loci$big_index] # nolint

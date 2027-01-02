@@ -46,12 +46,14 @@
  *   WITH_MI)
  */
 template <bool WITH_MI>
-inline void pca_decode_locus(const unsigned char* p_col,
-                             const std::size_t* rows, std::size_t n,
-                             const uint8_t* geno_of_byte,
-                             double c, double inv_s, double* z,
-                             double* row_sums_sq, double* n_missing,
-                             double* mi) {
+inline std::size_t pca_decode_locus(const unsigned char* p_col,
+                                    const std::size_t* rows, std::size_t n,
+                                    const uint8_t* geno_of_byte,
+                                    double c, double inv_s, double* z,
+                                    double* row_sums_sq, double* n_missing,
+                                    double* mi,
+                                    std::vector<uint32_t>* miss_i) {
+  std::size_t n_miss = 0;
   for (std::size_t i = 0; i < n; i++) {
     const uint8_t g = geno_of_byte[p_col[rows[i]]];
     const bool is_missing = (g == FBM_GENO_MISSING);
@@ -61,8 +63,20 @@ inline void pca_decode_locus(const unsigned char* p_col,
     z[i] = v;
     row_sums_sq[i] += v * v;
     n_missing[i] += is_missing;
-    if (WITH_MI) mi[i] = is_missing;
+    if (WITH_MI) {
+      if (is_missing) {
+        n_miss++;
+        if (miss_i != nullptr) {
+          miss_i->push_back(static_cast<uint32_t>(i));
+        } else {
+          mi[i] = 1.0;
+        }
+      } else if (miss_i == nullptr) {
+        mi[i] = 0.0;
+      }
+    }
   }
+  return n_miss;
 }
 
 /******************************************************************************/
@@ -89,11 +103,13 @@ inline void pca_decode_locus(const unsigned char* p_col,
  *   missing genotypes M (n x nb) of a block are decoded (see
  *   pca_decode_locus()), and XV += Z V_block and Miss += M W_block are
  *   matrix products, with W_block (nb x K2(K2+1)/2) the products of the
- *   loadings of each locus. The products use the BLAS (use_blas) or Eigen,
- *   the two engines of gt_pca(); predict() chooses as gt_pca(engine =
- *   "auto") does (grm_use_blas("auto")). See Zhang, Dey and Lee (2020),
- *   Fast and robust ancestry prediction using principal component
- *   analysis, Bioinformatics 36:3439-3446, for OADP.
+ *   loadings of each locus. Blocks with no missing genotypes skip the
+ *   missingness update entirely, and blocks with <5% missingness accumulate
+ *   Miss sparsely without materialising M or W_block. The products use the
+ *   BLAS (use_blas) or Eigen, the two engines of gt_pca(); predict() chooses
+ *   as gt_pca(engine = "auto") does (grm_use_blas("auto")). See Zhang, Dey
+ *   and Lee (2020), Fast and robust ancestry prediction using principal
+ *   component analysis, Bioinformatics 36:3439-3446, for OADP.
  *
  * @param BM the FBM.code256 of the genotypes, decoded through its code256:
  *   bytes that decode to anything other than 0, 1 or 2 (NA, or other
@@ -172,10 +188,22 @@ List pca_project_cpp(Environment BM,
 
   if (n > 0 && m > 0) {
   std::vector<double> Z(n * bs), Vb(bs * K);
-  std::vector<double> Mi(K2 > 0 ? n * bs : 0), Wb(K2 > 0 ? bs * P : 0);
+  // Dense Mi/Wb buffers are allocated lazily only if a block has >=5% missing
+  std::vector<double> Mi, Wb;
+  std::vector<std::size_t> miss_offsets(K2 > 0 ? bs + 1 : 0, 0);
+  std::vector<uint32_t> miss_i;
+  std::vector<double> w_loc(P);
 
   for (std::size_t l0 = 0; l0 < m; l0 += bs) {
     const std::size_t nb = std::min(bs, m - l0);
+    const std::size_t sparse_limit = (n * nb) / 20;
+    bool sparse_mode = true;
+    std::size_t block_miss = 0;
+    if (K2 > 0) {
+      miss_i.clear();
+      miss_offsets[0] = 0;
+    }
+
     // decode the block (one thread: see grm_fill_block() in gt_grm_plink.cpp)
     for (std::size_t s = 0; s < nb; s++) {
       const std::size_t l = l0 + s;
@@ -187,26 +215,59 @@ List pca_project_cpp(Environment BM,
       double* z = &Z[s * n];
       // (the indicators of missing genotypes only for least squares)
       if (K2 > 0) {
-        pca_decode_locus<true>(p_col, rows.data(), n, geno_of_byte, c,
-                               inv_s, z, row_sums_sq.data(),
-                               n_missing.data(), &Mi[s * n]);
+        if (sparse_mode) {
+          block_miss += pca_decode_locus<true>(
+            p_col, rows.data(), n, geno_of_byte, c, inv_s, z,
+            row_sums_sq.data(), n_missing.data(), nullptr, &miss_i
+          );
+          miss_offsets[s + 1] = miss_i.size();
+          if (block_miss > sparse_limit) {
+            // transition to dense Mi for the rest of this block
+            if (Mi.empty()) {
+              Mi.assign(n * bs, 0.0);
+            } else {
+              std::fill(Mi.begin(), Mi.begin() + n * nb, 0.0);
+            }
+            for (std::size_t ps = 0; ps <= s; ps++) {
+              double* mi_col = &Mi[ps * n];
+              for (std::size_t idx = miss_offsets[ps];
+                   idx < miss_offsets[ps + 1]; idx++) {
+                mi_col[miss_i[idx]] = 1.0;
+              }
+            }
+            sparse_mode = false;
+          }
+        } else {
+          block_miss += pca_decode_locus<true>(
+            p_col, rows.data(), n, geno_of_byte, c, inv_s, z,
+            row_sums_sq.data(), n_missing.data(), &Mi[s * n], nullptr
+          );
+        }
       } else {
         pca_decode_locus<false>(p_col, rows.data(), n, geno_of_byte, c,
                                 inv_s, z, row_sums_sq.data(),
-                                n_missing.data(), nullptr);
+                                n_missing.data(), nullptr, nullptr);
       }
-      // the loadings of this locus, and the products of those for lsq
+      // the loadings of this locus
       for (std::size_t k = 0; k < K; k++) Vb[s + k * nb] = p_V[l + k * m];
-      if (K2 > 0) {
+    }
+
+    const bool dense_miss = (K2 > 0 && block_miss > 0 && !sparse_mode);
+    if (dense_miss) {
+      if (Wb.empty()) Wb.resize(bs * P);
+      for (std::size_t s = 0; s < nb; s++) {
+        const std::size_t l = l0 + s;
         std::size_t q = 0;
         for (std::size_t a = 0; a < K2; a++) {
+          const double va = p_V[l + pcs[a] * m];
           for (std::size_t b = a; b < K2; b++, q++) {
-            Wb[s + q * nb] = p_V[l + pcs[a] * m] * p_V[l + pcs[b] * m];
+            Wb[s + q * nb] = va * p_V[l + pcs[b] * m];
           }
         }
       }
     }
-    // XV += Z V_block, and Miss += M W_block
+
+    // XV += Z V_block, and Miss += M W_block (dense when >=5% missing)
     if (use_blas) {
       int n_i = static_cast<int>(n), nb_i = static_cast<int>(nb);
       int K_i = static_cast<int>(K), P_i = static_cast<int>(P);
@@ -215,7 +276,7 @@ List pca_project_cpp(Environment BM,
         F77_CALL(dgemm)("N", "N", &n_i, &K_i, &nb_i, &one, Z.data(), &n_i,
                         Vb.data(), &nb_i, &one, p_XV, &n_i FCONE FCONE);
       }
-      if (K2 > 0) {
+      if (dense_miss) {
         F77_CALL(dgemm)("N", "N", &n_i, &P_i, &nb_i, &one, Mi.data(), &n_i,
                         Wb.data(), &nb_i, &one, miss_u.data(), &n_i
                         FCONE FCONE);
@@ -229,9 +290,11 @@ List pca_project_cpp(Environment BM,
       MapMat mu(miss_u.data(), n_e, static_cast<Eigen::Index>(P));
       ConstMapMat z(Z.data(), n_e, nb_e);
       ConstMapMat vb(Vb.data(), nb_e, static_cast<Eigen::Index>(K));
-      ConstMapMat mi(Mi.data(), K2 > 0 ? n_e : 0, K2 > 0 ? nb_e : 0);
-      ConstMapMat wb(Wb.data(), K2 > 0 ? nb_e : 0,
-                     static_cast<Eigen::Index>(P));
+      ConstMapMat mi(dense_miss ? Mi.data() : nullptr,
+                     dense_miss ? n_e : 0, dense_miss ? nb_e : 0);
+      ConstMapMat wb(dense_miss ? Wb.data() : nullptr,
+                     dense_miss ? nb_e : 0,
+                     dense_miss ? static_cast<Eigen::Index>(P) : 0);
       // in parallel over blocks of individuals (rows)
       const Eigen::Index chunk = 256;
       const Eigen::Index n_chunks = (n_e + chunk - 1) / chunk;
@@ -244,8 +307,32 @@ List pca_project_cpp(Environment BM,
         if (K > 0) {
           xv.middleRows(i0, ni).noalias() += z.middleRows(i0, ni) * vb;
         }
-        if (K2 > 0) {
+        if (dense_miss) {
           mu.middleRows(i0, ni).noalias() += mi.middleRows(i0, ni) * wb;
+        }
+      }
+    }
+
+    // Sparse missingness update when 0 < block_miss <= 5% of block entries
+    if (K2 > 0 && block_miss > 0 && sparse_mode) {
+      for (std::size_t s = 0; s < nb; s++) {
+        const std::size_t m0 = miss_offsets[s];
+        const std::size_t m1 = miss_offsets[s + 1];
+        if (m0 == m1) continue;
+        const std::size_t l = l0 + s;
+        std::size_t q = 0;
+        for (std::size_t a = 0; a < K2; a++) {
+          const double va = p_V[l + pcs[a] * m];
+          for (std::size_t b = a; b < K2; b++, q++) {
+            w_loc[q] = va * p_V[l + pcs[b] * m];
+          }
+        }
+        for (std::size_t q2 = 0; q2 < P; q2++) {
+          const double wq = w_loc[q2];
+          double* mu_q = miss_u.data() + q2 * n;
+          for (std::size_t idx = m0; idx < m1; idx++) {
+            mu_q[miss_i[idx]] += wq;
+          }
         }
       }
     }
@@ -254,7 +341,7 @@ List pca_project_cpp(Environment BM,
   }
 
   // the missing crossproducts as full (vectorised) K2 x K2 matrices
-  NumericMatrix miss(n, K2 * K2);
+  NumericMatrix miss(no_init(n, K2 * K2));
   std::size_t q = 0;
   for (std::size_t a = 0; a < K2; a++) {
     for (std::size_t b = a; b < K2; b++, q++) {

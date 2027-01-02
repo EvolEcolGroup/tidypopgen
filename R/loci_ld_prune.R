@@ -327,14 +327,16 @@ loci_ld_prune_vec <- function(
   } else {
     .sex_class_plan(.x, locus_types, tbl = tbl)
   }
-  # the minor allele frequencies, of the genotyped individuals
-  maf <- if (is.null(plan)) {
-    loci_maf(.x, n_cores = n_cores)
-  } else if (is.null(tbl)) {
-    suppressMessages(loci_maf(.x, n_cores = n_cores))
-  } else {
-    suppressMessages(loci_maf(dplyr::ungroup(tbl), n_cores = n_cores))
-  }
+  # the minor allele frequencies, of the genotyped individuals (reusing plan)
+  maf <- .loci_alt_freq_bigsnp(
+    .x,
+    as_counts = FALSE,
+    n_cores = n_cores,
+    block_size = bigstatsr::block_size(length(.x), 1),
+    tbl = tbl,
+    as_maf = TRUE,
+    plan = plan
+  )
   # the chromosomes, as runs of adjacent loci (checked above), each in
   # increasing position, split at PAR/non-PAR and PAR1/PAR2 boundaries;
   # loci with a missing chromosome are in none, so they are not kept

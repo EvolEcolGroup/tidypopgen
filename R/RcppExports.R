@@ -21,6 +21,10 @@ grouped_het_obs_polyploid <- function(BM, rowInd, colInd, groupIds, ngroups, plo
     .Call(`_tidypopgen_grouped_het_obs_polyploid`, BM, rowInd, colInd, groupIds, ngroups, ploidy, ncores, block_size)
 }
 
+pop_het_obs_polyploid_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus, include_global, ncores, block_size = 100000) {
+    .Call(`_tidypopgen_pop_het_obs_polyploid_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus, include_global, ncores, block_size)
+}
+
 grouped_missingness_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts = TRUE, block_size = 100000, int_counts = FALSE, by_locus = FALSE) {
     .Call(`_tidypopgen_grouped_missingness_cpp`, BM, rowInd, colInd, groupIds, ngroups, ncores, as_counts, block_size, int_counts, by_locus)
 }
@@ -105,8 +109,20 @@ gt_write_text_by_locus <- function(BM, rowInd, colInd, lut, prefix, sep, file, i
     .Call(`_tidypopgen_gt_write_text_by_locus`, BM, rowInd, colInd, lut, prefix, sep, file, indiv_lut, flag)
 }
 
+gt_write_vcf_chunk_cpp <- function(BM, rowInd, colInd, lociIdx, chrom, pos, id, ref, alt, lut, file, indiv_lut = as.integer( c()), flag = as.logical( c())) {
+    .Call(`_tidypopgen_gt_write_vcf_chunk_cpp`, BM, rowInd, colInd, lociIdx, chrom, pos, id, ref, alt, lut, file, indiv_lut, flag)
+}
+
 gt_write_text_by_indiv <- function(BM, rowInd, colInd, byte_cat, lut, n_cat, locus_lut, prefix, sep, file, block_bytes = 256e6) {
     invisible(.Call(`_tidypopgen_gt_write_text_by_indiv`, BM, rowInd, colInd, byte_cat, lut, n_cat, locus_lut, prefix, sep, file, block_bytes))
+}
+
+gt_as_snpbin_cpp <- function(BM, rowInd, colInd, ncores = 1L) {
+    .Call(`_tidypopgen_gt_as_snpbin_cpp`, BM, rowInd, colInd, ncores)
+}
+
+gt_as_hierfstat_cols_cpp <- function(BM, rowInd, colInd) {
+    .Call(`_tidypopgen_gt_as_hierfstat_cols_cpp`, BM, rowInd, colInd)
 }
 
 gt_grouped_hwe <- function(BM, rowInd, colInd, groupIds, ngroups, midp, ncores = 1L, block_size = 100000, by_locus = FALSE) {
@@ -277,6 +293,10 @@ sfs_preview_cpp <- function(n, k, count, n_max) {
     .Call(`_tidypopgen_sfs_preview_cpp`, n, k, count, n_max)
 }
 
+sfs_pool_configs_cpp <- function(configs) {
+    .Call(`_tidypopgen_sfs_pool_configs_cpp`, configs)
+}
+
 as_counts_cpp <- function(BM, rowInd, colInd, ncores) {
     .Call(`_tidypopgen_as_counts_cpp`, BM, rowInd, colInd, ncores)
 }
@@ -297,6 +317,10 @@ ibs_prop_cpp <- function(BM, rowInd, colInd, ncores) {
     .Call(`_tidypopgen_ibs_prop_cpp`, BM, rowInd, colInd, ncores)
 }
 
+ibs_dist_counts_cpp <- function(BM, rowInd, colInd, ncores) {
+    .Call(`_tidypopgen_ibs_dist_counts_cpp`, BM, rowInd, colInd, ncores)
+}
+
 ibs_dist_weighted_cpp <- function(BM, rowInd, colInd, wts, w_total, ncores) {
     .Call(`_tidypopgen_ibs_dist_weighted_cpp`, BM, rowInd, colInd, wts, w_total, ncores)
 }
@@ -311,6 +335,10 @@ king_matrix_cpp <- function(BM, rowInd, colInd, ncores) {
 
 king_counts_within_groups <- function(BM, rowInd, colInd, groupEnd, ncores) {
     .Call(`_tidypopgen_king_counts_within_groups`, BM, rowInd, colInd, groupEnd, ncores)
+}
+
+king_matrices_within_groups_cpp <- function(BM, rowInd, colInd, groupSizes, ncores) {
+    .Call(`_tidypopgen_king_matrices_within_groups_cpp`, BM, rowInd, colInd, groupSizes, ncores)
 }
 
 all_in_cpp <- function(x, table) {

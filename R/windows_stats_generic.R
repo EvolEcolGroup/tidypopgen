@@ -97,30 +97,27 @@ windows_stats_generic <- function(.x, loci_table,
     }
     stat[win_n == 0] <- NA
   } else {
-    # apply the custom function with runner, one chromosome at a time
-    stat <- vector("list", length(win$chrom_first))
-    for (i_chrom in seq_along(win$chrom_first)) {
-      chrom_win <- win$windows_chrom == i_chrom
-      # the loci of this chromosome
-      chrom_loci <- win$loci[
-        seq.int(win$chrom_first[i_chrom], win$chrom_last[i_chrom])
-      ]
-      # note that runner measures the window from the end (not the front)
-      stat[[i_chrom]] <- runner::runner(
-        x = .x[chrom_loci],
-        k = window_size,
-        at = win$windows$end[chrom_win],
-        idx = if (size_unit == "bp") {
-          loci_table$position[chrom_loci]
+    # apply the custom function directly over the precomputed [lo, hi) slices
+    # (0-based half-open indices into win$loci), returning NA on empty or
+    # incomplete (when complete = TRUE) windows without invoking f()
+    n_win <- length(win$lo)
+    if (n_win == 0L) {
+      stat <- logical(0)
+    } else {
+      x_ord <- if (identical(win$loci, seq_along(.x))) .x else .x[win$loci]
+      lo <- win$lo
+      hi <- win$hi
+      comp <- win$complete
+      stat_list <- vector("list", n_win)
+      for (w in seq_len(n_win)) {
+        if ((complete && !comp[w]) || lo[w] >= hi[w]) {
+          stat_list[[w]] <- NA
         } else {
-          integer(0)
-        },
-        na_pad = complete,
-        f = f,
-        ...
-      )
+          stat_list[[w]] <- f(x_ord[seq.int(lo[w] + 1L, hi[w])], ...)
+        }
+      }
+      stat <- unlist(stat_list, use.names = FALSE)
     }
-    stat <- unlist(stat)
   }
   # the number of loci with a non-missing value in each window (NA for
   # windows without loci)

@@ -202,7 +202,7 @@ loci_alt_freq.vctrs_bigSNP <- function(
 # (`tbl` is the parent gen_tibble when available, so its `sex` column can be
 # used on X/Y/Z/W; purely autosomal/PAR data take the fast path directly).
 .loci_alt_freq_bigsnp <- function(.x, as_counts, n_cores, block_size,
-                                  tbl = NULL, as_maf = FALSE) {
+                                  tbl = NULL, as_maf = FALSE, plan = FALSE) {
   # rows (individuals) that we want to use
   rows_to_keep <- vctrs::vec_data(.x)
   # no individuals (e.g. an empty group in group_map()): no valid alleles
@@ -211,8 +211,15 @@ loci_alt_freq.vctrs_bigSNP <- function(
   if (length(rows_to_keep) == 0) {
     return(.alt_freq_no_indiv(.x, as_counts))
   }
-  locus_types <- non_autosomal_locus_types(.x)
-  if (is.null(locus_types)) {
+  if (isFALSE(plan)) {
+    locus_types <- non_autosomal_locus_types(.x)
+    plan <- if (is.null(locus_types)) {
+      NULL
+    } else {
+      .sex_class_plan(.x, locus_types, tbl = tbl)
+    }
+  }
+  if (is.null(plan)) {
     # purely autosomal/PAR fast path: zero extra allocations or sex lookups
     freq <- grouped_alt_freq_cpp(
       BM = .gt_get_fbm(.x),
@@ -229,7 +236,6 @@ loci_alt_freq.vctrs_bigSNP <- function(
       as_maf = as_maf
     )
   } else {
-    plan <- .sex_class_plan(.x, locus_types, tbl = tbl)
     freq <- grouped_alt_freq_classes_cpp(
       BM = .gt_get_fbm(.x),
       rowInd = rows_to_keep,

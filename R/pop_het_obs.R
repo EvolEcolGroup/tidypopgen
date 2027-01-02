@@ -113,30 +113,27 @@ pop_het_obs <- function(
       # create a dummy pop
       groups <- list(n = 1L, ids = rep(0L, nrow(.x)), labels = "pop")
     }
-    het_obs_df <- grouped_het_obs_polyploid(
+    res <- pop_het_obs_polyploid_cpp(
       .gt_get_fbm(.x),
       rowInd = .gt_fbm_rows(.x),
       colInd = .gt_fbm_cols(.x),
       groupIds = groups$ids,
       ngroups = groups$n,
       ploidy = indiv_ploidy(.x),
+      by_locus = by_locus,
+      include_global = include_global,
       ncores = n_cores
     )
-    Ho <- het_obs_df$het_obs # nolint
-  }
-  colnames(Ho) <- groups$labels # nolint
-  if (include_global) {
-    # Hs, Fst, Fis etc. in pop_global_stats() rely on allele-frequency
-    # formulae not yet generalised beyond diploid/pseudohaploid data, but
-    # the global Ho (Nei 1987 eqn 7.38) is simply the unweighted mean of
-    # the population estimates, which holds regardless of ploidy.
-    global <- rowMeans(Ho, na.rm = TRUE)
-    Ho <- cbind(Ho, global) # nolint
-  }
-
-  if (by_locus) {
-    return(Ho)
-  } else {
-    return(colMeans(Ho, na.rm = TRUE))
+    out_names <- if (include_global) {
+      c(groups$labels, "global")
+    } else {
+      groups$labels
+    }
+    if (by_locus) {
+      colnames(res) <- out_names
+    } else {
+      names(res) <- out_names
+    }
+    return(res)
   }
 }

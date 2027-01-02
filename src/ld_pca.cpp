@@ -801,7 +801,8 @@ static LdAdjPlanes ld_adj_pack(const LdSource& src, const LdAdjBasis& B,
 template <bool Ring>
 static inline void ld_adj_fill_residuals(const LdAdjPlanesT<Ring>& lp,
                                          std::size_t s, const LdAdjBasis& B,
-                                         float* __restrict e_out) {
+                                         float* __restrict e_out,
+                                         double& sum_out, double& ssq_out) {
   const std::size_t n = B.n;
   const std::size_t nw = B.nw;
   const std::size_t q = B.q;
@@ -811,6 +812,7 @@ static inline void ld_adj_fill_residuals(const LdAdjPlanesT<Ring>& lp,
   const uint64_t* eq2 = valid + 2 * nw;
   const double* beta = lp.slot_beta(s);
   const double* Cr = B.Cr.data();
+  double sum_e = 0.0, ssq_e = 0.0;
 
   for (std::size_t w = 0; w < nw; w++) {
     const std::size_t i0 = w * 64;
@@ -825,14 +827,24 @@ static inline void ld_adj_fill_residuals(const LdAdjPlanesT<Ring>& lp,
     for (std::size_t i = i0; i < i1; i++) {
       const unsigned sh = static_cast<unsigned>(i - i0);
       const uint64_t vm = (v >> sh) & 1ULL;
+      if (!vm) {
+        e_out[i] = 0.0f;
+        continue;
+      }
       const double g = static_cast<double>(((a1 >> sh) & 1ULL) +
                                            ((a2 >> sh) & 1ULL));
       const double* ci = Cr + i * q2;
       double pred = 0.0;
       for (std::size_t a = 0; a < q; a++) pred += ci[a] * beta[a];
-      e_out[i] = vm ? static_cast<float>(g - pred) : 0.0f;
+      const float ef = static_cast<float>(g - pred);
+      e_out[i] = ef;
+      const double ed = static_cast<double>(ef);
+      sum_e += ed;
+      ssq_e += ed * ed;
     }
   }
+  sum_out = sum_e;
+  ssq_out = ssq_e;
 }
 
 // Per-thread 64-byte-aligned direct-mapped cache of single-precision residual
@@ -852,7 +864,11 @@ struct LdResidCache {
   std::size_t mask = 0;
   std::vector<float> raw;
   std::vector<int64_t> tags;
+  std::vector<double> slot_sum;
+  std::vector<double> slot_ssq;
   int64_t scratch_tag = -1;
+  double scratch_sum = 0.0;
+  double scratch_ssq = 0.0;
 
   LdResidCache(std::size_t n, std::size_t max_needed, int ncores,
                bool allocate = true) {
@@ -881,7 +897,11 @@ struct LdResidCache {
     if (raw.empty()) {
       raw.assign((slots + 1) * n_stride + 16, 0.0f);
       tags.assign(slots, -1);
+      slot_sum.assign(slots, 0.0);
+      slot_ssq.assign(slots, 0.0);
       scratch_tag = -1;
+      scratch_sum = 0.0;
+      scratch_ssq = 0.0;
     }
   }
 
@@ -897,32 +917,39 @@ struct LdResidCache {
   template <bool Ring>
   void get_pair(const LdAdjPlanesT<Ring>& lp, std::size_t ka, std::size_t sa,
                 std::size_t kb, std::size_t sb, const LdAdjBasis& B,
-                bool b_in_scratch, const float*& ea, const float*& eb) {
+                bool b_in_scratch, const float*& ea, const float*& eb,
+                double& sum_a, double& ssq_a, double& sum_b, double& ssq_b) {
     const int64_t ga = static_cast<int64_t>(lp.l0 + ka);
     const int64_t gb = static_cast<int64_t>(lp.l0 + kb);
     const std::size_t ca = static_cast<std::size_t>(ga) & mask;
     float* pa = slot_ptr(ca);
     if (tags[ca] != ga) {
-      ld_adj_fill_residuals(lp, sa, B, pa);
+      ld_adj_fill_residuals(lp, sa, B, pa, slot_sum[ca], slot_ssq[ca]);
       tags[ca] = ga;
     }
     ea = pa;
+    sum_a = slot_sum[ca];
+    ssq_a = slot_ssq[ca];
 
     const std::size_t cb = static_cast<std::size_t>(gb) & mask;
     if (b_in_scratch || cb == ca) {
       float* pb = scratch_ptr();
       if (scratch_tag != gb) {
-        ld_adj_fill_residuals(lp, sb, B, pb);
+        ld_adj_fill_residuals(lp, sb, B, pb, scratch_sum, scratch_ssq);
         scratch_tag = gb;
       }
       eb = pb;
+      sum_b = scratch_sum;
+      ssq_b = scratch_ssq;
     } else {
       float* pb = slot_ptr(cb);
       if (tags[cb] != gb) {
-        ld_adj_fill_residuals(lp, sb, B, pb);
+        ld_adj_fill_residuals(lp, sb, B, pb, slot_sum[cb], slot_ssq[cb]);
         tags[cb] = gb;
       }
       eb = pb;
+      sum_b = slot_sum[cb];
+      ssq_b = slot_ssq[cb];
     }
   }
 };
@@ -1022,37 +1049,88 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdAdjView<Ring, ClumpScratch>& v,
 
   const float* ea = nullptr;
   const float* eb = nullptr;
-  v.rcache->get_pair(lp, ka, sa, kb, sb, B, ClumpScratch, ea, eb);
+  double sum_a = 0.0, ssq_a = 0.0, sum_b = 0.0, ssq_b = 0.0;
+  v.rcache->get_pair(lp, ka, sa, kb, sb, B, ClumpScratch, ea, eb,
+                     sum_a, ssq_a, sum_b, ssq_b);
 
+  const int64_t n_only_a = lp.n_valid[sa] - nj;
+  const int64_t n_only_b = lp.n_valid[sb] - nj;
   double sx = 0.0, sxx = 0.0, sy = 0.0, syy = 0.0, sxy = 0.0;
-  for (std::size_t w = 0; w < nw; w++) {
-    uint64_t sh = a[w] & b[w];
-    if (!sh) continue;
-    const std::size_t i0 = w * 64;
-    if (sh == ~uint64_t(0)) {
-      const float* pa = ea + i0;
-      const float* pb = eb + i0;
-      for (int k = 0; k < 64; k++) {
-        const double xa = static_cast<double>(pa[k]);
-        const double xb = static_cast<double>(pb[k]);
-        sx += xa;
-        sxx += xa * xa;
-        sy += xb;
-        syy += xb * xb;
-        sxy += xa * xb;
+
+  if (n_only_a <= nj / 4 && n_only_b <= nj / 4) {
+    // Low-missingness fast path: missing entries in ea/eb are 0.0f, so sxy
+    // is a branchless contiguous dot product over [0, n) in double, and
+    // sx/sxx/sy/syy subtract only the sparse differing bits in double.
+    const std::size_t nu = static_cast<std::size_t>(n);
+    for (std::size_t i = 0; i < nu; i++) {
+      sxy += static_cast<double>(ea[i]) * static_cast<double>(eb[i]);
+    }
+    sx = sum_a;
+    sxx = ssq_a;
+    if (n_only_a > 0) {
+      for (std::size_t w = 0; w < nw; w++) {
+        uint64_t da = a[w] & ~b[w];
+        if (!da) continue;
+        const std::size_t i0 = w * 64;
+        while (da) {
+          const std::size_t idx =
+            i0 + static_cast<std::size_t>(__builtin_ctzll(da));
+          da &= da - 1;
+          const double xa = static_cast<double>(ea[idx]);
+          sx -= xa;
+          sxx -= xa * xa;
+        }
       }
-    } else {
-      while (sh) {
-        const std::size_t idx =
-          i0 + static_cast<std::size_t>(__builtin_ctzll(sh));
-        sh &= sh - 1;
-        const double xa = static_cast<double>(ea[idx]);
-        const double xb = static_cast<double>(eb[idx]);
-        sx += xa;
-        sxx += xa * xa;
-        sy += xb;
-        syy += xb * xb;
-        sxy += xa * xb;
+    }
+    sy = sum_b;
+    syy = ssq_b;
+    if (n_only_b > 0) {
+      for (std::size_t w = 0; w < nw; w++) {
+        uint64_t db = b[w] & ~a[w];
+        if (!db) continue;
+        const std::size_t i0 = w * 64;
+        while (db) {
+          const std::size_t idx =
+            i0 + static_cast<std::size_t>(__builtin_ctzll(db));
+          db &= db - 1;
+          const double xb = static_cast<double>(eb[idx]);
+          sy -= xb;
+          syy -= xb * xb;
+        }
+      }
+    }
+  } else {
+    // High-missingness path: direct accumulation over a & b avoids
+    // catastrophic cancellation.
+    for (std::size_t w = 0; w < nw; w++) {
+      uint64_t sh = a[w] & b[w];
+      if (!sh) continue;
+      const std::size_t i0 = w * 64;
+      if (sh == ~uint64_t(0)) {
+        const float* pa = ea + i0;
+        const float* pb = eb + i0;
+        for (int k = 0; k < 64; k++) {
+          const double xa = static_cast<double>(pa[k]);
+          const double xb = static_cast<double>(pb[k]);
+          sx += xa;
+          sxx += xa * xa;
+          sy += xb;
+          syy += xb * xb;
+          sxy += xa * xb;
+        }
+      } else {
+        while (sh) {
+          const std::size_t idx =
+            i0 + static_cast<std::size_t>(__builtin_ctzll(sh));
+          sh &= sh - 1;
+          const double xa = static_cast<double>(ea[idx]);
+          const double xb = static_cast<double>(eb[idx]);
+          sx += xa;
+          sxx += xa * xa;
+          sy += xb;
+          syy += xb * xb;
+          sxy += xa * xb;
+        }
       }
     }
   }

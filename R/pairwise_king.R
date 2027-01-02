@@ -221,40 +221,15 @@ pairwise_king.grouped_df <- function(
     return(king)
   }
   ind_row <- vctrs::vec_data(.x$genotypes)[unlist(group_rows)]
-  # the position (in ind_row) of the last individual of the group of each
-  # individual
-  group_end <- rep(cumsum(sizes), sizes)
   ind_col <- show_loci(.x$genotypes)$big_index
-  # counts for each pair within each group, over all the loci (the genotypes
-  # are packed as bits in chunks of loci in C++)
-  counts <- king_counts_within_groups(X,
+  mats <- king_matrices_within_groups_cpp(X,
     rowInd = ind_row,
     colInd = ind_col,
-    groupEnd = group_end,
+    groupSizes = as.integer(sizes),
     ncores = n_cores
   )
-  # the pairs of each group (i <= j) are consecutive columns of counts
-  n_pairs <- sizes * (sizes + 1) / 2
-  pair_offset <- c(0, cumsum(n_pairs))
   for (g in which(sizes > 0)) {
-    k <- sizes[g]
-    pairs <- pair_offset[g] + seq_len(n_pairs[g])
-    i <- rep(seq_len(k), times = k:1)
-    j <- i + sequence(k:1) - 1L
-    # the numerator of KING (symmetric), and the number of loci at which the
-    # individual of the row is heterozygous and the one of the column valid
-    numerator <- matrix(0, k, k)
-    numerator[cbind(i, j)] <- numerator[cbind(j, i)] <-
-      counts[1, pairs] - 2 * counts[2, pairs]
-    n_het <- matrix(0, k, k)
-    n_het[cbind(i, j)] <- counts[3, pairs]
-    n_het[cbind(j, i)] <- counts[4, pairs]
-    n_het_t <- t(n_het)
-    # as in snp_king()
-    king_g <- numerator /
-      (2 * pmin(n_het, n_het_t)) +
-      0.5 -
-      0.25 * (n_het + n_het_t) / pmin(n_het, n_het_t)
+    king_g <- mats[[g]]
     ids <- .x$id[group_rows[[g]]]
     dimnames(king_g) <- list(ids, ids)
     class(king_g) <- c("pairwise_matrix", class(king_g))
