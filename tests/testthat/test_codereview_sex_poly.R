@@ -1543,3 +1543,197 @@ test_that("Post-review: large-n SNPHWE_X telescoping accuracy and bounds", {
   expect_equal(p_mid[2L], 0.0001720156254243, tolerance = 1e-11)
   expect_equal(p_mid[2L], p_mid[3L], tolerance = 1e-12)
 })
+
+test_that("B28: mixed-ploidy VCF readers enforce per-individual ploidy", {
+  td <- tempfile("b28_")
+  dir.create(td, recursive = TRUE)
+  on.exit(unlink(td, recursive = TRUE), add = TRUE)
+
+  parsers <- c("cpp", if (requireNamespace("vcfR", quietly = TRUE)) "vcfR")
+
+  # 1. Mixed 2n/4n VCF where diploid sample has 3 alleles (called & partial NA)
+  for (bad_gt in c("1/1/1", "0/0/1", "0/./.")) {
+    vcf_mix <- file.path(td, paste0("mix_", gsub("[/.]", "_", bad_gt), ".vcf"))
+    writeLines(c(
+      "##fileformat=VCFv4.2",
+      "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+      "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tdip\ttet",
+      "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1\t0/1/1/0",
+      paste0("1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t", bad_gt, "\t0/1/1/1")
+    ), vcf_mix)
+    for (p in parsers) {
+      bk <- file.path(td, paste0("bk_", p, "_", gsub("[/.]", "_", bad_gt)))
+      expect_error(
+        gen_tibble(vcf_mix, parser = p, backingfile = bk, quiet = TRUE),
+        "more alleles than the ploidy of its individual"
+      )
+      expect_length(list.files(td, pattern = paste0("^", basename(bk))), 0L)
+    }
+  }
+  # All-dot '././.' on 2n in mixed 2n/4n: rejected by cpp and vcf_gt_dosages_cpp
+  # (vcfR::read.vcfR converts all-dot strings to NA before extract.gt())
+  vcf_dots <- file.path(td, "mix_dots.vcf")
+  writeLines(c(
+    "##fileformat=VCFv4.2",
+    "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+    "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tdip\ttet",
+    "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1\t0/1/1/0",
+    "1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t././.\t0/1/1/1"
+  ), vcf_dots)
+  bk_dots <- file.path(td, "bk_dots")
+  expect_error(
+    gen_tibble(vcf_dots, parser = "cpp", backingfile = bk_dots, quiet = TRUE),
+    "more alleles than the ploidy of its individual"
+  )
+  expect_length(list.files(td, pattern = paste0("^", basename(bk_dots))), 0L)
+  expect_identical(
+    tidypopgen:::vcf_gt_dosages_cpp(
+      matrix(c("././.", "0/1/1/1"), nrow = 1L), 4L, c(2L, 4L)
+    )$error,
+    4L
+  )
+
+  # 2. Numeric/RefSeq unrecognised X-first VCF (diploid males inferred as 1n on
+  #    locus 1, then 1/1 on autosome -> previously stored dosage 2 -> AF = 2.0)
+  for (x_name in c("23", "NC_000023.11")) {
+    vcf_xfirst <- file.path(td, paste0("xfirst_", x_name, ".vcf"))
+    writeLines(c(
+      "##fileformat=VCFv4.2",
+      "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+      "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tf1\tm1",
+      paste0(x_name, "\t10\tx1\tA\tG\t.\tPASS\t.\tGT\t0/1\t1"),
+      "1\t20\ta1\tA\tG\t.\tPASS\t.\tGT\t0/1\t1/1"
+    ), vcf_xfirst)
+    for (p in parsers) {
+      expect_error(
+        gen_tibble(
+          vcf_xfirst,
+          parser = p,
+          backingfile = file.path(td, paste0("xf_", p, "_", x_name)),
+          quiet = TRUE
+        ),
+        "more alleles than the ploidy of its individual"
+      )
+    }
+  }
+
+  # 3. Direct vcf_gt_dosages_cpp: error = 4 on n_alleles > ploidy[i], while
+  #    keeping error 1 (> max_ploidy), error 2 (invalid), error 3 (allele > 1)
+  res4 <- tidypopgen:::vcf_gt_dosages_cpp(
+    matrix(c("0/1/1", "0/1/1/1"), nrow = 1L), 4L, c(2L, 4L)
+  )
+  expect_identical(res4$error, 4L)
+  res1 <- tidypopgen:::vcf_gt_dosages_cpp(
+    matrix(c("0/1/1/1/1", "0/1/1/1"), nrow = 1L), 4L, c(2L, 4L)
+  )
+  expect_identical(res1$error, 1L)
+  res3 <- tidypopgen:::vcf_gt_dosages_cpp(
+    matrix(c("2/0/1", "0/1/1/1"), nrow = 1L), 4L, c(2L, 4L)
+  )
+  expect_identical(res3$error, 3L)
+
+  # 4. Valid mixed 2n/4n VCF (incl. haploid call on X & 2-allele call on 4n)
+  vcf_ok <- file.path(td, "mix_ok.vcf")
+  writeLines(c(
+    "##fileformat=VCFv4.2",
+    "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+    "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tdip\ttet",
+    "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1\t0/1/1/0",
+    "1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t1/1\t0/1",
+    "X\t30\ts3\tA\tG\t.\tPASS\t.\tGT\t1\t0/0/1/1"
+  ), vcf_ok)
+  for (p in parsers) {
+    gt_ok <- gen_tibble(
+      vcf_ok,
+      parser = p,
+      backingfile = file.path(td, paste0("ok_", p)),
+      quiet = TRUE
+    )
+    expect_identical(as.integer(indiv_ploidy(gt_ok)), c(2L, 4L))
+    expect_equal(
+      show_genotypes(gt_ok),
+      rbind(c(1, 2, 2), c(2, 1, 2)),
+      ignore_attr = TRUE
+    )
+  }
+
+  # 5. gt_merge_vcfs enforces per-individual ploidy with merge_cache TRUE/FALSE
+  vcf_ref <- file.path(td, "merge_ref.vcf")
+  writeLines(c(
+    "##fileformat=VCFv4.2",
+    "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+    "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tr1",
+    "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1",
+    "1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t0/1"
+  ), vcf_ref)
+  vcf_bad_m <- file.path(td, "merge_bad.vcf")
+  writeLines(c(
+    "##fileformat=VCFv4.2",
+    "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+    "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tdip\ttet",
+    "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1\t0/1/1/0",
+    "1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t1/1/1\t0/1/1/1"
+  ), vcf_bad_m)
+  for (use_cache in c(TRUE, FALSE)) {
+    withr::local_options(tidypopgen.merge_cache = use_cache)
+    expect_error(
+      gt_merge_vcfs(
+        c(vcf_ref, vcf_bad_m),
+        backingfile = file.path(td, paste0("mg_", use_cache)),
+        quiet = TRUE
+      ),
+      "more alleles than the ploidy of its individual"
+    )
+  }
+
+  # 6. Delayed multi-chunk ploidy discovery (> 8 MB forces LineReader to split
+  #    across chunks while tet is missing; dip has 1/1/1 in chunk 1 before
+  #    tet's ploidy is discovered in chunk 2)
+  info_pad <- paste(rep("A", 4000L), collapse = "")
+  n_pad <- 2500L
+  pad_lines <- sprintf(
+    "1\t%d\tp%d\tA\tG\t.\tPASS\t%s\tGT\t0/1\t.",
+    seq_len(n_pad) * 10L + 100L,
+    seq_len(n_pad),
+    info_pad
+  )
+  vcf_delay <- file.path(td, "delay_bad.vcf")
+  writeLines(c(
+    "##fileformat=VCFv4.2",
+    "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+    "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tdip\ttet",
+    "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1\t.",
+    "1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t1/1/1\t.",
+    pad_lines,
+    "1\t99999\tslast\tA\tG\t.\tPASS\t.\tGT\t0/1\t0/1/1/1"
+  ), vcf_delay)
+  expect_error(
+    gen_tibble(
+      vcf_delay,
+      parser = "cpp",
+      backingfile = file.path(td, "delay_cpp"),
+      quiet = TRUE
+    ),
+    "more alleles than the ploidy of its individual"
+  )
+  if (requireNamespace("vcfR", quietly = TRUE)) {
+    vcf_delay_sm <- file.path(td, "delay_bad_sm.vcf")
+    writeLines(c(
+      "##fileformat=VCFv4.2",
+      "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+      "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tdip\ttet",
+      "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1\t.",
+      "1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t1/1/1\t.",
+      "1\t30\ts3\tA\tG\t.\tPASS\t.\tGT\t0/1\t0/1/1/1"
+    ), vcf_delay_sm)
+    expect_error(
+      gen_tibble(
+        vcf_delay_sm,
+        parser = "vcfR",
+        backingfile = file.path(td, "delay_vcfr"),
+        quiet = TRUE
+      ),
+      "more alleles than the ploidy of its individual"
+    )
+  }
+})

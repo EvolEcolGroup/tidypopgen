@@ -256,6 +256,8 @@ vcf_to_fbm_vcfR <- function(
       stop("the genotypes (GT) contain alleles that are not numbers")
     } else if (gt_dosages$error == 3) {
       stop("the genotypes (GT) contain allele indices greater than 1")
+    } else if (gt_dosages$error == 4) {
+      stop_indiv_ploidy()
     }
     gt <- gt_dosages$dosages
     rm(gt_dosages)
@@ -384,5 +386,15 @@ stop_max_ploidy <- function() {
     "max_ploidy from the first variant in the vcf file, make",
     "sure that variant is representative of ploidy (e.g. it is",
     "not on a sex chromosome)."
+  ), call. = FALSE)
+}
+
+# error for genotypes with more alleles than the ploidy of their individual
+stop_indiv_ploidy <- function() {
+  stop(paste(
+    "a genotype has more alleles than the ploidy of its individual.",
+    "We estimate each individual's ploidy from the first informative",
+    "variant in the vcf file; make sure that variant is representative",
+    "of ploidy (e.g. it is not on an unrecognised sex chromosome)."
   ), call. = FALSE)
 }
