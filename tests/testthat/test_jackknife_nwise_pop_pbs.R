@@ -57,3 +57,48 @@ test_that("jackknife_nwise_pop_pbs checks its inputs", {
     "At least 3 populations are required to compute PBS."
   )
 })
+
+test_that("PBS blocks are weighted by the mean number of loci of the pairs", {
+  set.seed(7)
+  genotypes <- matrix(sample(0:2, 12 * 24, replace = TRUE), nrow = 12)
+  # pop3 has no genotypes in the second block of 6 loci (so there are no loci
+  # for two of the three pairs), and only some in the third one
+  genotypes[9:12, 7:12] <- NA
+  genotypes[9:12, 13:15] <- NA
+  gt <- gen_tibble(genotypes,
+    loci = data.frame(
+      name = paste0("rs", 1:24), chromosome = "1", position = 1:24 * 100,
+      genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = data.frame(
+      id = paste0("i", 1:12), population = rep(c("p1", "p2", "p3"), each = 4)
+    ),
+    backingfile = tempfile(), quiet = TRUE
+  ) %>% dplyr::group_by(population)
+  # the PBS of the three populations, from the genome-wide Fst
+  pbs <- function(x) {
+    t <- -log(1 - pairwise_pop_fst(x, type = "tidy")$value)
+    c(t[1] + t[2] - t[3], t[1] + t[3] - t[2], t[2] + t[3] - t[1]) / 2
+  }
+  res <- jackknife_nwise_pop_pbs(gt, type = "tidy", block_size = 6)
+  res <- res[match(
+    c("pbs_p1.p2.p3", "pbs_p2.p1.p3", "pbs_p3.p1.p2"), res$stat_name
+  ), ]
+  full <- pbs(gt)
+  expect_equal(res$estimate, full)
+  # all the blocks are used (the second one has loci for one pair)
+  expect_equal(unique(res$n_blocks), 4)
+  # the delete-m jackknife of Busing et al. (1999), with m the mean number of
+  # loci of the pairs p1.p2, p1.p3 and p2.p3
+  m <- c((6 + 6 + 6) / 3, (6 + 0 + 0) / 3, (6 + 3 + 3) / 3, (6 + 6 + 6) / 3)
+  n <- sum(m)
+  h <- n / m
+  loo <- vapply(1:4, function(b) {
+    pbs(select_loci(gt, .sel_arg = setdiff(1:24, (b - 1) * 6 + 1:6)))
+  }, numeric(3))
+  theta_j <- 4 * full - as.vector(loo %*% (1 - m / n))
+  pseudo <- outer(full, h) - sweep(loo, 2, h - 1, "*")
+  se <- sqrt(as.vector(((pseudo - theta_j)^2) %*% (1 / (h - 1))) / 4)
+  expect_equal(res$jack_estimate, theta_j)
+  expect_equal(res$se, se)
+})

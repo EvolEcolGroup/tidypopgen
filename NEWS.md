@@ -12,9 +12,76 @@
 * `c()` on `gt_admix` objects: keep `converged`, `ref_pops` and `G`, and drop
   elements without one value per run (e.g. the log of `gt_snmf()`) instead of
   truncating them (#296)
+* *VCF* files with individuals of different ploidy: a genotype with more
+  alternate alleles than the ploidy of its individual is an error, which names
+  the individual and the locus (it gave allele frequencies above 1)
+* `gen_tibble()` and `gt_load()` refuse *.rds* and *.gt* files with fractional
+  dosages (e.g. from BGEN files), which many functions counted as genotypes;
+  convert them to genotype calls first (functions that need genotype calls,
+  such as `loci_hwe()` and the exports, also check)
+* `pop_fst()`, `pop_fis()` and `indiv_inbreeding()` refuse an
+  `allele_sharing_mat` of other individuals, or in another order (they gave
+  wrong values)
+* `windows_pairwise_pop_fst()` and `windows_nwise_pop_pbs()` ignore the loci
+  where a population has a single allele copy, as `pairwise_pop_fst()` does
+* `jackknife_nwise_pop_pbs()` weights each block by the mean number of loci of
+  the three pairs of populations (was the smallest of them), so that a block is
+  no longer lost when one pair has no loci in it; standard errors change a
+  little
+* `nwise_pop_pbs()` and its variants are correct when names of populations have
+  dots and two pairs have the same label (e.g. `a` and `b.c`, `a.b` and `c`)
+* windows, jackknife blocks, runs and islands of homozygosity, LD pruning and
+  clumping, and `gt_impute_xgboost()` no longer span the two
+  pseudo-autosomal regions of a chromosome, whose loci have windows of their
+  own (named `PAR1`, `PAR2`, ...)
+* LD with pseudohaploids on sex chromosomes is no longer overestimated by
+  `loci_ld_prune()` and `loci_ld_clump()`
+* `gt_impute_simple()` and `gt_impute_xgboost()` never give heterozygotes to
+  pseudohaploids (with `method = "random"`, the genotypes drawn on sex
+  chromosomes differ from those of earlier versions)
+* `gt_set_imputed()` returns the `gen_tibble`, as documented (it returned the
+  genotypes: replace `x$genotypes <- gt_set_imputed(x, TRUE)` with
+  `x <- gt_set_imputed(x, TRUE)`)
+* `write_sfs()` uses sex-specific ploidy on sex chromosomes, as `pop_sfs()`
+* `pop_tajimas_d()` and its variants return `NA` for populations with fewer
+  than 4 allele copies
+* `windows_indiv_roh()` applies `max_het` when it is not a whole number (e.g.
+  0.5), rather than setting no limit
+* `autoplot()` on runs of homozygosity divides by the length of the
+  chromosomes that are plotted (`type = "froh"` with `chromosome`)
+* ancestry barplots (`autoplot()` on `q_matrix` and `gt_admix` objects): each
+  component keeps its colour when the individuals are reordered
+* `autoplot()` on `qc_report_loci()`: in the overview, the sizes of the sets are
+  next to their bars rather than on them
+* `gt_as_plink()` uses `chromosomes_as_int` for *ped* files too
+* `gt_as_vcf()` writes the original names of chromosomes stored as integers
+* `gt_as_genind()` no longer puts missing genotypes at the wrong loci when loci
+  have integer names (e.g. from `gt_merge_vcfs()`) and some loci have no
+  genotypes
+* `gt_as_genind()` always has the reference allele first
+* *ped* files: names of loci that look like numbers or logical values (`T`) are
+  kept as they are
+* `gt_snmf()` returns the Q matrix and the cross-entropy of each run when a
+  value of `k` is repeated
+* `gt_admixture()` accepts the path of a conda environment, and input files
+  whose path has spaces
+* `gt_load(reattach_to = )` works on `gen_tibble`s in the old format
+* backing files whose names have brackets or `+` can be written more than twice
+* functions keep the class and geometries of grouped `gen_tibble`s with an `sf`
+  geometry
+* `gen_tibble(parser = "vcfR")` skips indels at the start of the file, also when
+  the variants have no names
+* `loci_hwe()` and `qc_report_loci()` work on a single individual
 
 ## New features and changes
 
+* on large data, `indiv_sex_check()` is about 25 times faster,
+  `filter_high_relatedness()` 6 times, `gt_fix_sex_genotypes()` 4 times,
+  `loci_hwe()` on X 3 times, `gt_as_plink()` (*ped*) and `gt_as_genlight()` 3
+  times, and `gt_impute_simple()` and `qc_report_loci()` (with sex
+  chromosomes) 2 times
+* `filter_high_relatedness()` has no default for `kings_threshold` (the
+  default, `NULL`, removed nobody, or gave an error further on)
 * the alleles in `show_loci()` are now factors with shared levels ("A", "C",
   "G", "T", then any others), which use less memory and make `gt_save()` and
   `gt_load()` faster; code that treats them as strings (e.g. `ifelse()`) may

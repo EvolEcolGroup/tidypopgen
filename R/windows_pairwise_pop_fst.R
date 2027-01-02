@@ -196,25 +196,7 @@ windows_pairwise_pop_fst.gen_tbl <- function(
       tibble::as_tibble(window_fst, .name_repair = "unique")
     ))
   } else if (type == "tidy") {
-    n_win <- nrow(win$windows)
-    n_cols <- length(pair_names)
-    if (as.numeric(n_win) * n_cols > .Machine$integer.max) {
-      stop(
-        "tidy output would have ", format(as.numeric(n_win) * n_cols),
-        " rows (exceeding R's maximum vector length); use type = 'matrix'"
-      )
-    }
-    row_idx <- rep(seq_len(n_win), each = n_cols)
-    return(tibble::new_tibble(
-      list(
-        chromosome = win$windows$chromosome[row_idx],
-        start = win$windows$start[row_idx],
-        end = win$windows$end[row_idx],
-        stat_name = rep(pair_names, times = n_win),
-        value = as.vector(t(window_fst))
-      ),
-      nrow = n_win * n_cols
-    ))
+    return(.windows_as_tidy(win$windows, window_fst))
   }
 }
 

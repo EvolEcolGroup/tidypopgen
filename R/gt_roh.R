@@ -268,7 +268,9 @@ gt_roh_loci <- function(roh, loci, by_group = TRUE) {
 #' which can point to regions under selection.
 #'
 #' Islands are stretches of consecutive loci of a chromosome that are in runs
-#' in at least `threshold` of the individuals (see [gt_roh_loci()]).
+#' in at least `threshold` of the individuals (see [gt_roh_loci()]). As for the
+#' runs, an island does not span the limits of a pseudo-autosomal region
+#' declared with [gt_set_chromosome_types()].
 #'
 #' @inheritParams gt_roh_loci
 #' @param threshold the smallest proportion of individuals in a run for a
@@ -301,6 +303,7 @@ gt_roh_islands <- function(roh, loci, threshold = 0.5, by_group = TRUE) {
   group_cols <- names(roh_loci)[seq_len(match("name", names(roh_loci)) - 1)]
   n_groups <- if (n_loci == 0L) 0L else nrow(roh_loci) / n_loci
   chrom <- vctrs::vec_group_id(loci$chromosome)
+  par_breaks <- attr(roh, "par_breaks")
   res <- lapply(seq_len(n_groups), function(g) {
     rows <- (g - 1) * n_loci + seq_len(n_loci)
     prop <- roh_loci$prop_roh[rows]
@@ -308,9 +311,10 @@ gt_roh_islands <- function(roh, loci, threshold = 0.5, by_group = TRUE) {
     if (length(in_island) == 0) {
       return(NULL)
     }
-    # a new island starts after a locus that is not in an island, or on a
-    # new chromosome
-    gap <- diff(in_island) != 1 | diff(chrom[in_island]) != 0
+    # a new island starts after a locus that is not in an island, on a new
+    # chromosome, or where a pseudo-autosomal region starts or ends
+    gap <- diff(in_island) != 1 | diff(chrom[in_island]) != 0 |
+      in_island[-length(in_island)] %in% par_breaks
     new_island <- c(TRUE, gap)
     island <- cumsum(new_island)
     first <- in_island[new_island]

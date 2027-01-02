@@ -36,10 +36,10 @@
 #' # Filter individuals with threshold above 0.2
 #' filter_high_relatedness(king_matrix, example_gt, kings_threshold = 0.2)
 filter_high_relatedness <-
-  function(matrix, .x = NULL, kings_threshold = NULL, verbose = FALSE) {
-    if (is.null(kings_threshold) || !is.numeric(kings_threshold) ||
+  function(matrix, .x = NULL, kings_threshold, verbose = FALSE) {
+    if (missing(kings_threshold) || !is.numeric(kings_threshold) ||
           length(kings_threshold) != 1L || !is.finite(kings_threshold)) {
-      stop("kings_threshold must be a single finite numeric value")
+      stop("kings_threshold must be given, as a single finite number")
     }
     # get number of individuals
     var_num <- dim(matrix)[1]

@@ -25,3 +25,30 @@ test_that("without conda, conda_env = 'auto' uses a copy on the PATH", {
     expect_identical(res, "ADMIXTURE is not installed in this path")
   }
 })
+
+test_that("conda_env can be the path to an environment", {
+  skip_if_not_installed("reticulate")
+  bed_file <- system.file("extdata", "lobster", "lobster.bed",
+    package = "tidypopgen"
+  )
+  local_mocked_bindings(
+    conda_list = function(...) {
+      data.frame(name = "base", python = "/opt/conda/bin/python")
+    },
+    conda_run2 = function(cmd, args, envname, ...) {
+      stop("running in ", envname, " on ", args[1])
+    },
+    .package = "reticulate"
+  )
+  env <- withr::local_tempdir()
+  # (the file is quoted, as its path can have spaces)
+  expect_error(
+    gt_admixture(bed_file, k = 2, conda_env = env),
+    paste("running in", env, "on", shQuote(bed_file)),
+    fixed = TRUE
+  )
+  expect_error(
+    gt_admixture(bed_file, k = 2, conda_env = file.path(env, "missing")),
+    "does not exist"
+  )
+})

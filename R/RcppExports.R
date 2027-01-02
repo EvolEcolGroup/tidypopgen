@@ -9,16 +9,16 @@ write_dosage_matrix_cpp <- function(x, BM, na_byte) {
     invisible(.Call(`_tidypopgen_write_dosage_matrix_cpp`, x, BM, na_byte))
 }
 
+first_dosage_above_ploidy_cpp <- function(BM, ploidy, ncores = 1L) {
+    .Call(`_tidypopgen_first_dosage_above_ploidy_cpp`, BM, ploidy, ncores)
+}
+
 grouped_alt_freq_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size = 100000, freq_only = FALSE, by_locus = FALSE, as_maf = FALSE) {
     .Call(`_tidypopgen_grouped_alt_freq_cpp`, BM, rowInd, colInd, groupIds, ngroups, ploidy, is_pseudohaploid, ncores, as_counts, block_size, freq_only, by_locus, as_maf)
 }
 
 grouped_alt_freq_classes_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size = 100000, freq_only = FALSE, by_locus = FALSE, as_maf = FALSE) {
     .Call(`_tidypopgen_grouped_alt_freq_classes_cpp`, BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size, freq_only, by_locus, as_maf)
-}
-
-grouped_het_obs_polyploid <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, ncores, block_size = 100000) {
-    .Call(`_tidypopgen_grouped_het_obs_polyploid`, BM, rowInd, colInd, groupIds, ngroups, ploidy, ncores, block_size)
 }
 
 pop_het_obs_polyploid_cpp <- function(BM, rowInd, colInd, groupIds, ngroups, ploidy, by_locus, include_global, ncores, block_size = 100000) {
@@ -119,10 +119,6 @@ gt_write_text_by_indiv <- function(BM, rowInd, colInd, byte_cat, lut, n_cat, loc
 
 gt_as_snpbin_cpp <- function(BM, rowInd, colInd, ncores = 1L) {
     .Call(`_tidypopgen_gt_as_snpbin_cpp`, BM, rowInd, colInd, ncores)
-}
-
-gt_as_hierfstat_cols_cpp <- function(BM, rowInd, colInd) {
-    .Call(`_tidypopgen_gt_as_hierfstat_cols_cpp`, BM, rowInd, colInd)
 }
 
 gt_grouped_hwe <- function(BM, rowInd, colInd, groupIds, ngroups, midp, ncores = 1L, block_size = 100000, by_locus = FALSE) {
@@ -331,10 +327,6 @@ alt_freq_cpp <- function(BM, rowInd, colInd, ncores) {
 
 king_matrix_cpp <- function(BM, rowInd, colInd, ncores) {
     .Call(`_tidypopgen_king_matrix_cpp`, BM, rowInd, colInd, ncores)
-}
-
-king_counts_within_groups <- function(BM, rowInd, colInd, groupEnd, ncores) {
-    .Call(`_tidypopgen_king_counts_within_groups`, BM, rowInd, colInd, groupEnd, ncores)
 }
 
 king_matrices_within_groups_cpp <- function(BM, rowInd, colInd, groupSizes, ncores) {

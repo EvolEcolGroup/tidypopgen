@@ -150,6 +150,8 @@ fbm_file_names <- function(x) {
 # time to save millions of loci, for a file about 20% larger, and the file
 # is read by readRDS() as any .rds file
 save_gt_file <- function(x, file_name) {
+  # whether all loci are autosomal is worked out by gt_load()
+  attr(x$genotypes, "autosomes_only") <- NULL
   file_con <- gzfile(file_name, open = "wb", compression = 1)
   on.exit(close(file_con))
   saveRDS(x, file_con)

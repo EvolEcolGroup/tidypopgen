@@ -312,7 +312,7 @@ NumericVector gt_grouped_hwe(Environment BM,
 
   // the HWE test (pure C++) is run within the parallel loop with guided
   // scheduling to balance rare vs common loci
-  lut_sums_dynamic<4>(acc, grouped, lut, n_grp, ncores, bs,
+  lut_sums<4>(acc, grouped, lut, n_grp, ncores, bs,
                       [&](size_t j, const uint64_t* tot) {
                         for (size_t group_i = 0; group_i < n_grp; group_i++) {
                           if (grp_size[group_i] == 0) {
@@ -1209,7 +1209,7 @@ NumericVector gt_grouped_hwe_classes_cpp(Environment BM,
     if (!active_rows.empty()) {
       GroupedRows grouped(active_rows, active_groups,
                           std::vector<size_t>(active_rows.size(), 0), run_cap);
-      lut_sums_indexed_dynamic<4>(
+      lut_sums_indexed<4>(
         acc, class_loci[0], grouped, lut, n_grp, ncores, bs,
         [&](size_t j, const uint64_t* tot) {
           for (size_t g = 0; g < n_grp; g++) {
@@ -1245,7 +1245,7 @@ NumericVector gt_grouped_hwe_classes_cpp(Environment BM,
     if (!active_rows.empty()) {
       GroupedRows grouped(active_rows, active_counts,
                           std::vector<size_t>(active_rows.size(), 0), run_cap);
-      lut_sums_indexed_dynamic<4>(
+      lut_sums_indexed<4>(
         acc, class_loci[1], grouped, lut, n_grp * 2, ncores, bs,
         [&](size_t j, const uint64_t* tot) {
           for (size_t g = 0; g < n_grp; g++) {

@@ -316,28 +316,6 @@ public:
     return true;
   }
 
-  // TRUE if every non-missing value of code256 is a non-negative multiple of
-  // 1 / scale in [0, max_value] within floating-point tolerance (e.g.
-  // bigsnpr::CODE_DOSAGE with scale = 100, max_value = 255), so scaled
-  // integer lookup tables match double summation to 0.5 ULP
-  bool has_scaled_int_codes(int scale, double max_value) const {
-    const double dscale = static_cast<double>(scale);
-    const double limit = max_value * dscale;
-    for (int b = 0; b < 256; b++) {
-      double x = _code256[b];
-      if (!ISNAN(x)) {
-        double sx = x * dscale;
-        double rx = std::round(sx);
-        if (!(rx >= 0.0 && rx <= limit &&
-              std::fabs(sx - rx) <= 1e-11 * std::max(1.0, rx) &&
-              std::fabs(rx / dscale - x) <= 1e-14 * std::max(1.0, std::fabs(x)))) {
-          return false;
-        }
-      }
-    }
-    return true;
-  }
-
 private:
   const unsigned char* _pMat;
   size_t _nrow_fbm;
@@ -658,53 +636,6 @@ void lut_sums(const FBMByteAcc& acc,
   }
 }
 
-// Guided-schedule variant of lut_sums() for kernels whose per-locus cost
-// varies strongly across loci (e.g. exact HWE tests on rare vs common sites).
-template <int NFIELDS, class Finish, class BlockDone = NoBlockDone>
-void lut_sums_dynamic(const FBMByteAcc& acc,
-                      const GroupedRows& grouped,
-                      const std::vector<uint64_t>& luts,
-                      size_t ngroups,
-                      int ncores,
-                      size_t block_size,
-                      Finish finish,
-                      BlockDone block_done = BlockDone()) {
-  const LutSums<NFIELDS> sums(acc, grouped, luts, ngroups);
-  const size_t m = acc.ncol();
-  if (block_size < 1) block_size = 1;
-  const int n_threads = static_cast<int>(std::min<size_t>(
-    static_cast<size_t>(omp_n_threads(ncores)),
-    std::max<size_t>(1, (m + 3) / 4)));
-  const size_t stride = ngroups * NFIELDS;
-  const size_t tot_stride = pad_cache_line<uint64_t>(4 * stride);
-  std::vector<uint64_t> tot_buf(static_cast<size_t>(n_threads) * tot_stride);
-
-  for (size_t j0 = 0; j0 < m; j0 += block_size) {
-    size_t j1 = std::min(m, j0 + block_size);
-    size_t n_quads = (j1 - j0) / 4;
-    size_t j_rest = j0 + 4 * n_quads;
-#pragma omp parallel num_threads(n_threads)
-{
-    uint64_t* tot = tot_buf.data() + omp_thread_id() * tot_stride;
-#pragma omp for schedule(guided) nowait
-    for (size_t q = 0; q < n_quads; q++) {
-      size_t j = j0 + 4 * q;
-      sums.loci4(j, tot);
-      for (size_t u = 0; u < 4; u++) {
-        finish(j + u, tot + u * stride);
-      }
-    }
-#pragma omp for schedule(guided)
-    for (size_t j = j_rest; j < j1; j++) {
-      sums.locus(j, tot);
-      finish(j, tot);
-    }
-}
-    block_done(j0, j1);
-    Rcpp::checkUserInterrupt();
-  }
-}
-
 // The same as lut_sums(), over a subset of loci given by their 0-based
 // indices in `locus_indices` (e.g. the loci of one chromosome class).
 // finish(j, tot) receives the original locus index j = locus_indices[idx], so
@@ -751,60 +682,6 @@ void lut_sums_indexed(const FBMByteAcc& acc,
       finish(j3, tot + 3 * stride);
     }
 #pragma omp for
-    for (size_t idx = i_rest; idx < i1; idx++) {
-      size_t j = idx_ptr[idx];
-      sums.locus(j, tot);
-      finish(j, tot);
-    }
-}
-    block_done(i0, i1);
-    Rcpp::checkUserInterrupt();
-  }
-}
-
-// Guided-schedule variant of lut_sums_indexed() for non-uniform HWE/QC loops.
-template <int NFIELDS, class Finish, class BlockDone = NoBlockDone>
-void lut_sums_indexed_dynamic(const FBMByteAcc& acc,
-                              const std::vector<size_t>& locus_indices,
-                              const GroupedRows& grouped,
-                              const std::vector<uint64_t>& luts,
-                              size_t ngroups,
-                              int ncores,
-                              size_t block_size,
-                              Finish finish,
-                              BlockDone block_done = BlockDone()) {
-  const LutSums<NFIELDS> sums(acc, grouped, luts, ngroups);
-  const size_t k_m = locus_indices.size();
-  const size_t* idx_ptr = locus_indices.data();
-  if (block_size < 1) block_size = 1;
-  const int n_threads = static_cast<int>(std::min<size_t>(
-    static_cast<size_t>(omp_n_threads(ncores)),
-    std::max<size_t>(1, (k_m + 3) / 4)));
-  const size_t stride = ngroups * NFIELDS;
-  const size_t tot_stride = pad_cache_line<uint64_t>(4 * stride);
-  std::vector<uint64_t> tot_buf(static_cast<size_t>(n_threads) * tot_stride);
-
-  for (size_t i0 = 0; i0 < k_m; i0 += block_size) {
-    size_t i1 = std::min(k_m, i0 + block_size);
-    size_t n_quads = (i1 - i0) / 4;
-    size_t i_rest = i0 + 4 * n_quads;
-#pragma omp parallel num_threads(n_threads)
-{
-    uint64_t* tot = tot_buf.data() + omp_thread_id() * tot_stride;
-#pragma omp for schedule(guided) nowait
-    for (size_t q = 0; q < n_quads; q++) {
-      size_t idx = i0 + 4 * q;
-      size_t j0 = idx_ptr[idx];
-      size_t j1 = idx_ptr[idx + 1];
-      size_t j2 = idx_ptr[idx + 2];
-      size_t j3 = idx_ptr[idx + 3];
-      sums.loci4(j0, j1, j2, j3, tot);
-      finish(j0, tot);
-      finish(j1, tot + stride);
-      finish(j2, tot + 2 * stride);
-      finish(j3, tot + 3 * stride);
-    }
-#pragma omp for schedule(guided)
     for (size_t idx = i_rest; idx < i1; idx++) {
       size_t j = idx_ptr[idx];
       sums.locus(j, tot);
@@ -991,7 +868,7 @@ void dosage_sums_indexed(const FBMByteAcc& acc,
  *   so that they add nothing. The tables are stored one after the other (the
  *   table of class c starts at 256 * c), as LutSums expects. Shared by
  *   alt_valid_counts(), GroupedSummariesDipPseudo and
- *   grouped_het_obs_polyploid().
+ *   pop_het_obs_polyploid_cpp().
  * @param acc the accessor, which gives the decoded value of each byte
  * @param nclasses the number of classes
  * @param entry function of the class and the decoded value, returning the
@@ -1012,22 +889,6 @@ inline std::vector<uint64_t> build_luts(const FBMByteAcc& acc,
   return luts;
 }
 
-// Variant of build_luts() that also passes the raw byte index `b` to `entry`
-// so hemizygous CODE_DOSAGE tables can distinguish hard-called het bytes
-// (bytes 1 and 5) from fractional dosage bytes decoding to 1.00 (byte 107).
-template <class Entry>
-inline std::vector<uint64_t> build_luts_by_byte(const FBMByteAcc& acc,
-                                                size_t nclasses, Entry entry) {
-  std::vector<uint64_t> luts(256 * nclasses, 0);
-  for (size_t c = 0; c < nclasses; c++) {
-    for (int b = 0; b < 256; b++) {
-      double x = acc.code(b);
-      if (x > -1) luts[256 * c + b] = entry(c, b, x);
-    }
-  }
-  return luts;
-}
-
 /******************************************************************************/
 
 /**
@@ -1041,13 +902,11 @@ inline std::vector<uint64_t> build_luts_by_byte(const FBMByteAcc& acc,
  *   and 1 otherwise (see allele_weights()). The kernel of the allele
  *   frequencies, pi, Tajima's D and the SFS.
  *
- *   When all codes are integers (or hundredth-scaled dosages such as
- *   bigsnpr::CODE_DOSAGE) and weights are 1 or 0.5, it uses one lookup
+ *   When all codes are integers and weights are 1 or 0.5, it uses one lookup
  *   table per (copies, weight) class (see class_ids() and build_luts()),
- *   packing 2 * x * weight (or 200 * x * weight for hundredth dosages) and
- *   copies into two 32-bit counters summed by lut_sums<2>(). Otherwise it
- *   falls back on summing doubles in the original order of the individuals
- *   (dosage_sums()).
+ *   packing 2 * x * weight and copies into two 32-bit counters summed by
+ *   lut_sums<2>(). Otherwise it falls back on summing doubles in the
+ *   original order of the individuals (dosage_sums()).
  * @param acc the accessor of the genotypes
  * @param group_ids the (0-based) group of each individual
  * @param ngroups the number of groups
@@ -1071,10 +930,8 @@ void alt_valid_counts(const FBMByteAcc& acc,
                       Finish finish,
                       BlockDone block_done = BlockDone()) {
   const size_t n = acc.nrow();
-  // check whether we can use integer (or hundredth-scaled integer) lookup tables
-  bool int_codes = acc.has_int_codes(255);
-  bool scaled_codes = !int_codes && acc.has_scaled_int_codes(100, 255);
-  bool use_luts = int_codes || scaled_codes;
+  // check whether we can use integer lookup tables
+  bool use_luts = acc.has_int_codes(255);
   for (size_t i = 0; i < n && use_luts; i++) {
     bool int_copies = copies[i] >= 0 && copies[i] <= 255 &&
       copies[i] == (int) copies[i];
@@ -1083,7 +940,7 @@ void alt_valid_counts(const FBMByteAcc& acc,
     }
   }
 
-  if (use_luts && int_codes) {
+  if (use_luts) {
     // find the distinct (copies, weight) classes, and the class of each
     // individual (first[c] is the first individual of class c)
     std::vector<size_t> first;
@@ -1102,6 +959,14 @@ void alt_valid_counts(const FBMByteAcc& acc,
     GroupedRows grouped(acc.rows(), group_ids, lut_ids,
                         max_run_length<2>(luts));
     if (ngroups == 1) {
+      // A single group (ungrouped data, the common case): finish() is called
+      // with the constant g = 0, so that, once it is inlined, the loop over
+      // the groups and the group offsets of the output (e.g. out[j + g * m])
+      // disappear from the code run at each locus. The general loop below
+      // ran 16-19 more instructions per locus (50 individuals); with this
+      // branch, loci_alt_freq(), loci_maf() and loci_pi() run as few
+      // instructions as dedicated ungrouped kernels, or 3-4% fewer
+      // (benchmark of November 2026).
       lut_sums<2>(acc, grouped, luts, 1, ncores, block_size,
                   [&](size_t j, const uint64_t* tot) {
                     finish(j, 0, tot[0] / 2.0, static_cast<double>(tot[1]));
@@ -1111,36 +976,6 @@ void alt_valid_counts(const FBMByteAcc& acc,
                   [&](size_t j, const uint64_t* tot) {
                     for (size_t g = 0; g < ngroups; g++) {
                       finish(j, g, tot[2 * g] / 2.0,
-                             static_cast<double>(tot[2 * g + 1]));
-                    }
-                  }, block_done);
-    }
-  } else if (use_luts && scaled_codes) {
-    // hundredth-scaled integer LUT (e.g. CODE_DOSAGE): pack 200 * x * weight
-    std::vector<size_t> first;
-    std::vector<size_t> lut_ids = class_ids(n, [&](size_t i, size_t k) {
-      return same_value(copies[i], copies[k]) &&
-        same_value(weight[i], weight[k]);
-    }, first);
-    std::vector<uint64_t> luts = build_luts(acc, first.size(),
-                                            [&](size_t c, double x) {
-      uint64_t alt200 =
-        static_cast<uint64_t>(std::llround(200.0 * x * weight[first[c]]));
-      uint64_t n_copies = static_cast<uint64_t>(copies[first[c]]);
-      return alt200 | (n_copies << 32);
-    });
-    GroupedRows grouped(acc.rows(), group_ids, lut_ids,
-                        max_run_length<2>(luts));
-    if (ngroups == 1) {
-      lut_sums<2>(acc, grouped, luts, 1, ncores, block_size,
-                  [&](size_t j, const uint64_t* tot) {
-                    finish(j, 0, tot[0] / 200.0, static_cast<double>(tot[1]));
-                  }, block_done);
-    } else {
-      lut_sums<2>(acc, grouped, luts, ngroups, ncores, block_size,
-                  [&](size_t j, const uint64_t* tot) {
-                    for (size_t g = 0; g < ngroups; g++) {
-                      finish(j, g, tot[2 * g] / 200.0,
                              static_cast<double>(tot[2 * g + 1]));
                     }
                   }, block_done);
@@ -1237,7 +1072,6 @@ void alt_valid_counts_by_class(const FBMByteAcc& acc,
     partition_loci_by_class(locusClass, m, nclasses);
   const std::vector<size_t>& all_rows = acc.rows();
   const bool int_codes = acc.has_int_codes(255);
-  const bool scaled_codes = !int_codes && acc.has_scaled_int_codes(100, 255);
 
   for (size_t c = 0; c < nclasses; c++) {
     const std::vector<size_t>& loci = class_loci[c];
@@ -1250,8 +1084,7 @@ void alt_valid_counts_by_class(const FBMByteAcc& acc,
     sub_rows.reserve(n);
     sub_groups.reserve(n);
     sub_mode.reserve(n);
-    bool use_int_luts = int_codes;
-    bool use_scaled_luts = scaled_codes;
+    bool use_luts = int_codes;
     for (size_t i = 0; i < n; i++) {
       int mode = indivMode(i, c);
       if (mode == NA_INTEGER) stop("indivMode must not contain NA");
@@ -1259,13 +1092,7 @@ void alt_valid_counts_by_class(const FBMByteAcc& acc,
       sub_rows.push_back(all_rows[i]);
       sub_groups.push_back(group_ids[i]);
       sub_mode.push_back(mode);
-      if (mode > 255 || mode < -255) {
-        use_int_luts = false;
-        use_scaled_luts = false;
-      }
-      // hemizygous polyploid weights 1/(-mode) for mode <= -3 are not exact
-      // integer multiples of 1/200
-      if (mode <= -3) use_scaled_luts = false;
+      if (mode > 255 || mode < -255) use_luts = false;
     }
 
     const size_t sub_n = sub_rows.size();
@@ -1280,7 +1107,7 @@ void alt_valid_counts_by_class(const FBMByteAcc& acc,
       continue;
     }
 
-    if (use_int_luts) {
+    if (use_luts) {
       std::vector<size_t> first;
       std::vector<size_t> lut_ids = class_ids(sub_n, [&](size_t i, size_t k) {
         return sub_mode[i] == sub_mode[k];
@@ -1320,50 +1147,6 @@ void alt_valid_counts_by_class(const FBMByteAcc& acc,
                             [&](size_t j, const uint64_t* tot) {
                               for (size_t g = 0; g < ngroups; g++) {
                                 finish(j, g, tot[2 * g] / 2.0,
-                                       static_cast<double>(tot[2 * g + 1]));
-                              }
-                            });
-      }
-    } else if (use_scaled_luts) {
-      std::vector<size_t> first;
-      std::vector<size_t> lut_ids = class_ids(sub_n, [&](size_t i, size_t k) {
-        return sub_mode[i] == sub_mode[k];
-      }, first);
-      std::vector<uint64_t> luts = build_luts_by_byte(
-        acc, first.size(), [&](size_t cls, int b, double x) -> uint64_t {
-          int mode = sub_mode[first[cls]];
-          if (mode > 0) {
-            uint64_t alt200 = static_cast<uint64_t>(std::llround(200.0 * x));
-            uint64_t n_copies = static_cast<uint64_t>(mode);
-            return alt200 | (n_copies << 32);
-          } else if (mode == -1) {
-            uint64_t alt200 = static_cast<uint64_t>(std::llround(100.0 * x));
-            return alt200 | (uint64_t(1) << 32);
-          } else {
-            // mode == -2: mask hard-called het bytes (e.g. 1 and 5) while
-            // keeping fractional dosage bytes (e.g. byte 107 = 1.00)
-            if (is_hemizygous_het_byte(acc, b, 2, false) ||
-                x < 0.0 || x > 2.0) {
-              return uint64_t(0);
-            }
-            uint64_t alt200 = static_cast<uint64_t>(std::llround(100.0 * x));
-            return alt200 | (uint64_t(1) << 32);
-          }
-        });
-      GroupedRows grouped(sub_rows, sub_groups, lut_ids,
-                          max_run_length<2>(luts));
-      if (ngroups == 1) {
-        lut_sums_indexed<2>(acc, loci, grouped, luts, 1, ncores, block_size,
-                            [&](size_t j, const uint64_t* tot) {
-                              finish(j, 0, tot[0] / 200.0,
-                                     static_cast<double>(tot[1]));
-                            });
-      } else {
-        lut_sums_indexed<2>(acc, loci, grouped, luts, ngroups, ncores,
-                            block_size,
-                            [&](size_t j, const uint64_t* tot) {
-                              for (size_t g = 0; g < ngroups; g++) {
-                                finish(j, g, tot[2 * g] / 200.0,
                                        static_cast<double>(tot[2 * g + 1]));
                               }
                             });
@@ -1454,7 +1237,6 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
   if (m == 0) return;
   const std::vector<size_t>& all_rows = acc.rows();
   const bool int_codes = acc.has_int_codes(255);
-  const bool scaled_codes = !int_codes && acc.has_scaled_int_codes(100, 255);
 
   const size_t max_cap =
     std::max<size_t>(1, 8000000 / std::max<size_t>(ngroups, 1));
@@ -1471,8 +1253,7 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
     sub_rows.reserve(n);
     sub_groups.reserve(n);
     sub_mode.reserve(n);
-    bool use_int_luts = int_codes;
-    bool use_scaled_luts = scaled_codes;
+    bool use_luts = int_codes;
     for (size_t i = 0; i < n; i++) {
       int mode = indivMode(i, c);
       if (mode == NA_INTEGER) stop("indivMode must not contain NA");
@@ -1480,11 +1261,7 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
       sub_rows.push_back(all_rows[i]);
       sub_groups.push_back(group_ids[i]);
       sub_mode.push_back(mode);
-      if (mode > 255 || mode < -255) {
-        use_int_luts = false;
-        use_scaled_luts = false;
-      }
-      if (mode <= -3) use_scaled_luts = false;
+      if (mode > 255 || mode < -255) use_luts = false;
     }
 
     const size_t sub_n = sub_rows.size();
@@ -1504,50 +1281,28 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
       static_cast<size_t>(omp_n_threads(ncores)),
       std::max<size_t>(1, (k_m + 3) / 4)));
 
-    if (use_int_luts || use_scaled_luts) {
+    if (use_luts) {
       std::vector<size_t> first;
       std::vector<size_t> lut_ids = class_ids(sub_n, [&](size_t i, size_t k) {
         return sub_mode[i] == sub_mode[k];
       }, first);
-      std::vector<uint64_t> luts;
-      if (use_int_luts) {
-        luts = build_luts(acc, first.size(), [&](size_t cls, double x) {
-          int mode = sub_mode[first[cls]];
-          if (mode > 0) {
-            uint64_t alt2 = static_cast<uint64_t>(2 * x);
-            uint64_t n_copies = static_cast<uint64_t>(mode);
-            return alt2 | (n_copies << 32);
-          } else if (mode == -1) {
-            uint64_t alt2 = static_cast<uint64_t>(x);
-            return alt2 | (uint64_t(1) << 32);
-          } else {
-            double stored_max = static_cast<double>(-mode);
-            if (x == 0) return uint64_t(1) << 32;
-            if (x == stored_max) return uint64_t(2) | (uint64_t(1) << 32);
-            return uint64_t(0);
-          }
-        });
-      } else {
-        luts = build_luts_by_byte(
-          acc, first.size(), [&](size_t cls, int b, double x) -> uint64_t {
-            int mode = sub_mode[first[cls]];
-            if (mode > 0) {
-              uint64_t alt200 = static_cast<uint64_t>(std::llround(200.0 * x));
-              uint64_t n_copies = static_cast<uint64_t>(mode);
-              return alt200 | (n_copies << 32);
-            } else if (mode == -1) {
-              uint64_t alt200 = static_cast<uint64_t>(std::llround(100.0 * x));
-              return alt200 | (uint64_t(1) << 32);
-            } else {
-              if (is_hemizygous_het_byte(acc, b, 2, false) ||
-                  x < 0.0 || x > 2.0) {
-                return uint64_t(0);
-              }
-              uint64_t alt200 = static_cast<uint64_t>(std::llround(100.0 * x));
-              return alt200 | (uint64_t(1) << 32);
-            }
-          });
-      }
+      std::vector<uint64_t> luts = build_luts(acc, first.size(),
+                                              [&](size_t cls, double x) {
+        int mode = sub_mode[first[cls]];
+        if (mode > 0) {
+          uint64_t alt2 = static_cast<uint64_t>(2 * x);
+          uint64_t n_copies = static_cast<uint64_t>(mode);
+          return alt2 | (n_copies << 32);
+        } else if (mode == -1) {
+          uint64_t alt2 = static_cast<uint64_t>(x);
+          return alt2 | (uint64_t(1) << 32);
+        } else {
+          double stored_max = static_cast<double>(-mode);
+          if (x == 0) return uint64_t(1) << 32;
+          if (x == stored_max) return uint64_t(2) | (uint64_t(1) << 32);
+          return uint64_t(0);
+        }
+      });
       GroupedRows grouped(sub_rows, sub_groups, lut_ids,
                           max_run_length<2>(luts));
       const LutSums<2> sums(acc, grouped, luts, ngroups);
@@ -1572,16 +1327,9 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
           for (size_t r = 0; r < 4; r++) {
             size_t slot = (idx - i0 + r) * ngroups;
             const uint64_t* t = tot + r * stride;
-            if (use_int_luts) {
-              for (size_t g = 0; g < ngroups; g++) {
-                b_alt[slot + g] = 0.5 * t[2 * g];
-                b_valid[slot + g] = static_cast<double>(t[2 * g + 1]);
-              }
-            } else {
-              for (size_t g = 0; g < ngroups; g++) {
-                b_alt[slot + g] = t[2 * g] / 200.0;
-                b_valid[slot + g] = static_cast<double>(t[2 * g + 1]);
-              }
+            for (size_t g = 0; g < ngroups; g++) {
+              b_alt[slot + g] = 0.5 * t[2 * g];
+              b_valid[slot + g] = static_cast<double>(t[2 * g + 1]);
             }
           }
         }
@@ -1589,16 +1337,9 @@ void alt_valid_counts_by_class_blocks(const FBMByteAcc& acc,
         for (size_t idx = i_rest; idx < i1; idx++) {
           sums.locus(idx_ptr[idx], tot);
           size_t slot = (idx - i0) * ngroups;
-          if (use_int_luts) {
-            for (size_t g = 0; g < ngroups; g++) {
-              b_alt[slot + g] = 0.5 * tot[2 * g];
-              b_valid[slot + g] = static_cast<double>(tot[2 * g + 1]);
-            }
-          } else {
-            for (size_t g = 0; g < ngroups; g++) {
-              b_alt[slot + g] = tot[2 * g] / 200.0;
-              b_valid[slot + g] = static_cast<double>(tot[2 * g + 1]);
-            }
+          for (size_t g = 0; g < ngroups; g++) {
+            b_alt[slot + g] = 0.5 * tot[2 * g];
+            b_valid[slot + g] = static_cast<double>(tot[2 * g + 1]);
           }
         }
 }
@@ -1752,30 +1493,24 @@ public:
     std::vector<double> multiplier, copies;
     allele_weights(ploidy, true, multiplier, copies);
 
-    // use lookup tables if codes are integers (or hundredth-scaled dosages
-    // in [0, 2], e.g. CODE_DOSAGE) and ploidy is 1 or 2
-    bool int_codes = _acc.has_int_codes(255);
-    bool scaled_codes = !int_codes && _acc.has_scaled_int_codes(100, 2);
-    _use_luts = int_codes || scaled_codes;
-    _alt_div = scaled_codes ? 200.0 : 2.0;
+    // use lookup tables if codes are integers and ploidy is 1 or 2
+    _use_luts = _acc.has_int_codes(255);
     for (size_t i = 0; i < n && _use_luts; i++) {
       if (!(copies[i] == 1 || copies[i] == 2)) _use_luts = false;
     }
 
     if (_use_luts) {
       // one lookup table per ploidy (table 0 for ploidy 1, 1 for ploidy 2):
-      // (2 or 200) * dosage * weight, ploidy and the heterozygote indicator
+      // 2 * dosage * weight, ploidy and the heterozygote indicator
       std::vector<size_t> lut_ids(n);
       for (size_t i = 0; i < n; i++) lut_ids[i] = (copies[i] == 1) ? 0 : 1;
-      const double scale = _alt_div;
       _luts = build_luts(_acc, 2, [&](size_t c, double x) {
         double p = c + 1;
-        uint64_t alt_s = static_cast<uint64_t>(
-          std::llround(scale * x * allele_weight(p, true)));
+        uint64_t alt2 = static_cast<uint64_t>(2 * x * allele_weight(p, true));
         // heterozygotes are counted with the diploid rule for every
         // individual (only diploids use them: see the class comment)
         uint64_t het = is_het_dosage(x, 2) ? 1 : 0;
-        return alt_s | (static_cast<uint64_t>(p) << 21) | (het << 42);
+        return alt2 | (static_cast<uint64_t>(p) << 21) | (het << 42);
       });
       _grouped = GroupedRows(_acc.rows(), group_ids, lut_ids,
                              max_run_length<3>(_luts));
@@ -1850,24 +1585,12 @@ public:
     // loci are summed four at a time, and the last (up to three) loci of the
     // block one at a time
     size_t n_quads = nb / 4;
-    const bool fast_lut = _use_luts && (_alt_div == 2.0);
-    if (fast_lut) {
 #pragma omp for nowait
-      for (size_t q = 0; q < n_quads; q++) {
-        loci4_int_lut(j0 + 4 * q, alt_sum4, n_alleles4, het24, buffer4);
-        for (size_t u = 0; u < 4; u++) {
-          finish(4 * q + u, alt_sum4 + u * _ngroups, n_alleles4 + u * _ngroups,
-                 het24 + u * _ngroups);
-        }
-      }
-    } else {
-#pragma omp for nowait
-      for (size_t q = 0; q < n_quads; q++) {
-        loci4(j0 + 4 * q, alt_sum4, n_alleles4, het24, buffer4);
-        for (size_t u = 0; u < 4; u++) {
-          finish(4 * q + u, alt_sum4 + u * _ngroups, n_alleles4 + u * _ngroups,
-                 het24 + u * _ngroups);
-        }
+    for (size_t q = 0; q < n_quads; q++) {
+      loci4(j0 + 4 * q, alt_sum4, n_alleles4, het24, buffer4);
+      for (size_t u = 0; u < 4; u++) {
+        finish(4 * q + u, alt_sum4 + u * _ngroups, n_alleles4 + u * _ngroups,
+               het24 + u * _ngroups);
       }
     }
 #pragma omp for
@@ -1876,28 +1599,6 @@ public:
       finish(jj, alt_sum4, n_alleles4, het24);
     }
 }
-  }
-
-  /**
-   * @brief Fast-path loci4() for integer lookup tables (_alt_div == 2.0).
-   */
-#if defined(__GNUC__)
-  inline __attribute__((always_inline))
-#else
-  inline
-#endif
-  void loci4_int_lut(size_t j, double* alt_sum, double* n_alleles,
-                     double* het2, uint64_t* buffer) const {
-    LutSums<3>(_acc, _grouped, _luts, _ngroups).loci4(j, buffer);
-    for (size_t u = 0; u < 4; u++) {
-      const uint64_t* b = buffer + u * 3 * _ngroups;
-      size_t o = u * _ngroups;
-      for (size_t g = 0; g < _ngroups; g++) {
-        alt_sum[o + g] = 0.5 * b[3 * g];
-        n_alleles[o + g] = static_cast<double>(b[3 * g + 1]);
-        het2[o + g] = 2.0 * b[3 * g + 2];
-      }
-    }
   }
 
   /**
@@ -1912,18 +1613,14 @@ public:
   inline void loci4(size_t j, double* alt_sum, double* n_alleles,
                     double* het2, uint64_t* buffer) const {
     if (_use_luts) {
-      if (_alt_div == 2.0) {
-        loci4_int_lut(j, alt_sum, n_alleles, het2, buffer);
-      } else {
-        LutSums<3>(_acc, _grouped, _luts, _ngroups).loci4(j, buffer);
-        for (size_t u = 0; u < 4; u++) {
-          const uint64_t* b = buffer + u * 3 * _ngroups;
-          size_t o = u * _ngroups;
-          for (size_t g = 0; g < _ngroups; g++) {
-            alt_sum[o + g] = b[3 * g] / _alt_div;
-            n_alleles[o + g] = static_cast<double>(b[3 * g + 1]);
-            het2[o + g] = 2.0 * b[3 * g + 2];
-          }
+      LutSums<3>(_acc, _grouped, _luts, _ngroups).loci4(j, buffer);
+      for (size_t u = 0; u < 4; u++) {
+        const uint64_t* b = buffer + u * 3 * _ngroups;
+        size_t o = u * _ngroups;
+        for (size_t g = 0; g < _ngroups; g++) {
+          alt_sum[o + g] = 0.5 * b[3 * g];
+          n_alleles[o + g] = static_cast<double>(b[3 * g + 1]);
+          het2[o + g] = 2.0 * b[3 * g + 2];
         }
       }
     } else {
@@ -1947,18 +1644,10 @@ public:
                     double* het2, uint64_t* buffer) const {
     if (_use_luts) {
       LutSums<3>(_acc, _grouped, _luts, _ngroups).locus(j, buffer);
-      if (_alt_div == 2.0) {
-        for (size_t g = 0; g < _ngroups; g++) {
-          alt_sum[g] = 0.5 * buffer[3 * g];
-          n_alleles[g] = static_cast<double>(buffer[3 * g + 1]);
-          het2[g] = 2.0 * buffer[3 * g + 2];
-        }
-      } else {
-        for (size_t g = 0; g < _ngroups; g++) {
-          alt_sum[g] = buffer[3 * g] / _alt_div;
-          n_alleles[g] = static_cast<double>(buffer[3 * g + 1]);
-          het2[g] = 2.0 * buffer[3 * g + 2];
-        }
+      for (size_t g = 0; g < _ngroups; g++) {
+        alt_sum[g] = 0.5 * buffer[3 * g];
+        n_alleles[g] = static_cast<double>(buffer[3 * g + 1]);
+        het2[g] = 2.0 * buffer[3 * g + 2];
       }
     } else {
       std::fill(alt_sum, alt_sum + _ngroups, 0.0);
@@ -1986,7 +1675,6 @@ private:
   FBMByteAcc _acc;
   size_t _ngroups;
   bool _use_luts;
-  double _alt_div;
   GroupedRows _grouped;
   // lookup tables (integer codes)
   std::vector<uint64_t> _luts;

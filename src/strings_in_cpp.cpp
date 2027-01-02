@@ -816,17 +816,8 @@ SEXP remap_allele_codes_cpp(SEXP codes, const IntegerVector& lut,
   const int* x = INTEGER(codes);
   const int* l = lut.begin();
   const int n_lut = lut.size();
-  const bool do_in_place = in_place && !ALTREP(codes) && !MAYBE_SHARED(codes);
-  if (do_in_place) {
-    for (R_xlen_t i = 0; i < n; i++) {
-      const int code = x[i];
-      if (code != NA_INTEGER && (code < 1 || code > n_lut)) {
-        stop("invalid allele code");
-      }
-    }
-  }
   // (in place, each code is read before it is written)
-  IntegerVector out = do_in_place ? IntegerVector(codes) :
+  IntegerVector out = in_place ? IntegerVector(codes) :
     IntegerVector(no_init(n));
   int* o = INTEGER(out);
   for (R_xlen_t i = 0; i < n; i++) {
@@ -842,7 +833,7 @@ SEXP remap_allele_codes_cpp(SEXP codes, const IntegerVector& lut,
   if (levels.isNotNull()) {
     out.attr("levels") = levels;
     out.attr("class") = "factor";
-  } else if (do_in_place) {
+  } else if (in_place) {
     // (the codes were made by encode_strings_cpp(), without attributes)
     out.attr("levels") = R_NilValue;
     out.attr("class") = R_NilValue;

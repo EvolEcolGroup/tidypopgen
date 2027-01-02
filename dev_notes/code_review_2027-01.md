@@ -1,8 +1,52 @@
 # `tidypopgen` Full Code Review Report (`codereview-jan`, January 2027)
 
 - **Branch:** `codereview-jan`, branched from `dev` at `37e4138` (version `1.1.0.9038`).
-- **Code commits:** 11 atomic code & test commits (`e260f90`..`a2485da`), plus this report.
-- **Status:** Clean local branch; nothing pushed or merged into `dev`.
+- **Code commits:** 11 code & test commits (`e260f90`..`a2485da`), plus this report. Each covers many unrelated fixes, so they can not be reverted one by one.
+- **Status:** pushed as `codereview-jan`; reviewed again on 2 January 2027 (see the next section), which changed some of what is written below.
+
+## 0. Second Review (2 January 2027): What Changed Since
+
+The text below (sections 1 to 6) is the report of the first review, kept as it was. The second review ran the branch against `dev` again. What is no longer true:
+
+- **Tests (section 1).** The "0 failures" were not of the whole suite on the final code. With `a2485da`, the full suite gave 2 errors (the class checks added to the `gt_pca_*SVD()` functions refused the lists that two tests give them), and `pop_fst()` was no longer exported (a helper had been placed between its help and the function). Both are fixed. Some of the changes made by the branch also had no test, or a test that passed on `dev` too; tests were added for the fixes listed in `NEWS.md`.
+- **`B28`, ploidy of mixed-ploidy VCFs.** `a2485da` was reverted. Its checks were written separately into each of the readers. The readers are again those of `dev`, and the dosages are checked once they are stored, in one pass over the backing file (`first_dosage_above_ploidy_cpp()`, called by `stopifnot_dosages_in_ploidy()`), and only when the individuals differ in ploidy. Limit: a genotype with too many alleles whose dosage is within the ploidy (`0/1` in a haploid, `0/0/1` in a diploid) is not caught.
+- **`B40`-`B45`, Ward clustering.** `dev` was right: `gt_cluster_pca(method = "ward")` follows `adegenet::find.clusters()`, which gives *squared* distances to `hclust(method = "ward.D2")`. The branch had changed the clusters; they are again those of adegenet.
+- **`B27`/`B31`, `S10`, fractional dosages.** Nothing in the package makes fractional dosages, so they are no longer supported half-way. `gen_tibble()` on a bigSNP *.rds* file and `gt_load()` refuse them, which are the two ways in, and `loci_hwe()`, `windows_indiv_roh()` and `gt_as_hierfstat()` check too, as the exports did. The lookup tables with dosages in hundredths are removed.
+- **PBS (`B46`-`B54`).** The bug in the order of operations of `n_pairs` (commit 7) was made by the branch itself (commit 6), not found in `dev`. The branch also changed the weights of the blocks in `jackknife_nwise_pop_pbs()` without saying so: the mean number of loci of the three pairs, rather than the smallest. This is kept (a block without loci for one pair was dropped), and is now in the help, in `NEWS.md` and in a test.
+- **Removed as not used, or not worth their code:** `grouped_het_obs_polyploid()`, `king_counts_within_groups()`, `resolve_missing_alleles()`, `fill_missing_alleles()`, the guided-schedule copies of `lut_sums()` and `lut_sums_indexed()` (same times as the static schedule), `gt_as_hierfstat_cols_cpp()` (0.01 s rather than 0.04 s for 20,000 RAD loci, which is as much as hierfstat can use), and the condition on shared vectors in `remap_allele_codes_cpp(in_place = TRUE)`.
+- **Half-done fixes**, finished here: pseudo-autosomal regions in the islands of homozygosity, `autosomes_only` and old formats in `gt_load(reattach_to = )`, matching of repeated `k` in `gt_snmf()`, paths of conda environments in `gt_admixture()`, names of backing files with special characters, order of classes with `sf` in `gt_impute_simple()` and `gt_assign_sex()`, PCAs on polyploids with a `fun_scaling` of their own, infinite values in the jackknife, IDs used as row names with the vcfR parser. See `NEWS.md` and the tests.
+- **Names of the tests.** `test_codereview_sex_poly.R` and `test_codereview_core_stats.R` are now `test_edge_cases_sex_ploidy.R` and `test_edge_cases_core.R`, without the codes of the findings.
+
+**Timings on large data.** The speedups of section 4 were measured on small data. They were measured again on a cloud machine (4 cores, 15 GB; `-O2` builds, A B B A A B, medians of 3; `dev` `37e4138` against the final code), on simulated data with sex chromosomes (`sexbig`, 2,000 x 500,000) and on the RAD data of the article (`rad_int`, 56 x 17.3M). They are an indication only: the window for manica01 (`benchmarking/window_cr27.sh`) has not been run.
+
+| function | data | `dev`, 1 / 4 threads (s) | now, 1 / 4 threads (s) | now / `dev` |
+|---|---|---|---|---|
+| `indiv_sex_check()` | sexbig | 5.70 / 5.60 | 0.21 / 0.19 | 0.04 / 0.03 |
+| `filter_high_relatedness()` (2,000 individuals) | sexbig | 5.62 / 5.83 | 0.94 / 0.94 | 0.17 / 0.16 |
+| `gt_fix_sex_genotypes()` (2 runs, 1 thread) | sexbig | 2.7 | 0.7 | 0.25 |
+| `loci_hwe()` on X | sexbig | 1.71 / 0.70 | 0.54 / 0.14 | 0.31 / 0.20 |
+| `qc_report_loci()` | sexbig | 2.08 / 0.76 | 0.96 / 0.38 | 0.46 / 0.51 |
+| `gt_impute_simple("mode")` | sexbig | 12.4 / 8.1 | 7.3 / 2.5 | 0.59 / 0.31 |
+| `pairwise_king()`, by group | sexbig | 0.51 / 0.27 | 0.40 / 0.21 | 0.78 / 0.79 |
+| `pairwise_king()`, Fst (Hudson, WC84), windowed Fst, `pop_global_stats()`, `windows_indiv_roh()` | sexbig | | | 0.92-1.01 / 0.69-0.97 |
+| `pairwise_grm()` | sexbig | 1.65 / 0.65 | 2.14 / 1.10 | 1.30 / 1.69 (see below) |
+| `gt_as_genind()` (20,000 loci) | RAD | 1.45 / 1.47 | 0.19 / 0.20 | 0.13 / 0.13 |
+| `gt_as_genlight()` (2M loci) | RAD | 8.98 / 9.41 | 2.62 / 2.76 | 0.29 / 0.29 |
+| `gt_as_plink()`, *ped* (2M loci) | RAD | 2.18 / 2.31 | 0.74 / 0.75 | 0.34 / 0.33 |
+| `gt_as_vcf()` (2M loci) | RAD | 6.14 / 6.30 | 4.40 / 4.40 | 0.72 / 0.70 |
+| `loci_transversions()` | RAD | 0.69 / 0.72 | 0.18 / 0.24 | 0.26 / 0.34 |
+| *bed* export, windowed Tajima's D, `pop_sfs()`, jackknife of Fst | RAD | | | 0.94-1.04 / 0.73-1.03 |
+| `windows_pairwise_pop_fst()` (5M loci, 38M rows, 4 threads) | RAD | 4.1 | 3.5 (branch: 4.4) | 0.86 |
+| `gt_load()` | RAD | 1.9 | 1.9 (branch: 11.5) | 1.0 |
+| `gen_tibble()`, VCF of 4 GB (4 threads) | RAD | 3.6 | 3.6 (branch: 4.5) | 1.0 |
+
+What the large data showed, and was changed:
+
+- **`gt_load()` and `gen_tibble()` on RAD data were slower on the branch** (11.5 s rather than 1.9 s to load; 42 s rather than 34 s for the full VCF of 27 GB). To store whether all loci are autosomal, each new object read the sidecar with the names of its chromosomes (17 million). It is now only read when a function needs the types, as in `dev`.
+- **The long table of `windows_pairwise_pop_fst()` was slower on the branch** (1.35 times on 38M rows; the 3.85x of `S15` was the fixed cost of `pivot_longer()` on few windows). `.windows_as_tidy()` uses the same functions of vctrs as `pivot_longer()`, without its fixed cost.
+- **`gt_as_genind()` was wrong in `dev`** for loci with integer names when some loci have no genotypes: `adegenet::df2genind()` then puts missing genotypes at other loci (1 million of them in the first 20,000 RAD loci). The branch builds the table itself, so it is right. It now has a test.
+- **`pairwise_grm()`** is slower only within the suite. Alone, in fresh processes, it takes the same time as in `dev` (1.72-1.78 s and 1.68-1.72 s at 1 thread), its C++ kernel is the same, and `loop_layout.py` gives the same flags for both builds. To be checked again on manica01.
+- The results are the same as in `dev`, except p-values of HWE on X (differences below 2e-14), the class of the GRM (`pairwise_matrix` was there twice), the contig names in *VCF* files, `gt_as_genind()`, and Tajima's D with fewer than 4 allele copies (`NA` rather than infinite).
 
 ## 1. Executive Summary & Verification Scorecard
 

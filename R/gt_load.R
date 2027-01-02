@@ -101,9 +101,11 @@ gt_load <- function(file = NULL, reattach_to = NULL) {
     attr(x$genotypes, "fbm_file") <- reattach_to
     attr(x$genotypes, "fbm_md5sum") <- tools::md5sum(reattach_to)
   }
-  if (is.null(attr(x$genotypes, "autosomes_only"))) {
-    x$genotypes <- .refresh_autosomes_only(x$genotypes)
-  }
+  stop_if_fractional_fbm(attr(x$genotypes, "fbm"), file)
+  # whether all loci are autosomal depends on the original names of the
+  # chromosomes, which (for chromosomes stored as integers) are in a file next
+  # to the .bk file, so it is worked out again rather than read from the file
+  x$genotypes <- .refresh_autosomes_only(x$genotypes)
 
   return(x)
 }
@@ -156,24 +158,31 @@ update_old_bigsnp <- function(x, reattach_to = NULL) {
       # add the md5 sum of this file
       attr(x$genotypes, "fbm_md5sum") <- tools::md5sum(gt_get_file_names(x)[1])
     } else {
-      attr(x$genotypes, "fbm_file") <- reattach_to
+      # the .rds that was moved holds a bigSNP object, and the FBM of the old
+      # gen_tibble has the old path of its .bk file: as above, overwrite the
+      # .rds, with the FBM of the .bk file that was moved with it (gt_load()
+      # then attaches it)
+      old_fbm <- attr(x$genotypes, "fbm")
+      saveRDS(
+        bigstatsr::FBM.code256(
+          nrow = nrow(old_fbm),
+          ncol = ncol(old_fbm),
+          code = old_fbm$code256,
+          backingfile = sub_rds(reattach_to),
+          create_bk = FALSE
+        ),
+        file = reattach_to
+      )
     }
     # now remove the old bignsp objects
     attr(x$genotypes, "bigsnp") <- NULL
     attr(x$genotypes, "bigsnp_file") <- NULL
     attr(x$genotypes, "bigsnp_md5sum") <- NULL
-    if (is.null(reattach_to)) {
-      message(
-        "your gen_tibble was in an old format, and it has now ",
-        "been updated\n",
-        "note that the old RDS was overwritten"
-      )
-    } else {
-      message(
-        "your gen_tibble was in an old format, and it has now ",
-        "been updated"
-      )
-    }
+    message(
+      "your gen_tibble was in an old format, and it has now ",
+      "been updated\n",
+      "note that the old RDS was overwritten"
+    )
   }
   return(x)
 }

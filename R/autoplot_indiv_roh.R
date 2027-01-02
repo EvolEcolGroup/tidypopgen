@@ -13,8 +13,9 @@
 #'   [detectRUNS::plot_manhattanRuns()], computed from the runs rather than
 #'   at each locus);
 #' - `froh`: the inbreeding coefficient F_ROH, the total length of the runs
-#'   of an individual over the length of the genome (with `froh_by =
-#'   "individual"`, one point per individual, by group) or of each chromosome
+#'   of an individual over the length of the genome, or of the chromosomes in
+#'   `chromosome` (with `froh_by = "individual"`, one point per individual, by
+#'   group), or of each chromosome
 #'   (with `froh_by = "chromosome"`, the mean of each group) (as
 #'   [detectRUNS::plot_InbreedingChr()]); the length of a chromosome is its
 #'   largest position, as in `detectRUNS`;
@@ -39,11 +40,12 @@
 #'   [windows_indiv_roh()]
 #' @param type the type of plot (`runs`, `stacked`, `coverage`, `froh`,
 #'   `violin` or `length_class`)
-#' @param chromosome the chromosomes to plot (by default, all those with runs;
-#'   for `froh` with `froh_by = "individual"`, the genome is always used)
+#' @param chromosome the chromosomes to plot (by default, all those with runs).
+#'   For `froh`, F_ROH is then the length of the runs on these chromosomes over
+#'   the length of these chromosomes
 #' @param froh_by for `froh`, whether to plot F_ROH of each individual over
-#'   the genome (`individual`), or the mean F_ROH of each group on each
-#'   chromosome (`chromosome`)
+#'   the chromosomes plotted (`individual`), or the mean F_ROH of each group on
+#'   each chromosome (`chromosome`)
 #' @param method for `violin`, whether to plot the total (`sum`) or the mean
 #'   (`mean`) length of the runs of each individual
 #' @param classes for `length_class`, the lower bounds of the classes of length

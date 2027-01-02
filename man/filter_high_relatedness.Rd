@@ -4,12 +4,7 @@
 \alias{filter_high_relatedness}
 \title{Filter individuals based on a relationship threshold}
 \usage{
-filter_high_relatedness(
-  matrix,
-  .x = NULL,
-  kings_threshold = NULL,
-  verbose = FALSE
-)
+filter_high_relatedness(matrix, .x = NULL, kings_threshold, verbose = FALSE)
 }
 \arguments{
 \item{matrix}{a square symmetric matrix of individuals containing

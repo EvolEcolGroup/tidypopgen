@@ -348,3 +348,29 @@ test_that("gt_as_hierfstat needs a population column", {
   test_gt$population <- NULL
   expect_error(gt_as_hierfstat(test_gt), "'population' column")
 })
+
+test_that("missing genotypes stay at their loci with integer loci names", {
+  # the first two loci have no genotypes, and are dropped
+  genotypes <- rbind(
+    c(NA, NA, 0, 1, NA, 2),
+    c(NA, NA, NA, 2, 0, 1),
+    c(NA, NA, 1, 0, 2, NA)
+  )
+  gt <- gen_tibble(genotypes,
+    loci = data.frame(
+      name = 1:6, chromosome = "1", position = 1:6, genetic_dist = 0,
+      allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = data.frame(id = c("a", "b", "c"), population = "p"),
+    backingfile = tempfile(), quiet = TRUE
+  )
+  expect_type(loci_names(gt), "integer")
+  expect_warning(
+    gt_genind <- gt_as_genind(gt),
+    "Markers with no scored alleles have been removed"
+  )
+  counts <- unname(gt_genind@tab[, paste0(3:6, ".2")])
+  expect_equal(counts, genotypes[, 3:6])
+  counts_ref <- unname(gt_genind@tab[, paste0(3:6, ".1")])
+  expect_equal(counts_ref, 2 - genotypes[, 3:6])
+})

@@ -125,6 +125,17 @@ gt_cluster_pca_best_k <- function(
     stop("'x' does not contain any clustering results for '", stat, "'")
   }
 
+  # when the statistic never goes up, the best k is probably larger than those
+  # tested
+  no_increase <- function(x) {
+    warning(
+      "'", stat, "' does not increase over the values of k that were tested, ",
+      "so the k with its lowest value is used: try larger values of k",
+      call. = FALSE
+    )
+    which.min(x)
+  }
+
   if (criterion == "min") {
     n_clust <- which.min(vals)
   }
@@ -135,7 +146,7 @@ gt_cluster_pca_best_k <- function(
     ## temp <- diff(myStat) #nolint
     ## n_clust <- which.max( which( (temp-min(temp))<max(temp)/1e4)) #nolint
     up <- which(diff(vals) > 0)
-    n_clust <- if (length(up) > 0L) up[1] else which.min(vals)
+    n_clust <- if (length(up) > 0L) up[1] else no_increase(vals)
   }
   if (criterion == "goodfit") {
     temp <- min(vals) + 0.1 * (max(vals) - min(vals))
@@ -169,7 +180,7 @@ gt_cluster_pca_best_k <- function(
       numeric(1)
     )
     up <- which(diff(temp) > 0)
-    n_clust <- if (length(up) > 0L) up[1] else which.min(temp)
+    n_clust <- if (length(up) > 0L) up[1] else no_increase(temp)
   }
   # n_clust is the position in the vector of k values; get the actual k
   n_clust <- x$clusters$k[n_clust]

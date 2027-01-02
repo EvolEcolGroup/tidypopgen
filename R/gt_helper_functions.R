@@ -89,12 +89,37 @@ stopifnot_diploid_code256 <- function(x) {
   }
 }
 
+# whether a code256 decodes some bytes to fractional dosages (e.g.
+# bigsnpr::CODE_DOSAGE)
+has_fractional_codes <- function(code256) {
+  any(is.finite(code256) & (code256 != round(code256)))
+}
+
 # stop if the backing matrix of x decodes fractional (non-integer) dosages
 stopifnot_integer_code256 <- function(x, what = "this function") {
-  code256 <- .gt_get_fbm(x)$code256
-  if (any(is.finite(code256) & (code256 != round(code256)))) {
+  if (has_fractional_codes(.gt_get_fbm(x)$code256)) {
     stop(
       what, " needs integer genotype calls, not fractional dosages",
+      call. = FALSE
+    )
+  }
+}
+
+# stop if fbm, the matrix of an existing file that is about to become (or to be
+# loaded as) a gen_tibble, can store fractional dosages: gen_tibbles only hold
+# genotype calls (most functions count genotypes or alleles). These are the
+# only ways in which such a matrix could reach the other functions, as the
+# readers of the other formats write their own integer codes
+# @param fbm the FBM.code256
+# @param file the file, for the error
+stop_if_fractional_fbm <- function(fbm, file) {
+  if (has_fractional_codes(fbm$code256)) {
+    stop(
+      "the genotypes of ", file, " are stored with a code for fractional ",
+      "dosages (e.g. bigsnpr::CODE_DOSAGE, used for BGEN files and for ",
+      "imputation with mean dosages), but a gen_tibble can only hold ",
+      "genotype calls (whole numbers of copies of the alternate allele): ",
+      "convert the dosages to genotype calls first",
       call. = FALSE
     )
   }

@@ -36,6 +36,19 @@ BEGIN_RCPP
     return R_NilValue;
 END_RCPP
 }
+// first_dosage_above_ploidy_cpp
+IntegerVector first_dosage_above_ploidy_cpp(Environment BM, const IntegerVector& ploidy, int ncores);
+RcppExport SEXP _tidypopgen_first_dosage_above_ploidy_cpp(SEXP BMSEXP, SEXP ploidySEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type ploidy(ploidySEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(first_dosage_above_ploidy_cpp(BM, ploidy, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
 // grouped_alt_freq_cpp
 SEXP grouped_alt_freq_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, bool is_pseudohaploid, int ncores, bool as_counts, double block_size, bool freq_only, bool by_locus, bool as_maf);
 RcppExport SEXP _tidypopgen_grouped_alt_freq_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP is_pseudohaploidSEXP, SEXP ncoresSEXP, SEXP as_countsSEXP, SEXP block_sizeSEXP, SEXP freq_onlySEXP, SEXP by_locusSEXP, SEXP as_mafSEXP) {
@@ -79,24 +92,6 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type by_locus(by_locusSEXP);
     Rcpp::traits::input_parameter< bool >::type as_maf(as_mafSEXP);
     rcpp_result_gen = Rcpp::wrap(grouped_alt_freq_classes_cpp(BM, rowInd, colInd, groupIds, ngroups, locusClass, indivMode, ncores, as_counts, block_size, freq_only, by_locus, as_maf));
-    return rcpp_result_gen;
-END_RCPP
-}
-// grouped_het_obs_polyploid
-ListOf<NumericMatrix> grouped_het_obs_polyploid(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupIds, int ngroups, const NumericVector& ploidy, int ncores, double block_size);
-RcppExport SEXP _tidypopgen_grouped_het_obs_polyploid(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupIdsSEXP, SEXP ngroupsSEXP, SEXP ploidySEXP, SEXP ncoresSEXP, SEXP block_sizeSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
-    Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
-    Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
-    Rcpp::traits::input_parameter< const IntegerVector& >::type groupIds(groupIdsSEXP);
-    Rcpp::traits::input_parameter< int >::type ngroups(ngroupsSEXP);
-    Rcpp::traits::input_parameter< const NumericVector& >::type ploidy(ploidySEXP);
-    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    Rcpp::traits::input_parameter< double >::type block_size(block_sizeSEXP);
-    rcpp_result_gen = Rcpp::wrap(grouped_het_obs_polyploid(BM, rowInd, colInd, groupIds, ngroups, ploidy, ncores, block_size));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -546,19 +541,6 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
     Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
     rcpp_result_gen = Rcpp::wrap(gt_as_snpbin_cpp(BM, rowInd, colInd, ncores));
-    return rcpp_result_gen;
-END_RCPP
-}
-// gt_as_hierfstat_cols_cpp
-List gt_as_hierfstat_cols_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd);
-RcppExport SEXP _tidypopgen_gt_as_hierfstat_cols_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
-    Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
-    Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
-    rcpp_result_gen = Rcpp::wrap(gt_as_hierfstat_cols_cpp(BM, rowInd, colInd));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1444,21 +1426,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// king_counts_within_groups
-NumericMatrix king_counts_within_groups(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupEnd, int ncores);
-RcppExport SEXP _tidypopgen_king_counts_within_groups(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupEndSEXP, SEXP ncoresSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Environment >::type BM(BMSEXP);
-    Rcpp::traits::input_parameter< const IntegerVector& >::type rowInd(rowIndSEXP);
-    Rcpp::traits::input_parameter< const IntegerVector& >::type colInd(colIndSEXP);
-    Rcpp::traits::input_parameter< const IntegerVector& >::type groupEnd(groupEndSEXP);
-    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
-    rcpp_result_gen = Rcpp::wrap(king_counts_within_groups(BM, rowInd, colInd, groupEnd, ncores));
-    return rcpp_result_gen;
-END_RCPP
-}
 // king_matrices_within_groups_cpp
 List king_matrices_within_groups_cpp(Environment BM, const IntegerVector& rowInd, const IntegerVector& colInd, const IntegerVector& groupSizes, int ncores);
 RcppExport SEXP _tidypopgen_king_matrices_within_groups_cpp(SEXP BMSEXP, SEXP rowIndSEXP, SEXP colIndSEXP, SEXP groupSizesSEXP, SEXP ncoresSEXP) {
@@ -1866,9 +1833,9 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_check_dosage_matrix_cpp", (DL_FUNC) &_tidypopgen_check_dosage_matrix_cpp, 3},
     {"_tidypopgen_write_dosage_matrix_cpp", (DL_FUNC) &_tidypopgen_write_dosage_matrix_cpp, 3},
+    {"_tidypopgen_first_dosage_above_ploidy_cpp", (DL_FUNC) &_tidypopgen_first_dosage_above_ploidy_cpp, 3},
     {"_tidypopgen_grouped_alt_freq_cpp", (DL_FUNC) &_tidypopgen_grouped_alt_freq_cpp, 13},
     {"_tidypopgen_grouped_alt_freq_classes_cpp", (DL_FUNC) &_tidypopgen_grouped_alt_freq_classes_cpp, 13},
-    {"_tidypopgen_grouped_het_obs_polyploid", (DL_FUNC) &_tidypopgen_grouped_het_obs_polyploid, 8},
     {"_tidypopgen_pop_het_obs_polyploid_cpp", (DL_FUNC) &_tidypopgen_pop_het_obs_polyploid_cpp, 10},
     {"_tidypopgen_grouped_missingness_cpp", (DL_FUNC) &_tidypopgen_grouped_missingness_cpp, 10},
     {"_tidypopgen_grouped_missingness_classes_cpp", (DL_FUNC) &_tidypopgen_grouped_missingness_classes_cpp, 12},
@@ -1894,7 +1861,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_gt_write_vcf_chunk_cpp", (DL_FUNC) &_tidypopgen_gt_write_vcf_chunk_cpp, 13},
     {"_tidypopgen_gt_write_text_by_indiv", (DL_FUNC) &_tidypopgen_gt_write_text_by_indiv, 11},
     {"_tidypopgen_gt_as_snpbin_cpp", (DL_FUNC) &_tidypopgen_gt_as_snpbin_cpp, 4},
-    {"_tidypopgen_gt_as_hierfstat_cols_cpp", (DL_FUNC) &_tidypopgen_gt_as_hierfstat_cols_cpp, 3},
     {"_tidypopgen_gt_grouped_hwe", (DL_FUNC) &_tidypopgen_gt_grouped_hwe, 9},
     {"_tidypopgen_gt_grouped_hwe_classes_cpp", (DL_FUNC) &_tidypopgen_gt_grouped_hwe_classes_cpp, 11},
     {"_tidypopgen_ld_r2_pairs_cpp", (DL_FUNC) &_tidypopgen_ld_r2_pairs_cpp, 7},
@@ -1947,7 +1913,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tidypopgen_ibs_dist_weighted_cpp", (DL_FUNC) &_tidypopgen_ibs_dist_weighted_cpp, 6},
     {"_tidypopgen_alt_freq_cpp", (DL_FUNC) &_tidypopgen_alt_freq_cpp, 4},
     {"_tidypopgen_king_matrix_cpp", (DL_FUNC) &_tidypopgen_king_matrix_cpp, 4},
-    {"_tidypopgen_king_counts_within_groups", (DL_FUNC) &_tidypopgen_king_counts_within_groups, 5},
     {"_tidypopgen_king_matrices_within_groups_cpp", (DL_FUNC) &_tidypopgen_king_matrices_within_groups_cpp, 5},
     {"_tidypopgen_all_in_cpp", (DL_FUNC) &_tidypopgen_all_in_cpp, 2},
     {"_tidypopgen_which_in_cpp", (DL_FUNC) &_tidypopgen_which_in_cpp, 2},

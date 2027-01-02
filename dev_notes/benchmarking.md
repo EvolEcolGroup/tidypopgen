@@ -49,6 +49,8 @@ benchmark go in the topic document of the work (e.g.
 | `aadr_dg` | the high-coverage diploid genomes of the AADR (`.DG` populations), as a compact copy (`make_aadr_dg.R`) | 3,764 x 1,233,013 | 26 arbitrary groups (their 287 populations give 41,041 pairs, so that pairwise Fst would time the per-pair arithmetic only) |
 | `sgdp` | the big_data article's merged SGDP subset (`vignettes/articles/data/sgdp/all_subset.gt`) | 50 x 20,761,293 | 5 arbitrary groups |
 | `rad` | the rad_seq article's `rad_default.gt` | 56 x 17,303,683 | strata file |
+| `rad_int` | the same with names and chromosomes as integers (`rad_int.gt`) | 56 x 17,303,683 | strata file |
+| `sexbig` | simulated, with X, Y and MT (`make_sex_data.R`, 1 GB) | 2,000 x 500,000 | 5 populations |
 
 Paths are set in `bench_env.sh`; the article data live in
 `~/git/tidypopgen/vignettes/articles/data/` on manica01 (git-ignored).
@@ -64,6 +66,9 @@ kernel becomes a test of memory bandwidth. Make a compact copy with
 - `bench_env.sh`: paths (source it).
 - `prepare_data.R <lib>`: builds the HGDP650 gen_tibble with populations.
 - `make_aadr_dg.R <lib>`: builds the compact `aadr_dg` copy (4.6 GB).
+- `make_sex_data.R <lib> <dir>`: simulates `sexbig`, with sex chromosomes.
+- `window_cr27.sh <commit>`: the window of the review of January 2027, with its
+  own suites (`bench_extra_cr27.R`) and the usual ones; not run yet.
 - `window_pw.sh`, `window_kn.sh`, `window_pw2.sh`, `window_cr.sh`: the
   timing windows of the C++ review of November 2026, as examples of a window
   script: a list of phases (driver calls) in order of priority, each with an

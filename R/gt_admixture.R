@@ -32,9 +32,9 @@
 #'   `length(k)`. If NULL (the default), the runs for each value of `k` use
 #'   seeds 43, 44, 45, etc. (43 being the default seed of ADMIXTURE), so that
 #'   each run is different but results are reproducible.
-#' @param conda_env the name of the conda environment to use. "none" forces the
-#'   use of a local copy, whilst any other string will direct the function to
-#'   use a custom conda environment.
+#' @param conda_env the name of (or the path to) the conda environment to use.
+#'   "none" forces the use of a local copy, whilst any other string will direct
+#'   the function to use a custom conda environment.
 #' @param outdir optional path to write intermediate admixture output files.
 #' If not specified, defaults to a temporary file. Use this argument to store
 #' intermediate files.
@@ -172,8 +172,10 @@ gt_admixture <- function(
         conda_env <- "none"
       }
     }
-    # check that the selected conda environment does exist
-    if ((conda_env != "none") && (!conda_env %in% conda_envs)) {
+    # check that the selected conda environment does exist (it can also be
+    # given as the path to its directory)
+    is_env_path <- grepl("[/\\\\]", conda_env) && dir.exists(conda_env)
+    if ((conda_env != "none") && !(conda_env %in% conda_envs || is_env_path)) {
       stop("The conda environment ", conda_env, " does not exist.")
     }
   }
@@ -219,8 +221,8 @@ gt_admixture <- function(
   input_stem <- gsub("\\.bed$", "", basename(input_file))
   for (this_k in as.integer(k)) {
     for (this_rep in seq_len(n_runs)) {
-      # set the arguments for admixture as a vector (quoting input_file for
-      # system2 so paths with spaces are handled safely)
+      # set the arguments for admixture as a vector (quoting input_file, as
+      # both system2() and conda_run2() pass them to a shell)
       extra_args <- character(0)
       if (crossval) {
         extra_args <- c(extra_args, "--cv")
@@ -243,7 +245,7 @@ gt_admixture <- function(
       } else {
         adm_out <- reticulate::conda_run2(
           "admixture",
-          args = c(input_file, as.character(this_k), extra_args),
+          args = c(shQuote(input_file), as.character(this_k), extra_args),
           envname = conda_env,
           intern = TRUE
         )

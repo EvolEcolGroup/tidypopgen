@@ -155,9 +155,11 @@ gt_cluster_pca <- function(
   # get the scores
   x_scores <- sweep(x$u, 2, x$d, "*")[, seq_len(n_pca), drop = FALSE]
 
-  # hoist Ward distance matrix + clustering once across all tested k values
+  # the Ward tree, built once for all values of k. As in
+  # adegenet::find.clusters(), hclust() gets the squared distances, although
+  # "ward.D2" squares them again: we keep it so that the clusters are the same
   hc <- if (method == "ward" && length(nb_clust) > 0L) {
-    stats::hclust(stats::dist(x_scores), method = "ward.D2")
+    stats::hclust(stats::dist(x_scores)^2, method = "ward.D2")
   } else {
     NULL
   }
@@ -175,7 +177,7 @@ gt_cluster_pca <- function(
       groups_assignments <- km$cluster
       wss[i] <- km$tot.withinss
     } else {
-      ## ward clustering ("ward.D2" squares Euclidean distances internally)
+      ## ward clustering
       groups_assignments <- stats::cutree(hc, k = nb_clust[i])
       wss[i] <- compute_wss(x_scores, groups_assignments)
     }

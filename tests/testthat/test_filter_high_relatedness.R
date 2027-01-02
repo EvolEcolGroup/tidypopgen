@@ -113,3 +113,14 @@ test_that("filter_high_relatedness handles missing kinship", {
   )
   expect_length(res[[3]], nrow(lobsters))
 })
+
+test_that("filter_high_relatedness needs a threshold", {
+  king <- matrix(c(0.5, 0.3, 0.3, 0.5), 2, dimnames = rep(list(c("a", "b")), 2))
+  expect_error(filter_high_relatedness(king), "kings_threshold must be given")
+  for (threshold in list(NULL, NA, Inf, c(0.1, 0.2), "a")) {
+    expect_error(
+      filter_high_relatedness(king, kings_threshold = threshold),
+      "kings_threshold must be given"
+    )
+  }
+})

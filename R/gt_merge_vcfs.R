@@ -778,6 +778,10 @@ write_vcfs_gen_tibble <- function(files, loci, sample_id, ploidy, row_offset,
       unlink(cache_files[f])
     }
   }
+  stopifnot_dosages_in_ploidy(
+    file_backed_matrix, ploidy, sample_id, loci,
+    n_cores = n_cores
+  )
   # save the FBM (before its md5 sum is taken by new_vctrs_bigsnp())
   fbm_path <- bigstatsr::sub_bk(bk_file, ".rds")
   saveRDS(file_backed_matrix, fbm_path)

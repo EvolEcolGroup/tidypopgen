@@ -151,11 +151,14 @@ gen_tibble_ped <- function(
 # read the map file of a ped file (as snpStats::read.pedfile() does: the
 # names of the loci are the first column of the map file without duplicates)
 read_ped_map <- function(map_file, allow_duplicates = FALSE) {
+  # only the names of the loci are always characters: chromosomes that are
+  # all numbers are read as integers, so that their levels are in numeric
+  # order (as when reading a bed file)
   map <- utils::read.table(
     map_file,
     comment.char = "",
     quote = "",
-    colClasses = c("character", "character", "numeric", "numeric"),
+    colClasses = c(NA, "character", "numeric", "numeric"),
     stringsAsFactors = FALSE
   )
   # the genetic distances, as strtod() reads them (see read_exact_doubles()

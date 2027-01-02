@@ -129,7 +129,10 @@ gt_as_plink <- function(
   if (type == "bed") {
     gt_write_bed(x, file, chromosomes_as_int)
   } else {
-    gt_write_ped_raw(x, file, type, chromosomes_as_int = chromosomes_as_int)
+    # (the chromosomes are only converted for bed and ped files)
+    gt_write_ped_raw(x, file, type,
+      chromosomes_as_int = chromosomes_as_int && type == "ped"
+    )
   }
 }
 

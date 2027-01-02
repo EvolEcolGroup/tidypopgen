@@ -5,8 +5,8 @@
 /******************************************************************************/
 
 /**
- * @brief Observed heterozygosity at each locus, for each group, for any
- *   ploidy.
+ * @brief Observed heterozygosity for each group, for any ploidy: for each
+ *   locus, or averaged over the loci.
  *
  * @details Observed heterozygosity is defined simply as the proportion of
  *   heterozygous individuals (integer dosage strictly between 0 and the
@@ -19,83 +19,23 @@
  *   valid and heterozygous indicators into two 32-bit counters summed by
  *   lut_sums<2>(). Used by pop_het_obs() for polyploid and mixed-ploidy
  *   data. Loci are processed in blocks of block_size, checking for user
- *   interrupts between blocks.
+ *   interrupts between blocks. The means over the loci are accumulated in
+ *   the order of the loci, block by block, without a loci x groups matrix.
  * @param BM the FBM.code256 of the genotypes
  * @param rowInd the (1-based) rows of the individuals
  * @param colInd the (1-based) columns of the loci
  * @param groupIds the (0-based) group of each individual
  * @param ngroups the number of groups
  * @param ploidy the ploidy of each individual
+ * @param by_locus whether to return the values of each locus, rather than
+ *   their means
+ * @param include_global whether to add the mean of the groups (those with
+ *   valid genotypes at the locus), as the last column or element
  * @param ncores the number of OpenMP threads
  * @param block_size the number of loci in each block
- * @return a list of two loci x groups matrices: het_obs, the observed
- *   heterozygosity (NaN for groups without valid genotypes), and n, the
- *   number of individuals with a valid genotype
+ * @return with by_locus, a loci x groups matrix (NaN for groups without valid
+ *   genotypes); otherwise, a vector with the mean of each group
  */
-// [[Rcpp::export]]
-ListOf<NumericMatrix> grouped_het_obs_polyploid(Environment BM,
-                                   const IntegerVector& rowInd,
-                                   const IntegerVector& colInd,
-                                   const IntegerVector& groupIds,
-                                   int ngroups,
-                                   const NumericVector& ploidy,
-                                   int ncores,
-                                   double block_size = 100000) {
-
-  FBMByteAcc acc(BM, rowInd, colInd);
-
-  size_t n = acc.nrow(); // number of individuals
-  size_t m = acc.ncol(); // number of loci
-  size_t n_grp = check_ngroups(ngroups);
-  size_t bs = sanitize_block_size(block_size, m);
-
-  if (static_cast<size_t>(ploidy.size()) != n) {
-    stop("ploidy must have one entry per individual (rowInd)");
-  }
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
-
-  // one lookup table per distinct ploidy (class), whose first individual
-  // is first[c]: the low 32 bits count valid genotypes and the high 32 bits
-  // heterozygous ones
-  std::vector<size_t> first;
-  std::vector<size_t> lut_ids = class_ids(n, [&](size_t i, size_t k) {
-    return same_value(ploidy[i], ploidy[k]);
-  }, first);
-  std::vector<uint64_t> luts = build_luts(acc, first.size(),
-                                          [&](size_t c, double x) {
-    uint64_t het = is_het_dosage(x, ploidy[first[c]]) ? 1 : 0;
-    return uint64_t(1) | (het << 32);
-  });
-  GroupedRows grouped(acc.rows(), group_ids, lut_ids,
-                      max_run_length<2>(luts));
-
-  NumericMatrix het_obs(no_init(m, n_grp));
-  NumericMatrix n_valid(no_init(m, n_grp));
-  double* p_het = het_obs.begin();
-  double* p_valid = n_valid.begin();
-
-  lut_sums<2>(acc, grouped, luts, n_grp, ncores, bs,
-              [&](size_t j, const uint64_t* tot) {
-                for (size_t g = 0; g < n_grp; g++) {
-                  double this_valid = static_cast<double>(tot[2 * g]);
-                  p_het[j + g * m] =
-                    static_cast<double>(tot[2 * g + 1]) / this_valid;
-                  p_valid[j + g * m] = this_valid;
-                }
-              });
-
-  return List::create(_["het_obs"] = het_obs,
-                      _["n"] = n_valid);
-}
-
-/******************************************************************************/
-
-// Streaming / direct observed heterozygosity for polyploid and mixed-ploidy
-// populations. When by_locus is false, accumulates per-group (and optional
-// global) means in exact locus order across blocks without allocating any
-// loci x groups matrix. When by_locus is true, fills het_obs (with optional
-// global column) directly without allocating unused n_valid counts or a second
-// cbind copy.
 // [[Rcpp::export]]
 RObject pop_het_obs_polyploid_cpp(Environment BM,
                                   const IntegerVector& rowInd,

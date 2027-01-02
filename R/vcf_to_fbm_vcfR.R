@@ -103,7 +103,10 @@ vcf_to_fbm_vcfR <- function(
       convertNA = FALSE,
       ...
     )
-    next_gt <- vcfR::extract.gt(next_vcf, convertNA = FALSE)
+    # (without row names: IDs that are repeated, e.g. ".", can not be used)
+    next_gt <- vcfR::extract.gt(next_vcf,
+      convertNA = FALSE, IDtoRowNames = FALSE
+    )
     if (is.null(sample_ids)) {
       sample_ids <- colnames(next_gt)
     }
@@ -237,7 +240,7 @@ vcf_to_fbm_vcfR <- function(
     bi <- vcfR::is.biallelic(temp_vcf) &
       is_single_allele(vcfR::getREF(temp_vcf)) &
       is_single_allele(vcfR::getALT(temp_vcf))
-    gt <- vcfR::extract.gt(temp_vcf, convertNA = FALSE)
+    gt <- vcfR::extract.gt(temp_vcf, convertNA = FALSE, IDtoRowNames = FALSE)
     gt <- gt[bi, , drop = FALSE]
     if (nrow(gt) == 0) {
       next
@@ -256,8 +259,6 @@ vcf_to_fbm_vcfR <- function(
       stop("the genotypes (GT) contain alleles that are not numbers")
     } else if (gt_dosages$error == 3) {
       stop("the genotypes (GT) contain allele indices greater than 1")
-    } else if (gt_dosages$error == 4) {
-      stop_indiv_ploidy()
     }
     gt <- gt_dosages$dosages
     rm(gt_dosages)
@@ -305,6 +306,9 @@ vcf_to_fbm_vcfR <- function(
   )
   # validate individuals
   indiv_meta <- validate_indiv_meta(as.data.frame(indiv_meta))
+  stopifnot_dosages_in_ploidy(
+    file_backed_matrix, fbm_ploidy, indiv_meta$id, loci
+  )
   # construct path, and save the FBM (before its md5 sum is taken by
   # new_vctrs_bigsnp(); this takes the same time whatever the size of the
   # data, as the .rds only holds the description of the FBM)
@@ -389,12 +393,36 @@ stop_max_ploidy <- function() {
   ), call. = FALSE)
 }
 
-# error for genotypes with more alleles than the ploidy of their individual
-stop_indiv_ploidy <- function() {
-  stop(paste(
-    "a genotype has more alleles than the ploidy of its individual.",
-    "We estimate each individual's ploidy from the first informative",
-    "variant in the vcf file; make sure that variant is representative",
-    "of ploidy (e.g. it is not on an unrecognised sex chromosome)."
-  ), call. = FALSE)
+# error for a dosage larger than the ploidy of its individual, in a VCF of
+# individuals of different ploidy (by both parsers and gt_merge_vcfs()): it
+# means that the ploidy of the individual was not estimated correctly, and it
+# would give allele frequencies above 1. The dosages are checked once they
+# are all in the FBM, whose bytes are the dosages (see
+# first_dosage_above_ploidy_cpp()); missing genotypes are not checked, as
+# some callers write them as "./." whatever the ploidy. In data of a single
+# ploidy, a genotype with more alleles than the ploidy is already an error of
+# the parsers.
+# @param fbm the FBM.code256 with the genotypes (unphased)
+# @param ploidy the ploidy of each individual (row of the FBM)
+# @param indiv_id the names of the individuals
+# @param loci the tibble of loci
+# @param n_cores the number of cores
+stopifnot_dosages_in_ploidy <- function(fbm, ploidy, indiv_id, loci,
+                                        n_cores = 1) {
+  if (length(ploidy) == 0L || min(ploidy) == max(ploidy)) {
+    return(invisible())
+  }
+  bad <- first_dosage_above_ploidy_cpp(fbm, as.integer(ploidy), n_cores)
+  if (length(bad) > 0L) {
+    stop(
+      "the genotype of individual '", indiv_id[bad[1]], "' at locus '",
+      loci$name[bad[2]], "' (", loci$chromosome[bad[2]], ":",
+      loci$position[bad[2]], ") has more alternate alleles than the ploidy ",
+      "of the individual (", ploidy[bad[1]], "). We estimate the ploidy of ",
+      "each individual from its first informative genotype in the VCF; make ",
+      "sure that it is representative (e.g. it is not a haploid genotype on ",
+      "a sex chromosome whose name is not recognised).",
+      call. = FALSE
+    )
+  }
 }

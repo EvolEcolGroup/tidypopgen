@@ -190,3 +190,20 @@ test_that(".jackknife_block_ids handles integer, non-ASCII and unsorted data", {
     }
   }
 })
+
+test_that("an infinite block size gives a block per chromosome", {
+  test_gt <- load_example_gt("grouped_gen_tbl")
+  chromosome <- show_loci(test_gt)$chromosome
+  expect_identical(
+    length(unique(.jackknife_block_ids(show_loci(test_gt), Inf, "snp"))),
+    length(unique(chromosome))
+  )
+  expect_equal(
+    jackknife_pairwise_pop_fst(test_gt, block_size = Inf, type = "tidy"),
+    jackknife_pairwise_pop_fst(test_gt, block_size = 1e6, type = "tidy"),
+    ignore_attr = TRUE
+  )
+  expect_error(
+    jackknife_pairwise_pop_fst(test_gt, block_size = NA), "block_size"
+  )
+})

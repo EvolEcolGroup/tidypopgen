@@ -562,7 +562,9 @@ loci_type_index <- function(.x) {
 # base auto-recognised cache. Without a sidecar, names are the decimal
 # representations of the integer codes (numbers are never auto-recognised,
 # so only declared types matching canonical integer strings apply).
-int_chromosome_types <- function(.x, chr_types = NULL) {
+# With cached_only = TRUE, the sidecar is not read if it is not in the cache
+# (it has millions of names in RAD data), and the result is NULL.
+int_chromosome_types <- function(.x, chr_types = NULL, cached_only = FALSE) {
   none <- data.frame(
     code = integer(0),
     name = character(0),
@@ -602,6 +604,8 @@ int_chromosome_types <- function(.x, chr_types = NULL) {
   if (!is.null(cached) && identical(cached$size, info$size) &&
         identical(cached$mtime, info$mtime)) {
     base_res <- cached$table
+  } else if (cached_only) {
+    return(NULL)
   } else {
     sidecar <- data.table::fread(path,
       sep = "\t", header = TRUE, quote = "", na.strings = NULL,
@@ -633,6 +637,9 @@ int_chromosome_types <- function(.x, chr_types = NULL) {
   if (!is.null(cached_decl) && identical(cached_decl$size, info$size) &&
         identical(cached_decl$mtime, info$mtime)) {
     return(cached_decl$table)
+  }
+  if (cached_only) {
+    return(NULL)
   }
   sidecar <- data.table::fread(path,
     sep = "\t", header = TRUE, quote = "", na.strings = NULL,
@@ -675,8 +682,11 @@ int_chromosome_types <- function(.x, chr_types = NULL) {
 # Refresh the cached "autosomes_only" attribute on a vctrs_bigSNP genotypes
 # column without allocating per-locus type vectors. Sets TRUE when the
 # O(levels)/sidecar check proves that zero non-autosomal (non-PAR) chromosomes
-# have any loci, and NULL otherwise. Never suppresses PAR splitting because
-# PAR helpers inspect attr(geno, "chr_types")$par directly.
+# have any loci, and NULL otherwise (there are others, or we do not know: the
+# sidecar with the names of integer chromosomes is not read only for this, as
+# it would make reading and loading RAD data slower; the functions that need
+# the types read it once). Never suppresses PAR splitting because PAR helpers
+# inspect attr(geno, "chr_types")$par directly.
 .refresh_autosomes_only <- function(geno) {
   loci <- attr(geno, "loci")
   chromosome <- loci$chromosome
@@ -698,11 +708,9 @@ int_chromosome_types <- function(.x, chr_types = NULL) {
       is_auto_only <- !any(counts[other] > 0L)
     }
   } else if (is_int_column(chromosome)) {
-    special <- int_chromosome_types(geno, chr_types)
+    special <- int_chromosome_types(geno, chr_types, cached_only = TRUE)
     other_codes <- special$code[!special$type %in% keep_codes]
-    if (length(other_codes) == 0L || !any(chromosome %in% other_codes)) {
-      is_auto_only <- TRUE
-    }
+    is_auto_only <- !is.null(special) && !any(chromosome %in% other_codes)
   } else {
     chr_names <- unique(as.character(chromosome))
     chr_names <- chr_names[!is.na(chr_names)]

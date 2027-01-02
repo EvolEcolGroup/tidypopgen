@@ -194,6 +194,10 @@ vcf_to_fbm_cpp <- function(
     backingfile = backingfile,
     create_bk = FALSE
   )
+  stopifnot_dosages_in_ploidy(
+    file_backed_matrix, fbm_ploidy, indiv_meta$id, loci,
+    n_cores = n_cores
+  )
   fbm_created <- TRUE
 
   # construct path, and save the FBM (before its md5 sum is taken by

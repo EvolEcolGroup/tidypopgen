@@ -1,5 +1,5 @@
 # Regression tests for C++ safety, overflows, BLAS/numerical guards, tidyverse,
-# sf, rbind, I/O, QC, PBS, ROH/LD, and PCA/DAPC/Q-matrix fixes (B32-B54, B55.2).
+# sf, rbind, I/O, QC, PBS, ROH/LD, and PCA/DAPC/Q-matrix fixes.
 
 make_core_gt <- function(n = 6L, m = 12L, seed = 1L, td = NULL) {
   if (is.null(td)) {
@@ -33,7 +33,7 @@ make_core_gt <- function(n = 6L, m = 12L, seed = 1L, td = NULL) {
   )
 }
 
-test_that("B32: 0-row grouped gen_tibble does not overflow block_size", {
+test_that("0-row grouped gen_tibble does not overflow block_size", {
   td <- tempfile("b32_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -49,7 +49,7 @@ test_that("B32: 0-row grouped gen_tibble does not overflow block_size", {
   expect_equal(nrow(hw0), 0L)
 })
 
-test_that("B33: defensive C++/OpenMP guards and pairwise_grm class/auto skip", {
+test_that("defensive C++/OpenMP guards and pairwise_grm class/auto skip", {
   td <- tempfile("b33_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -64,7 +64,8 @@ test_that("B33: defensive C++/OpenMP guards and pairwise_grm class/auto skip", {
       groupIds = rep(0L, 6L), ngroups = -1L,
       ploidy = rep(2L, 6L), is_pseudohaploid = FALSE,
       ncores = 1L, as_counts = FALSE, block_size = 100
-    )
+    ),
+    "ngroups must be non-negative"
   )
 
   # Inf weight in ibs_dist_weighted_cpp rejected before uint32_t cast UB
@@ -72,7 +73,8 @@ test_that("B33: defensive C++/OpenMP guards and pairwise_grm class/auto skip", {
     tidypopgen:::ibs_dist_weighted_cpp(
       BM = fbm, rowInd = seq_len(6L), colInd = seq_len(8L),
       wts = c(Inf, rep(1, 7L)), w_total = 8, ncores = 1L
-    )
+    ),
+    "wts should be non-negative integers"
   )
 
   # pairwise_grm with precomputed allele_sharing_mat does not duplicate
@@ -86,7 +88,7 @@ test_that("B33: defensive C++/OpenMP guards and pairwise_grm class/auto skip", {
   expect_equal(sum(class(grm) == "pairwise_matrix"), 1L)
 })
 
-test_that("B34: window_definitions_cpp handles >INT_MAX & validates args", {
+test_that("window_definitions_cpp handles >INT_MAX & validates args", {
   loci_big <- data.frame(
     chromosome = c("1", "1", "1"),
     position = c(2147400000, 2147450000, 2147480000)
@@ -108,23 +110,26 @@ test_that("B34: window_definitions_cpp handles >INT_MAX & validates args", {
     windows_stats_generic(
       c(1, 2), loci_small, size_unit = "bp",
       window_size = NA, step_size = 10L
-    )
+    ),
+    "window_size must be positive"
   )
   expect_error(
     windows_stats_generic(
       c(1, 2), loci_small, size_unit = "bp",
       window_size = Inf, step_size = 10L
-    )
+    ),
+    "window_size must be positive"
   )
   expect_error(
     windows_stats_generic(
       c(1, 2), loci_small, size_unit = "bp",
       window_size = 2.5, step_size = 1L
-    )
+    ),
+    "window_size must be positive"
   )
 })
 
-test_that("B35: Tajima's D handles n=2/3 (NA), 1 tetraploid, and 0 loci", {
+test_that("Tajima's D handles n=2/3 (NA), 1 tetraploid, and 0 loci", {
   td <- tempfile("b35_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -182,7 +187,7 @@ test_that("B35: Tajima's D handles n=2/3 (NA), 1 tetraploid, and 0 loci", {
   expect_equal(nrow(w0), 0L)
 })
 
-test_that("B36: jackknife_block_ids rejects NA positions for size_unit='bp'", {
+test_that("jackknife_block_ids rejects NA positions for size_unit='bp'", {
   td <- tempfile("b36_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -198,7 +203,7 @@ test_that("B36: jackknife_block_ids rejects NA positions for size_unit='bp'", {
   )
 })
 
-test_that("B37: 0-row inputs avoid BLAS crash in GRM and predict.gt_pca", {
+test_that("0-row inputs avoid BLAS crash in GRM and predict.gt_pca", {
   td <- tempfile("b37_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -220,13 +225,13 @@ test_that("B37: 0-row inputs avoid BLAS crash in GRM and predict.gt_pca", {
   }
 })
 
-test_that("B38: pcadapt_tscores_cpp guards deno <= 0 and high missingness", {
+test_that("pcadapt_tscores_cpp guards deno <= 0 and high missingness", {
   td <- tempfile("b38_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
 
   # Locus 1 has 4 observed values perfectly collinear with u1 and 6 missing
-  # entries with large u1 values. On lib_dev, uutot - uum cancellation turns
+  # entries with large u1 values. Before, uutot - uum cancellation turns
   # deno <= 0 into a spurious finite/NaN t-score (~362); lib_new sums observed
   # rows directly and guards deno <= 0 -> NA_real_ (not NaN).
   geno <- matrix(
@@ -256,7 +261,7 @@ test_that("B38: pcadapt_tscores_cpp guards deno <= 0 and high missingness", {
   expect_true(is.na(out[1L, 1L]) && !is.nan(out[1L, 1L]))
 })
 
-test_that("B39: ogk_step_cpp and ogk_dist_cpp handle 0-row inputs safely", {
+test_that("ogk_step_cpp and ogk_dist_cpp handle 0-row inputs safely", {
   m0 <- matrix(numeric(0), nrow = 0L, ncol = 2L)
   st <- tidypopgen:::ogk_step_cpp(m0, ncores = 1L)
   expect_equal(dim(st$scaled), c(0L, 2L))
@@ -265,13 +270,13 @@ test_that("B39: ogk_step_cpp and ogk_dist_cpp handle 0-row inputs safely", {
   expect_equal(length(ds), 0L)
 })
 
-test_that("B40: ROH enforces fractional max_het & rejects window_snp = Inf", {
+test_that("ROH enforces fractional max_het & rejects window_snp = Inf", {
   td <- tempfile("b40_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
 
   # 10 SNPs with 2 heterozygotes: max_het = 1.5 must cap every run at <= 1 het!
-  # On lib_dev, r.n_het == 1.5 was never true, emitting a run with n_het = 2.
+  # Before, r.n_het == 1.5 was never true, emitting a run with n_het = 2.
   geno <- matrix(c(0L, 0L, 1L, 0L, 0L, 1L, 0L, 0L, 0L, 0L), nrow = 1L)
   loci <- data.frame(
     name = paste0("s", 1:10),
@@ -292,15 +297,19 @@ test_that("B40: ROH enforces fractional max_het & rejects window_snp = Inf", {
   )
   expect_true(nrow(roh) >= 1L)
   expect_true(all(roh$n_het <= 1L))
-  expect_error(windows_indiv_roh(gt, window_snp = Inf))
+  expect_error(
+    windows_indiv_roh(gt, window_snp = Inf),
+    "window_snp should be a positive integer"
+  )
 })
 
-test_that("B41: gt_cluster_pca Ward distance, best_k criteria, validation", {
+test_that("gt_cluster_pca clusters as adegenet, and checks its inputs", {
   td <- tempfile("b41_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
 
-  # 1. Verify Ward uses dist(x_scores) with ward.D2 (NOT dist^2 -> d^4)
+  # 1. Ward clustering as in adegenet's find.clusters(method = "ward"), on the
+  # squared distances between the scores
   set.seed(99L)
   x_scores <- rbind(
     matrix(c(0, 0, 0.2, 0, 0, 0.2), ncol = 2L, byrow = TRUE),
@@ -318,17 +327,19 @@ test_that("B41: gt_cluster_pca Ward distance, best_k criteria, validation", {
   )
   scores_used <- sweep(pca_fake$u[, 1:2], 2L, pca_fake$d[1:2], "*")
   ref_k2 <- stats::cutree(
-    stats::hclust(stats::dist(scores_used), method = "ward.D2"),
+    stats::hclust(stats::dist(scores_used)^2, method = "ward.D2"),
     k = 2L
   )
   expect_identical(as.integer(cl_w$clusters$groups[[2L]]), as.integer(ref_k2))
 
   # 2. Validation: n_pca > ncol, descending k_clusters, and nrow < 5 default
   expect_error(
-    gt_cluster_pca(pca_fake, n_pca = 5L, k_clusters = 2L, quiet = TRUE)
+    gt_cluster_pca(pca_fake, n_pca = 5L, k_clusters = 2L, quiet = TRUE),
+    "'n_pca' must be a single integer"
   )
   expect_error(
-    gt_cluster_pca(pca_fake, n_pca = 2L, k_clusters = c(3L, 1L), quiet = TRUE)
+    gt_cluster_pca(pca_fake, n_pca = 2L, k_clusters = c(3L, 1L), quiet = TRUE),
+    "first value of 'k_clusters'"
   )
   pca_small <- structure(
     list(u = sv$u[1:4, , drop = FALSE], d = sv$d, v = sv$v),
@@ -340,12 +351,15 @@ test_that("B41: gt_cluster_pca Ward distance, best_k criteria, validation", {
   # 3. gt_cluster_pca_best_k: monotonic goesup & goodfit min at index 1
   cl_mono <- cl_w
   cl_mono$clusters$BIC <- c(100, 80, 60)
-  expect_no_warning(
-    bk_up <- suppressMessages(
-      gt_cluster_pca_best_k(cl_mono, stat = "BIC", criterion = "goesup")
+  for (criterion in c("goesup", "smoothNgoesup")) {
+    expect_warning(
+      bk_up <- suppressMessages(
+        gt_cluster_pca_best_k(cl_mono, stat = "BIC", criterion = criterion)
+      ),
+      "does not increase over the values of k"
     )
-  )
-  expect_equal(bk_up$best_k, 3L)
+    expect_equal(bk_up$best_k, 3L)
+  }
 
   cl_first <- cl_w
   cl_first$clusters$BIC <- c(10, 50, 90)
@@ -356,7 +370,7 @@ test_that("B41: gt_cluster_pca Ward distance, best_k criteria, validation", {
   expect_equal(bk_gf$best_k, 1L)
 })
 
-test_that("B42: matrix_int_names indexing & is_integer_valued guards", {
+test_that("matrix_int_names indexing & is_integer_valued guards", {
   m <- matrix(seq_len(12L), nrow = 3L, ncol = 4L)
   mi <- tidypopgen:::matrix_int_names(
     m,
@@ -379,7 +393,7 @@ test_that("B42: matrix_int_names indexing & is_integer_valued guards", {
   expect_false(tidypopgen:::is_integer_valued(3e9))
 })
 
-test_that("B43: format_grouped_output guards 32-bit integer row overflow", {
+test_that("format_grouped_output guards 32-bit integer row overflow", {
   big_mat <- matrix(0, nrow = 100000L, ncol = 1L)
   gids <- as.character(seq_len(30000L))
   loci <- as.character(seq_len(100000L))
@@ -390,20 +404,7 @@ test_that("B43: format_grouped_output guards 32-bit integer row overflow", {
   )
 })
 
-test_that("B45: remap_allele_codes_cpp(in_place=TRUE) keeps shared copy", {
-  x1 <- c(1L, 2L, 1L, 2L)
-  x2 <- x1 # shared reference!
-  res <- tidypopgen:::remap_allele_codes_cpp(
-    codes = x1,
-    lut = c(2L, 1L),
-    in_place = TRUE
-  )
-  expect_identical(res, c(2L, 1L, 2L, 1L))
-  # x2 MUST NOT have been silently mutated!
-  expect_identical(x2, c(1L, 2L, 1L, 2L))
-})
-
-test_that("B46: sf attributes & grouped_gen_tbl S3 precedence preserved", {
+test_that("sf attributes & grouped_gen_tbl S3 precedence preserved", {
   skip_if_not_installed("sf")
   td <- tempfile("b46_")
   dir.create(td, recursive = TRUE)
@@ -443,7 +444,7 @@ test_that("B46: sf attributes & grouped_gen_tbl S3 precedence preserved", {
   expect_false(inherits(v, "tbl_df"))
 })
 
-test_that("B47: NA genotype rows format, print, and show_genotypes cleanly", {
+test_that("NA genotype rows format, print, and show_genotypes cleanly", {
   td <- tempfile("b47_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -459,7 +460,7 @@ test_that("B47: NA genotype rows format, print, and show_genotypes cleanly", {
   expect_no_error(capture.output(print(gt_na)))
 })
 
-test_that("B48: rbind preserves column types, dry_run NA/NA, no file leaks", {
+test_that("rbind preserves column types, dry_run NA/NA, no file leaks", {
   td <- tempfile("b48_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -492,12 +493,15 @@ test_that("B48: rbind preserves column types, dry_run NA/NA, no file leaks", {
   gt_x2 <- gt_set_chromosome_types(make_core_gt(3L, 6L, 13L, td), chr_set = 29L)
   gt_x2$id <- paste0("x2_", 1:3)
   bf_fail <- file.path(td, "must_not_exist")
-  expect_error(rbind(gt_x1, gt_x2, backingfile = bf_fail, quiet = TRUE))
+  expect_error(
+    rbind(gt_x1, gt_x2, backingfile = bf_fail, quiet = TRUE),
+    "different numbers of autosomes"
+  )
   expect_false(file.exists(paste0(bf_fail, ".bk")))
   expect_false(file.exists(paste0(bf_fail, ".rds")))
 })
 
-test_that("B49: core helpers, ordering, sidecar_subset, and file_ext", {
+test_that("core helpers, ordering, sidecar_subset, and file_ext", {
   td <- tempfile("b49_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -509,7 +513,7 @@ test_that("B49: core helpers, ordering, sidecar_subset, and file_ext", {
     normalizePath(attr(ld$genotypes, "fbm_file")),
     normalizePath(sv[2L])
   )
-  expect_error(gt_load())
+  expect_error(gt_load(), "single non-empty file path")
 
   gt_ord <- make_core_gt(3L, 4L, 15L, td)
   lo <- show_loci(gt_ord)
@@ -530,8 +534,8 @@ test_that("B49: core helpers, ordering, sidecar_subset, and file_ext", {
   li$allele_ref <- as.character(li$allele_ref)
   li$allele_ref[1L] <- "AT"
   attr(gt_in$genotypes, "loci") <- li
-  expect_error(loci_transitions(gt_in$genotypes))
-  expect_error(loci_transversions(gt_in$genotypes))
+  expect_error(loci_transitions(gt_in$genotypes), "valid alleles are")
+  expect_error(loci_transversions(gt_in$genotypes), "valid alleles are")
 
   expect_identical(tidypopgen:::file_ext("gt"), "")
   expect_identical(tidypopgen:::file_ext("a.b.gt"), "gt")
@@ -548,7 +552,10 @@ test_that("B49: core helpers, ordering, sidecar_subset, and file_ext", {
     backingfile = file.path(td, "ph0"),
     quiet = TRUE
   )[0L, ]
-  expect_error(tidypopgen:::stopifnot_diploid(gt_ph0))
+  expect_error(
+    tidypopgen:::stopifnot_diploid(gt_ph0),
+    "only works on diploid data"
+  )
 
   sc_in <- file.path(td, "sc_in.tsv")
   sc_out <- file.path(td, "sc_out.tsv")
@@ -560,7 +567,7 @@ test_that("B49: core helpers, ordering, sidecar_subset, and file_ext", {
   )
 })
 
-test_that("B50: PLINK ped/raw, read_ped_map, genlight, and genind fixes", {
+test_that("PLINK ped/raw, read_ped_map, genlight, and genind fixes", {
   td <- tempfile("b50_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -569,7 +576,8 @@ test_that("B50: PLINK ped/raw, read_ped_map, genlight, and genind fixes", {
   raw_base <- file.path(td, "plink_raw")
   gt_as_plink(gt, file = raw_base, type = "raw", overwrite = TRUE)
   expect_error(
-    gt_as_plink(gt, file = raw_base, type = "raw", overwrite = FALSE)
+    gt_as_plink(gt, file = raw_base, type = "raw", overwrite = FALSE),
+    "already exists"
   )
 
   p0 <- gt_as_plink(
@@ -613,7 +621,7 @@ test_that("B50: PLINK ped/raw, read_ped_map, genlight, and genind fixes", {
   }
 })
 
-test_that("B51: QC reports, 1-indiv stats, king_hist, upset, and dispatch", {
+test_that("QC reports, 1-indiv stats, king_hist, upset, and dispatch", {
   td <- tempfile("b51_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -633,14 +641,14 @@ test_that("B51: QC reports, 1-indiv stats, king_hist, upset, and dispatch", {
   p_kh <- tidypopgen:::king_hist_plot(km, kings_threshold = 0.25)
   expect_s3_class(p_kh, "ggplot")
 
-  expect_error(indiv_inbreeding(gt, method = "invalid_method"))
+  expect_error(indiv_inbreeding(gt, method = "invalid_method"), "should be")
 
   up_df <- data.frame(a = c(TRUE, FALSE, NA), b = c(TRUE, NA, FALSE))
   up_int <- tidypopgen:::compute_intersections(up_df, sets = c("a", "b"))
   expect_false(anyNA(up_int$count))
 })
 
-test_that("B52: PBS dot-in-name collision, jackknife blocks, and Fst checks", {
+test_that("PBS dot-in-name collision, jackknife blocks, and Fst checks", {
   td <- tempfile("b52_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -671,10 +679,13 @@ test_that("B52: PBS dot-in-name collision, jackknife blocks, and Fst checks", {
     ignore.case = TRUE
   )
 
-  expect_error(pop_fst(gt, allele_sharing_mat = matrix(0, 2L, 2L)))
+  expect_error(
+    pop_fst(gt, allele_sharing_mat = matrix(0, 2L, 2L)),
+    "must be a 12 x 12 matrix"
+  )
 })
 
-test_that("B53: pairwise_dist plot, ROH froh, relatedness, and LD checks", {
+test_that("pairwise_dist plot, ROH froh, relatedness, and LD checks", {
   td <- tempfile("b53_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -704,7 +715,7 @@ test_that("B53: pairwise_dist plot, ROH froh, relatedness, and LD checks", {
   p_froh <- autoplot(
     roh, type = "froh", froh_by = "individual", chromosome = "1"
   )
-  # Run on chr 1 spans 401/500 = 0.802 (lib_dev divides by 1000 -> 0.401!)
+  # Run on chr 1 spans 401/500 = 0.802 (dividing by 1000 would give 0.401)
   expect_equal(p_froh$data$froh[1L], 401 / 500, tolerance = 1e-6)
 
   roh0 <- roh[0L, ]
@@ -714,7 +725,7 @@ test_that("B53: pairwise_dist plot, ROH froh, relatedness, and LD checks", {
   expect_no_error(gt_roh_islands(roh_0l, show_loci(gt_hom)[0L, ]))
 
   km <- pairwise_king(gt, as_matrix = TRUE)
-  expect_error(filter_high_relatedness(km))
+  expect_error(filter_high_relatedness(km), "kings_threshold must be given")
   f0 <- filter_high_relatedness(
     matrix(numeric(0), 0L, 0L), kings_threshold = 0.25
   )
@@ -724,12 +735,15 @@ test_that("B53: pairwise_dist plot, ROH froh, relatedness, and LD checks", {
   fi <- filter_high_relatedness(km_inf, kings_threshold = 0.25)
   expect_equal(length(fi[[1L]]), 2L)
 
-  expect_error(loci_ld_clump(gt, thr_r2 = NA))
-  expect_error(loci_ld_clump(gt, thr_r2 = 1.5))
-  expect_error(loci_ld_prune(gt, size = Inf))
+  expect_error(loci_ld_clump(gt, thr_r2 = NA), "'thr_r2' should be")
+  expect_error(loci_ld_clump(gt, thr_r2 = 1.5), "'thr_r2' should be")
+  expect_error(
+    loci_ld_prune(gt, window_size = Inf, step_size = 1, thr_r2 = 0.2),
+    "'window_size' should be an integer"
+  )
 })
 
-test_that("B54 & B55.2: DAPC, Q-matrix, PCAdapt, PCA, subset_bigSNP fixes", {
+test_that("DAPC, Q-matrix, PCAdapt, PCA, subset_bigSNP fixes", {
   td <- tempfile("b54_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -742,7 +756,10 @@ test_that("B54 & B55.2: DAPC, Q-matrix, PCAdapt, PCA, subset_bigSNP fixes", {
     pca, pop = factor(gt$population), n_pca = 3L, n_da = 1L,
     loadings_by_locus = FALSE
   )
-  expect_error(tidy(dapc, matrix = "loadings"))
+  expect_error(
+    tidy(dapc, matrix = "loadings"),
+    "does not contain locus loadings"
+  )
   aug_g <- augment(dapc, data = gt %>% dplyr::group_by(population))
   expect_identical(class(aug_g)[1L], "grouped_gen_tbl")
 
@@ -761,11 +778,17 @@ test_that("B54 & B55.2: DAPC, Q-matrix, PCAdapt, PCA, subset_bigSNP fixes", {
     dplyr::group_by(pop)
   expect_s3_class(autoplot(qm4, data = df4, annotate_group = TRUE), "ggplot")
 
-  expect_error(gt_pcadapt(gt, pca, k = 0L))
-  expect_error(gt_pcadapt(gt, pca, k = NA))
-  expect_error(gt_pca(gt, k = NA, method = "random"))
-  expect_error(gt_pca(gt, k = 100L, method = "random"))
-  expect_error(suppressWarnings(gt_pca_autoSVD(gt, k = 1L)))
+  expect_error(gt_pcadapt(gt, pca, k = 0L), "k must be a positive integer")
+  expect_error(gt_pcadapt(gt, pca, k = NA), "k must be a positive integer")
+  expect_error(gt_pca(gt, k = NA, method = "random"), "'k' should be between 1")
+  expect_error(
+    gt_pca(gt, k = 100L, method = "random"),
+    "'k' should be between 1"
+  )
+  expect_error(
+    suppressWarnings(gt_pca_autoSVD(gt, k = 1L)),
+    "requires 'k' >= 2"
+  )
 
   bsnp <- list(
     genotypes = tidypopgen:::.gt_get_fbm(gt),
@@ -777,7 +800,7 @@ test_that("B54 & B55.2: DAPC, Q-matrix, PCAdapt, PCA, subset_bigSNP fixes", {
   expect_equal(ncol(ss$genotypes), count_loci(gt))
 })
 
-test_that("Post-review: extract_cross_entropy handles sci notation & spaces", {
+test_that("extract_cross_entropy handles sci notation & spaces", {
   log_lines <- c(
     "sNMF K = 2  repetition 1",
     "Cross-Entropy (all data):   1.23e-04   ",

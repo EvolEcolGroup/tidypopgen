@@ -1153,7 +1153,10 @@ change_duplicated_file_name <- function(file) {
       current_version <- 1
     }
 
-    escaped_base <- gsub("([.^$|()*+?{}\\[\\]\\\\])", "\\\\\\1", base_name)
+    # (perl = TRUE, as the escapes within the brackets need it)
+    escaped_base <- gsub("([.^$|()*+?{}\\[\\]\\\\])", "\\\\\\1", base_name,
+      perl = TRUE
+    )
     version_pattern <- paste0("^", escaped_base, "_v(\\d+)\\.(bk|rds)$")
     # read files to check for existing versions (.bk or .rds)
     existing_files <- list.files(

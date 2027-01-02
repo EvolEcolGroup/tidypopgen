@@ -103,11 +103,16 @@ gt_pca_randomSVD <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
+  stopifnot_gen_tibble(x)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
-  stopifnot_dip_pseudo(x)
-  stopifnot_diploid_code256(x)
+  # the default scaling is that of diploid (or pseudohaploid) data; data of
+  # higher ploidy need their own scaling
+  if (missing(fun_scaling)) {
+    stopifnot_dip_pseudo(x)
+    stopifnot_diploid_code256(x)
+  }
   lifecycle::deprecate_soft(
     "1.1.0", "gt_pca_randomSVD()", "gt_pca(method = 'random')"
   )

@@ -22,9 +22,8 @@ using namespace Rcpp;
 // Returns a list with `dosages`, a raw matrix with individuals as rows and
 // loci as columns (as in the FBM), and `error`: 0 if all genotypes are
 // valid, 1 if a genotype has more than max_ploidy alleles or a dosage larger
-// than max_ploidy, 2 if an allele is not a number, 3 if an allele index is
-// greater than 1, and 4 if a genotype has more alleles than the ploidy of its
-// individual (in which case the dosages are not complete).
+// than max_ploidy, and 2 if an allele is not a number (in which case the
+// dosages are not complete).
 
 // [[Rcpp::export]]
 List vcf_gt_dosages_cpp(const CharacterMatrix& gt, int max_ploidy,
@@ -34,16 +33,10 @@ List vcf_gt_dosages_cpp(const CharacterMatrix& gt, int max_ploidy,
   if ((size_t) ploidy.size() != n_indiv) {
     stop("'ploidy' should have one value for each individual");
   }
-  for (size_t i = 0; i < n_indiv; i++) {
-    if (ploidy[i] == NA_INTEGER || ploidy[i] <= 0) {
-      stop("'ploidy' must contain positive integers");
-    }
-  }
   RawMatrix dosages(n_indiv, n_loci);
   const unsigned char missing = (unsigned char) (max_ploidy + 1);
   int error = 0;
   for (size_t i = 0; i < n_indiv && error == 0; i++) {
-    const int ind_ploidy = ploidy[i];
     for (size_t j = 0; j < n_loci; j++) {
       SEXP g = STRING_ELT(gt, i * n_loci + j);
       if (g == NA_STRING || CHAR(g)[0] == '\0') {
@@ -102,14 +95,11 @@ List vcf_gt_dosages_cpp(const CharacterMatrix& gt, int max_ploidy,
       } else if (has_gt1_allele) {
         error = 3;
         break;
-      } else if (n_alleles > ind_ploidy) {
-        error = 4;
-        break;
       } else if (is_missing) {
         dosages(i, j) = missing;
       } else if ((n_alleles == 1) && (dosage == 1)) {
         // a haploid ALT allele: a homozygote of the ploidy of the individual
-        dosages(i, j) = (unsigned char) ind_ploidy;
+        dosages(i, j) = (unsigned char) ploidy[i];
       } else {
         dosages(i, j) = (unsigned char) dosage;
       }

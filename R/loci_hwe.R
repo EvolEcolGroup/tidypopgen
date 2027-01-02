@@ -145,6 +145,7 @@ loci_hwe_vec <- function(
   n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
   stopifnot_diploid(.x)
+  stopifnot_integer_code256(.x, "loci_hwe()")
   # rows (individuals) that we want to use
   rows_to_keep <- vctrs::vec_data(.x)
   # as long as we have at least one individual
@@ -202,6 +203,7 @@ loci_hwe.grouped_gen_tbl <- function(
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   stopifnot_diploid(.x)
+  stopifnot_integer_code256(.x, "loci_hwe()")
 
   .col <- rlang::enquo(.col) %>%
     rlang::quo_get_expr() %>%

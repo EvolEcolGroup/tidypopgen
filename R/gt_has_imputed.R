@@ -102,7 +102,7 @@ gt_set_imputed <- function(x, set = NULL) {
   if (!is.logical(set) || length(set) != 1L || is.na(set)) {
     stop(paste(
       "set should be either TRUE (to use imputed)",
-      "or FALSE (to use the raw calls"
+      "or FALSE (to use the raw calls)"
     ))
   }
   if (!gt_has_imputed(x)) {

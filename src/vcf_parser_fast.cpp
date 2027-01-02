@@ -15,9 +15,6 @@
 #ifdef __SSE2__
 #include <emmintrin.h>
 #endif
-#ifdef _OPENMP
-#include <omp.h>
-#endif
 #include <bigstatsr/BMCodeAcc.h>
 #include "loci_sidecar.h"
 #include "line_reader.h"
@@ -313,9 +310,7 @@ enum GenotypeStatus {
   NOT_DIPLOID = 5,
   // the line has more genotypes than individuals, or a tab after its last
   // genotype (an empty field)
-  TOO_MANY_GENOTYPES = 6,
-  // a genotype has more alleles than the ploidy of its individual
-  EXCEEDS_INDIV_PLOIDY = 7
+  TOO_MANY_GENOTYPES = 6
 };
 
 // the provisional value of a haploid ALT allele, stored by
@@ -678,14 +673,11 @@ inline bool unphased_fixed_width(const char* p, unsigned char* alt_counts,
  *   TOO_MANY_GENOTYPES if the line goes on after the genotype of the last
  *   individual, with more fields or a tab at its end)
  */
-template <bool MixedPloidy = false, bool TrackIndivMax = false>
 inline int count_alt_alleles(const char* line, size_t len,
                              unsigned char* alt_counts, size_t n,
                              unsigned char missing_value, char alt_allele,
                              size_t &max_alleles, size_t &min_alleles,
-                             const int* ploidy,
-                             size_t min_ploidy = 0,
-                             size_t* indiv_max_alleles = NULL) {
+                             const int* ploidy) {
   if (n == 0) {
     return GENOTYPES_OK;
   }
@@ -697,10 +689,8 @@ inline int count_alt_alleles(const char* line, size_t len,
     return format_status;
   }
   // a line of 3-character genotypes (e.g. "0/1", "./."), decoded in a
-  // single pass if they are all valid diploid genotypes (skipped on mixed-
-  // ploidy files containing haploid individuals, where any 2-allele call
-  // exceeds a haploid individual's ploidy)
-  if ((!MixedPloidy || (min_ploidy >= 2)) && is_fixed_width(p, line_end, n)) {
+  // single pass if they are all valid diploid genotypes
+  if (is_fixed_width(p, line_end, n)) {
     bool any_called = false;
     if (unphased_fixed_width(p, alt_counts, n, missing_value, alt_allele,
                              any_called)) {
@@ -711,18 +701,10 @@ inline int count_alt_alleles(const char* line, size_t len,
       if (any_called && (min_alleles > 2)) {
         min_alleles = 2;
       }
-      if (TrackIndivMax) {
-        for (size_t i = 0; i < n; i++) {
-          if (indiv_max_alleles[i] < 2) {
-            indiv_max_alleles[i] = 2;
-          }
-        }
-      }
       return GENOTYPES_OK;
     }
   }
   bool invalid = false;
-  bool exceeds_ploidy = false;
   for (size_t i = 0; i < n; i++) {
     if ((p == NULL) || (p > line_end)) {
       return TOO_FEW_GENOTYPES;
@@ -744,12 +726,6 @@ inline int count_alt_alleles(const char* line, size_t len,
            ((next == '\0') && (p + 3 == line_end)))) {
         if (max_alleles < 2) {
           max_alleles = 2;
-        }
-        if (TrackIndivMax && (indiv_max_alleles[i] < 2)) {
-          indiv_max_alleles[i] = 2;
-        }
-        if (MixedPloidy && (ploidy != NULL) && (ploidy[i] < 2)) {
-          exceeds_ploidy = true;
         }
         if ((a == '.') || (b == '.')) {
           alt_counts[i] = missing_value;
@@ -798,13 +774,6 @@ inline int count_alt_alleles(const char* line, size_t len,
     if (n_alleles > max_alleles) {
       max_alleles = n_alleles;
     }
-    if (TrackIndivMax && (n_alleles > indiv_max_alleles[i])) {
-      indiv_max_alleles[i] = n_alleles;
-    }
-    if (MixedPloidy && (ploidy != NULL) &&
-        (n_alleles > (size_t) ploidy[i])) {
-      exceeds_ploidy = true;
-    }
     if (!is_missing && (n_alleles < min_alleles)) {
       min_alleles = n_alleles;
     }
@@ -827,13 +796,7 @@ inline int count_alt_alleles(const char* line, size_t len,
   // the last genotype must end the line (p is then past the end of the
   // line): otherwise there are more fields, or a tab at the end of the line
   // (checked once per line, after the loop over the genotypes)
-  if (p <= line_end) {
-    return TOO_MANY_GENOTYPES;
-  }
-  if (MixedPloidy && exceeds_ploidy) {
-    return EXCEEDS_INDIV_PLOIDY;
-  }
-  return GENOTYPES_OK;
+  return (p <= line_end) ? TOO_MANY_GENOTYPES : GENOTYPES_OK;
 }
 
 /******************************************************************************/
@@ -987,13 +950,6 @@ inline void stop_genotype_status(int status, const std::string &what) {
     stop("a variant line of " + what + " has more genotypes than " +
          "individuals (or a tab at its end)");
   }
-  if (status == EXCEEDS_INDIV_PLOIDY) {
-    stop("a genotype of " + what + " has more alleles than the ploidy of " +
-         "its individual. We estimate each individual's ploidy from the " +
-         "first informative variant in the vcf file; make sure that variant " +
-         "is representative of ploidy (e.g. it is not on an unrecognised " +
-         "sex chromosome)");
-  }
 }
 
 /******************************************************************************/
@@ -1014,41 +970,21 @@ inline void stop_genotype_status(int status, const std::string &what) {
  * @param snp_lines the lines of the chunk that are biallelic snps, in order
  * @param n the number of individuals
  * @param what the VCF named in the error ("the VCF" or "the VCF <file>")
- * @param ploidy per-individual ploidies (non-NULL when mixed_ploidy is true)
- * @param min_ploidy,max_ploidy minimum and maximum ploidy across individuals
- * @param mixed_ploidy whether to check per-individual ploidy limits
  */
 inline void stop_unphased_genotypes(const std::vector<char*> &line_start,
                                     const std::vector<size_t> &line_len,
                                     const std::vector<size_t> &snp_lines,
-                                    size_t n, const std::string &what,
-                                    const int* ploidy = NULL,
-                                    size_t min_ploidy = 0,
-                                    size_t max_ploidy = 0,
-                                    bool mixed_ploidy = false) {
+                                    size_t n, const std::string &what) {
+  // (the counts, the missing value, the allele counted and the ploidies do
+  // not change the status of a line)
   std::vector<unsigned char> counts(n);
+  size_t max_alleles = 0;
+  size_t min_alleles = SIZE_MAX;
   for (size_t k = 0; k < snp_lines.size(); k++) {
     size_t l = snp_lines[k];
-    size_t line_max_alleles = 0;
-    size_t line_min_alleles = SIZE_MAX;
-    int status = mixed_ploidy ?
-      count_alt_alleles<true, false>(line_start[l], line_len[l], counts.data(),
-                                     n, 0, '1', line_max_alleles,
-                                     line_min_alleles, ploidy, min_ploidy) :
-      count_alt_alleles<false, false>(line_start[l], line_len[l],
-                                      counts.data(), n, 0, '1',
-                                      line_max_alleles, line_min_alleles,
-                                      NULL);
+    int status = count_alt_alleles(line_start[l], line_len[l], counts.data(),
+                                   n, 0, '1', max_alleles, min_alleles, NULL);
     if (status != GENOTYPES_OK) {
-      if ((status == EXCEEDS_INDIV_PLOIDY) && (max_ploidy > 0) &&
-          (line_max_alleles > max_ploidy)) {
-        std::string prefix = (what == "the VCF") ? "a genotype" :
-          ("a genotype of " + what);
-        stop(prefix + " has more than max_ploidy alleles. " +
-             "We estimate max_ploidy from the first variant in the vcf " +
-             "file, make sure that variant is representative of ploidy " +
-             "(e.g. it is not on a sex chromosome)");
-      }
       stop_genotype_status(status, what);
     }
   }
@@ -1525,12 +1461,7 @@ List vcf_to_bk(std::string filename, std::string bk_file,
   bool ploidy_known = false;
   const unsigned char provisional_missing = 255;
   unsigned char missing_value = provisional_missing;
-  size_t min_ploidy = SIZE_MAX;
   size_t max_ploidy = 0;
-  bool mixed_ploidy = false;
-  // per-individual maximum allele count recorded only while !ploidy_known
-  // across multi-chunk ploidy discovery (empty on normal files)
-  std::vector<size_t> indiv_max_alleles;
   // largest number of alleles of a genotype, which can not exceed max_ploidy
   size_t max_alleles = 0;
   // smallest number of alleles of a genotype that is not missing (SIZE_MAX if
@@ -1580,13 +1511,9 @@ List vcf_to_bk(std::string filename, std::string bk_file,
       }
       unknown_ploidy.clear();
     }
-    min_ploidy = SIZE_MAX;
-    max_ploidy = 0;
     for (size_t i = 0; i < ploidy.size(); ++i) {
-      min_ploidy = std::min(min_ploidy, (size_t) ploidy[i]);
       max_ploidy = std::max(max_ploidy, (size_t) ploidy[i]);
     }
-    mixed_ploidy = !ploidy.empty() && (min_ploidy < max_ploidy);
     if (max_ploidy > 253) {
       stop("ploidy larger than 253 is not supported");
     }
@@ -1605,26 +1532,11 @@ List vcf_to_bk(std::string filename, std::string bk_file,
     }
     ploidy_known = true;
   };
-  // a genotype can not have more alleles than max_ploidy (or more alleles
-  // than the ploidy of its individual on mixed-ploidy files)
+  // a genotype can not have more alleles than max_ploidy (in case we
+  // estimated it incorrectly in the first line)
   auto check_alleles = [&]() {
-    if (!ploidy_known) {
-      return;
-    }
-    if (max_alleles > max_ploidy) {
+    if (ploidy_known && (max_alleles > max_ploidy)) {
       stop("a genotype has more than max_ploidy alleles. We estimate max_ploidy from the first variant in the vcf file, make sure that variant is representative of ploidy (e.g. it is not on a sex chromosome)");
-    }
-    if (!indiv_max_alleles.empty()) {
-      if (mixed_ploidy) {
-        for (size_t i = 0; i < ploidy.size(); ++i) {
-          if (indiv_max_alleles[i] > (size_t) ploidy[i]) {
-            stop_genotype_status(EXCEEDS_INDIV_PLOIDY,
-                                 error_file.empty() ? "the VCF" :
-                                   "the VCF " + error_file);
-          }
-        }
-      }
-      std::vector<size_t>().swap(indiv_max_alleles);
     }
   };
 
@@ -1941,105 +1853,19 @@ List vcf_to_bk(std::string filename, std::string bk_file,
         stop_phased_genotypes(line_start, line_len, snp_lines, n_individuals,
                               phased_bytes, sample_names, error_file);
       }
-    } else if (ploidy_known && !mixed_ploidy) {
-      // uniform-ploidy fast path: zero per-individual ploidy checks in loop
-#ifdef _OPENMP
+    } else {
 #pragma omp parallel for num_threads(n_threads) schedule(static) \
       reduction(max:chunk_max_alleles) reduction(min:chunk_min_alleles) \
       reduction(max:status)
-#endif
       for (long k = 0; k < n_snp_lines; k++) {
         size_t l = snp_lines[k];
-        int line_status = count_alt_alleles<false, false>(
+        int line_status = count_alt_alleles(
           line_start[l], line_len[l], chunk_genotypes + k * n_individuals,
           n_individuals, this_missing, '1', chunk_max_alleles,
           chunk_min_alleles, this_ploidy);
         status = std::max(status, line_status);
       }
       // (the first error of the chunk, found by parsing its lines again)
-      if (status != GENOTYPES_OK) {
-        stop_unphased_genotypes(line_start, line_len, snp_lines,
-                                n_individuals,
-                                error_file.empty() ? "the VCF" :
-                                  "the VCF " + error_file);
-      }
-    } else if (ploidy_known) {
-      // mixed-ploidy path: enforce n_alleles <= ploidy[i] per individual
-#ifdef _OPENMP
-#pragma omp parallel for num_threads(n_threads) schedule(static) \
-      reduction(max:chunk_max_alleles) reduction(min:chunk_min_alleles) \
-      reduction(max:status)
-#endif
-      for (long k = 0; k < n_snp_lines; k++) {
-        size_t l = snp_lines[k];
-        int line_status = count_alt_alleles<true, false>(
-          line_start[l], line_len[l], chunk_genotypes + k * n_individuals,
-          n_individuals, this_missing, '1', chunk_max_alleles,
-          chunk_min_alleles, this_ploidy, min_ploidy);
-        status = std::max(status, line_status);
-      }
-      if (status != GENOTYPES_OK) {
-        stop_unphased_genotypes(line_start, line_len, snp_lines,
-                                n_individuals,
-                                error_file.empty() ? "the VCF" :
-                                  "the VCF " + error_file,
-                                this_ploidy, min_ploidy, max_ploidy, true);
-      }
-    } else {
-      // delayed ploidy discovery across chunks: record per-individual max
-      // allele counts to verify once set_ploidy() resolves all ploidies
-      if (n_individuals > 0) {
-        if (indiv_max_alleles.empty()) {
-          indiv_max_alleles.assign(n_individuals, 0);
-        }
-#ifdef _OPENMP
-        const int n_t = std::max(1, n_threads);
-#else
-        const int n_t = 1;
-#endif
-        const size_t indiv_stride = ((n_individuals + 15) / 16 + 1) * 16;
-        std::vector<size_t> t_max((size_t) n_t * indiv_stride, 0);
-#ifdef _OPENMP
-#pragma omp parallel num_threads(n_t) \
-        reduction(max:chunk_max_alleles) reduction(min:chunk_min_alleles) \
-        reduction(max:status)
-#endif
-        {
-#ifdef _OPENMP
-          const size_t tid = (size_t) omp_get_thread_num();
-#else
-          const size_t tid = 0;
-#endif
-          size_t* local_max = t_max.data() + tid * indiv_stride;
-#ifdef _OPENMP
-#pragma omp for schedule(static)
-#endif
-          for (long k = 0; k < n_snp_lines; k++) {
-            size_t l = snp_lines[k];
-            int line_status = count_alt_alleles<false, true>(
-              line_start[l], line_len[l], chunk_genotypes + k * n_individuals,
-              n_individuals, this_missing, '1', chunk_max_alleles,
-              chunk_min_alleles, NULL, 0, local_max);
-            status = std::max(status, line_status);
-          }
-        }
-        for (int t = 0; t < n_t; t++) {
-          const size_t* local_max = t_max.data() + (size_t) t * indiv_stride;
-          for (size_t i = 0; i < n_individuals; i++) {
-            if (local_max[i] > indiv_max_alleles[i]) {
-              indiv_max_alleles[i] = local_max[i];
-            }
-          }
-        }
-      } else {
-        for (long k = 0; k < n_snp_lines; k++) {
-          size_t l = snp_lines[k];
-          int line_status = count_alt_alleles<false, false>(
-            line_start[l], line_len[l], chunk_genotypes,
-            0, this_missing, '1', chunk_max_alleles, chunk_min_alleles, NULL);
-          status = std::max(status, line_status);
-        }
-      }
       if (status != GENOTYPES_OK) {
         stop_unphased_genotypes(line_start, line_len, snp_lines,
                                 n_individuals,
@@ -2243,13 +2069,7 @@ inline MergeTargets check_merge_targets(Environment BM, int row_offset,
       t.swap_vec[k] = (swap[k] == TRUE);
     }
   }
-  t.ploidy_vec.resize(t.n_individuals);
-  for (size_t i = 0; i < t.n_individuals; i++) {
-    if ((ploidy[i] == NA_INTEGER) || (ploidy[i] <= 0)) {
-      stop("'ploidy' must contain positive integers");
-    }
-    t.ploidy_vec[i] = ploidy[i];
-  }
+  t.ploidy_vec.assign(ploidy.begin(), ploidy.end());
   return t;
 }
 
@@ -2340,14 +2160,11 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
     stop("'missing_value' should be between 1 and 255");
   }
   // a genotype can not have more alleles than the largest ploidy of the file
-  // (or more alleles than the ploidy of its individual on mixed-ploidy files)
-  size_t min_ploidy = SIZE_MAX;
+  // (as checked by vcf_to_bk())
   size_t max_ploidy = 0;
   for (size_t i = 0; i < n_individuals; i++) {
-    min_ploidy = std::min(min_ploidy, (size_t) ploidy_vec[i]);
     max_ploidy = std::max(max_ploidy, (size_t) ploidy_vec[i]);
   }
-  const bool mixed_ploidy = (n_individuals > 0) && (min_ploidy < max_ploidy);
   const unsigned char missing = (unsigned char) missing_value;
 
   LineReader reader(filename, n_threads);
@@ -2400,81 +2217,36 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
     size_t chunk_max_alleles = 0;
     size_t chunk_min_alleles = SIZE_MAX; // (not used here)
     int status = GENOTYPES_OK;
-    if (phased) {
-#ifdef _OPENMP
 #pragma omp parallel for num_threads(n_threads) schedule(static) \
-      reduction(max:status)
-#endif
-      for (long s = 0; s < n_snp_lines; s++) {
-        size_t l = snp_lines[s];
-        long snp = snp_number[s];
-        unsigned char* col_start = bm + n_rows * (size_t) col_vec[snp];
-        unsigned char* dest = reorder ?
-          scratch.data() + (size_t) s * n_individuals : col_start + row_offset;
-        size_t bad_indiv;
-        int line_status = phased_genotype_bytes(
-          line_start[l], line_len[l], dest, n_individuals, missing,
-          phased_bytes, bad_indiv);
-        if (line_status != GENOTYPES_OK) {
-          status = std::max(status, line_status);
-          continue;
-        }
-        if (reorder) {
-          for (size_t i = 0; i < n_individuals; i++) {
-            col_start[row_vec[i]] = dest[i];
-          }
-        }
+    reduction(max:chunk_max_alleles) reduction(min:chunk_min_alleles) \
+    reduction(max:status)
+    for (long s = 0; s < n_snp_lines; s++) {
+      size_t l = snp_lines[s];
+      long snp = snp_number[s];
+      unsigned char* col_start = bm + n_rows * (size_t) col_vec[snp];
+      unsigned char* dest = reorder ?
+        scratch.data() + (size_t) s * n_individuals : col_start + row_offset;
+      // with swapped alleles, the REF allele of the file is the alternate
+      // allele of the merged locus, so we count it instead (which also gives
+      // the right dosage for a haploid genotype of a diploid individual,
+      // stored as a homozygote);
+      // phased genotypes are stored as their bytes (and never swapped)
+      size_t bad_indiv;
+      int line_status = phased ?
+        phased_genotype_bytes(line_start[l], line_len[l], dest,
+                              n_individuals, missing, phased_bytes,
+                              bad_indiv) :
+        count_alt_alleles(line_start[l], line_len[l], dest, n_individuals,
+                          missing, swap_vec[snp] ? '0' : '1',
+                          chunk_max_alleles, chunk_min_alleles,
+                          ploidy_vec.data());
+      if (line_status != GENOTYPES_OK) {
+        status = std::max(status, line_status);
+        continue;
       }
-    } else if (!mixed_ploidy) {
-#ifdef _OPENMP
-#pragma omp parallel for num_threads(n_threads) schedule(static) \
-      reduction(max:chunk_max_alleles) reduction(min:chunk_min_alleles) \
-      reduction(max:status)
-#endif
-      for (long s = 0; s < n_snp_lines; s++) {
-        size_t l = snp_lines[s];
-        long snp = snp_number[s];
-        unsigned char* col_start = bm + n_rows * (size_t) col_vec[snp];
-        unsigned char* dest = reorder ?
-          scratch.data() + (size_t) s * n_individuals : col_start + row_offset;
-        int line_status = count_alt_alleles<false, false>(
-          line_start[l], line_len[l], dest, n_individuals, missing,
-          swap_vec[snp] ? '0' : '1', chunk_max_alleles, chunk_min_alleles,
-          ploidy_vec.data());
-        if (line_status != GENOTYPES_OK) {
-          status = std::max(status, line_status);
-          continue;
-        }
-        if (reorder) {
-          for (size_t i = 0; i < n_individuals; i++) {
-            col_start[row_vec[i]] = dest[i];
-          }
-        }
-      }
-    } else {
-#ifdef _OPENMP
-#pragma omp parallel for num_threads(n_threads) schedule(static) \
-      reduction(max:chunk_max_alleles) reduction(min:chunk_min_alleles) \
-      reduction(max:status)
-#endif
-      for (long s = 0; s < n_snp_lines; s++) {
-        size_t l = snp_lines[s];
-        long snp = snp_number[s];
-        unsigned char* col_start = bm + n_rows * (size_t) col_vec[snp];
-        unsigned char* dest = reorder ?
-          scratch.data() + (size_t) s * n_individuals : col_start + row_offset;
-        int line_status = count_alt_alleles<true, false>(
-          line_start[l], line_len[l], dest, n_individuals, missing,
-          swap_vec[snp] ? '0' : '1', chunk_max_alleles, chunk_min_alleles,
-          ploidy_vec.data(), min_ploidy);
-        if (line_status != GENOTYPES_OK) {
-          status = std::max(status, line_status);
-          continue;
-        }
-        if (reorder) {
-          for (size_t i = 0; i < n_individuals; i++) {
-            col_start[row_vec[i]] = dest[i];
-          }
+      if (reorder) {
+        for (size_t i = 0; i < n_individuals; i++) {
+          col_start[row_vec[i]] = dest[i];
         }
       }
     }
@@ -2485,9 +2257,7 @@ void vcf_merge_genotypes(std::string filename, Environment BM, int row_offset,
                               phased_bytes, samples, filename);
       } else {
         stop_unphased_genotypes(line_start, line_len, snp_lines,
-                                n_individuals, "the VCF " + filename,
-                                ploidy_vec.data(), min_ploidy, max_ploidy,
-                                mixed_ploidy);
+                                n_individuals, "the VCF " + filename);
       }
       stop_genotype_status(status, "the VCF " + filename);
     }

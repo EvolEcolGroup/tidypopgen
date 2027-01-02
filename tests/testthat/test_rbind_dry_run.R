@@ -468,7 +468,7 @@ test_that("a flipped locus missing allele_ref in both datasets is swapped", {
 #
 # }) #nolint end
 
-test_that("resolve_missing_alleles infers each kind of missing allele", {
+test_that("rbind_dry_run infers each kind of missing allele", {
   missing_table <- data.frame(
     allele_1 = c("0", "G", "0", "0", "0", "A", "0"),
     allele_2 = c("A", "0", "T", "A", "A", "G", "0")
@@ -477,14 +477,24 @@ test_that("resolve_missing_alleles infers each kind of missing allele", {
     allele_1 = c("G", "G", "G", "0", "C", "A", "A"),
     allele_2 = c("A", "A", "A", "A", "G", "G", "G")
   )
-  resolved <- resolve_missing_alleles(missing_table, other_table)
+  codes <- encode_dry_run_alleles(
+    missing_table$allele_1, missing_table$allele_2,
+    other_table$allele_1, other_table$allele_2
+  )
+  resolved <- fill_missing_allele_codes(
+    codes$ref_1, codes$ref_2, codes$target_1, codes$target_2,
+    flip_lut = codes$flip_lut, vocab = codes$vocab
+  )
   # 1: allele_1 on the same strand; 2: allele_2 on the same strand; 3: the
   # known allele is on the opposite strand, so the missing one is flipped;
   # 4: missing in the other table as well; 5: the known allele matches
   # neither strand; 6: no missing allele; 7: both alleles missing
-  expect_equal(resolved$allele, c("G", "A", "C", NA, NA, NA, NA))
+  expect_equal(resolved$missing_allele, c("G", "A", "C", NA, NA, NA, NA))
   expect_equal(
-    resolved$col,
+    resolved$missing_allele_col,
     c("allele_1", "allele_2", "allele_1", NA, NA, NA, NA)
   )
+  # the alleles are filled in, and the others are unchanged
+  expect_equal(codes$vocab[resolved$a1], c("G", "G", "C", "0", "0", "A", "0"))
+  expect_equal(codes$vocab[resolved$a2], c("A", "A", "T", "A", "A", "G", "0"))
 })

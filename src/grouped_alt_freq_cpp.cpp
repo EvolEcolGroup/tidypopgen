@@ -109,7 +109,12 @@ SEXP grouped_alt_freq_cpp(Environment BM,
 
   // The layout of the output is chosen here, once, with one call of
   // alt_valid_counts() per layout, so that the callback run at each locus
-  // and group has no tests of as_counts, freq_only, or as_maf.
+  // and group has no tests of as_counts, freq_only, or as_maf. A single
+  // callback testing them ran 11-13 more instructions per locus (50
+  // individuals), which, with the loop over the groups (see
+  // alt_valid_counts()), made loci_alt_freq() 6-11% slower at 1-2 threads than
+  // a dedicated ungrouped kernel on data with many loci and few individuals
+  // (SGDP, RAD; benchmark of November 2026).
   if (as_counts) {
     // counts of alternate alleles, then counts of valid alleles
     alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,

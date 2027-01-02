@@ -792,3 +792,28 @@ test_that("gt_as_vcf writes extended phased codes on X as haploid", {
   expect_identical(fields[[1]][10:11], c("0|1", "1|1"))
   expect_identical(fields[[2]][10:11], c("1|0", "1"))
 })
+
+test_that("creating and loading a gen_tibble does not read the sidecar", {
+  # (the names of integer chromosomes, which are millions in RAD data)
+  vcf <- write_merge_vcf("a", data.frame(
+    chrom = c("1", "chrX"), pos = c(10, 20), id = c("s1", "s2"),
+    ref = "A", alt = "G"
+  ), cbind(c("0/1", "0/1")))
+  gt <- gen_tibble(vcf,
+    backingfile = tempfile(), quiet = TRUE, chromosomes_as_int = TRUE
+  )
+  gt_file <- gt_save(gt, quiet = TRUE)[1]
+  sidecar <- chromosomes_sidecar_path(gt$genotypes)
+  expect_true(file.exists(sidecar))
+  in_cache <- function() {
+    any(startsWith(ls(sidecar_cache), normalizePath(sidecar)))
+  }
+  expect_false(in_cache())
+  gt <- gt_load(gt_file)
+  expect_false(in_cache())
+  # we do not know yet whether there are only autosomes
+  expect_null(attr(gt$genotypes, "autosomes_only"))
+  # it is read when the types are needed
+  expect_equal(as.character(loci_chromosome_types(gt)), c("autosome", "X"))
+  expect_true(in_cache())
+})

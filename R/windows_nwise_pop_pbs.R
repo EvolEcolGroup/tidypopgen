@@ -127,26 +127,7 @@ windows_nwise_pop_pbs.gen_tbl <- function(
   )
   if (type == "tidy") {
     out_mat <- if (return_fst) cbind(fst_mat, pbs_mat) else pbs_mat
-    stat_names <- colnames(out_mat)
-    n_win <- nrow(fst_values)
-    n_cols <- length(stat_names)
-    if (as.numeric(n_win) * n_cols > .Machine$integer.max) {
-      stop(
-        "tidy output would have ", format(as.numeric(n_win) * n_cols),
-        " rows (exceeding R's maximum vector length); use type = 'matrix'"
-      )
-    }
-    row_idx <- rep(seq_len(n_win), each = n_cols)
-    return(tibble::new_tibble(
-      list(
-        chromosome = fst_values$chromosome[row_idx],
-        start = fst_values$start[row_idx],
-        end = fst_values$end[row_idx],
-        stat_name = rep(stat_names, times = n_win),
-        value = as.vector(t(out_mat))
-      ),
-      nrow = n_win * n_cols
-    ))
+    return(.windows_as_tidy(fst_values, out_mat))
   }
   pbs_results <- tibble::as_tibble(pbs_mat, .name_repair = "unique")
   # if we return fst, we simply cbind the whole thing

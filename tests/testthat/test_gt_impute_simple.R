@@ -398,3 +398,16 @@ test_that("imputed gt retains status after gt_update_backingfile", {
     "gt_pca"
   ))
 })
+
+test_that("imputing a grouped gen_tibble with geometries keeps its class", {
+  skip_if_not_installed("sf")
+  test_gt <- load_example_gt("gen_tbl")
+  test_gt$longitude <- seq_len(nrow(test_gt))
+  test_gt$latitude <- seq_len(nrow(test_gt))
+  test_gt <- gt_add_sf(test_gt, c("longitude", "latitude"))
+  test_gt <- dplyr::group_by(test_gt, population)
+  imputed <- gt_impute_simple(test_gt, method = "mode")
+  expect_identical(class(imputed), class(test_gt))
+  expect_identical(class(imputed)[1], "grouped_gen_tbl")
+  expect_identical(dplyr::group_vars(imputed), "population")
+})

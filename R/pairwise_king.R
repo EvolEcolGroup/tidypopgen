@@ -199,7 +199,7 @@ pairwise_king.grouped_df <- function(
 # for empty groups). Rather than reading all the loci once for each group,
 # the genotypes of all individuals are packed once, and only the pairs of
 # individuals within each group are compared (see
-# king_counts_within_groups()).
+# king_matrices_within_groups_cpp()).
 .pairwise_king_by_group <- function(
   .x,
   n_cores = tidypopgen_cores()

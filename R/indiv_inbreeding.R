@@ -83,6 +83,8 @@ indiv_inbreeding.gen_tbl <- function(
       as_matrix = TRUE,
       n_cores = n_cores
     )
+  } else {
+    .check_allele_sharing_mat(allele_sharing_mat, .x)
   }
   indiv_inbreeding(
     .x$genotypes,

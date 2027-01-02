@@ -1,6 +1,10 @@
 #include <bigstatsr/BMCodeAcc.h>
 #include <Rcpp.h>
+#include <algorithm>
+#include <climits>
 #include <cmath>
+#include <cstdint>
+#include <vector>
 using namespace Rcpp;
 
 /******************************************************************************/
@@ -102,6 +106,65 @@ void write_dosage_matrix_cpp(SEXP x, Environment BM, int na_byte) {
   default:
     stop("x should be an integer or a numeric matrix");
   }
+}
+
+/******************************************************************************/
+// Find the first dosage of an FBM that is larger than the ploidy of its
+// individual, for the readers of mixed-ploidy VCFs: a genotype with more
+// alternate alleles than the ploidy of its individual (e.g. 1/1 in an
+// individual taken as haploid) would give allele frequencies above 1. The
+// bytes of these FBMs are the dosages 0 to the largest ploidy; larger bytes
+// (missing genotypes) are skipped. BM is the FBM.code256, and ploidy has the
+// ploidy of each of its rows. Returns the (1-based) row and column of the
+// dosage, or an empty vector if there is none.
+
+// [[Rcpp::export]]
+IntegerVector first_dosage_above_ploidy_cpp(Environment BM,
+                                            const IntegerVector& ploidy,
+                                            int ncores = 1) {
+  XPtr<FBM> xpBM = BM["address"];
+  const size_t n = xpBM->nrow();
+  const long m = xpBM->ncol();
+  if ((size_t) ploidy.size() != n) {
+    stop("'ploidy' should have one value for each row of the FBM");
+  }
+  int max_ploidy = 0;
+  for (size_t i = 0; i < n; i++) {
+    if (ploidy[i] == NA_INTEGER || ploidy[i] < 0 || ploidy[i] > 254) {
+      stop("'ploidy' should contain integers between 0 and 254");
+    }
+    max_ploidy = std::max(max_ploidy, ploidy[i]);
+  }
+  // a byte b is too large if it is between ploidy + 1 and max_ploidy, i.e.
+  // (with unsigned bytes) if b - (ploidy + 1) < max_ploidy - ploidy
+  std::vector<uint8_t> first_bad(n), n_bad(n);
+  for (size_t i = 0; i < n; i++) {
+    first_bad[i] = (uint8_t) (ploidy[i] + 1);
+    n_bad[i] = (uint8_t) (max_ploidy - ploidy[i]);
+  }
+  const uint8_t* p_first = first_bad.data();
+  const uint8_t* p_n = n_bad.data();
+  const uint8_t* p_fbm = static_cast<const uint8_t*>(xpBM->matrix());
+  long bad_col = LONG_MAX;
+#pragma omp parallel for num_threads(ncores) schedule(static) \
+    reduction(min:bad_col)
+  for (long j = 0; j < m; j++) {
+    const uint8_t* col = p_fbm + (size_t) j * n;
+    uint8_t any_bad = 0;
+    for (size_t i = 0; i < n; i++) {
+      any_bad |= (uint8_t) ((uint8_t) (col[i] - p_first[i]) < p_n[i]);
+    }
+    if (any_bad) bad_col = std::min(bad_col, j);
+  }
+  if (bad_col == LONG_MAX) {
+    return IntegerVector(0);
+  }
+  const uint8_t* col = p_fbm + (size_t) bad_col * n;
+  size_t bad_row = 0;
+  while (!((uint8_t) (col[bad_row] - p_first[bad_row]) < p_n[bad_row])) {
+    bad_row++;
+  }
+  return IntegerVector::create((int) bad_row + 1, (int) bad_col + 1);
 }
 
 /******************************************************************************/

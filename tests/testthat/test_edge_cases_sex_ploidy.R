@@ -1,5 +1,5 @@
 # Regression tests for sex-chromosome, polyploidy, mixed-ploidy, CODE_DOSAGE,
-# and VCF/PLINK/Ancestry bug fixes (B01-B24, B26-B27, B29-B31, B55.1).
+# and VCF/PLINK/Ancestry bug fixes.
 
 make_cr_gt <- function(geno, loci, indiv_meta, ploidy = 2L, td = NULL) {
   if (is.null(td)) {
@@ -57,7 +57,7 @@ make_sex_gt <- function(td) {
   make_cr_gt(geno, loci, indiv, td = td)
 }
 
-test_that("B01: write_sfs respects sex chroms, pure X, mixed X+Y, Y boot", {
+test_that("write_sfs respects sex chroms, pure X, mixed X+Y, Y boot", {
   td <- tempfile("b01_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -96,7 +96,8 @@ test_that("B01: write_sfs respects sex chroms, pure X, mixed X+Y, Y boot", {
   # Mixed non-autosomal X + Y must error
   gt_xy <- gt_g %>% select_loci(5:9)
   expect_error(
-    write_sfs(gt_xy, out_dir = file.path(td, "xy"), format = "fastsimcoal2")
+    write_sfs(gt_xy, out_dir = file.path(td, "xy"), format = "fastsimcoal2"),
+    "multiple non-autosomal chromosome types"
   )
 
   # Non-recombining Y bootstrap warns
@@ -117,7 +118,7 @@ test_that("B01: write_sfs respects sex chroms, pure X, mixed X+Y, Y boot", {
   )
 })
 
-test_that("B02: PCA-adjusted LD avoids over-scaling pseudohaploids on X/Y", {
+test_that("PCA-adjusted LD avoids over-scaling pseudohaploids on X/Y", {
   td <- tempfile("b02_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -160,7 +161,7 @@ test_that("B02: PCA-adjusted LD avoids over-scaling pseudohaploids on X/Y", {
 
   scores <- matrix(seq_len(n_ind + 2L) / (n_ind + 2L), ncol = 1L)
   rownames(scores) <- indiv2$id
-  # True partial r^2 on Y is ~0.58; with 4x inflation bug in lib_dev, thr_r2 =
+  # True partial r^2 on Y is ~0.58; (4x higher when scaled twice), thr_r2 =
   # 0.90 still prunes y2! With the fix, y2 is kept at thr_r2 = 0.90.
   keep_dip <- loci_ld_prune(
     gt_dip2, window_size = 10L, step_size = 1L, thr_r2 = 0.90, pca = scores
@@ -188,7 +189,7 @@ test_that("B02: PCA-adjusted LD avoids over-scaling pseudohaploids on X/Y", {
   expect_identical(keep_x_ph, keep_x_dip)
 })
 
-test_that("B03: unadjusted LD on X with pseudohaploid does not inflate r^2", {
+test_that("unadjusted LD on X with pseudohaploid does not inflate r^2", {
   td <- tempfile("b03_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -197,7 +198,7 @@ test_that("B03: unadjusted LD on X with pseudohaploid does not inflate r^2", {
   x1 <- rep(c(0L, 2L), times = n_m / 2L)
   x2 <- x1
   x2[c(1L, 2L, 3L, 4L)] <- 2L - x2[c(1L, 2L, 3L, 4L)]
-  # r = 0.6 -> r^2 = 0.36; in lib_dev, bug inflates by ((22 + 20) / 22)^2 ~ 3.64
+  # r = 0.6 -> r^2 = 0.36; it used to be inflated by ((22 + 20) / 22)^2 ~ 3.64
   # -> r^2 ~ 1.31, wrongly pruning x2 even at thr_r2 = 0.80!
   geno <- cbind(
     c(1L, 1L, rep(0L, n_m)),
@@ -222,14 +223,14 @@ test_that("B03: unadjusted LD on X with pseudohaploid does not inflate r^2", {
   expect_identical(keep, c(TRUE, TRUE))
 })
 
-test_that("B04: windows_pairwise_pop_fst uses both_valid = TRUE", {
+test_that("windows_pairwise_pop_fst uses both_valid = TRUE", {
   td <- tempfile("b04_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
 
   # Pure Y dataset: pop1 has 1 male (n_al = 1) at locus 1 (fixed ref in both
   # pops -> num = NaN, den = 0), and fixed opposite alleles at locus 2
-  # (num = 1, den = 1). With both_valid = FALSE (lib_dev), mean(num)/mean(den)
+  # (num = 1, den = 1). With both_valid = FALSE, mean(num)/mean(den)
   # = 1.0 / 0.5 = 2.0 > 1! With both_valid = TRUE (lib_new), Fst = 1.0.
   geno <- matrix(
     c(
@@ -269,13 +270,13 @@ test_that("B04: windows_pairwise_pop_fst uses both_valid = TRUE", {
   expect_lte(win$fst_p1.p2[1L], 1.0 + 1e-12)
 })
 
-test_that("B05: Fst guards non-finite num/den on fractional CODE_DOSAGE", {
+test_that("Fst guards non-finite num/den on fractional CODE_DOSAGE", {
   td <- tempfile("b05_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
 
   # Construct CODE_DOSAGE FBM with 1 fractional individual on locus 1
-  # (n_al = 1 -> t_h = Inf on lib_dev -> poisons whole-genome Fst!)
+  # (n_al = 1 gives t_h = Inf, which must not reach the whole-genome Fst)
   geno <- matrix(
     c(
       0, 0, 2,
@@ -311,7 +312,7 @@ test_that("B05: Fst guards non-finite num/den on fractional CODE_DOSAGE", {
   expect_equal(fst_h[1L, 2L], 1.0, tolerance = 1e-12)
 })
 
-test_that("B06: declared PAR splits in windows & ROH when sex_chrom=FALSE", {
+test_that("declared PAR splits in windows & ROH when sex_chrom=FALSE", {
   td <- tempfile("b06_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -383,13 +384,13 @@ test_that("B06: declared PAR splits in windows & ROH when sex_chrom=FALSE", {
   expect_true(all(attr(roh, "chromosome_length")$length_bp < 5000))
 })
 
-test_that("B07: windows_indiv_roh(sex_chromosomes=TRUE) splits PAR1 and PAR2", {
+test_that("windows_indiv_roh(sex_chromosomes=TRUE) splits PAR1 and PAR2", {
   td <- tempfile("b07_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
 
   # PAR1: 4 hom SNPs, non-PAR X: 2 het SNPs (only females), PAR2: 4 hom SNPs
-  # Gap between PAR1 and PAR2 is 50 kb < max_gap_kb (500 kb), so in lib_dev
+  # Gap between PAR1 and PAR2 is 50 kb < max_gap_kb (500 kb), so otherwise
   # males scanned on par_idx bridge PAR1+PAR2 into a single 50 kb run -> froh>1!
   geno <- matrix(0L, nrow = 2L, ncol = 10L)
   geno[1L, 5:6] <- 1L
@@ -433,7 +434,7 @@ test_that("B07: windows_indiv_roh(sex_chromosomes=TRUE) splits PAR1 and PAR2", {
   expect_lte(max(froh$froh, na.rm = TRUE), 1.0 + 1e-12)
 })
 
-test_that("B08: LD prune and clump split chrom_runs at PAR boundaries", {
+test_that("LD prune and clump split chrom_runs at PAR boundaries", {
   td <- tempfile("b08_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -480,14 +481,14 @@ test_that("B08: LD prune and clump split chrom_runs at PAR boundaries", {
   )
 })
 
-test_that("B09: gt_impute_xgboost separates PAR1 and PAR2 on X", {
+test_that("gt_impute_xgboost separates PAR1 and PAR2 on X", {
   skip_if_not_installed("xgboost")
   td <- tempfile("b09_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
 
   # 1 SNP in PAR1 and 1 SNP in PAR2 (all loci are PAR).
-  # In lib_dev, both share chr_int = 1L (or aren't split when all PAR), so
+  # Otherwise, both share chr_int = 1L (or aren't split when all PAR), so
   # xgboost treats them as predictors for each other; in lib_new, each PAR
   # region has its own chr_int (1 SNP each) -> 0 predictors -> fallback message!
   geno <- matrix(
@@ -537,7 +538,7 @@ test_that("B09: gt_impute_xgboost separates PAR1 and PAR2 on X", {
   expect_false(anyNA(show_genotypes(gt_imp)))
 })
 
-test_that("B10: gt_fix_sex_genotypes(reimpute='none') clears stale bytes", {
+test_that("gt_fix_sex_genotypes(reimpute='none') clears stale bytes", {
   td <- tempfile("b10_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -580,7 +581,7 @@ test_that("B10: gt_fix_sex_genotypes(reimpute='none') clears stale bytes", {
   expect_false(gt_has_imputed(fixed))
 })
 
-test_that("B11: gt_impute_xgboost handles all-female dataset with Y loci", {
+test_that("gt_impute_xgboost handles all-female dataset with Y loci", {
   skip_if_not_installed("xgboost")
   td <- tempfile("b11_")
   dir.create(td, recursive = TRUE)
@@ -615,7 +616,7 @@ test_that("B11: gt_impute_xgboost handles all-female dataset with Y loci", {
   expect_true(all(is.na(mat[, 5:7])))
 })
 
-test_that("B12: pseudohaploid imputation avoids hets & x_counts_fn uses 0.5x", {
+test_that("pseudohaploid imputation avoids hets & x_counts_fn uses 0.5x", {
   td <- tempfile("b12_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -651,7 +652,7 @@ test_that("B12: pseudohaploid imputation avoids hets & x_counts_fn uses 0.5x", {
   # 2. gt_fix_sex_genotypes x_counts_fn: 0.5x weight for homogametic pseudo
   # 1 dip F = 0 (2 ref), 2 ph F = 2 (2 * 1 = 2 alt), 1 M = 0 (1 ref)
   # True totals: ref = 3, alt = 2 -> mode = 0.
-  # lib_dev double-counts ph females: ref = 3, alt = 4 -> wrongly imputes 2!
+  # counting ph females twice (ref = 3, alt = 4) would impute 2
   geno_x <- matrix(
     c(
       1, 0,
@@ -689,7 +690,7 @@ test_that("B12: pseudohaploid imputation avoids hets & x_counts_fn uses 0.5x", {
   expect_equal(show_genotypes(gt_set_imputed(fixed_x, TRUE))[5L, 2L], 0)
 })
 
-test_that("B13: user-supplied ancestral and allele_freqs slice with sex loci", {
+test_that("user-supplied ancestral and allele_freqs slice with sex loci", {
   td <- tempfile("b13_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -735,7 +736,7 @@ test_that("B13: user-supplied ancestral and allele_freqs slice with sex loci", {
   expect_equal(dim(ibs), c(nrow(gt), nrow(gt)))
 })
 
-test_that("B14: gt_set_imputed returns gen_tibble and validates set", {
+test_that("gt_set_imputed returns gen_tibble and validates set", {
   td <- tempfile("b14_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -746,11 +747,14 @@ test_that("B14: gt_set_imputed returns gen_tibble and validates set", {
   expect_s3_class(res, "gen_tbl")
   expect_identical(res$id, gt$id)
   expect_identical(res$sex, gt$sex)
-  expect_error(gt_set_imputed(gt, set = NA))
-  expect_error(gt_set_imputed(gt, set = c(TRUE, FALSE)))
+  expect_error(gt_set_imputed(gt, set = NA), "set should be either TRUE")
+  expect_error(
+    gt_set_imputed(gt, set = c(TRUE, FALSE)),
+    "set should be either TRUE"
+  )
 })
 
-test_that("B15: PLINK & VCF export handle sidecar chroms, ped, MT, and 0-row", {
+test_that("PLINK & VCF export handle sidecar chroms, ped, MT, and 0-row", {
   td <- tempfile("b15_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -776,7 +780,7 @@ test_that("B15: PLINK & VCF export handle sidecar chroms, ped, MT, and 0-row", {
   gt_badsex <- make_sex_gt(td)
   gt_badsex$sex[1L] <- "bogus_sex"
   vcf_fail <- file.path(td, "should_not_create.vcf")
-  expect_error(gt_as_vcf(gt_badsex, file = vcf_fail))
+  expect_error(gt_as_vcf(gt_badsex, file = vcf_fail), "not 'bogus_sex'")
   expect_false(file.exists(vcf_fail))
 
   # 4. gt_as_vcf on MT-only does not choke on bad/missing sex
@@ -819,7 +823,7 @@ test_that("B15: PLINK & VCF export handle sidecar chroms, ped, MT, and 0-row", {
   )
 })
 
-test_that("B16: packedancestry reads all-female .ind and allele_ref == 'X'", {
+test_that("packedancestry reads all-female .ind and allele_ref == 'X'", {
   td <- tempfile("b16_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -860,7 +864,7 @@ test_that("B16: packedancestry reads all-female .ind and allele_ref == 'X'", {
   expect_true(is.na(show_loci(gt_anc)$allele_alt[2L]))
 })
 
-test_that("B17: .fam parsing handles NA/quotes/0/-9 and .gt_sex handles -9", {
+test_that(".fam parsing handles NA/quotes/0/-9 and .gt_sex handles -9", {
   td <- tempfile("b17_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -883,7 +887,7 @@ test_that("B17: .fam parsing handles NA/quotes/0/-9 and .gt_sex handles -9", {
   expect_identical(tidypopgen:::.gt_sex(gt), c(1L, 2L, NA_integer_))
 })
 
-test_that("B18: select_loci_if preserves sex alignment under subset/reorder", {
+test_that("select_loci_if preserves sex alignment under subset/reorder", {
   td <- tempfile("b18_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -898,7 +902,7 @@ test_that("B18: select_loci_if preserves sex alignment under subset/reorder", {
   expect_true(all(c("rs8", "rs9") %in% show_loci(gt_rev)$name))
 })
 
-test_that("B19: find_suspicious_x_loci keeps sidecar names lookup-compatible", {
+test_that("find_suspicious_x_loci keeps sidecar names lookup-compatible", {
   td <- tempfile("b19_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -945,7 +949,7 @@ test_that("B19: find_suspicious_x_loci keeps sidecar names lookup-compatible", {
   expect_true("chrX" %in% susp$chromosome)
 })
 
-test_that("B20: NA ploidy in .sex_class_plan and NA_INTEGER modes in C++", {
+test_that("NA ploidy in .sex_class_plan and NA_INTEGER modes in C++", {
   td <- tempfile("b20_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -961,13 +965,16 @@ test_that("B20: NA ploidy in .sex_class_plan and NA_INTEGER modes in C++", {
 
   # C++ NA_INTEGER mode guards in all 3 class kernels
   fbm <- tidypopgen:::.gt_get_fbm(gt)
-  bad_mode <- matrix(c(2L, NA_integer_, rep(2L, 6L)), nrow = 8L, ncol = 1L)
+  # (one row per individual, and one column per class of chromosomes)
+  bad_mode <- matrix(2L, nrow = 8L, ncol = 4L)
+  bad_mode[2, 1] <- NA
   expect_error(
     tidypopgen:::gt_ind_missingness_classes_cpp(
       BM = fbm, rowInd = seq_len(8L), colInd = seq_len(4L),
       locusClass = integer(4L), indivMode = bad_mode,
       ncores = 1L, block_size = 100
-    )
+    ),
+    "indivMode cannot contain missing values"
   )
   expect_error(
     tidypopgen:::loci_qc_classes_cpp(
@@ -975,7 +982,8 @@ test_that("B20: NA ploidy in .sex_class_plan and NA_INTEGER modes in C++", {
       groupIds = rep(0L, 8L), ngroups = 1L,
       locusClass = integer(4L), indivMode = bad_mode,
       hwe = TRUE, midp = FALSE, ncores = 1L, block_size = 100
-    )
+    ),
+    "indivMode cannot contain missing values"
   )
   expect_error(
     tidypopgen:::gt_grouped_hwe_classes_cpp(
@@ -983,17 +991,21 @@ test_that("B20: NA ploidy in .sex_class_plan and NA_INTEGER modes in C++", {
       groupIds = rep(0L, 8L), ngroups = 1L,
       locusClass = integer(4L), indivMode = bad_mode,
       midp = FALSE, ncores = 1L, block_size = 100
-    )
+    ),
+    "indivMode cannot contain missing values"
   )
 })
 
-test_that("B21: chr_set Inf, preserved empty groups, and gt_assign_sex sf", {
+test_that("chr_set Inf, preserved empty groups, and gt_assign_sex sf", {
   td <- tempfile("b21_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
 
   gt <- make_sex_gt(td)
-  expect_error(gt_set_chromosome_types(gt, chr_set = Inf))
+  expect_error(
+    gt_set_chromosome_types(gt, chr_set = Inf),
+    "'chr_set' should be"
+  )
 
   # Preserved empty group stays intact after gt_set_chromosome_types
   gt_g <- gt %>%
@@ -1015,7 +1027,7 @@ test_that("B21: chr_set Inf, preserved empty groups, and gt_assign_sex sf", {
   }
 })
 
-test_that("B22.2: mixed-ploidy VCF with leading X warns on male ploidy", {
+test_that("mixed-ploidy VCF with leading X warns on male ploidy", {
   td <- tempfile("b22_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -1047,7 +1059,7 @@ test_that("B22.2: mixed-ploidy VCF with leading X warns on male ploidy", {
   }
 })
 
-test_that("B23: gt_pca_*SVD reject polyploids and scale pseudohaploids", {
+test_that("gt_pca_*SVD scale pseudohaploids, and polyploids if told how", {
   td <- tempfile("b23_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -1064,9 +1076,18 @@ test_that("B23: gt_pca_*SVD reject polyploids and scale pseudohaploids", {
   )
   indiv <- data.frame(id = paste0("i", 1:12))
   gt_poly <- make_cr_gt(geno_poly, loci, indiv, ploidy = 4L, td = td)
-  expect_error(suppressWarnings(gt_pca_randomSVD(gt_poly, k = 2L)))
-  expect_error(suppressWarnings(gt_pca_partialSVD(gt_poly, k = 2L)))
-  expect_error(suppressWarnings(gt_pca_autoSVD(gt_poly, k = 2L)))
+  # the default scaling assumes diploids
+  expect_error(suppressWarnings(gt_pca_randomSVD(gt_poly, k = 2L)), "diploid")
+  expect_error(suppressWarnings(gt_pca_partialSVD(gt_poly, k = 2L)), "diploid")
+  expect_error(suppressWarnings(gt_pca_autoSVD(gt_poly, k = 2L)), "diploid")
+  # but polyploids can be used with another scaling
+  scaled_svd <- svd(scale(geno_poly), nu = 2L, nv = 2L)
+  for (pca_fn in list(gt_pca_randomSVD, gt_pca_partialSVD)) {
+    pca_poly <- suppressWarnings(
+      pca_fn(gt_poly, k = 2L, fun_scaling = bigstatsr::big_scale())
+    )
+    expect_equal(pca_poly$d, scaled_svd$d[1:2], tolerance = 1e-5)
+  }
 
   # Pseudohaploid scaling must be applied (not plain diploid scaling)
   geno_ph <- matrix(sample(c(0L, 2L), 12L * 10L, replace = TRUE), 12L, 10L)
@@ -1081,7 +1102,7 @@ test_that("B23: gt_pca_*SVD reject polyploids and scale pseudohaploids", {
   expect_equal(p_r$scale, p_p$scale, tolerance = 1e-6)
 })
 
-test_that("B24: ploidy validation, >254 guard, and 0-variant/0-sample VCFs", {
+test_that("ploidy validation, >254 guard, and 0-variant/0-sample VCFs", {
   td <- tempfile("b24_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -1096,11 +1117,26 @@ test_that("B24: ploidy validation, >254 guard, and 0-variant/0-sample VCFs", {
     allele_alt = "G"
   )
   indiv <- data.frame(id = c("i1", "i2"))
-  expect_error(make_cr_gt(geno, loci, indiv, ploidy = 2.5, td = td))
-  expect_error(make_cr_gt(geno, loci, indiv, ploidy = -1L, td = td))
-  expect_error(make_cr_gt(geno, loci, indiv, ploidy = NA_integer_, td = td))
-  expect_error(make_cr_gt(geno, loci, indiv, ploidy = Inf, td = td))
-  expect_error(make_cr_gt(geno, loci, indiv, ploidy = 255L, td = td))
+  expect_error(
+    make_cr_gt(geno, loci, indiv, ploidy = 2.5, td = td),
+    "positive integer"
+  )
+  expect_error(
+    make_cr_gt(geno, loci, indiv, ploidy = -1L, td = td),
+    "positive integer"
+  )
+  expect_error(
+    make_cr_gt(geno, loci, indiv, ploidy = NA_integer_, td = td),
+    "can not contain NAs"
+  )
+  expect_error(
+    make_cr_gt(geno, loci, indiv, ploidy = Inf, td = td),
+    "positive integer"
+  )
+  expect_error(
+    make_cr_gt(geno, loci, indiv, ploidy = 255L, td = td),
+    "larger than 254"
+  )
 
   # 0-variant VCF
   vcf0 <- file.path(td, "empty.vcf")
@@ -1110,7 +1146,8 @@ test_that("B24: ploidy validation, >254 guard, and 0-variant/0-sample VCFs", {
   ), vcf0)
   expect_identical(tidypopgen:::count_vcf_variants(vcf0), 0L)
   expect_error(
-    gen_tibble(vcf0, backingfile = file.path(td, "v0"), quiet = TRUE)
+    gen_tibble(vcf0, backingfile = file.path(td, "v0"), quiet = TRUE),
+    "no biallelic SNPs"
   )
 
   # 0-sample (sites-only) VCF
@@ -1127,7 +1164,7 @@ test_that("B24: ploidy validation, >254 guard, and 0-variant/0-sample VCFs", {
   )
 })
 
-test_that("B26: pseudohaploid rbind, 0-row gt_pseudohaploid, identify_pseudo", {
+test_that("pseudohaploid rbind, 0-row gt_pseudohaploid, identify_pseudo", {
   td <- tempfile("b26_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -1177,7 +1214,7 @@ test_that("B26: pseudohaploid rbind, 0-row gt_pseudohaploid, identify_pseudo", {
   )
 })
 
-test_that("B27: fractional CODE_DOSAGE rejected/handled across paths", {
+test_that("functions that need genotype calls refuse fractional dosages", {
   td <- tempfile("b27_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -1217,25 +1254,35 @@ test_that("B27: fractional CODE_DOSAGE rejected/handled across paths", {
   fbm <- tidypopgen:::.gt_get_fbm(gt)
   fbm$code256 <- bigsnpr::CODE_DOSAGE
   # Locus 1: 4 individuals at 0.45 (byte 49) + 2 heterozygotes (1, byte 1)
-  # -> true midp HWE over integer calls (0, 2, 0) = 2/3; lib_dev truncates
-  # 0.45->0 -> (4, 2, 0) = 0.545!
   fbm[1:4, 1L] <- as.raw(49L)
   fbm[5:6, 1L] <- as.raw(1L)
-  # Indiv 1: all 4 loci set to 0.45 -> ROH emits 0 runs (lib_dev maps to HOM)
+  # Indiv 1: all 4 loci set to 0.45
   fbm[1L, ] <- as.raw(49L)
 
   # Exporters reject fractional CODE_DOSAGE
-  expect_error(gt_as_vcf(gt, file = file.path(td, "f.vcf")))
-  expect_error(gt_as_plink(gt, file = file.path(td, "f_ped"), type = "ped"))
-  expect_error(gt_as_geno_lea(gt, file = file.path(td, "f.geno")))
+  expect_error(
+    gt_as_vcf(gt, file = file.path(td, "f.vcf")),
+    "integer genotype calls"
+  )
+  expect_error(
+    gt_as_plink(gt, file = file.path(td, "f_ped"), type = "ped"),
+    "integer genotype calls"
+  )
+  expect_error(
+    gt_as_geno_lea(gt, file = file.path(td, "f.geno")),
+    "integer genotype calls"
+  )
   if (requireNamespace("hierfstat", quietly = TRUE)) {
-    expect_error(gt_as_hierfstat(gt))
+    expect_error(gt_as_hierfstat(gt), "integer genotype calls")
   }
   if (requireNamespace("adegenet", quietly = TRUE)) {
-    expect_error(gt_as_genind(gt))
+    expect_error(gt_as_genind(gt), "integer genotype calls")
   }
   # predict.gt_pca (non-"none") and gt_dapc (lsq path) reject fractional dosage
-  expect_error(predict(pca, new_data = gt, project_method = "simple"))
+  expect_error(
+    predict(pca, new_data = gt, project_method = "simple"),
+    "integer genotype calls"
+  )
   expect_error(
     gt_dapc(
       pca,
@@ -1244,20 +1291,19 @@ test_that("B27: fractional CODE_DOSAGE rejected/handled across paths", {
       n_da = 1L,
       data = gt,
       loadings_by_locus = TRUE
-    )
+    ),
+    "integer genotype calls"
   )
-  # HWE ignores fractional dosages: (0, 2, 0) -> midp = 2/3
-  expect_equal(loci_hwe(gt)[1L], 2 / 3, tolerance = 1e-6)
-  # ROH treats fractional dosages as missing (0 runs on all-0.45 indiv 1!)
-  roh <- windows_indiv_roh(
-    gt,
-    window_snp = 2L, min_snp = 2L, min_kb = 0.01,
-    max_kb_per_snp = 1000, max_het = 0L, window_missing = 0L
+  # HWE and runs of homozygosity count genotypes
+  expect_error(loci_hwe(gt), "integer genotype calls")
+  expect_error(
+    loci_hwe(gt %>% dplyr::group_by(population)), "integer genotype calls"
   )
-  expect_equal(nrow(roh[roh$id == "i1", ]), 0L)
+  expect_error(suppressMessages(qc_report_loci(gt)), "integer genotype calls")
+  expect_error(windows_indiv_roh(gt), "integer genotype calls")
 })
 
-test_that("B29: vcfR parser rejects allele >= 2 and invalid 'a/.'", {
+test_that("vcfR parser rejects allele >= 2 and invalid 'a/.'", {
   skip_if_not_installed("vcfR")
   td <- tempfile("b29_")
   dir.create(td, recursive = TRUE)
@@ -1279,7 +1325,8 @@ test_that("B29: vcfR parser rejects allele >= 2 and invalid 'a/.'", {
       parser = "vcfR",
       backingfile = file.path(td, "b29_1"),
       quiet = TRUE
-    )
+    ),
+    "allele indices greater than 1"
   )
   expect_error(
     gen_tibble(
@@ -1287,11 +1334,12 @@ test_that("B29: vcfR parser rejects allele >= 2 and invalid 'a/.'", {
       parser = "vcfR",
       backingfile = file.path(td, "b29_2"),
       quiet = TRUE
-    )
+    ),
+    "alleles that are not numbers"
   )
 })
 
-test_that("B30: VCF ploidy discovery skips indels & handles missing GT", {
+test_that("VCF ploidy discovery skips indels & handles missing GT", {
   td <- tempfile("b30_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -1334,7 +1382,7 @@ test_that("B30: VCF ploidy discovery skips indels & handles missing GT", {
   }
 })
 
-test_that("B31: alt_valid_counts_by_class masks x > -key on fallback code256", {
+test_that("alt_valid_counts_by_class masks x > -key on fallback code256", {
   td <- tempfile("b31_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -1360,7 +1408,7 @@ test_that("B31: alt_valid_counts_by_class masks x > -key on fallback code256", {
   expect_equal(af[1L], 2 / 3, tolerance = 1e-12)
 })
 
-test_that("B55.1: gt_impute_xgboost rejects duplicate FBM rows or cols", {
+test_that("gt_impute_xgboost rejects duplicate FBM rows or cols", {
   skip_if_not_installed("xgboost")
   td <- tempfile("b55_1_")
   dir.create(td, recursive = TRUE)
@@ -1371,7 +1419,7 @@ test_that("B55.1: gt_impute_xgboost rejects duplicate FBM rows or cols", {
     gt, backingfile = file.path(td, "b55_upd"), quiet = TRUE
   )
   # Now nrow(gt) == nrow(fbm) == 8 AND ncol(gt) == ncol(fbm) == 4; duplicating
-  # row 1 bypasses the dimension check on lib_dev and tests duplicate-row guard
+  # row 1 bypasses the dimension check and tests duplicate-row guard
   gt_dup <- gt[c(1L, 1L, 2L, 3L, 4L, 5L, 6L, 7L), ]
   expect_error(
     suppressMessages(gt_impute_xgboost(gt_dup)),
@@ -1380,7 +1428,7 @@ test_that("B55.1: gt_impute_xgboost rejects duplicate FBM rows or cols", {
   )
 })
 
-test_that("Post-review: ZW symmetry, vcf partial missing, vcfR indel", {
+test_that("ZW symmetry, vcf partial missing, vcfR indel", {
   td <- tempfile("post_sex_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -1495,7 +1543,7 @@ test_that("Post-review: ZW symmetry, vcf partial missing, vcfR indel", {
   }
 })
 
-test_that("Post-review: large-n SNPHWE_X telescoping accuracy and bounds", {
+test_that("large-n SNPHWE_X telescoping accuracy and bounds", {
   td <- tempfile("post_hwe_x_")
   dir.create(td, recursive = TRUE)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -1542,198 +1590,4 @@ test_that("Post-review: large-n SNPHWE_X telescoping accuracy and bounds", {
   expect_true(p_mid[1L] > 0.99 && p_mid[1L] <= 1.0)
   expect_equal(p_mid[2L], 0.0001720156254243, tolerance = 1e-11)
   expect_equal(p_mid[2L], p_mid[3L], tolerance = 1e-12)
-})
-
-test_that("B28: mixed-ploidy VCF readers enforce per-individual ploidy", {
-  td <- tempfile("b28_")
-  dir.create(td, recursive = TRUE)
-  on.exit(unlink(td, recursive = TRUE), add = TRUE)
-
-  parsers <- c("cpp", if (requireNamespace("vcfR", quietly = TRUE)) "vcfR")
-
-  # 1. Mixed 2n/4n VCF where diploid sample has 3 alleles (called & partial NA)
-  for (bad_gt in c("1/1/1", "0/0/1", "0/./.")) {
-    vcf_mix <- file.path(td, paste0("mix_", gsub("[/.]", "_", bad_gt), ".vcf"))
-    writeLines(c(
-      "##fileformat=VCFv4.2",
-      "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
-      "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tdip\ttet",
-      "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1\t0/1/1/0",
-      paste0("1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t", bad_gt, "\t0/1/1/1")
-    ), vcf_mix)
-    for (p in parsers) {
-      bk <- file.path(td, paste0("bk_", p, "_", gsub("[/.]", "_", bad_gt)))
-      expect_error(
-        gen_tibble(vcf_mix, parser = p, backingfile = bk, quiet = TRUE),
-        "more alleles than the ploidy of its individual"
-      )
-      expect_length(list.files(td, pattern = paste0("^", basename(bk))), 0L)
-    }
-  }
-  # All-dot '././.' on 2n in mixed 2n/4n: rejected by cpp and vcf_gt_dosages_cpp
-  # (vcfR::read.vcfR converts all-dot strings to NA before extract.gt())
-  vcf_dots <- file.path(td, "mix_dots.vcf")
-  writeLines(c(
-    "##fileformat=VCFv4.2",
-    "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
-    "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tdip\ttet",
-    "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1\t0/1/1/0",
-    "1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t././.\t0/1/1/1"
-  ), vcf_dots)
-  bk_dots <- file.path(td, "bk_dots")
-  expect_error(
-    gen_tibble(vcf_dots, parser = "cpp", backingfile = bk_dots, quiet = TRUE),
-    "more alleles than the ploidy of its individual"
-  )
-  expect_length(list.files(td, pattern = paste0("^", basename(bk_dots))), 0L)
-  expect_identical(
-    tidypopgen:::vcf_gt_dosages_cpp(
-      matrix(c("././.", "0/1/1/1"), nrow = 1L), 4L, c(2L, 4L)
-    )$error,
-    4L
-  )
-
-  # 2. Numeric/RefSeq unrecognised X-first VCF (diploid males inferred as 1n on
-  #    locus 1, then 1/1 on autosome -> previously stored dosage 2 -> AF = 2.0)
-  for (x_name in c("23", "NC_000023.11")) {
-    vcf_xfirst <- file.path(td, paste0("xfirst_", x_name, ".vcf"))
-    writeLines(c(
-      "##fileformat=VCFv4.2",
-      "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
-      "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tf1\tm1",
-      paste0(x_name, "\t10\tx1\tA\tG\t.\tPASS\t.\tGT\t0/1\t1"),
-      "1\t20\ta1\tA\tG\t.\tPASS\t.\tGT\t0/1\t1/1"
-    ), vcf_xfirst)
-    for (p in parsers) {
-      expect_error(
-        gen_tibble(
-          vcf_xfirst,
-          parser = p,
-          backingfile = file.path(td, paste0("xf_", p, "_", x_name)),
-          quiet = TRUE
-        ),
-        "more alleles than the ploidy of its individual"
-      )
-    }
-  }
-
-  # 3. Direct vcf_gt_dosages_cpp: error = 4 on n_alleles > ploidy[i], while
-  #    keeping error 1 (> max_ploidy), error 2 (invalid), error 3 (allele > 1)
-  res4 <- tidypopgen:::vcf_gt_dosages_cpp(
-    matrix(c("0/1/1", "0/1/1/1"), nrow = 1L), 4L, c(2L, 4L)
-  )
-  expect_identical(res4$error, 4L)
-  res1 <- tidypopgen:::vcf_gt_dosages_cpp(
-    matrix(c("0/1/1/1/1", "0/1/1/1"), nrow = 1L), 4L, c(2L, 4L)
-  )
-  expect_identical(res1$error, 1L)
-  res3 <- tidypopgen:::vcf_gt_dosages_cpp(
-    matrix(c("2/0/1", "0/1/1/1"), nrow = 1L), 4L, c(2L, 4L)
-  )
-  expect_identical(res3$error, 3L)
-
-  # 4. Valid mixed 2n/4n VCF (incl. haploid call on X & 2-allele call on 4n)
-  vcf_ok <- file.path(td, "mix_ok.vcf")
-  writeLines(c(
-    "##fileformat=VCFv4.2",
-    "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
-    "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tdip\ttet",
-    "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1\t0/1/1/0",
-    "1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t1/1\t0/1",
-    "X\t30\ts3\tA\tG\t.\tPASS\t.\tGT\t1\t0/0/1/1"
-  ), vcf_ok)
-  for (p in parsers) {
-    gt_ok <- gen_tibble(
-      vcf_ok,
-      parser = p,
-      backingfile = file.path(td, paste0("ok_", p)),
-      quiet = TRUE
-    )
-    expect_identical(as.integer(indiv_ploidy(gt_ok)), c(2L, 4L))
-    expect_equal(
-      show_genotypes(gt_ok),
-      rbind(c(1, 2, 2), c(2, 1, 2)),
-      ignore_attr = TRUE
-    )
-  }
-
-  # 5. gt_merge_vcfs enforces per-individual ploidy with merge_cache TRUE/FALSE
-  vcf_ref <- file.path(td, "merge_ref.vcf")
-  writeLines(c(
-    "##fileformat=VCFv4.2",
-    "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
-    "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tr1",
-    "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1",
-    "1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t0/1"
-  ), vcf_ref)
-  vcf_bad_m <- file.path(td, "merge_bad.vcf")
-  writeLines(c(
-    "##fileformat=VCFv4.2",
-    "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
-    "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tdip\ttet",
-    "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1\t0/1/1/0",
-    "1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t1/1/1\t0/1/1/1"
-  ), vcf_bad_m)
-  for (use_cache in c(TRUE, FALSE)) {
-    withr::local_options(tidypopgen.merge_cache = use_cache)
-    expect_error(
-      gt_merge_vcfs(
-        c(vcf_ref, vcf_bad_m),
-        backingfile = file.path(td, paste0("mg_", use_cache)),
-        quiet = TRUE
-      ),
-      "more alleles than the ploidy of its individual"
-    )
-  }
-
-  # 6. Delayed multi-chunk ploidy discovery (> 8 MB forces LineReader to split
-  #    across chunks while tet is missing; dip has 1/1/1 in chunk 1 before
-  #    tet's ploidy is discovered in chunk 2)
-  info_pad <- paste(rep("A", 4000L), collapse = "")
-  n_pad <- 2500L
-  pad_lines <- sprintf(
-    "1\t%d\tp%d\tA\tG\t.\tPASS\t%s\tGT\t0/1\t.",
-    seq_len(n_pad) * 10L + 100L,
-    seq_len(n_pad),
-    info_pad
-  )
-  vcf_delay <- file.path(td, "delay_bad.vcf")
-  writeLines(c(
-    "##fileformat=VCFv4.2",
-    "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
-    "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tdip\ttet",
-    "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1\t.",
-    "1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t1/1/1\t.",
-    pad_lines,
-    "1\t99999\tslast\tA\tG\t.\tPASS\t.\tGT\t0/1\t0/1/1/1"
-  ), vcf_delay)
-  expect_error(
-    gen_tibble(
-      vcf_delay,
-      parser = "cpp",
-      backingfile = file.path(td, "delay_cpp"),
-      quiet = TRUE
-    ),
-    "more alleles than the ploidy of its individual"
-  )
-  if (requireNamespace("vcfR", quietly = TRUE)) {
-    vcf_delay_sm <- file.path(td, "delay_bad_sm.vcf")
-    writeLines(c(
-      "##fileformat=VCFv4.2",
-      "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
-      "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tdip\ttet",
-      "1\t10\ts1\tA\tG\t.\tPASS\t.\tGT\t0/1\t.",
-      "1\t20\ts2\tA\tG\t.\tPASS\t.\tGT\t1/1/1\t.",
-      "1\t30\ts3\tA\tG\t.\tPASS\t.\tGT\t0/1\t0/1/1/1"
-    ), vcf_delay_sm)
-    expect_error(
-      gen_tibble(
-        vcf_delay_sm,
-        parser = "vcfR",
-        backingfile = file.path(td, "delay_vcfr"),
-        quiet = TRUE
-      ),
-      "more alleles than the ploidy of its individual"
-    )
-  }
 })

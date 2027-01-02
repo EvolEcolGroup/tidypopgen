@@ -160,12 +160,12 @@ windows_stats_generic <- function(.x, loci_table,
   if (!is.numeric(window_size) || length(window_size) != 1L ||
         !is.finite(window_size) || window_size <= 0 ||
         window_size != floor(window_size)) {
-    stop("window_size must be positive (a single finite positive integer).")
+    stop("window_size must be positive (a single whole number).")
   }
   if (!is.numeric(step_size) || length(step_size) != 1L ||
         !is.finite(step_size) || step_size <= 0 ||
         step_size != floor(step_size)) {
-    stop("step_size must be positive (a single finite positive integer).")
+    stop("step_size must be positive (a single whole number).")
   }
   # check that min_loci is a single finite positive number
   if (!is.numeric(min_loci) || length(min_loci) != 1L ||
@@ -383,4 +383,26 @@ windows_stats_generic <- function(.x, loci_table,
     }
   }
   invisible(TRUE)
+}
+
+# The long ("tidy") table of a matrix of values with one row per window and one
+# named column per statistic, as given by tidyr::pivot_longer() (whose fixed
+# cost is large when there are few windows). windows is a data frame with the
+# `chromosome`, `start` and `end` of each window.
+.windows_as_tidy <- function(windows, values) {
+  n_stats <- ncol(values)
+  # (the values of a window are consecutive)
+  value <- t(values)
+  dimnames(value) <- NULL
+  dim(value) <- NULL
+  tibble::new_tibble(
+    list(
+      chromosome = vctrs::vec_rep_each(windows$chromosome, n_stats),
+      start = vctrs::vec_rep_each(windows$start, n_stats),
+      end = vctrs::vec_rep_each(windows$end, n_stats),
+      stat_name = vctrs::vec_rep(colnames(values), nrow(values)),
+      value = value
+    ),
+    nrow = length(value)
+  )
 }

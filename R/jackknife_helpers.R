@@ -17,9 +17,9 @@
                                  size_unit = c("snp", "bp", "cM")) {
   size_unit <- match.arg(size_unit)
   .check_loci_table_units(loci_table, size_unit)
-  # check that block_size is positive
+  # check that block_size is positive (Inf gives one block per chromosome)
   if (!is.numeric(block_size) || length(block_size) != 1L ||
-        !is.finite(block_size) || block_size <= 0) {
+        is.na(block_size) || block_size <= 0) {
     stop("block_size must be a single positive number.")
   }
   if (nrow(loci_table) == 0L) {

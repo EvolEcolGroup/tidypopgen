@@ -46,6 +46,8 @@ gen_tibble_packedancestry <- function(
     na.strings = character(0)
   )
   names(indiv_table) <- c("id", "sex", "population")
+  # (only a population can be missing: "NA" is a valid ID)
+  indiv_table$population[indiv_table$population == "NA"] <- NA
   no_individuals <- nrow(indiv_table)
 
   indiv_meta <- list(

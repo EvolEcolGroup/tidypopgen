@@ -44,6 +44,7 @@ gen_tibble_bed_rds <- function(
   } else {
     # read the bigsnp object from the rds file
     bigsnp_obj <- bigsnpr::snp_attach(x)
+    stop_if_fractional_fbm(bigsnp_obj$genotypes, x)
     # note that position and genetic dist are already flipped in the bigsnpr obj
     loci <- loci_from_bim(bigsnp_obj$map,
       valid_alleles = valid_alleles,

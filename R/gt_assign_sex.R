@@ -333,19 +333,7 @@ assign_sex_column <- function(.x, new_sex) {
   } else {
     .x$sex <- new_sex
   }
-  # prioritise grouped_gen_tbl/gen_tbl class over sf if sf is present
-  obj_class <- class(.x)
-  if ("sf" %in% obj_class) {
-    if ("grouped_gen_tbl" %in% obj_class) {
-      lead <- c("grouped_gen_tbl", "grouped_df", "gen_tbl", "sf")
-      class(.x) <- c(lead, obj_class[!obj_class %in% lead])
-    } else {
-      class(.x) <- c(
-        "gen_tbl", "sf", obj_class[!obj_class %in% c("gen_tbl", "sf")]
-      )
-    }
-  }
-  .x
+  .prioritise_gen_tbl_class(.x)
 }
 
 # report counts of assigned, changed and remaining NA sexes

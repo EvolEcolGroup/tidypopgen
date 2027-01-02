@@ -260,8 +260,16 @@ ambiguous_codes <- function(a1, a2) {
   (a1 + a2 == 7L) & (a1 >= 2L) & (a1 <= 5L) & (a2 >= 2L) & (a2 <= 5L)
 }
 
-# Integer-coded missing-allele resolution (1L = missing "0") matching
-# resolve_missing_alleles() and fill_missing_alleles() exactly
+# Infer the unobserved allele of each locus of a dataset (m1 and m2) from the
+# alleles of the same locus in the other one (o1 and o2), with alleles as the
+# codes of encode_dry_run_alleles() (1 is a missing allele, "0"). A locus can
+# only be resolved if exactly one of its alleles is missing, and both alleles
+# are known in the other dataset: if the known allele is one of those two (or,
+# with flip_strand, one of them on the opposite strand), the missing allele is
+# the other one. Returns the codes with the missing alleles filled in (a1 and
+# a2), the inferred allele (missing_allele, a string) and the column it
+# belongs to (missing_allele_col, "allele_1" or "allele_2"), both NA for loci
+# that were not resolved.
 fill_missing_allele_codes <- function(m1, m2, o1, o2, flip_lut, vocab,
                                       flip_strand = TRUE) {
   n <- length(m1)
@@ -471,88 +479,6 @@ rbind_dry_run_df <- function(ref_df, target_df, ref_key, target_key,
   return(report) # nolint
 }
 
-
-# Infer the unobserved allele of each locus in missing_table from the alleles
-# of the same locus in other_table (the two tables must have the same loci in
-# the same order). Missing alleles are coded as "0", and can be in either
-# allele_1 or allele_2. A locus can only be resolved if exactly one of its
-# alleles is missing, and both alleles are known in other_table.
-# Returns a list with the inferred allele (`allele`) and the column it belongs
-# to (`col`, either "allele_1" or "allele_2"); both are NA for loci that were
-# not resolved.
-resolve_missing_alleles <- function(missing_table, other_table,
-                                    flip_strand = TRUE) {
-  missing_replacements <- rep(NA_character_, nrow(missing_table))
-  missing_cols <- rep(NA_character_, nrow(missing_table))
-  # the loci with exactly one missing allele (we work on these rows only, all
-  # at once, rather than looping over them)
-  rows <- which(xor(
-    missing_table$allele_1 == "0",
-    missing_table$allele_2 == "0"
-  ))
-  # the missing column, and the known allele, of each locus
-  first_missing <- missing_table$allele_1[rows] == "0"
-  missing_col <- ifelse(first_missing, "allele_1", "allele_2")
-  known_allele <- ifelse(first_missing,
-    missing_table$allele_2[rows],
-    missing_table$allele_1[rows]
-  )
-  other_1 <- other_table$allele_1[rows]
-  other_2 <- other_table$allele_2[rows]
-  # as long as we don't have a missing allele in the other table as well
-  # (if so, there is nothing to infer it from)
-  other_known <- other_1 != "0" & other_2 != "0"
-  # if the known allele is one of the alleles of the other dataset, the
-  # missing allele is the other one
-  same_strand <- other_known &
-    (known_allele == other_1 | known_allele == other_2)
-  replacement <- rep(NA_character_, length(rows))
-  replacement[same_strand] <- ifelse(
-    known_allele[same_strand] == other_1[same_strand],
-    other_2[same_strand],
-    other_1[same_strand]
-  )
-  # else, if strand flipping is enabled and it is one of them on the opposite
-  # strand, the missing allele is the other one (on the opposite strand)
-  if (isTRUE(flip_strand)) {
-    flip_1 <- flip(other_1)
-    flip_2 <- flip(other_2)
-    opposite_strand <- other_known & !same_strand &
-      (known_allele == flip_1 | known_allele == flip_2)
-    replacement[opposite_strand] <- ifelse(
-      known_allele[opposite_strand] == flip_1[opposite_strand],
-      flip_2[opposite_strand],
-      flip_1[opposite_strand]
-    )
-  } else {
-    opposite_strand <- rep(FALSE, length(rows))
-  }
-  # if the known allele matches neither strand of the other dataset, we
-  # leave the gap, and the locus will be dropped as mismatched
-  resolved <- same_strand | opposite_strand
-  missing_replacements[rows[resolved]] <- replacement[resolved]
-  missing_cols[rows[resolved]] <- missing_col[resolved]
-  return(list(allele = missing_replacements, col = missing_cols)) # nolint
-}
-
-# Resolve the missing alleles in missing_table using other_table, fill them in
-# the appropriate allele column, and record them in the columns
-# missing_allele and missing_allele_col
-fill_missing_alleles <- function(missing_table, other_table,
-                                 flip_strand = TRUE) {
-  resolved <- resolve_missing_alleles(
-    missing_table = missing_table,
-    other_table = other_table,
-    flip_strand = flip_strand
-  )
-  for (allele_col in c("allele_1", "allele_2")) {
-    to_fix <- resolved$col %in% allele_col
-    missing_table[[allele_col]][to_fix] <- resolved$allele[to_fix]
-  }
-  missing_table$missing_allele <- resolved$allele
-  missing_table$missing_allele_col <- resolved$col
-  return(missing_table) # nolint
-}
 
 # Translate the internal allele column names into those used in the loci
 # table (allele_1 is allele_alt and allele_2 is allele_ref, see

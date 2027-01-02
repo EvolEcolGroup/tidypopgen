@@ -132,7 +132,7 @@ List loci_qc_cpp(Environment BM,
     if (hwe && n_grp > 0) p_hwe[j] = min_p;
   };
   if (hwe) {
-    lut_sums_dynamic<4>(acc, grouped, lut, n_grp * nclasses, ncores, bs,
+    lut_sums<4>(acc, grouped, lut, n_grp * nclasses, ncores, bs,
                         finish);
   } else {
     lut_sums<4>(acc, grouped, lut, n_grp * nclasses, ncores, bs, finish);
@@ -321,7 +321,7 @@ List loci_qc_classes_cpp(Environment BM,
       }
     };
     if (do_hwe) {
-      lut_sums_indexed_dynamic<4>(
+      lut_sums_indexed<4>(
         acc, loci, grouped, lut, n_grp * n_sub, ncores, bs, finish_cls
       );
     } else {

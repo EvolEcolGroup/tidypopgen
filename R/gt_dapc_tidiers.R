@@ -209,8 +209,11 @@ augment.gt_dapc <- function(x, data = NULL, k = NULL, ...) {
         "in the gt_dapc object 'x'"
       ))
     }
-    tibble::add_column(data, .rownames = data$id) %>%
-      tibble::add_column(pred)
+    # (data already has .rownames if it was augmented with another model)
+    if (!".rownames" %in% names(data)) {
+      data <- tibble::add_column(data, .rownames = data$id)
+    }
+    tibble::add_column(data, pred)
   } else {
     tibble(.rownames = row_names(pred)) %>%
       add_column(pred)

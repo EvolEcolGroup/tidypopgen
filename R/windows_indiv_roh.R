@@ -198,6 +198,7 @@ windows_indiv_roh.gen_tbl <- function(
   # polyploids (e.g. dosage 3 in a tetraploid) would count as homozygous, and
   # pseudohaploid individuals (always 0 or 2) would be in runs everywhere
   stopifnot_diploid(.x)
+  stopifnot_integer_code256(.x$genotypes, "windows_indiv_roh()")
 
   # resolve autosomal fast path vs homogametic X/Z inclusion
   roh_sel <- roh_select_loci(.x, sex_chromosomes = sex_chromosomes)
@@ -497,6 +498,11 @@ windows_indiv_roh.gen_tbl <- function(
   )
   if (par_adjusted_length) {
     attr(out, "chrom_last_positions") <- raw_last_positions
+  }
+  # the loci after which a PAR starts or ends, as the islands of runs of
+  # gt_roh_islands() do not span them either
+  if (!is.null(par_region)) {
+    attr(out, "par_breaks") <- which(diff(par_region) != 0L)
   }
   if (!is.null(xz_chromosomes)) {
     attr(out, "xz_chromosomes") <- xz_chromosomes

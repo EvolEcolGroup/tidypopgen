@@ -38,7 +38,9 @@ which can point to regions under selection.
 }
 \details{
 Islands are stretches of consecutive loci of a chromosome that are in runs
-in at least \code{threshold} of the individuals (see \code{\link[=gt_roh_loci]{gt_roh_loci()}}).
+in at least \code{threshold} of the individuals (see \code{\link[=gt_roh_loci]{gt_roh_loci()}}). As for the
+runs, an island does not span the limits of a pseudo-autosomal region
+declared with \code{\link[=gt_set_chromosome_types]{gt_set_chromosome_types()}}.
 }
 \examples{
 bed_file <- system.file("extdata", "roh", "roh_sim.bed",

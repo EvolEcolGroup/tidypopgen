@@ -1069,3 +1069,48 @@ test_that("gt_as_plink exports M/F, mixed-case and numeric sex encodings", {
   )
   expect_true(file.exists(existing_bed))
 })
+
+test_that("ped files have the loci and chromosomes of bed files", {
+  loci <- data.frame(
+    name = paste0("rs", 1:6),
+    chromosome = c("2", "X", "1", "MT", "Y", "10"), position = 1:6 * 10,
+    genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+  )
+  genotypes <- rbind(c(0, 1, 2, 0, NA, 1), c(1, 2, 0, 2, 0, 2))
+  gt <- gen_tibble(genotypes,
+    loci = loci,
+    indiv_meta = data.frame(
+      id = c("i1", "i2"), population = "p1", sex = c("female", "male")
+    ),
+    backingfile = tempfile(), quiet = TRUE
+  )
+  for (as_int in c(TRUE, FALSE)) {
+    out <- tempfile()
+    gt_as_plink(gt, paste0(out, "_bed"),
+      type = "bed", chromosomes_as_int = as_int
+    )
+    gt_as_plink(gt, paste0(out, "_ped"),
+      type = "ped", chromosomes_as_int = as_int
+    )
+    bim <- read.table(paste0(out, "_bed.bim"), colClasses = "character")
+    map <- read.table(paste0(out, "_ped.map"), colClasses = "character")
+    expect_identical(map$V1, bim$V1)
+    expect_identical(map$V2, bim$V2)
+  }
+})
+
+test_that("raw files do not need numeric chromosome codes", {
+  # X and Z in the same data, which have no codes in PLINK
+  gt <- gen_tibble(rbind(c(0, 1, 2), c(1, 2, 0)),
+    loci = data.frame(
+      name = paste0("rs", 1:3), chromosome = c("1", "X", "Z"),
+      position = 1:3, genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+    ),
+    indiv_meta = data.frame(id = c("i1", "i2"), population = "p1"),
+    backingfile = tempfile(), quiet = TRUE
+  )
+  out <- tempfile()
+  gt_as_plink(gt, out, type = "raw", chromosomes_as_int = TRUE)
+  raw_file <- read.table(paste0(out, ".raw"), header = TRUE)
+  expect_equal(nrow(raw_file), 2)
+})
