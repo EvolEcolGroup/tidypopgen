@@ -1850,12 +1850,24 @@ public:
     // loci are summed four at a time, and the last (up to three) loci of the
     // block one at a time
     size_t n_quads = nb / 4;
+    const bool fast_lut = _use_luts && (_alt_div == 2.0);
+    if (fast_lut) {
 #pragma omp for nowait
-    for (size_t q = 0; q < n_quads; q++) {
-      loci4(j0 + 4 * q, alt_sum4, n_alleles4, het24, buffer4);
-      for (size_t u = 0; u < 4; u++) {
-        finish(4 * q + u, alt_sum4 + u * _ngroups, n_alleles4 + u * _ngroups,
-               het24 + u * _ngroups);
+      for (size_t q = 0; q < n_quads; q++) {
+        loci4_int_lut(j0 + 4 * q, alt_sum4, n_alleles4, het24, buffer4);
+        for (size_t u = 0; u < 4; u++) {
+          finish(4 * q + u, alt_sum4 + u * _ngroups, n_alleles4 + u * _ngroups,
+                 het24 + u * _ngroups);
+        }
+      }
+    } else {
+#pragma omp for nowait
+      for (size_t q = 0; q < n_quads; q++) {
+        loci4(j0 + 4 * q, alt_sum4, n_alleles4, het24, buffer4);
+        for (size_t u = 0; u < 4; u++) {
+          finish(4 * q + u, alt_sum4 + u * _ngroups, n_alleles4 + u * _ngroups,
+                 het24 + u * _ngroups);
+        }
       }
     }
 #pragma omp for
@@ -1864,6 +1876,28 @@ public:
       finish(jj, alt_sum4, n_alleles4, het24);
     }
 }
+  }
+
+  /**
+   * @brief Fast-path loci4() for integer lookup tables (_alt_div == 2.0).
+   */
+#if defined(__GNUC__)
+  inline __attribute__((always_inline))
+#else
+  inline
+#endif
+  void loci4_int_lut(size_t j, double* alt_sum, double* n_alleles,
+                     double* het2, uint64_t* buffer) const {
+    LutSums<3>(_acc, _grouped, _luts, _ngroups).loci4(j, buffer);
+    for (size_t u = 0; u < 4; u++) {
+      const uint64_t* b = buffer + u * 3 * _ngroups;
+      size_t o = u * _ngroups;
+      for (size_t g = 0; g < _ngroups; g++) {
+        alt_sum[o + g] = 0.5 * b[3 * g];
+        n_alleles[o + g] = static_cast<double>(b[3 * g + 1]);
+        het2[o + g] = 2.0 * b[3 * g + 2];
+      }
+    }
   }
 
   /**
@@ -1878,18 +1912,10 @@ public:
   inline void loci4(size_t j, double* alt_sum, double* n_alleles,
                     double* het2, uint64_t* buffer) const {
     if (_use_luts) {
-      LutSums<3>(_acc, _grouped, _luts, _ngroups).loci4(j, buffer);
       if (_alt_div == 2.0) {
-        for (size_t u = 0; u < 4; u++) {
-          const uint64_t* b = buffer + u * 3 * _ngroups;
-          size_t o = u * _ngroups;
-          for (size_t g = 0; g < _ngroups; g++) {
-            alt_sum[o + g] = 0.5 * b[3 * g];
-            n_alleles[o + g] = static_cast<double>(b[3 * g + 1]);
-            het2[o + g] = 2.0 * b[3 * g + 2];
-          }
-        }
+        loci4_int_lut(j, alt_sum, n_alleles, het2, buffer);
       } else {
+        LutSums<3>(_acc, _grouped, _luts, _ngroups).loci4(j, buffer);
         for (size_t u = 0; u < 4; u++) {
           const uint64_t* b = buffer + u * 3 * _ngroups;
           size_t o = u * _ngroups;

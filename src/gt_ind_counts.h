@@ -43,21 +43,72 @@ inline uint64_t gt_pack_het_na(bool het, bool na) {
 // not needed in the most common case (all rows of the FBM in their original
 // order, and a single lookup table, as for diploid data).
 template <int N_COLS, bool all_rows, bool single_class>
+struct GtIndHetNaCols {
+  static inline void run(const unsigned char* const* p_cols,
+                         const uint64_t* p_lut,
+                         const std::size_t* p_rows,
+                         const std::size_t* p_class,
+                         uint64_t* p_counts,
+                         std::size_t n) {
+    for (std::size_t i = 0; i < n; i++) {
+      std::size_t row = all_rows ? i : p_rows[i];
+      const uint64_t* this_lut = single_class ? p_lut : p_lut + p_class[i];
+      uint64_t incr = 0;
+      for (int k = 0; k < N_COLS; k++) {
+        incr += this_lut[p_cols[k][row]];
+      }
+      p_counts[i] += incr;
+    }
+  }
+};
+
+template <bool all_rows, bool single_class>
+struct GtIndHetNaCols<4, all_rows, single_class> {
+  static inline void run(const unsigned char* const* p_cols,
+                         const uint64_t* p_lut,
+                         const std::size_t* p_rows,
+                         const std::size_t* p_class,
+                         uint64_t* p_counts,
+                         std::size_t n) {
+    const unsigned char* c0 = p_cols[0];
+    const unsigned char* c1 = p_cols[1];
+    const unsigned char* c2 = p_cols[2];
+    const unsigned char* c3 = p_cols[3];
+    for (std::size_t i = 0; i < n; i++) {
+      std::size_t row = all_rows ? i : p_rows[i];
+      const uint64_t* this_lut = single_class ? p_lut : p_lut + p_class[i];
+      p_counts[i] += (this_lut[c0[row]] + this_lut[c1[row]]) +
+                     (this_lut[c2[row]] + this_lut[c3[row]]);
+    }
+  }
+};
+
+template <bool all_rows, bool single_class>
+struct GtIndHetNaCols<1, all_rows, single_class> {
+  static inline void run(const unsigned char* const* p_cols,
+                         const uint64_t* p_lut,
+                         const std::size_t* p_rows,
+                         const std::size_t* p_class,
+                         uint64_t* p_counts,
+                         std::size_t n) {
+    const unsigned char* c0 = p_cols[0];
+    for (std::size_t i = 0; i < n; i++) {
+      std::size_t row = all_rows ? i : p_rows[i];
+      const uint64_t* this_lut = single_class ? p_lut : p_lut + p_class[i];
+      p_counts[i] += this_lut[c0[row]];
+    }
+  }
+};
+
+template <int N_COLS, bool all_rows, bool single_class>
 inline void gt_ind_het_na_cols(const unsigned char* const* p_cols,
                                const uint64_t* p_lut,
                                const std::size_t* p_rows,
                                const std::size_t* p_class,
                                uint64_t* p_counts,
                                std::size_t n) {
-  for (std::size_t i = 0; i < n; i++) {
-    std::size_t row = all_rows ? i : p_rows[i];
-    const uint64_t* this_lut = single_class ? p_lut : p_lut + p_class[i];
-    uint64_t incr = 0;
-    for (int k = 0; k < N_COLS; k++) {
-      incr += this_lut[p_cols[k][row]];
-    }
-    p_counts[i] += incr;
-  }
+  GtIndHetNaCols<N_COLS, all_rows, single_class>::run(
+    p_cols, p_lut, p_rows, p_class, p_counts, n);
 }
 
 // dispatch on the template flags (for N_COLS loci)

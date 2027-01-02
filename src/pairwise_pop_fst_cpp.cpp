@@ -3,6 +3,7 @@
 #include "fbm_byte_acc.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -85,6 +86,7 @@ FST_ALWAYS_INLINE void fst_hudson_num_den(double fa1, double fr1, double h1,
 // 1 / (n / 2), the inverse of the number of individuals of each population
 // (n is the number of valid alleles); returns 2 * mn and mn / (mn - 1),
 // where mn is the harmonic mean of the numbers of individuals
+template <bool CHECK_N = true>
 FST_ALWAYS_INLINE void fst_nei87_n_terms(double inv1, double inv2,
                                          double& two_mn, double& mn_ratio) {
   // the original sums 1 / n_pair over the valid populations (both, as n is
@@ -93,7 +95,13 @@ FST_ALWAYS_INLINE void fst_nei87_n_terms(double inv1, double inv2,
   // or infinite if n = 0)
   double inv_nsum = inv1 + inv2;
   double mn = 2.0 / inv_nsum;
-  mn_ratio = (mn > 1.0) ? (mn / (mn - 1.0)) : R_NaN;
+  if (CHECK_N) {
+    constexpr double qnan = std::numeric_limits<double>::quiet_NaN();
+    double d_mn1 = (mn > 1.0) ? (mn - 1.0) : qnan;
+    mn_ratio = mn / d_mn1;
+  } else {
+    mn_ratio = mn / (mn - 1.0);
+  }
   two_mn = 2.0 * mn;
 }
 
@@ -137,6 +145,7 @@ FST_ALWAYS_INLINE void fst_nei87_num_den(double ho1, double fa1, double fr1,
 // n_sq1 and n_sq2 their squares; returns their sum, their mean n_bar,
 // n_bar / n_c, 1 / (n_bar - 1), n_bar / (n_bar - 1) and
 // (2 * n_bar - 1) / (4 * n_bar)
+template <bool CHECK_N = true>
 FST_ALWAYS_INLINE void fst_wc84_n_terms(double n1, double n2, double n_sq1,
                                         double n_sq2, double& sum_n,
                                         double& n_bar, double& nbar_nc,
@@ -150,8 +159,15 @@ FST_ALWAYS_INLINE void fst_wc84_n_terms(double n1, double n2, double n_sq1,
   // (r - 1) is 1
   double n_c = sum_n - sum_sq / sum_n;
   nbar_nc = n_bar / n_c;
-  inv_nbar1 = (n_bar > 1.0) ? (1.0 / (n_bar - 1.0)) : R_NaN;
-  nbar_nbar1 = (n_bar > 1.0) ? (n_bar / (n_bar - 1.0)) : R_NaN;
+  if (CHECK_N) {
+    constexpr double qnan = std::numeric_limits<double>::quiet_NaN();
+    double d_nbar1 = (n_bar > 1.0) ? (n_bar - 1.0) : qnan;
+    inv_nbar1 = 1.0 / d_nbar1;
+    nbar_nbar1 = n_bar / d_nbar1;
+  } else {
+    inv_nbar1 = 1.0 / (n_bar - 1.0);
+    nbar_nbar1 = n_bar / (n_bar - 1.0);
+  }
   h_coef = (2.0 * n_bar - 1.0) / (4.0 * n_bar);
 }
 
@@ -186,11 +202,12 @@ FST_ALWAYS_INLINE void fst_wc84_num_den(double n1, double p1, double pn1,
 // Nei87 and WC84 at locus jj of a pair, from the terms of its two groups
 // (t1 and t2, whose terms are ts elements apart, as stored by
 // pairwise_fst_blocks())
+template <bool CHECK_N = true>
 FST_ALWAYS_INLINE void fst_nei87_locus(const double* t1, const double* t2,
                                        size_t ts, size_t jj, double& num,
                                        double& den) {
   double two_mn, mn_ratio;
-  fst_nei87_n_terms(t1[jj], t2[jj], two_mn, mn_ratio);
+  fst_nei87_n_terms<CHECK_N>(t1[jj], t2[jj], two_mn, mn_ratio);
   fst_nei87_num_den(t1[ts + jj], t1[2 * ts + jj], t1[3 * ts + jj],
                     t1[4 * ts + jj], t1[5 * ts + jj],
                     t2[ts + jj], t2[2 * ts + jj], t2[3 * ts + jj],
@@ -198,12 +215,13 @@ FST_ALWAYS_INLINE void fst_nei87_locus(const double* t1, const double* t2,
                     two_mn, mn_ratio, num, den);
 }
 
+template <bool CHECK_N = true>
 FST_ALWAYS_INLINE void fst_wc84_locus(const double* t1, const double* t2,
                                       size_t ts, size_t jj, double& num,
                                       double& den) {
   double sum_n, n_bar, nbar_nc, inv_nbar1, nbar_nbar1, h_coef;
-  fst_wc84_n_terms(t1[jj], t2[jj], t1[ts + jj], t2[ts + jj], sum_n, n_bar,
-                   nbar_nc, inv_nbar1, nbar_nbar1, h_coef);
+  fst_wc84_n_terms<CHECK_N>(t1[jj], t2[jj], t1[ts + jj], t2[ts + jj], sum_n,
+                            n_bar, nbar_nc, inv_nbar1, nbar_nbar1, h_coef);
   fst_wc84_num_den(t1[jj], t1[2 * ts + jj], t1[3 * ts + jj], t1[4 * ts + jj],
                    t2[jj], t2[2 * ts + jj], t2[3 * ts + jj], t2[4 * ts + jj],
                    sum_n, n_bar, nbar_nc, inv_nbar1, nbar_nbar1, h_coef,
@@ -277,9 +295,8 @@ void fst_block_terms(const GroupedSummariesDipPseudo& summ, size_t j0,
           // (freq_alt * freq_ref) / (n - 1)
           t[0] = freq_alt;
           t[ts] = freq_ref;
-          t[2 * ts] = (n_alleles[g] > 1.0)
-            ? ((freq_alt * freq_ref) / (n_alleles[g] - 1.0))
-            : R_NaN;
+          double d_nal1 = (n_alleles[g] > 1.0) ? (n_alleles[g] - 1.0) : R_NaN;
+          t[2 * ts] = (freq_alt * freq_ref) / d_nal1;
         } else if (METHOD == 1) {
           // Nei87: the inverse of the number of individuals, the observed
           // heterozygosity, the frequencies and their squares
@@ -379,8 +396,11 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
   size_t ts = bs + 8;
   std::unique_ptr<double[]> b_terms(new double[ngroups * n_terms * ts]);
   // for Nei87 and WC84, the reference sample size term of each group in the
-  // block, and the loci where its sample size differs (see below)
+  // block, its worst-case bound across the block (max 1/n for Nei87, min n
+  // for WC84) to enable branchless SIMD when every locus satisfies mn > 1 /
+  // n_bar > 1, and the loci where the sample size differs (see below)
   std::vector<double> ref_size(ngroups);
+  std::vector<double> bound_size(ngroups);
   std::vector<std::vector<size_t> > other_loci(ngroups);
   const size_t pair_stride = pad_cache_line<double>(bs);
   std::unique_ptr<double[]> num_buf(
@@ -424,18 +444,26 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
       for (size_t g = 0; g < ngroups; g++) {
         const double* t0 = &b_terms[g * n_terms * ts];
         double cand = t0[0];
+        double bnd = t0[0];
         size_t votes = 0;
         for (size_t jj = 0; jj < nb; jj++) {
+          double v = t0[jj];
+          if (method_id == 1) {
+            if (v > bnd) bnd = v;
+          } else {
+            if (v < bnd) bnd = v;
+          }
           if (votes == 0) {
-            cand = t0[jj];
+            cand = v;
             votes = 1;
-          } else if (t0[jj] == cand) {
+          } else if (v == cand) {
             votes++;
           } else {
             votes--;
           }
         }
         ref_size[g] = cand;
+        bound_size[g] = bnd;
         other_loci[g].clear();
         for (size_t jj = 0; jj < nb; jj++) {
           if (t0[jj] != cand) other_loci[g].push_back(jj);
@@ -445,7 +473,7 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
     }
 
     // each pair is handled by a single thread
-#pragma omp for schedule(dynamic, 16)
+#pragma omp for schedule(dynamic, 1)
     for (size_t k = 0; k < n_combn; k++) {
       // the terms of the two groups of the pair
       const double* t1 = &b_terms[pop1[k] * n_terms * ts];
@@ -490,9 +518,15 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
         }
       } else if (method_id == 1) {
         // the sample size terms of every locus
+        if (bound_size[pop1[k]] + bound_size[pop2[k]] < 2.0) {
 #pragma omp simd
-        for (size_t jj = 0; jj < nb; jj++) {
-          fst_nei87_locus(t1, t2, ts, jj, p_num[jj], p_den[jj]);
+          for (size_t jj = 0; jj < nb; jj++) {
+            fst_nei87_locus<false>(t1, t2, ts, jj, p_num[jj], p_den[jj]);
+          }
+        } else {
+          for (size_t jj = 0; jj < nb; jj++) {
+            fst_nei87_locus<true>(t1, t2, ts, jj, p_num[jj], p_den[jj]);
+          }
         }
       } else if (use_ref) {
         // WC84, as Nei87 above
@@ -516,9 +550,15 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
           fst_wc84_locus(t1, t2, ts, jj, p_num[jj], p_den[jj]);
         }
       } else {
+        if (bound_size[pop1[k]] + bound_size[pop2[k]] > 2.0) {
 #pragma omp simd
-        for (size_t jj = 0; jj < nb; jj++) {
-          fst_wc84_locus(t1, t2, ts, jj, p_num[jj], p_den[jj]);
+          for (size_t jj = 0; jj < nb; jj++) {
+            fst_wc84_locus<false>(t1, t2, ts, jj, p_num[jj], p_den[jj]);
+          }
+        } else {
+          for (size_t jj = 0; jj < nb; jj++) {
+            fst_wc84_locus<true>(t1, t2, ts, jj, p_num[jj], p_den[jj]);
+          }
         }
       }
       consume(k, j0, nb, p_num, p_den);
@@ -802,9 +842,8 @@ void pairwise_fst_hudson_class_blocks(const FBMByteAcc& acc,
           double freq_ref = 1.0 - freq_alt;
           t_fa[jj] = freq_alt;
           t_fr[jj] = freq_ref;
-          t_h[jj] = (n_al > 1.0)
-            ? ((freq_alt * freq_ref) / (n_al - 1.0))
-            : R_NaN;
+          double d_nal1 = (n_al > 1.0) ? (n_al - 1.0) : R_NaN;
+          t_h[jj] = (freq_alt * freq_ref) / d_nal1;
         }
       }
 
@@ -812,7 +851,7 @@ void pairwise_fst_hudson_class_blocks(const FBMByteAcc& acc,
       double* p_num = num_buf.get() + tid * pair_stride;
       double* p_den = den_buf.get() + tid * pair_stride;
 
-#pragma omp for schedule(dynamic, 16)
+#pragma omp for schedule(dynamic, 1)
       for (size_t k = 0; k < n_combn; k++) {
         const double* t1 = &b_terms[pop1[k] * n_terms * ts];
         const double* t2 = &b_terms[pop2[k] * n_terms * ts];
