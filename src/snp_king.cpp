@@ -68,44 +68,76 @@ NumericMatrix king_matrix_cpp(Environment BM,
 /******************************************************************************/
 
 /**
- * @brief Counts for KING-robust within groups of individuals.
+ * @brief KING-robust kinship matrices within groups of individuals.
  *
  * @details Only the pairs within each group are visited, packing the
  *   genotypes of all individuals once (rather than once for each group); the
- *   kinship of each pair is computed from its counts in R
- *   (.pairwise_king_by_group(), with the formula of king_matrix_cpp()).
+ *   kinship of each pair has the formula of king_matrix_cpp(). Used by
+ *   .pairwise_king_by_group().
  *
  * @param BM the FBM.code256 of the genotypes (decoded through its code256)
  * @param rowInd the (1-based) rows of the individuals, ordered by group
  * @param colInd the (1-based) columns of the loci
- * @param groupEnd for each individual, the (1-based, inclusive) position in
- *   rowInd of the last individual of its group
+ * @param groupSizes the number of individuals in each group (0 is allowed)
  * @param ncores the number of OpenMP threads
- * @return a matrix with a column for each pair (i, j), with i <= j in the
- *   same group (in the order of the packed triangle of each group, one group
- *   after the other), and 4 rows: the number of loci where both are
- *   heterozygous, where they are opposite homozygotes, where i is
- *   heterozygous and j has a valid genotype, and where j is heterozygous and
- *   i has a valid genotype
+ * @return a list with the kinship matrix of each group
  */
 // [[Rcpp::export]]
-NumericMatrix king_counts_within_groups(Environment BM,
-                                        const IntegerVector& rowInd,
-                                        const IntegerVector& colInd,
-                                        const IntegerVector& groupEnd,
-                                        int ncores) {
+List king_matrices_within_groups_cpp(Environment BM,
+                                     const IntegerVector& rowInd,
+                                     const IntegerVector& colInd,
+                                     const IntegerVector& groupSizes,
+                                     int ncores) {
+  const std::size_t n_total = rowInd.size();
+  const R_xlen_t n_grp = groupSizes.size();
+  std::vector<std::size_t> row_end(n_total);
+  std::size_t offset = 0;
+  for (R_xlen_t g = 0; g < n_grp; g++) {
+    int k = groupSizes[g];
+    if (k < 0) Rcpp::stop("groupSizes must be non-negative.");
+    std::size_t end_g = offset + static_cast<std::size_t>(k);
+    if (end_g > n_total) {
+      Rcpp::stop("sum(groupSizes) must equal length(rowInd).");
+    }
+    for (std::size_t i = offset; i < end_g; i++) row_end[i] = end_g;
+    offset = end_g;
+  }
+  if (offset != n_total) {
+    Rcpp::stop("sum(groupSizes) must equal length(rowInd).");
+  }
+
   std::vector<std::size_t> tri_start;
   std::vector<uint32_t> counts =
-    pw_bitpacked_counts<PwKing>(BM, rowInd, colInd, tri_start, ncores,
-                                pw_row_end(groupEnd, rowInd.size()));
-  // (a local copy, as the constructor takes a reference)
-  const int n_counts = PwKing::N_COUNTS;
-  std::size_t n_pairs = counts.size() / n_counts;
-  NumericMatrix res(n_counts, n_pairs);
-  for (std::size_t k = 0; k < counts.size(); k++) {
-    res[k] = counts[k];
+    pw_bitpacked_counts<PwKing>(BM, rowInd, colInd, tri_start, ncores, row_end);
+
+  List out(n_grp);
+  offset = 0;
+  for (R_xlen_t g = 0; g < n_grp; g++) {
+    const std::size_t k = static_cast<std::size_t>(groupSizes[g]);
+    if (k == 0) {
+      out[g] = NumericMatrix(0, 0);
+      continue;
+    }
+    NumericMatrix mat(no_init(k, k));
+    double* K = mat.begin();
+    for (std::size_t i = 0; i < k; i++) {
+      const std::size_t base = tri_start[offset + i];
+      for (std::size_t j = i; j < k; j++) {
+        const uint32_t* c = &counts[(base + (j - i)) * PwKing::N_COUNTS];
+        double numerator = static_cast<double>(c[0]) - 2.0 * c[1];
+        double n_aa_i = c[2];
+        double n_aa_j = c[3];
+        double n_min = std::min(n_aa_i, n_aa_j);
+        double phi = numerator / (2 * n_min) + 0.5 -
+          0.25 * (n_aa_i + n_aa_j) / n_min;
+        K[i + j * k] = phi;
+        K[j + i * k] = phi;
+      }
+    }
+    out[g] = mat;
+    offset += k;
   }
-  return res;
+  return out;
 }
 
 /******************************************************************************/

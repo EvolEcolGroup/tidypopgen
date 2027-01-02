@@ -98,10 +98,7 @@ nwise_pop_pbs.gen_tbl <- function(
   )
   # compute the pbs for all 3 way combinations of populations, in a
   # single matrix (loci as rows)
-  pbs_results <- pbs_all_triplets(
-    fst_values,
-    pops = groups$labels
-  )
+  pbs_results <- pbs_all_triplets(fst_values, pops = groups$labels)
   # add fst values if requested
   if (return_fst) {
     pbs_results <- cbind(fst_values, pbs_results)
@@ -131,48 +128,61 @@ nwise_pop_pbs.gen_tbl <- function(
 #' into a preallocated matrix.
 #'
 #' @param fst_values A numeric matrix of Fst values (rows are markers/windows,
-#'   columns are named as fst_pop1.pop2, fst_pop1.pop3, fst_pop2.pop3, etc.)
+#'   columns are the pairs of populations, in the order of
+#'   `utils::combn(pops, 2)`; they are found by position, as names such as
+#'   fst_pop1.pop2 are ambiguous if the populations have dots in their names)
 #' @param pops A vector of population names (in the order used to create the
 #'   pairs)
-#' @param pop_combinations A list of triplets of populations (by default, all
-#'   triplets of `pops`, as given by `utils::combn()`); a subset can be given
-#'   to compute the PBS of some triplets only
+#' @param triplets An integer matrix with a column for each triplet, with the
+#'   positions in `pops` of its three populations in increasing order (by
+#'   default, all the triplets, as given by `utils::combn()`)
 #' @return A matrix with one row per row of `fst_values`, and 6 columns for
-#'   each triplet of populations a, b and c (in `pop_combinations`):
+#'   each triplet of populations a, b and c (in `triplets`):
 #'   `pbs_a.b.c`, `pbs_b.a.c`, `pbs_c.a.b`, `pbsn1_a.b.c`, `pbsn1_b.a.c` and
 #'   `pbsn1_c.a.b`
 #' @keywords internal
 #' @noRd
 pbs_all_triplets <- function(fst_values, pops,
-                             pop_combinations = utils::combn(pops, 3,
-                               simplify = FALSE
-                             )) {
+                             triplets = utils::combn(length(pops), 3)) {
   # branch lengths for all pairs of populations (computed once per pair)
   t_values <- -log(1 - fst_values)
+  n_pops <- length(pops)
+  n_trips <- ncol(triplets)
+  i1 <- triplets[1L, ]
+  i2 <- triplets[2L, ]
+  i3 <- triplets[3L, ]
+  p1 <- pops[i1]
+  p2 <- pops[i2]
+  p3 <- pops[i3]
+
   # preallocate the results
-  pbs_names <- unlist(lapply(pop_combinations, function(pops) {
-    c(
-      paste0("pbs_", paste(pops[1], pops[2], pops[3], sep = ".")),
-      paste0("pbs_", paste(pops[2], pops[1], pops[3], sep = ".")),
-      paste0("pbs_", paste(pops[3], pops[1], pops[2], sep = ".")),
-      paste0("pbsn1_", paste(pops[1], pops[2], pops[3], sep = ".")),
-      paste0("pbsn1_", paste(pops[2], pops[1], pops[3], sep = ".")),
-      paste0("pbsn1_", paste(pops[3], pops[1], pops[2], sep = "."))
-    )
-  }))
+  pbs_names <- as.vector(rbind(
+    paste0("pbs_", p1, ".", p2, ".", p3),
+    paste0("pbs_", p2, ".", p1, ".", p3),
+    paste0("pbs_", p3, ".", p1, ".", p2),
+    paste0("pbsn1_", p1, ".", p2, ".", p3),
+    paste0("pbsn1_", p2, ".", p1, ".", p3),
+    paste0("pbsn1_", p3, ".", p1, ".", p2)
+  ))
   pbs_results <- matrix(NA_real_,
     nrow = nrow(fst_values),
     ncol = length(pbs_names),
     dimnames = list(NULL, pbs_names)
   )
-  for (i_trip in seq_along(pop_combinations)) {
-    pop1 <- pop_combinations[[i_trip]][1]
-    pop2 <- pop_combinations[[i_trip]][2]
-    pop3 <- pop_combinations[[i_trip]][3]
+
+  # the column of the pair of populations a < b in utils::combn(n_pops, 2)
+  pair_col <- function(a, b) {
+    (a - 1L) * n_pops - (a * (a - 1L)) %/% 2L + (b - a)
+  }
+  col_12 <- pair_col(i1, i2)
+  col_13 <- pair_col(i1, i3)
+  col_23 <- pair_col(i2, i3)
+
+  for (i_trip in seq_len(n_trips)) {
     # branch lengths for the three pairs of this triplet
-    t12 <- t_values[, paste0("fst_", pop1, ".", pop2)]
-    t13 <- t_values[, paste0("fst_", pop1, ".", pop3)]
-    t23 <- t_values[, paste0("fst_", pop2, ".", pop3)]
+    t12 <- t_values[, col_12[i_trip]]
+    t13 <- t_values[, col_13[i_trip]]
+    t23 <- t_values[, col_23[i_trip]]
 
     # Compute PBS values
     pbs_1 <- (t12 + t13 - t23) / 2

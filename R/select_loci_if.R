@@ -62,11 +62,18 @@ select_loci_if <- function(.data, .sel_logical) {
   # `select_loci_if()` without altering `.data`.
   eval_data <- .data
   if ("genotypes" %in% names(eval_data)) {
+    attach_meta <- FALSE
     if ("id" %in% names(eval_data)) {
       attr(eval_data$genotypes, "indiv_id") <- eval_data$id
+      attach_meta <- TRUE
     }
     if ("sex" %in% names(eval_data)) {
       attr(eval_data$genotypes, "indiv_sex") <- eval_data$sex
+      attach_meta <- TRUE
+    }
+    if (attach_meta) {
+      attr(eval_data$genotypes, "indiv_rows") <-
+        vctrs::vec_data(eval_data$genotypes)
     }
   }
 
@@ -83,12 +90,9 @@ select_loci_if <- function(.data, .sel_logical) {
 
   # subset the loci table
   attr(.data$genotypes, "loci") <- attr(.data$genotypes, "loci")[loci_sel, ]
-  # prioritise "gen_tbl" class over "sf"
-  obj_class <- class(.data)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("gen_tbl", "sf", obj_class[!obj_class %in% c("gen_tbl", "sf")])
-    class(.data) <- obj_class
+  if (!isTRUE(attr(.data$genotypes, "autosomes_only"))) {
+    .data$genotypes <- .refresh_autosomes_only(.data$genotypes)
   }
-  .data
+  # prioritise "grouped_gen_tbl"/"gen_tbl" class over "sf"
+  .prioritise_gen_tbl_class(.data)
 }

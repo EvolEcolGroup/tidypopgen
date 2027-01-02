@@ -135,7 +135,9 @@ gt_fix_sex_genotypes_impl <- function(
   max_incoherent_rate = 0.05,
   reimpute_method = c("mode", "mean0", "random", "none"),
   quiet = FALSE,
-  warn_suspicious = TRUE
+  warn_suspicious = TRUE,
+  precomputed_scan = NULL,
+  precomputed_sys = NULL
 ) {
   stopifnot_gen_tibble(.x)
   stopifnot_dip_pseudo(.x)
@@ -175,19 +177,27 @@ gt_fix_sex_genotypes_impl <- function(
   }
 
   # identify chromosome types, sex system, recorded sex and imputation state
-  sys <- sex_system_info(loci_type_index(.x$genotypes))
+  sys <- if (!is.null(precomputed_sys)) {
+    precomputed_sys
+  } else {
+    sex_system_info(loci_type_index(.x$genotypes))
+  }
   recorded_sex <- .gt_sex(.x)
   was_imputed <- gt_has_imputed(.x)
 
   # pass 1: scan non-autosomal blocks on observed genotypes for per-individual
   # incoherent counts, locus-level heterogametic X/Z heterozygosity, and (for
   # imputed datasets) any pre-existing incoherent imputed bytes
-  scan <- scan_incoherent_sex_genotypes(
-    .x = .x,
-    sys = sys,
-    recorded_sex = recorded_sex,
-    was_imputed = was_imputed
-  )
+  scan <- if (!is.null(precomputed_scan) && !was_imputed && !warn_suspicious) {
+    precomputed_scan
+  } else {
+    scan_incoherent_sex_genotypes(
+      .x = .x,
+      sys = sys,
+      recorded_sex = recorded_sex,
+      was_imputed = was_imputed
+    )
+  }
 
   # report suspicious X/Z loci (possible unsplit PAR or paralogs)
   if (warn_suspicious && length(scan$susp_x_idx) > 0L && !quiet) {
@@ -247,6 +257,13 @@ gt_fix_sex_genotypes_impl <- function(
     return(new_gt)
   }
 
+  # validate that missing values can be encoded before writing any files
+  if (!anyNA(.gt_get_fbm(.x)$code256)) {
+    stop("cannot encode missing values in this backing matrix's code256",
+      call. = FALSE
+    )
+  }
+
   # pass 2: copy to a brand-new backing file, then erase (and optionally
   # re-impute haploid) incoherent cells in the copy so the original is never
   # modified
@@ -275,10 +292,16 @@ gt_fix_sex_genotypes_impl <- function(
     reimpute_method = if (reimpute_active) reimpute_method else "none"
   )
 
-  # if the input was imputed and reimpute_method == "none", drop imputation
-  # metadata, reset code256 to CODE_012, and resave .rds and .gt
+  # if the input was imputed and reimpute_method == "none", normalize any
+  # stale imputed bytes (>= 4) back to observed missing (byte 3), drop
+  # imputation metadata, reset code256 to CODE_012, and resave .rds and .gt
   if (was_imputed && !reimpute_active) {
     new_fbm <- .gt_get_fbm(new_gt)
+    clear_stale_imputed_bytes_cpp(
+      BM = new_fbm,
+      naByte = 3L,
+      ncores = as.integer(tidypopgen_cores())
+    )
     new_fbm$code256 <- bigsnpr::CODE_012
     attr(new_gt$genotypes, "imputed") <- NULL
     attr(new_gt$genotypes, "imputed_errors") <- NULL
@@ -308,110 +331,42 @@ gt_fix_sex_genotypes_impl <- function(
   new_gt
 }
 
-# pass 1: block-wise scan of X/Z, Y/W and MT to count observed incoherent
+# pass 1: single-pass C++ scan of X/Z, Y/W and MT to count observed incoherent
 # genotypes (and, when imputed, any pre-existing incoherent imputed bytes)
 scan_incoherent_sex_genotypes <- function(.x, sys, recorded_sex,
                                           was_imputed = FALSE) {
   fbm <- .gt_get_fbm(.x)
-  # for imputed datasets, always view observed genotypes through CODE_012 so
-  # imputed bytes (4..6) never inflate observed incoherent rates
-  obs_fbm <- if (was_imputed) fbm$copy(code = bigsnpr::CODE_012) else fbm
-  raw_fbm <- if (was_imputed) fbm$copy(code = as.numeric(0:255)) else NULL
   rows <- .gt_fbm_rows(.x)
   cols <- show_loci(.x)$big_index
-  n_indiv <- length(rows)
-
   is_hetero <- recorded_sex %in% sys$heterogametic
   is_homo <- recorded_sex %in% sys$homogametic
 
-  n_x_called <- integer(n_indiv)
-  n_x_het <- integer(n_indiv)
-  n_imp_x_het <- 0L
-  susp_x_idx <- integer(0)
-  if (length(sys$x_loci) > 0L && any(is_hetero)) {
-    hetero_idx <- which(is_hetero)
-    h_rows <- rows[hetero_idx]
-    for (block in split_in_blocks(
-      sys$x_loci, bigstatsr::block_size(length(hetero_idx))
-    )) {
-      geno <- obs_fbm[h_rows, cols[block], drop = FALSE]
-      called <- !is.na(geno)
-      het <- called & (geno == 1)
-      n_x_called[hetero_idx] <- n_x_called[hetero_idx] +
-        as.integer(rowSums(called))
-      n_x_het[hetero_idx] <- n_x_het[hetero_idx] + as.integer(rowSums(het))
-      # locus-level sanity check in the same pass
-      loc_called <- colSums(called)
-      loc_het <- colSums(het)
-      hit <- which((loc_called > 0L) & (loc_het >= 2L) &
-                     ((loc_het / loc_called) > 0.05))
-      if (length(hit) > 0L) {
-        susp_x_idx <- c(susp_x_idx, block[hit])
-      }
-      if (was_imputed) {
-        raw_mat <- raw_fbm[h_rows, cols[block], drop = FALSE]
-        n_imp_x_het <- n_imp_x_het + as.integer(sum(raw_mat == 5L))
-      }
-    }
+  res <- scan_incoherent_sex_cpp(
+    BM = fbm,
+    rowInd = as.integer(rows),
+    xColInd = as.integer(cols[sys$x_loci]),
+    yColInd = as.integer(cols[sys$y_loci]),
+    mtColInd = as.integer(cols[sys$mt_loci]),
+    isHetero = as.logical(is_hetero),
+    isHomo = as.logical(is_homo),
+    wasImputed = isTRUE(was_imputed),
+    ncores = as.integer(tidypopgen_cores())
+  )
+  susp_x_idx <- if (length(res$susp_x_hit) > 0L) {
+    sys$x_loci[res$susp_x_hit]
+  } else {
+    integer(0)
   }
-
-  n_y_called <- integer(n_indiv)
-  n_y_het <- integer(n_indiv)
-  n_imp_y_homo <- 0L
-  n_imp_y_het <- 0L
-  known_idx <- which(is_hetero | is_homo)
-  if (length(sys$y_loci) > 0L && length(known_idx) > 0L) {
-    k_rows <- rows[known_idx]
-    k_is_homo <- is_homo[known_idx]
-    k_is_hetero <- is_hetero[known_idx]
-    for (block in split_in_blocks(
-      sys$y_loci, bigstatsr::block_size(length(known_idx))
-    )) {
-      geno <- obs_fbm[k_rows, cols[block], drop = FALSE]
-      n_y_called[known_idx] <- n_y_called[known_idx] +
-        as.integer(rowSums(!is.na(geno)))
-      n_y_het[known_idx] <- n_y_het[known_idx] +
-        as.integer(rowSums(geno == 1, na.rm = TRUE))
-      if (was_imputed) {
-        raw_mat <- raw_fbm[k_rows, cols[block], drop = FALSE]
-        if (any(k_is_homo)) {
-          rm_homo <- raw_mat[k_is_homo, , drop = FALSE]
-          n_imp_y_homo <- n_imp_y_homo +
-            as.integer(sum(rm_homo >= 4L & rm_homo <= 6L))
-        }
-        if (any(k_is_hetero)) {
-          rm_het <- raw_mat[k_is_hetero, , drop = FALSE]
-          n_imp_y_het <- n_imp_y_het + as.integer(sum(rm_het == 5L))
-        }
-      }
-    }
-  }
-
-  n_mt_het <- integer(n_indiv)
-  n_imp_mt_het <- 0L
-  if (length(sys$mt_loci) > 0L && n_indiv > 0L) {
-    for (block in split_in_blocks(
-      sys$mt_loci, bigstatsr::block_size(n_indiv)
-    )) {
-      geno <- obs_fbm[rows, cols[block], drop = FALSE]
-      n_mt_het <- n_mt_het + as.integer(rowSums(geno == 1, na.rm = TRUE))
-      if (was_imputed) {
-        raw_mat <- raw_fbm[rows, cols[block], drop = FALSE]
-        n_imp_mt_het <- n_imp_mt_het + as.integer(sum(raw_mat == 5L))
-      }
-    }
-  }
-
   list(
-    n_x_called = n_x_called,
-    n_x_het = n_x_het,
-    n_y_called = n_y_called,
-    n_y_het = n_y_het,
-    n_mt_het = n_mt_het,
-    n_imp_x_het = n_imp_x_het,
-    n_imp_y_homo = n_imp_y_homo,
-    n_imp_y_het = n_imp_y_het,
-    n_imp_mt_het = n_imp_mt_het,
+    n_x_called = res$n_x_called,
+    n_x_het = res$n_x_het,
+    n_y_called = res$n_y_called,
+    n_y_het = res$n_y_het,
+    n_mt_het = res$n_mt_het,
+    n_imp_x_het = res$n_imp_x_het,
+    n_imp_y_homo = res$n_imp_y_homo,
+    n_imp_y_het = res$n_imp_y_het,
+    n_imp_mt_het = res$n_imp_mt_het,
     susp_x_idx = susp_x_idx
   )
 }
@@ -505,169 +460,36 @@ erase_incoherent_blocks <- function(new_gt, sys, recorded_sex, totals,
       call. = FALSE
     )
   }
-  na_byte <- as.raw(na_idx[1L] - 1L)
-  # view observed genotypes via CODE_012 when imputed so erased/imputed cells
-  # are distinguished cleanly without mutating new_fbm$code256
-  obs_fbm <- if (was_imputed) {
-    new_fbm$copy(code = bigsnpr::CODE_012)
-  } else {
-    new_fbm
-  }
-  raw_fbm <- new_fbm$copy(code = as.numeric(0:255))
+  na_byte <- as.integer(na_idx[1L] - 1L)
   new_rows <- .gt_fbm_rows(new_gt)
   new_cols <- show_loci(new_gt)$big_index
   is_hetero <- recorded_sex %in% sys$heterogametic
   is_homo <- recorded_sex %in% sys$homogametic
   do_reimpute <- was_imputed && (reimpute_method != "none")
-
-  # write na_byte only to masked cells while preserving all other raw bytes
-  erase_block <- function(target_rows, block_cols, mask) {
-    if (!any(mask)) {
-      return(invisible(NULL))
-    }
-    raw_mat <- raw_fbm[target_rows, block_cols, drop = FALSE]
-    raw_bytes <- as.raw(raw_mat)
-    dim(raw_bytes) <- dim(raw_mat)
-    raw_bytes[mask] <- na_byte
-    new_fbm[target_rows, block_cols] <- raw_bytes
-    invisible(NULL)
+  is_pseudo <- if (is_pseudohaploid(new_gt)) {
+    attr(new_gt$genotypes, "fbm_ploidy")[new_rows] == 1
+  } else {
+    rep(FALSE, length(new_rows))
   }
 
-  # re-impute masked haploid cells in a block to homozygous bytes 4 or 6 using
-  # locus-level observed allele counts computed by allele_counts_fn(hit_cols)
-  reimpute_haploid_block <- function(target_rows, block_cols, mask,
-                                     allele_counts_fn) {
-    if (!any(mask)) {
-      return(invisible(NULL))
-    }
-    hit_cols <- which(colSums(mask) > 0L)
-    counts <- allele_counts_fn(block_cols[hit_cols])
-    raw_mat <- raw_fbm[target_rows, block_cols, drop = FALSE]
-    raw_bytes <- as.raw(raw_mat)
-    dim(raw_bytes) <- dim(raw_mat)
-    for (k in seq_along(hit_cols)) {
-      j <- hit_cols[k]
-      col_mask <- mask[, j]
-      raw_bytes[col_mask, j] <- impute_haploid_bytes(
-        n_ref = counts$n_ref[k],
-        n_alt = counts$n_alt[k],
-        n_fill = sum(col_mask),
-        method = reimpute_method,
-        na_byte = na_byte
-      )
-    }
-    new_fbm[target_rows, block_cols] <- raw_bytes
-    invisible(NULL)
-  }
-
-  # 1. heterozygous calls on X/Z of heterogametic individuals
-  if (totals$x > 0L || (do_reimpute && totals$imp_x > 0L)) {
-    hetero_idx <- which(is_hetero)
-    t_rows <- new_rows[hetero_idx]
-    for (block in split_in_blocks(
-      sys$x_loci, bigstatsr::block_size(length(hetero_idx))
-    )) {
-      b_cols <- new_cols[block]
-      geno <- obs_fbm[t_rows, b_cols, drop = FALSE]
-      mask <- !is.na(geno) & (geno == 1)
-      if (do_reimpute) {
-        raw_mat <- raw_fbm[t_rows, b_cols, drop = FALSE]
-        mask <- mask | (raw_mat == 5L)
-        # sex-aware observed allele counts on X/Z: homogametic count 2 alleles,
-        # heterogametic count 1 allele on valid homozygotes (0 or 2)
-        x_counts_fn <- function(h_cols) {
-          g_all <- obs_fbm[new_rows, h_cols, drop = FALSE]
-          n_alt <- numeric(length(h_cols))
-          n_ref <- numeric(length(h_cols))
-          if (any(is_homo)) {
-            g_hom <- g_all[is_homo, , drop = FALSE]
-            n_alt <- n_alt + colSums(g_hom, na.rm = TRUE)
-            n_ref <- n_ref + colSums(2 - g_hom, na.rm = TRUE)
-          }
-          if (any(is_hetero)) {
-            g_het <- g_all[is_hetero, , drop = FALSE]
-            n_alt <- n_alt + colSums(g_het == 2, na.rm = TRUE)
-            n_ref <- n_ref + colSums(g_het == 0, na.rm = TRUE)
-          }
-          list(n_ref = n_ref, n_alt = n_alt)
-        }
-        reimpute_haploid_block(t_rows, b_cols, mask, x_counts_fn)
-      } else {
-        erase_block(t_rows, b_cols, mask)
-      }
-    }
-  }
-
-  # 2. any non-missing (or imputed) calls on Y/W of homogametic individuals
-  if (totals$y_homo > 0L || (was_imputed && totals$imp_y_homo > 0L)) {
-    homo_idx <- which(is_homo)
-    t_rows <- new_rows[homo_idx]
-    for (block in split_in_blocks(
-      sys$y_loci, bigstatsr::block_size(length(homo_idx))
-    )) {
-      b_cols <- new_cols[block]
-      geno <- obs_fbm[t_rows, b_cols, drop = FALSE]
-      mask <- !is.na(geno)
-      if (was_imputed) {
-        raw_mat <- raw_fbm[t_rows, b_cols, drop = FALSE]
-        mask <- mask | (raw_mat >= 4L & raw_mat <= 6L)
-      }
-      # homogametic individuals do not carry Y/W, so erased calls stay NA
-      erase_block(t_rows, b_cols, mask)
-    }
-  }
-
-  # 3. heterozygous calls on Y/W of heterogametic individuals
-  if (totals$y_het > 0L || (do_reimpute && totals$imp_y_het > 0L)) {
-    hetero_idx <- which(is_hetero)
-    t_rows <- new_rows[hetero_idx]
-    for (block in split_in_blocks(
-      sys$y_loci, bigstatsr::block_size(length(hetero_idx))
-    )) {
-      b_cols <- new_cols[block]
-      geno <- obs_fbm[t_rows, b_cols, drop = FALSE]
-      mask <- !is.na(geno) & (geno == 1)
-      if (do_reimpute) {
-        raw_mat <- raw_fbm[t_rows, b_cols, drop = FALSE]
-        mask <- mask | (raw_mat == 5L)
-        y_counts_fn <- function(h_cols) {
-          g_het <- obs_fbm[t_rows, h_cols, drop = FALSE]
-          list(
-            n_ref = colSums(g_het == 0, na.rm = TRUE),
-            n_alt = colSums(g_het == 2, na.rm = TRUE)
-          )
-        }
-        reimpute_haploid_block(t_rows, b_cols, mask, y_counts_fn)
-      } else {
-        erase_block(t_rows, b_cols, mask)
-      }
-    }
-  }
-
-  # 4. heterozygous calls on MT for all individuals
-  if (totals$mt > 0L || (do_reimpute && totals$imp_mt > 0L)) {
-    for (block in split_in_blocks(
-      sys$mt_loci, bigstatsr::block_size(length(new_rows))
-    )) {
-      b_cols <- new_cols[block]
-      geno <- obs_fbm[new_rows, b_cols, drop = FALSE]
-      mask <- !is.na(geno) & (geno == 1)
-      if (do_reimpute) {
-        raw_mat <- raw_fbm[new_rows, b_cols, drop = FALSE]
-        mask <- mask | (raw_mat == 5L)
-        mt_counts_fn <- function(h_cols) {
-          g_all <- obs_fbm[new_rows, h_cols, drop = FALSE]
-          list(
-            n_ref = colSums(g_all == 0, na.rm = TRUE),
-            n_alt = colSums(g_all == 2, na.rm = TRUE)
-          )
-        }
-        reimpute_haploid_block(new_rows, b_cols, mask, mt_counts_fn)
-      } else {
-        erase_block(new_rows, b_cols, mask)
-      }
-    }
-  }
+  erase_incoherent_sex_cpp(
+    BM = new_fbm,
+    rowInd = as.integer(new_rows),
+    xColInd = as.integer(new_cols[sys$x_loci]),
+    yColInd = as.integer(new_cols[sys$y_loci]),
+    mtColInd = as.integer(new_cols[sys$mt_loci]),
+    isHetero = as.logical(is_hetero),
+    isHomo = as.logical(is_homo),
+    isPseudo = as.logical(is_pseudo),
+    doX = (totals$x > 0L) || (do_reimpute && (totals$imp_x > 0L)),
+    doYHomo = (totals$y_homo > 0L) || (was_imputed && (totals$imp_y_homo > 0L)),
+    doYHet = (totals$y_het > 0L) || (do_reimpute && (totals$imp_y_het > 0L)),
+    doMT = (totals$mt > 0L) || (do_reimpute && (totals$imp_mt > 0L)),
+    wasImputed = isTRUE(was_imputed),
+    reimputeMethod = reimpute_method,
+    naByte = na_byte,
+    ncores = as.integer(tidypopgen_cores())
+  )
   invisible(NULL)
 }
 

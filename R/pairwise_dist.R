@@ -199,30 +199,25 @@ pairwise_dist.vctrs_bigSNP <- function(
     stop("the distances need at least 2 individuals")
   }
   if (score == "genotype") {
-    # the counts of alleles identical by state and of alleles compared (twice
-    # the loci genotyped in both), which snp_ibs() returns as FBMs: made in a
-    # private directory, deleted on exit
-    local_private_fbm_dir()
-    counts <- snp_ibs(
+    # proportion of alleles that differ and shared genotyped loci, directly in
+    # memory without temporary backing files
+    counts <- ibs_dist_counts_cpp(
       X,
-      ind.row = ind_row,
-      ind.col = ind_col,
-      type = "raw_counts",
-      n_cores = n_cores
+      rowInd = ind_row,
+      colInd = ind_col,
+      ncores = n_cores
     )
-    valid_n <- counts$valid_n[, , drop = FALSE]
-    # the proportion of alleles that differ
-    d <- 1 - counts$ibs[, , drop = FALSE] / valid_n
-    n_loci <- valid_n / 2
+    d <- counts$d
+    n_loci <- counts$n_loci
   } else {
     # the sums of allele sharing: the probability that random alleles of the
     # two individuals differ is 1 - 0.5 * (1 + num / denom)
     counts <- .allele_sharing_counts(X, ind_row, ind_col, n_cores)
     d <- 0.5 * (1 - counts$num / counts$denom)
     n_loci <- counts$denom
+    # pairs without loci genotyped in both have no distance
+    d[n_loci == 0] <- NA_real_
   }
-  # pairs without loci genotyped in both have no distance
-  d[n_loci == 0] <- NA_real_
   d <- dist_correction(d, correction)
   diag(d) <- 0
   # the individuals are labelled with the names of the vector (the ids of the
@@ -267,11 +262,27 @@ tidy_pairwise_dist <- function(dist_matrix) {
   n_loci <- attr(dist_matrix, "n_loci")
   attr(dist_matrix, "n_loci") <- NULL
   class(dist_matrix) <- NULL
-  dist_tbl <- tidy_dist_matrix(dist_matrix)
-  if (!is.null(n_loci)) {
-    # (the same pairs, in the same order)
-    dimnames(n_loci) <- dimnames(dist_matrix)
-    dist_tbl$n_loci <- tidy_dist_matrix(n_loci)$value
+  if (is.null(n_loci)) {
+    return(tidy_dist_matrix(dist_matrix))
   }
+  if (!inherits(dist_matrix, "matrix")) {
+    stop("mat should be a matrix")
+  }
+  n <- ncol(dist_matrix)
+  n_first <- max(n - 1L, 0L)
+  index1 <- rep.int(seq_len(n_first), rev(seq_len(n_first)))
+  index2 <- sequence(rev(seq_len(n_first))) + index1
+  lin <- index1 + (index2 - 1) * n
+  item_names <- if (n == 0) character(0) else colnames(dist_matrix)
+  dist_tbl <- tibble::new_tibble(
+    list(
+      item1 = item_names[index1],
+      item2 = item_names[index2],
+      value = dist_matrix[lin],
+      n_loci = n_loci[lin]
+    ),
+    nrow = length(index1)
+  )
+  class(dist_tbl) <- c("pairwise_tbl", class(dist_tbl))
   dist_tbl
 }

@@ -115,7 +115,9 @@ inline bool is_gz_file(const std::string &filename) {
     return false;
   }
   std::string ext = filename.substr(filename.size() - 3);
-  std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+  std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
   return ext == ".gz";
 }
 
@@ -124,7 +126,7 @@ inline bool is_gz_file(const std::string &filename) {
 // htslib): a gzip member with a 6-byte extra field "BC" holding the size of
 // the block
 inline bool is_bgzf_header(const unsigned char* h) {
-  return (h[0] == 31) && (h[1] == 139) && (h[2] == 8) && ((h[3] & 4) != 0) &&
+  return (h[0] == 31) && (h[1] == 139) && (h[2] == 8) && (h[3] == 4) &&
     (h[10] == 6) && (h[11] == 0) && (h[12] == 'B') && (h[13] == 'C') &&
     (h[14] == 2) && (h[15] == 0);
 }

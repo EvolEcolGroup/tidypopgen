@@ -137,11 +137,14 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
     n_groups <- 1L
   }
   code256 <- geno_fbm$code256
-  int_012 <- all(is.na(code256) | code256 %in% c(0, 1, 2))
+  int_codes <- all(
+    is.na(code256) |
+      (code256 >= 0 & code256 <= 255 & code256 == trunc(code256))
+  )
   locus_types <- non_autosomal_locus_types(.x$genotypes)
   has_non_auto <- !is.null(locus_types)
   n_hwe_groups <- NULL
-  if (int_012 && nrow(.x) > 1 && !has_non_auto) {
+  if (int_codes && nrow(.x) > 1 && !has_non_auto) {
     # purely autosomal/PAR fast path: single pass over the genotypes
     qc_stats <- loci_qc_cpp(
       BM = geno_fbm,
@@ -155,7 +158,7 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
       ncores = n_cores,
       block_size = bigstatsr::block_size(nrow(.x), 1)
     )
-  } else if (int_012 && nrow(.x) > 1 && has_non_auto) {
+  } else if (int_codes && nrow(.x) > 1 && has_non_auto) {
     # class-aware single pass over the genotypes (emits any unknown-sex
     # message once and computes sex-aware maf, missingness, hwe_p and
     # n_het_haploid)
@@ -173,7 +176,9 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
       ncores = n_cores,
       block_size = bigstatsr::block_size(nrow(.x), 1)
     )
-    n_hwe_groups <- qc_stats$n_hwe_groups
+    if (hwe && inherits(.x, "grouped_df")) {
+      n_hwe_groups <- qc_stats$n_hwe_groups
+    }
   } else {
     # fallback for continuous dosages or a single individual: compute each
     # statistic separately (suppressing duplicate unknown-sex messages)
@@ -189,9 +194,14 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
         hwe_list <- suppressMessages(
           loci_hwe(.x, type = "list", n_cores = n_cores)
         )
-        n_hwe_groups <- Reduce(`+`, lapply(hwe_list, function(v) !is.na(v)))
-        qc_stats$hwe_p <- do.call(pmin, c(hwe_list, na.rm = TRUE))
-        qc_stats$hwe_p[n_hwe_groups == 0L] <- NA_real_
+        if (length(hwe_list) == 0L) {
+          n_hwe_groups <- integer(count_loci(.x))
+          qc_stats$hwe_p <- rep(NA_real_, count_loci(.x))
+        } else {
+          n_hwe_groups <- Reduce(`+`, lapply(hwe_list, function(v) !is.na(v)))
+          qc_stats$hwe_p <- do.call(pmin, c(hwe_list, na.rm = TRUE))
+          qc_stats$hwe_p[n_hwe_groups == 0L] <- NA_real_
+        }
       } else {
         qc_stats$hwe_p <- suppressMessages(
           loci_hwe(ungrouped, n_cores = n_cores)
@@ -204,11 +214,17 @@ qc_report_loci_stats <- function(.x, hwe, n_cores) {
       plan <- suppressMessages(
         .sex_class_plan(.x$genotypes, locus_types, tbl = .x)
       )
-      # (with dosages, only the hard calls, i.e. bytes 1 and 5 of CODE_DOSAGE:
-      # a dosage of 1.00 is not a heterozygous call, as in maf and missingness)
+      # (with dosages, only the hard calls, i.e. byte 1, plus byte 5 when the
+      # code256 carries the CODE_DOSAGE prefix 0, 1, 2, NA, 0, 1, 2: a dosage
+      # of 1.00 is not a heterozygous call, matching is_hemizygous_het_byte())
       is_het <- code256 %in% 1
-      if (!int_012) {
-        is_het[-c(2, 6)] <- FALSE
+      if (!int_codes) {
+        has_dosage_prefix <- length(code256) >= 7L &&
+          identical(as.numeric(code256[1:3]), c(0, 1, 2)) &&
+          is.na(code256[4]) &&
+          identical(as.numeric(code256[5:7]), c(0, 1, 2))
+        keep_het <- if (has_dosage_prefix) c(2L, 6L) else 2L
+        is_het[-keep_het] <- FALSE
       }
       het_fbm <- geno_fbm$copy(code = as.numeric(is_het))
       fbm_rows <- .gt_fbm_rows(.x)
@@ -539,7 +555,7 @@ autoplot_l_qc_hwe <- function(object,
 
   if (!"hwe_p" %in% colnames(object)) {
     stop(
-      "Hardy-Weinberg equilibrium test not available for",
+      "Hardy-Weinberg equilibrium test not available for ",
       "pseudohaploid data."
     )
   }

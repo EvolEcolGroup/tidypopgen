@@ -88,7 +88,7 @@ To reproduce: build the HGDP650 `gen_tibble` from
 `hgdp650_id_pop.txt`; install each commit into its own library
 (`git archive`, `R CMD INSTALL`); in separate processes, time
 `pairwise_king(group_by(gt, population), as_matrix = TRUE, n_cores = c)` and
-`tidypopgen:::king_counts_within_groups(X, rows, cols, seq_along(rows), c)`
+`tidypopgen:::king_matrices_within_groups_cpp(X, rows, cols, rep(1L, length(rows)), c)`
 (packing alone). The scripts of 19 Nov are in
 `~/claude_work/tidypopgen/king/scripts/` on manica01 (to be deleted with the
 clean-up).

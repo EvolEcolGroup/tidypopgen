@@ -106,6 +106,39 @@ NumericMatrix ibs_prop_cpp(Environment BM,
 
 /******************************************************************************/
 
+// [[Rcpp::export]]
+List ibs_dist_counts_cpp(Environment BM,
+                         const IntegerVector& rowInd,
+                         const IntegerVector& colInd,
+                         int ncores) {
+  std::size_t n = rowInd.size();
+
+  std::vector<std::size_t> tri_start;
+  std::vector<uint32_t> counts =
+    pw_bitpacked_counts<PwIbs>(BM, rowInd, colInd, tri_start, ncores);
+
+  NumericMatrix dist(no_init(n, n));
+  NumericMatrix n_loci(no_init(n, n));
+  double* D = dist.begin();
+  double* N = n_loci.begin();
+  const double na = NA_REAL;
+  pw_scatter<PwIbs>(counts, tri_start, n,
+                    [D, N, na](const uint32_t* c, std::size_t ij,
+                               std::size_t ji) {
+    double n_valid = c[0];
+    double d_val = (n_valid > 0.0)
+      ? (1.0 - (2.0 * n_valid - c[1]) / (2.0 * n_valid))
+      : na;
+    D[ij] = d_val;
+    D[ji] = d_val;
+    N[ij] = n_valid;
+    N[ji] = n_valid;
+  });
+  return List::create(_["d"] = dist, _["n_loci"] = n_loci);
+}
+
+/******************************************************************************/
+
 /**
  * @brief The allele count distance of all pairs of individuals with PLINK
  *   1.9's weighted correction for missing genotypes, as a matrix.
@@ -150,8 +183,12 @@ NumericMatrix ibs_dist_weighted_cpp(Environment BM,
   std::vector<uint32_t> locus_wts(wts.size());
   double wts_sum = 0;
   for (R_xlen_t l = 0; l < wts.size(); l++) {
-    if (!(wts[l] >= 0) || wts[l] != std::floor(wts[l])) {
+    if (!std::isfinite(wts[l]) || !(wts[l] >= 0) ||
+        wts[l] != std::floor(wts[l])) {
       Rcpp::stop("wts should be non-negative integers.");
+    }
+    if (wts[l] >= 4294967296.0) {
+      Rcpp::stop("The sum of wts should be less than 2^32.");
     }
     wts_sum += wts[l];
     locus_wts[l] = static_cast<uint32_t>(wts[l]);
@@ -261,7 +298,8 @@ NumericVector alt_freq_cpp(Environment BM,
 
   NumericVector freq(m);
   double* p_freq = freq.begin();
-  #pragma omp parallel for num_threads(ncores) schedule(static)
+  const int n_threads = std::max(ncores, 1);
+  #pragma omp parallel for num_threads(n_threads) schedule(static)
   for (std::size_t j = 0; j < m; j++) {
     const unsigned char* col = p_mat +
       static_cast<std::size_t>(p_col[j] - 1) * nrow_fbm;

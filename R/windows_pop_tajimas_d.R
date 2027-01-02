@@ -42,10 +42,11 @@
 #'   autosomes are present (a dataset containing only a single non-autosomal
 #'   class such as X, Y, Z, W or MT is always computed with sex-aware ploidy;
 #'   see [pop_tajimas_d()] and [gt_chromosome_types()]).
-#'   If `TRUE`, loci in the pseudo-autosomal regions declared on X or Z (see
-#'   `par` in [gt_set_chromosome_types()]) have windows of their own, on
+#'   Loci in the pseudo-autosomal regions declared on X or Z (see `par` in
+#'   [gt_set_chromosome_types()]) always have windows of their own, on
 #'   chromosomes named `PAR1`, `PAR2`, ... (in the order of the regions in
-#'   `par`), so that they are not pooled with the other loci of X or Z.
+#'   `par`), so that they are not pooled with the other loci of X or Z or
+#'   across separate PAR regions.
 #' @returns if data is not grouped, a data frame with the following columns:
 #' - `chromosome`: the chromosome for the window
 #' - `start`: the starting locus of the window
@@ -120,7 +121,7 @@ windows_pop_tajimas_d.gen_tbl <- function(
   # autosomal fast path, or sex-aware scan across sex chromosomes / MT
   sel <- .gt_allele_count_loci(
     .x,
-    loci_cols = .block_autosome_cols(size_unit),
+    loci_cols = .block_autosome_cols(size_unit, .x$genotypes),
     sex_chromosomes = sex_chromosomes,
     allow_sex_arg = TRUE
   )

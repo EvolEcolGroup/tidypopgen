@@ -4,7 +4,7 @@
 # simple function to extract the extension of a file
 # see tools::file_ext
 file_ext <- function(x) {
-  utils::tail(unlist(strsplit(x, ".", fixed = TRUE)), n = 1)
+  tools::file_ext(x)
 }
 
 

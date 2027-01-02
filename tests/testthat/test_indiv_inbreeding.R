@@ -202,3 +202,19 @@ test_that("indiv_inbreeding gives the same values on 1 and 2 cores", {
     indiv_inbreeding(grouped_gt, n_cores = 1)
   )
 })
+
+test_that("indiv_inbreeding checks the allele sharing matrix", {
+  test_gt <- load_example_gt("gen_tbl")
+  sharing <- pairwise_allele_sharing(test_gt, as_matrix = TRUE)
+  expect_equal(
+    indiv_inbreeding(test_gt, allele_sharing_mat = sharing),
+    indiv_inbreeding(test_gt)
+  )
+  new_order <- rev(seq_len(nrow(test_gt)))
+  expect_error(
+    indiv_inbreeding(test_gt,
+      allele_sharing_mat = sharing[new_order, new_order]
+    ),
+    "must match .x\\$id in the same order"
+  )
+})

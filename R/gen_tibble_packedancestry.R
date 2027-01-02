@@ -34,9 +34,20 @@ gen_tibble_packedancestry <- function(
   # check the header of the genotype file before reading the other files
   geno_header <- read_packedancestry_header(x)
 
-  # count the individuals
-  indiv_table <- utils::read.table(ind_file, header = FALSE)
+  # count the individuals (read all columns as character so "F" in all-female
+  # .ind files is not coerced to logical FALSE, and leading zeros / quotes /
+  # hash characters in IDs or populations are preserved)
+  indiv_table <- utils::read.table(
+    ind_file,
+    header = FALSE,
+    colClasses = "character",
+    comment.char = "",
+    quote = "",
+    na.strings = character(0)
+  )
   names(indiv_table) <- c("id", "sex", "population")
+  # (only a population can be missing: "NA" is a valid ID)
+  indiv_table$population[indiv_table$population == "NA"] <- NA
   no_individuals <- nrow(indiv_table)
 
   indiv_meta <- list(
@@ -69,7 +80,10 @@ gen_tibble_packedancestry <- function(
     "allele_ref",
     "allele_alt"
   )
-  loci_table$allele_alt[loci_table$allele_alt == "X"] <- NA
+  if (!"X" %in% valid_alleles) {
+    loci_table$allele_ref[loci_table$allele_ref == "X"] <- NA
+    loci_table$allele_alt[loci_table$allele_alt == "X"] <- NA
+  }
   no_variants <- nrow(loci_table)
 
   loci <- validate_loci(loci_table,
@@ -148,6 +162,17 @@ fbm_read_packedancestry <- function(geno_file,
     init = NULL,
     create_bk = TRUE
   )
+  bk_path <- big_geno$backingfile
+  fbm_done <- FALSE
+  on.exit(
+    if (!fbm_done) {
+      if (exists("big_geno", inherits = FALSE)) {
+        rm(big_geno)
+      }
+      remove_fbm_files(bk_path)
+    },
+    add = TRUE
+  )
   read_packedancestry_to_fbm(
     geno_file,
     big_geno,
@@ -157,6 +182,7 @@ fbm_read_packedancestry <- function(geno_file,
     max_buffer_bytes = max_buffer_bytes
   )
   saveRDS(big_geno, bigstatsr::sub_bk(big_geno$backingfile, ".rds"))
+  fbm_done <- TRUE
   big_geno
 }
 

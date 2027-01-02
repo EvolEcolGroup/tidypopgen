@@ -199,13 +199,44 @@ gt_assign_sex <- function(
 
   # optionally erase sporadic incoherent genotypes into a new backing file
   if (fix_incoherent) {
+    precomputed_scan <- if (!gt_has_imputed(.x)) {
+      n_indiv <- nrow(.x)
+      list(
+        n_x_called = check$n_x_called,
+        n_x_het = check$n_x_het,
+        n_y_called = if ("n_y_called" %in% names(check)) {
+          check$n_y_called
+        } else {
+          integer(n_indiv)
+        },
+        n_y_het = if ("n_y_het" %in% names(check)) {
+          check$n_y_het
+        } else {
+          integer(n_indiv)
+        },
+        n_mt_het = if ("n_mt_het" %in% names(check)) {
+          check$n_mt_het
+        } else {
+          integer(n_indiv)
+        },
+        n_imp_x_het = 0L,
+        n_imp_y_homo = 0L,
+        n_imp_y_het = 0L,
+        n_imp_mt_het = 0L,
+        susp_x_idx = integer(0)
+      )
+    } else {
+      NULL
+    }
     .x <- gt_fix_sex_genotypes_impl(
       .x = .x,
       backingfile = backingfile,
       max_incoherent_rate = max_incoherent_rate,
       reimpute_method = reimpute_method,
       quiet = quiet,
-      warn_suspicious = FALSE
+      warn_suspicious = FALSE,
+      precomputed_scan = precomputed_scan,
+      precomputed_sys = sys
     )
   }
   .x
@@ -291,10 +322,18 @@ assign_sex_column <- function(.x, new_sex) {
       dplyr::across(dplyr::all_of(grp_vars)),
       .drop = grp_drop
     )
+  } else if (dplyr::is_grouped_df(.x)) {
+    # replace or append on the underlying list so dplyr's `$<-.grouped_df` does
+    # not recompute groups and drop empty groups (e.g. filter(.preserve = TRUE))
+    attrs <- attributes(.x)
+    .x <- unclass(.x)
+    .x[["sex"]] <- new_sex
+    attrs[["names"]] <- names(.x)
+    attributes(.x) <- attrs
   } else {
     .x$sex <- new_sex
   }
-  .x
+  .prioritise_gen_tbl_class(.x)
 }
 
 # report counts of assigned, changed and remaining NA sexes

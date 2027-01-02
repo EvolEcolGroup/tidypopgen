@@ -148,3 +148,27 @@ test_that("gt_roh_islands finds the regions in runs in many individuals", {
   expect_identical(names(none), names(islands))
   expect_error(gt_roh_islands(sim_roh, loci, threshold = 0), "threshold")
 })
+
+test_that("islands do not span the limits of pseudo-autosomal regions", {
+  loci <- data.frame(
+    name = paste0("rs", 1:30), chromosome = "X", position = 1:30 * 1000,
+    genetic_dist = 0, allele_ref = "A", allele_alt = "G"
+  )
+  gt <- gen_tibble(matrix(0, 4, 30),
+    loci = loci,
+    indiv_meta = data.frame(
+      id = paste0("i", 1:4), population = "p1", sex = "female"
+    ),
+    backingfile = tempfile(), quiet = TRUE
+  )
+  gt <- gt_set_chromosome_types(gt, par = data.frame(
+    chromosome = "X", start = c(1, 20500), end = c(10500, 30500)
+  ))
+  roh <- suppressMessages(windows_indiv_roh(gt,
+    window_snp = 5, min_snp = 5, min_kb = 1,
+    sex_chromosomes = TRUE
+  ))
+  islands <- gt_roh_islands(roh, attr(roh, "loci") %||% show_loci(gt))
+  expect_equal(islands$first_locus, c(1, 11, 21))
+  expect_equal(islands$last_locus, c(10, 20, 30))
+})

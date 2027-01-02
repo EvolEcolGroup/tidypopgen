@@ -278,9 +278,15 @@ gt_pca <- function(x, k = 10, method = c("partial", "random"),
   # (the engine is checked here, and resolved for "partial" by grm_engine())
   engine <- match.arg(engine, grm_engines)
   n_ind <- nrow(x)
-  if (k < 1 || k > n_ind - 1) {
+  n_loci <- count_loci(x)
+  if (!is.numeric(k) || length(k) != 1L || !is.finite(k) ||
+        k != round(k) || k < 1 || k > n_ind - 1) {
     stop("'k' should be between 1 and the number of individuals - 1")
   }
+  if (k > n_loci) {
+    stop("'k' cannot be larger than the number of loci (", n_loci, ")")
+  }
+  k <- as.integer(k)
   if (method == "random") {
     if (pseudohaploid_diag_supplied && pseudohaploid_diag != "none") {
       stop(

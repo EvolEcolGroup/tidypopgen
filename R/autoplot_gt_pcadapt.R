@@ -47,10 +47,15 @@ autoplot.gt_pcadapt <- function(object, type = c("qq", "manhattan"), ...) {
   if (type == "qq") {
     bigsnpr::snp_qq(object, ...)
   } else if (type == "manhattan") {
+    loci <- attr(object, "loci")
+    chr_int <- cast_chromosome_to_int(loci$chromosome)
+    if (any(!is.na(chr_int)) && min(chr_int, na.rm = TRUE) < 1L) {
+      chr_int <- chr_int - min(chr_int, na.rm = TRUE) + 1L
+    }
     bigsnpr::snp_manhattan(
       object,
-      infos.chr = attr(object, "loci")$chromosome,
-      infos.pos = attr(object, "loci")$position,
+      infos.chr = chr_int,
+      infos.pos = loci$position,
       ...
     )
   }

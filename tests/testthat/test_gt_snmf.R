@@ -312,3 +312,15 @@ test_that("gt_snmf passes n_cores to LEA as CPU", {
   expect_s3_class(res, "gt_admix")
   expect_error(gt_snmf(anole_gt, k = 2, n_cores = -1), "whole number")
 })
+
+test_that("the cross-entropy of each run is matched when k is repeated", {
+  run <- suppressMessages(gt_snmf(
+    anole_gt,
+    k = c(2, 3, 2), n_runs = 2, entropy = TRUE, project = "force",
+    percentage = 0.5, seed = c(1, 2), alpha = 100
+  ))
+  expect_identical(as.integer(run$k), c(2L, 2L, 3L, 3L, 2L, 2L))
+  expect_false(anyNA(run$cv))
+  # the four runs of k = 2 are different runs
+  expect_identical(length(unique(run$cv[run$k == 2])), 4L)
+})

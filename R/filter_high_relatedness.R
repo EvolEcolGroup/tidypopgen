@@ -36,7 +36,11 @@
 #' # Filter individuals with threshold above 0.2
 #' filter_high_relatedness(king_matrix, example_gt, kings_threshold = 0.2)
 filter_high_relatedness <-
-  function(matrix, .x = NULL, kings_threshold = NULL, verbose = FALSE) {
+  function(matrix, .x = NULL, kings_threshold, verbose = FALSE) {
+    if (missing(kings_threshold) || !is.numeric(kings_threshold) ||
+          length(kings_threshold) != 1L || !is.finite(kings_threshold)) {
+      stop("kings_threshold must be given, as a single finite number")
+    }
     # get number of individuals
     var_num <- dim(matrix)[1]
 
@@ -54,13 +58,12 @@ filter_high_relatedness <-
     # get individual names
     var_names <- dimnames(matrix)[[1]]
 
-    # if there is only 1 individual
-    if (var_num == 1) {
-      # return variable names
-      passed_filter <- var_names
-      to_remove <- character(0)
-      var_names <- var_names %in% passed_filter == TRUE
-      return(list(passed_filter, to_remove, var_names))
+    # if there are 0 or 1 individuals
+    if (var_num == 0L) {
+      return(list(character(0), character(0), logical(0)))
+    }
+    if (var_num == 1L) {
+      return(list(var_names, character(0), TRUE))
     }
 
     # missing kinship (e.g. no loci genotyped in both individuals) is not
@@ -81,11 +84,23 @@ filter_high_relatedness <-
     # re-ordered columns based on average relatedness
     original_order <- 1:var_num
 
-    # function to calculate average relatedness
-    average_corr <-
-      function(matrix) {
-        mean(matrix, na.rm = TRUE)
+    # function to calculate average relatedness (falling back to finite
+    # entries if +Inf and -Inf cancel to NaN)
+    average_corr <- function(x) {
+      m <- mean(x, na.rm = TRUE)
+      if (is.nan(m) && any(!is.na(x))) {
+        n_pos <- sum(x == Inf, na.rm = TRUE)
+        n_neg <- sum(x == -Inf, na.rm = TRUE)
+        if (n_pos > n_neg) {
+          return(Inf)
+        } else if (n_neg > n_pos) {
+          return(-Inf)
+        }
+        fin <- x[is.finite(x)]
+        return(if (length(fin) > 0L) mean(fin) else 0)
       }
+      m
+    }
     tmp <- matrix
 
     # remove self-relatedness (diagonal)
@@ -122,6 +137,32 @@ filter_high_relatedness <-
       sum(is_above(matrix2[k, ])) + sum(is_above(matrix2[, k]))
     }
 
+    # maintain per-row finite sums/counts and +/-Inf counts so mn2 =
+    # average_corr(matrix2[-j, ]) runs in O(n) instead of O(n^2), lowering
+    # worst-case runtime from O(n^3) to O(n^2) while handling Inf/-Inf safely
+    alive <- rep(TRUE, var_num)
+    fin_mat <- is.finite(matrix2)
+    row_cnt <- as.integer(rowSums(fin_mat))
+    fin_vals <- matrix2
+    fin_vals[!fin_mat] <- 0
+    row_sum <- rowSums(fin_vals)
+    rm(fin_mat, fin_vals)
+    row_pos_inf <- as.integer(rowSums(matrix2 == Inf, na.rm = TRUE))
+    row_neg_inf <- as.integer(rowSums(matrix2 == -Inf, na.rm = TRUE))
+
+    mean_from_counts <- function(s_sum, s_cnt, s_pos, s_neg) {
+      if (s_pos > 0L && s_neg > 0L) {
+        return(NaN)
+      }
+      if (s_pos > 0L) {
+        return(Inf)
+      }
+      if (s_neg > 0L) {
+        return(-Inf)
+      }
+      if (s_cnt > 0L) s_sum / s_cnt else NaN
+    }
+
     # loop through each individual; for each pair (i, j) related above
     # kings_threshold, one of the two is removed. As in
     # caret::findCorrelation(), the mean relatedness of individual i is
@@ -150,10 +191,19 @@ filter_high_relatedness <-
         if (col_to_delete[i]) {
           break()
         }
-        # the mean relatedness of individual i, and of the remaining matrix
-        # without row j (see above)
-        mn1 <- mean(matrix2[i, ], na.rm = TRUE)
-        mn2 <- mean(matrix2[-j, ], na.rm = TRUE)
+        # the mean relatedness of individual i (O(n) direct), and of the
+        # remaining matrix without row j (O(n) from alive row totals)
+        mn1 <- average_corr(matrix2[i, ])
+        tot_sum <- sum(row_sum[alive]) - row_sum[j]
+        tot_cnt <- sum(row_cnt[alive]) - row_cnt[j]
+        tot_pos <- sum(row_pos_inf[alive]) - row_pos_inf[j]
+        tot_neg <- sum(row_neg_inf[alive]) - row_neg_inf[j]
+        mn2 <- mean_from_counts(tot_sum, tot_cnt, tot_pos, tot_neg)
+        # guard against floating-point subtraction drift on near-ties
+        if (is.finite(mn1) && is.finite(mn2) &&
+              abs(mn1 - mn2) <= 1e-12 * max(1, abs(mn1), abs(mn2))) {
+          mn2 <- average_corr(matrix2[-j, ])
+        }
         if (verbose) {
           message(
             "Compare row",
@@ -168,31 +218,46 @@ filter_high_relatedness <-
         if (verbose) {
           message("  Means: ", round(mn1, 3), "vs", round(mn2, 3))
         }
-        if (mn1 > mn2) {
-          col_to_delete[i] <- TRUE
-          n_above <- n_above - n_above_k(matrix2, i)
-          matrix2[i, ] <- NA
-          matrix2[, i] <- NA
-          if (verbose) {
-            message(" so flagging column", new_order[i], "\n")
+        del_k <- if (isTRUE(mn1 > mn2)) i else j
+        col_to_delete[del_k] <- TRUE
+        alive[del_k] <- FALSE
+        n_above <- n_above - n_above_k(matrix2, del_k)
+        other <- which(alive)
+        if (length(other) > 0L) {
+          col_k <- matrix2[other, del_k]
+          is_fin <- is.finite(col_k)
+          if (any(is_fin)) {
+            idx <- other[is_fin]
+            row_sum[idx] <- row_sum[idx] - col_k[is_fin]
+            row_cnt[idx] <- row_cnt[idx] - 1L
           }
-        } else {
-          col_to_delete[j] <- TRUE
-          n_above <- n_above - n_above_k(matrix2, j)
-          matrix2[j, ] <- NA
-          matrix2[, j] <- NA
-          if (verbose) {
-            message(" so flagging column", new_order[j], "\n")
+          is_pos <- !is.na(col_k) & (col_k == Inf)
+          if (any(is_pos)) {
+            row_pos_inf[other[is_pos]] <- row_pos_inf[other[is_pos]] - 1L
           }
+          is_neg <- !is.na(col_k) & (col_k == -Inf)
+          if (any(is_neg)) {
+            row_neg_inf[other[is_neg]] <- row_neg_inf[other[is_neg]] - 1L
+          }
+        }
+        row_sum[del_k] <- 0
+        row_cnt[del_k] <- 0L
+        row_pos_inf[del_k] <- 0L
+        row_neg_inf[del_k] <- 0L
+        matrix2[del_k, ] <- NA
+        matrix2[, del_k] <- NA
+        if (verbose) {
+          message(" so flagging column", new_order[del_k], "\n")
         }
       }
     }
 
-    # return variable names
+    # return variable names (indexed by position so duplicate IDs are handled
+    # accurately)
+    keep_orig <- logical(var_num)
+    keep_orig[new_order] <- !col_to_delete
     passed_filter <- var_names[new_order][!col_to_delete]
-    to_remove <- var_names[!var_names %in% passed_filter]
+    to_remove <- var_names[!keep_orig]
 
-    var_names <- var_names %in% passed_filter == TRUE
-
-    return(list(passed_filter, to_remove, var_names))
+    return(list(passed_filter, to_remove, keep_orig))
   }

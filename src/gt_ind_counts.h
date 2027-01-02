@@ -43,21 +43,72 @@ inline uint64_t gt_pack_het_na(bool het, bool na) {
 // not needed in the most common case (all rows of the FBM in their original
 // order, and a single lookup table, as for diploid data).
 template <int N_COLS, bool all_rows, bool single_class>
+struct GtIndHetNaCols {
+  static inline void run(const unsigned char* const* p_cols,
+                         const uint64_t* p_lut,
+                         const std::size_t* p_rows,
+                         const std::size_t* p_class,
+                         uint64_t* p_counts,
+                         std::size_t n) {
+    for (std::size_t i = 0; i < n; i++) {
+      std::size_t row = all_rows ? i : p_rows[i];
+      const uint64_t* this_lut = single_class ? p_lut : p_lut + p_class[i];
+      uint64_t incr = 0;
+      for (int k = 0; k < N_COLS; k++) {
+        incr += this_lut[p_cols[k][row]];
+      }
+      p_counts[i] += incr;
+    }
+  }
+};
+
+template <bool all_rows, bool single_class>
+struct GtIndHetNaCols<4, all_rows, single_class> {
+  static inline void run(const unsigned char* const* p_cols,
+                         const uint64_t* p_lut,
+                         const std::size_t* p_rows,
+                         const std::size_t* p_class,
+                         uint64_t* p_counts,
+                         std::size_t n) {
+    const unsigned char* c0 = p_cols[0];
+    const unsigned char* c1 = p_cols[1];
+    const unsigned char* c2 = p_cols[2];
+    const unsigned char* c3 = p_cols[3];
+    for (std::size_t i = 0; i < n; i++) {
+      std::size_t row = all_rows ? i : p_rows[i];
+      const uint64_t* this_lut = single_class ? p_lut : p_lut + p_class[i];
+      p_counts[i] += (this_lut[c0[row]] + this_lut[c1[row]]) +
+                     (this_lut[c2[row]] + this_lut[c3[row]]);
+    }
+  }
+};
+
+template <bool all_rows, bool single_class>
+struct GtIndHetNaCols<1, all_rows, single_class> {
+  static inline void run(const unsigned char* const* p_cols,
+                         const uint64_t* p_lut,
+                         const std::size_t* p_rows,
+                         const std::size_t* p_class,
+                         uint64_t* p_counts,
+                         std::size_t n) {
+    const unsigned char* c0 = p_cols[0];
+    for (std::size_t i = 0; i < n; i++) {
+      std::size_t row = all_rows ? i : p_rows[i];
+      const uint64_t* this_lut = single_class ? p_lut : p_lut + p_class[i];
+      p_counts[i] += this_lut[c0[row]];
+    }
+  }
+};
+
+template <int N_COLS, bool all_rows, bool single_class>
 inline void gt_ind_het_na_cols(const unsigned char* const* p_cols,
                                const uint64_t* p_lut,
                                const std::size_t* p_rows,
                                const std::size_t* p_class,
                                uint64_t* p_counts,
                                std::size_t n) {
-  for (std::size_t i = 0; i < n; i++) {
-    std::size_t row = all_rows ? i : p_rows[i];
-    const uint64_t* this_lut = single_class ? p_lut : p_lut + p_class[i];
-    uint64_t incr = 0;
-    for (int k = 0; k < N_COLS; k++) {
-      incr += this_lut[p_cols[k][row]];
-    }
-    p_counts[i] += incr;
-  }
+  GtIndHetNaCols<N_COLS, all_rows, single_class>::run(
+    p_cols, p_lut, p_rows, p_class, p_counts, n);
 }
 
 // dispatch on the template flags (for N_COLS loci)
@@ -107,6 +158,101 @@ inline void gt_ind_het_na_dispatch(bool all_rows, bool single_class,
  *   least one group per thread)
  * @return a 2 x n integer matrix (row 1: n_het, row 2: n_na)
  */
+// Core implementation sharing an existing FBMByteAcc and scratch buffer so
+// class-aware callers (gt_ind_missingness_classes_cpp) avoid reconstructing
+// FBMByteAcc and reallocating thread buffers per chromosome class.
+inline void gt_ind_het_na_counts_core(const FBMByteAcc& acc,
+                                      const std::vector<std::size_t>& rows,
+                                      const std::size_t* col_idx_ptr,
+                                      std::size_t m,
+                                      bool all_rows,
+                                      const std::vector<uint64_t>& lut,
+                                      const std::vector<std::size_t>& row_class,
+                                      int ncores,
+                                      std::size_t block_size,
+                                      std::vector<uint64_t>& counts_threads,
+                                      std::size_t& out_stride) {
+  const std::size_t n = rows.size();
+  if (n == 0 || m == 0) {
+    out_stride = 0;
+    return;
+  }
+
+  bool single_class = (lut.size() == 256);
+
+  // the number of threads: at least one, and at most one per group of 4 loci
+  const std::size_t n_groups_all = (m + 3) / 4;
+  const std::size_t n_used = std::max<std::size_t>(
+    1, std::min(static_cast<std::size_t>(std::max(ncores, 1)), n_groups_all));
+
+#ifdef _OPENMP
+  const std::size_t n_sets = n_used;
+  const int n_threads = static_cast<int>(n_used);
+#else
+  const std::size_t n_sets = 1;
+#endif
+  // pad each thread's counter slice to 128 bytes (16 uint64_t) plus a guard
+  // pair to avoid adjacent cache-line prefetcher false sharing on small n
+  const std::size_t stride = ((n + 15) / 16) * 16 + 16;
+  out_stride = stride;
+  const std::size_t needed = n_sets * stride;
+  if (counts_threads.size() < needed) {
+    counts_threads.resize(needed);
+  }
+  std::fill(counts_threads.begin(), counts_threads.begin() + needed, 0);
+
+  const std::size_t loci_per_round = 4 * n_used;
+  block_size = std::max<std::size_t>(block_size / loci_per_round, 1) *
+    loci_per_round;
+
+  for (std::size_t b0 = 0; b0 < m; b0 += block_size) {
+    const std::size_t b1 = std::min(m, b0 + block_size);
+    const std::size_t n_groups = (b1 - b0 + 3) / 4;
+    #pragma omp parallel num_threads(n_threads)
+    {
+#ifdef _OPENMP
+      const std::size_t thread = static_cast<std::size_t>(omp_get_thread_num());
+#else
+      const std::size_t thread = 0;
+#endif
+      uint64_t* p_counts = counts_threads.data() + thread * stride;
+      const uint64_t* p_lut = lut.data();
+      const std::size_t* p_rows = rows.data();
+      const std::size_t* p_class = row_class.data();
+
+      #pragma omp for schedule(static)
+      for (std::size_t g = 0; g < n_groups; g++) {
+        std::size_t j0 = b0 + g * 4;
+        std::size_t n_cols = std::min<std::size_t>(4, b1 - j0);
+        const unsigned char* p_cols[4];
+        for (std::size_t k = 0; k < n_cols; k++) {
+          std::size_t loc_j = col_idx_ptr ? col_idx_ptr[j0 + k] : (j0 + k);
+          p_cols[k] = acc.col(loc_j);
+        }
+        if (n_cols == 4) {
+          gt_ind_het_na_dispatch<4>(all_rows, single_class, p_cols, p_lut,
+                                    p_rows, p_class, p_counts, n);
+        } else {
+          for (std::size_t k = 0; k < n_cols; k++) {
+            gt_ind_het_na_dispatch<1>(all_rows, single_class, p_cols + k,
+                                      p_lut, p_rows, p_class, p_counts, n);
+          }
+        }
+      }
+    }
+    Rcpp::checkUserInterrupt();
+  }
+
+  // sum the counters of the threads into those of the first thread
+  uint64_t* counts = counts_threads.data();
+  for (std::size_t t = 1; t < n_sets; t++) {
+    const uint64_t* counts_t = counts_threads.data() + t * stride;
+    for (std::size_t i = 0; i < n; i++) {
+      counts[i] += counts_t[i];
+    }
+  }
+}
+
 inline IntegerMatrix gt_ind_het_na_counts(Environment BM,
                                           const IntegerVector& rowInd,
                                           const IntegerVector& colInd,
@@ -133,100 +279,23 @@ inline IntegerMatrix gt_ind_het_na_counts(Environment BM,
   if (m > static_cast<std::size_t>(INT_MAX)) {
     Rcpp::stop("too many loci (more than %d)", INT_MAX);
   }
+  if (n == 0) {
+    return IntegerMatrix(2, 0);
+  }
 
   // are we using all the rows of the FBM, in their original order?
   bool all_rows = (n == acc.nrow_fbm());
   for (std::size_t i = 0; all_rows && i < n; i++) {
     all_rows = (rows[i] == i);
   }
-  // do all individuals share the same lookup table?
-  bool single_class = (lut.size() == 256);
 
-  // the number of threads: at least one, and at most one per group of 4 loci
-  const std::size_t n_groups_all = (m + 3) / 4;
-  const std::size_t n_used = std::max<std::size_t>(
-    1, std::min(static_cast<std::size_t>(std::max(ncores, 1)), n_groups_all));
-
-  // packed counts per individual (het in the low, na in the high 32 bits),
-  // one set for each thread (the output is indexed by individual, while the
-  // loops are parallelised over loci, as columns are contiguous in the
-  // column-major FBM). They are allocated here, outside the parallel
-  // regions, so that running out of memory is an R error, and each set is
-  // padded to whole cache lines (8 counters of 8 bytes), so that two
-  // threads share at most the one line at the boundary of their sets (the
-  // vector itself is not aligned to 64 bytes). Without OpenMP (e.g. CRAN's
-  // builds for macOS), only thread 0 runs: one set of counters
-#ifdef _OPENMP
-  const std::size_t n_sets = n_used;
-  // (the size of the team of each block; only for OpenMP)
-  const int n_threads = static_cast<int>(n_used);
-#else
-  const std::size_t n_sets = 1;
-#endif
-  const std::size_t stride = (n + 7) / 8 * 8;
-  std::vector<uint64_t> counts_threads(n_sets * stride, 0);
-
-  // the loci of each block: a whole number of groups of 4 loci for each
-  // thread (block_size rounded down, but at least one group per thread), so
-  // that groups never straddle two blocks and the threads have the same work
-  // in each block (static schedule)
-  const std::size_t loci_per_round = 4 * n_used;
-  block_size = std::max<std::size_t>(block_size / loci_per_round, 1) *
-    loci_per_round;
-
-  for (std::size_t b0 = 0; b0 < m; b0 += block_size) {
-    const std::size_t b1 = std::min(m, b0 + block_size);
-    // loci are processed in groups of 4 (the last group of the last block
-    // can be smaller)
-    const std::size_t n_groups = (b1 - b0 + 3) / 4;
-    #pragma omp parallel num_threads(n_threads)
-    {
-      // this thread's counters
-#ifdef _OPENMP
-      const std::size_t thread = static_cast<std::size_t>(omp_get_thread_num());
-#else
-      const std::size_t thread = 0;
-#endif
-      uint64_t* p_counts = counts_threads.data() + thread * stride;
-      const uint64_t* p_lut = lut.data();
-      const std::size_t* p_rows = rows.data();
-      const std::size_t* p_class = row_class.data();
-
-      #pragma omp for schedule(static)
-      for (std::size_t g = 0; g < n_groups; g++) {
-        std::size_t j0 = b0 + g * 4;
-        std::size_t n_cols = std::min<std::size_t>(4, b1 - j0);
-        // start of each locus of this group in the FBM
-        const unsigned char* p_cols[4];
-        for (std::size_t k = 0; k < n_cols; k++) {
-          p_cols[k] = acc.col(j0 + k);
-        }
-        if (n_cols == 4) {
-          gt_ind_het_na_dispatch<4>(all_rows, single_class, p_cols, p_lut,
-                                    p_rows, p_class, p_counts, n);
-        } else {
-          // the remaining (up to 3) loci, one at a time
-          for (std::size_t k = 0; k < n_cols; k++) {
-            gt_ind_het_na_dispatch<1>(all_rows, single_class, p_cols + k,
-                                      p_lut, p_rows, p_class, p_counts, n);
-          }
-        }
-      }
-    }
-    // (end of the team: the main thread can check for user interrupts)
-    Rcpp::checkUserInterrupt();
-  }
-
-  // sum the counters of the threads into those of the first thread
-  uint64_t* counts = counts_threads.data();
-  for (std::size_t t = 1; t < n_sets; t++) {
-    const uint64_t* counts_t = counts_threads.data() + t * stride;
-    for (std::size_t i = 0; i < n; i++) {
-      counts[i] += counts_t[i];
-    }
-  }
+  std::vector<uint64_t> counts_threads;
+  std::size_t stride = 0;
+  gt_ind_het_na_counts_core(acc, rows, nullptr, m, all_rows, lut, row_class,
+                            ncores, block_size, counts_threads, stride);
 
   // unpack the counts into a matrix of 2 rows, n_het and n_na
+  const uint64_t* counts = counts_threads.data();
   IntegerMatrix het_counts(2, n);
   for (std::size_t i = 0; i < n; i++) {
     het_counts(0, i) = static_cast<int>(counts[i] & 0xFFFFFFFFu);

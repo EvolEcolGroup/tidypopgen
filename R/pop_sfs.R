@@ -186,12 +186,9 @@ pop_sfs.tbl_df <- function(
       n_cores = n_cores, block_size = block_size
     ))
   }
-  sel <- .gt_allele_count_loci(
-    .x,
-    loci_cols = .sfs_autosome_cols(ancestral, folded)
-  )
+  sel <- .sfs_select_loci(.x, ancestral = ancestral, folded = folded)
   .pop_sfs(sel$x,
-    n_proj = n_proj, folded = folded, ancestral = ancestral, type = type,
+    n_proj = n_proj, folded = folded, ancestral = sel$ancestral, type = type,
     n_cores = n_cores, block_size = block_size, plan = sel$plan
   )
 }
@@ -211,12 +208,9 @@ pop_sfs.vctrs_bigSNP <- function(
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
-  sel <- .gt_allele_count_loci(
-    .x,
-    loci_cols = .sfs_autosome_cols(ancestral, folded)
-  )
+  sel <- .sfs_select_loci(.x, ancestral = ancestral, folded = folded)
   .pop_sfs(sel$x,
-    n_proj = n_proj, folded = folded, ancestral = ancestral, type = type,
+    n_proj = n_proj, folded = folded, ancestral = sel$ancestral, type = type,
     n_cores = n_cores, block_size = block_size, plan = sel$plan
   )
 }
@@ -236,12 +230,9 @@ pop_sfs.grouped_gen_tbl <- function(
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
-  sel <- .gt_allele_count_loci(
-    .x,
-    loci_cols = .sfs_autosome_cols(ancestral, folded)
-  )
+  sel <- .sfs_select_loci(.x, ancestral = ancestral, folded = folded)
   .pop_sfs(sel$x,
-    n_proj = n_proj, folded = folded, ancestral = ancestral, type = type,
+    n_proj = n_proj, folded = folded, ancestral = sel$ancestral, type = type,
     n_cores = n_cores, block_size = block_size, plan = sel$plan
   )
 }
@@ -385,12 +376,9 @@ pop_sfs_preview.tbl_df <- function(
       ancestral = ancestral, n_cores = n_cores, block_size = block_size
     ))
   }
-  sel <- .gt_allele_count_loci(
-    .x,
-    loci_cols = .sfs_autosome_cols(ancestral, folded = FALSE)
-  )
+  sel <- .sfs_select_loci(.x, ancestral = ancestral, folded = FALSE)
   .pop_sfs_preview(sel$x,
-    ancestral = ancestral, n_cores = n_cores, block_size = block_size,
+    ancestral = sel$ancestral, n_cores = n_cores, block_size = block_size,
     plan = sel$plan
   )
 }
@@ -407,12 +395,9 @@ pop_sfs_preview.vctrs_bigSNP <- function(
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
-  sel <- .gt_allele_count_loci(
-    .x,
-    loci_cols = .sfs_autosome_cols(ancestral, folded = FALSE)
-  )
+  sel <- .sfs_select_loci(.x, ancestral = ancestral, folded = FALSE)
   .pop_sfs_preview(sel$x,
-    ancestral = ancestral, n_cores = n_cores, block_size = block_size,
+    ancestral = sel$ancestral, n_cores = n_cores, block_size = block_size,
     plan = sel$plan
   )
 }
@@ -429,12 +414,9 @@ pop_sfs_preview.grouped_gen_tbl <- function(
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
-  sel <- .gt_allele_count_loci(
-    .x,
-    loci_cols = .sfs_autosome_cols(ancestral, folded = FALSE)
-  )
+  sel <- .sfs_select_loci(.x, ancestral = ancestral, folded = FALSE)
   .pop_sfs_preview(sel$x,
-    ancestral = ancestral, n_cores = n_cores, block_size = block_size,
+    ancestral = sel$ancestral, n_cores = n_cores, block_size = block_size,
     plan = sel$plan
   )
 }

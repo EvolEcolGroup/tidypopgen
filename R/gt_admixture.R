@@ -32,9 +32,9 @@
 #'   `length(k)`. If NULL (the default), the runs for each value of `k` use
 #'   seeds 43, 44, 45, etc. (43 being the default seed of ADMIXTURE), so that
 #'   each run is different but results are reproducible.
-#' @param conda_env the name of the conda environment to use. "none" forces the
-#'   use of a local copy, whilst any other string will direct the function to
-#'   use a custom conda environment.
+#' @param conda_env the name of (or the path to) the conda environment to use.
+#'   "none" forces the use of a local copy, whilst any other string will direct
+#'   the function to use a custom conda environment.
 #' @param outdir optional path to write intermediate admixture output files.
 #' If not specified, defaults to a temporary file. Use this argument to store
 #' intermediate files.
@@ -128,7 +128,7 @@ gt_admixture <- function(
   input_file <- normalizePath(input_file)
   # ADMIXTURE writes the P matrix with loci sorted by chromosome and position,
   # so we need this order to map the rows back to the loci of the input
-  p_order <- admixture_loci_order(gsub(".bed$", ".bim", input_file))
+  p_order <- admixture_loci_order(gsub("\\.bed$", ".bim", input_file))
 
   # cast k as an integer
   k <- as.integer(k)
@@ -150,14 +150,12 @@ gt_admixture <- function(
     }
   } else {
     # if reticulate is available
+    conda_envs <- tryCatch(
+      reticulate::conda_list()[["name"]],
+      error = function(e) character()
+    )
     # if we have "auto"
     if (conda_env == "auto") {
-      # the conda environments (none if conda itself is not installed, in
-      # which case conda_list() gives an error)
-      conda_envs <- tryCatch(
-        reticulate::conda_list()[["name"]],
-        error = function(e) character()
-      )
       # if we are on Linux and have ctidygenclust installed
       if (
         (Sys.info()["sysname"] == "Linux") &&
@@ -173,15 +171,12 @@ gt_admixture <- function(
       } else { # if we have no conda environment
         conda_env <- "none"
       }
-
-      # check that the conda environment does exist
-      if (
-        (conda_env != "none") &&
-          (!conda_env %in% reticulate::conda_list()[["name"]])
-      ) {
-        # nolint
-        stop("The conda environment ", conda_env, " does not exist.")
-      }
+    }
+    # check that the selected conda environment does exist (it can also be
+    # given as the path to its directory)
+    is_env_path <- grepl("[/\\\\]", conda_env) && dir.exists(conda_env)
+    if ((conda_env != "none") && !(conda_env %in% conda_envs || is_env_path)) {
+      stop("The conda environment ", conda_env, " does not exist.")
     }
   }
 
@@ -223,38 +218,41 @@ gt_admixture <- function(
 
   # loop over values of k and number of repeats
   index <- 1
+  input_stem <- gsub("\\.bed$", "", basename(input_file))
   for (this_k in as.integer(k)) {
     for (this_rep in seq_len(n_runs)) {
-      # set the arguments for admixture
-      admixture_args <- paste(input_file, this_k)
+      # set the arguments for admixture as a vector (quoting input_file, as
+      # both system2() and conda_run2() pass them to a shell)
+      extra_args <- character(0)
       if (crossval) {
-        admixture_args <- paste(admixture_args, "--cv")
+        extra_args <- c(extra_args, "--cv")
       }
       if (n_cores > 1) {
-        admixture_args <- paste(admixture_args, paste0("-j", n_cores))
+        extra_args <- c(extra_args, paste0("-j", n_cores))
       }
       if (!is.null(seed)) {
-        admixture_args <- paste(admixture_args, paste0("-s ", seed[index]))
+        extra_args <- c(extra_args, "-s", as.character(seed[index]))
       }
 
-      # if we conda_env is none
+      # if conda_env is none
       if (conda_env == "none") {
-        adm_out <- system2("admixture", args = admixture_args, stdout = TRUE)
+        adm_out <- system2(
+          "admixture",
+          args = c(shQuote(input_file), as.character(this_k), extra_args),
+          stdout = TRUE
+        )
         # change back to the original working directory
       } else {
         adm_out <- reticulate::conda_run2(
           "admixture",
-          args = admixture_args,
+          args = c(shQuote(input_file), as.character(this_k), extra_args),
           envname = conda_env,
           intern = TRUE
         )
       }
 
       # build expected .Q filename
-      q_file <- file.path(outdir, paste0(
-        gsub(".bed$", "", basename(input_file)),
-        ".", this_k, ".Q"
-      ))
+      q_file <- file.path(outdir, paste0(input_stem, ".", this_k, ".Q"))
       # check if no .Q files were written and if adm_out contains "Error:"
       # stop and print adm_out if both are true
       if (
@@ -266,10 +264,10 @@ gt_admixture <- function(
       }
 
       # rename the file to include the repeat number
-      q_file_renamed <- file.path(outdir, paste0(
-        gsub(".bed$", "", basename(input_file)),
-        ".", this_k, ".rep", this_rep, ".Q"
-      ))
+      q_file_renamed <- file.path(
+        outdir,
+        paste0(input_stem, ".", this_k, ".rep", this_rep, ".Q")
+      )
       if (!file.rename(q_file, q_file_renamed)) {
         stop(
           "Failed to rename ADMIXTURE Q file from '", q_file,
@@ -278,14 +276,11 @@ gt_admixture <- function(
           "write permissions for the output directory '", outdir, "'."
         )
       }
-      p_file <- file.path(outdir, paste0(
-        gsub(".bed$", "", basename(input_file)),
-        ".", this_k, ".P"
-      ))
-      p_file_renamed <- file.path(outdir, paste0(
-        gsub(".bed$", "", basename(input_file)),
-        ".", this_k, ".rep", this_rep, ".P"
-      ))
+      p_file <- file.path(outdir, paste0(input_stem, ".", this_k, ".P"))
+      p_file_renamed <- file.path(
+        outdir,
+        paste0(input_stem, ".", this_k, ".rep", this_rep, ".P")
+      )
       if (!file.rename(p_file, p_file_renamed)) {
         stop(
           "Failed to rename ADMIXTURE P file from '", p_file,

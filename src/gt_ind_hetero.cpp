@@ -46,6 +46,9 @@ IntegerMatrix gt_ind_hetero(Environment BM,
     Rcpp::stop("ploidy should have one value per individual");
   }
   NumericVector code256 = BM["code256"];
+  if (code256.size() != 256) {
+    Rcpp::stop("code256 must have length 256");
+  }
 
   // assign each distinct ploidy value to a lookup table ("class"), whose
   // first individual is first[c], and record for each individual the offset
@@ -116,30 +119,55 @@ IntegerMatrix gt_ind_missingness_classes_cpp(Environment BM,
     Rcpp::stop("There are no loci.");
   }
 
+  if (m > static_cast<std::size_t>(INT_MAX)) {
+    Rcpp::stop("too many loci (more than %d)", INT_MAX);
+  }
+
   FBMByteAcc acc(BM, rowInd, colInd);
+  const std::vector<std::size_t>& all_rows_vec = acc.rows();
   const bool int_codes = acc.has_int_codes(255);
   std::vector<std::vector<std::size_t>> class_loci =
     partition_loci_by_class(locusClass, m, 4);
 
   IntegerMatrix out(2, n); // row 0: n_missing, row 1: n_eligible
   std::fill(out.begin(), out.end(), 0);
+  if (n == 0) {
+    return out;
+  }
+
+  bool full_all_rows = (n == acc.nrow_fbm());
+  for (std::size_t i = 0; full_all_rows && i < n; i++) {
+    full_all_rows = (all_rows_vec[i] == i);
+  }
+
+  std::vector<uint64_t> counts_threads;
+  std::vector<std::size_t> active_idx;
+  std::vector<std::size_t> active_rows;
+  std::vector<std::size_t> active_row_class;
+  active_idx.reserve(n);
+  active_rows.reserve(n);
+  active_row_class.reserve(n);
 
   for (std::size_t c = 0; c < 4; c++) {
     const std::vector<std::size_t>& loci = class_loci[c];
     if (loci.empty()) continue;
 
-    // collect distinct modes in this class to build compact per-mode LUTs
+    // collect only active individuals (mode != 0) so excluded rows (e.g.
+    // females on Y/W or unknown sex on X/Z) are skipped completely and
+    // single-mode active classes (e.g. males on Y/W) hit single_class = true
     std::vector<int> modes;
-    std::vector<std::size_t> row_class(n, 0);
-    bool any_active = false;
+    active_idx.clear();
+    active_rows.clear();
+    active_row_class.clear();
     for (std::size_t i = 0; i < n; i++) {
       int mode = indivMode(i, c);
-      if (mode != 0) {
-        out(1, i) += static_cast<int>(loci.size());
-        any_active = true;
+      if (mode == NA_INTEGER) {
+        Rcpp::stop("indivMode cannot contain missing values.");
       }
+      if (mode == 0) continue;
+      out(1, i) += static_cast<int>(loci.size());
       // collapse all normal modes (> 0 or -1) into a single sentinel 1
-      int key = (mode == 0) ? 0 : ((mode <= -2) ? mode : 1);
+      int key = (mode <= -2) ? mode : 1;
       std::size_t idx = modes.size();
       for (std::size_t k = 0; k < modes.size(); k++) {
         if (modes[k] == key) {
@@ -148,14 +176,16 @@ IntegerMatrix gt_ind_missingness_classes_cpp(Environment BM,
         }
       }
       if (idx == modes.size()) modes.push_back(key);
-      row_class[i] = idx * 256;
+      active_idx.push_back(i);
+      active_rows.push_back(all_rows_vec[i]);
+      active_row_class.push_back(idx * 256);
     }
-    if (!any_active) continue;
+    const std::size_t n_active = active_idx.size();
+    if (n_active == 0) continue;
 
     std::vector<uint64_t> lut(256 * modes.size(), 0);
     for (std::size_t k = 0; k < modes.size(); k++) {
       int key = modes[k];
-      if (key == 0) continue; // excluded: increment (0, 0)
       for (int b = 0; b < 256; b++) {
         bool is_miss = !(acc.code(b) > -1) ||
           (key <= -2 && is_hemizygous_het_byte(acc, b, -key, int_codes));
@@ -163,11 +193,6 @@ IntegerMatrix gt_ind_missingness_classes_cpp(Environment BM,
       }
     }
 
-    // build 1-based FBM column indices for this class
-    IntegerVector col_c(loci.size());
-    for (std::size_t j = 0; j < loci.size(); j++) {
-      col_c[j] = colInd[loci[j]];
-    }
     std::size_t n_loci_c = loci.size();
     std::size_t block = 1;
     if (block_size >= static_cast<double>(n_loci_c)) {
@@ -175,11 +200,30 @@ IntegerMatrix gt_ind_missingness_classes_cpp(Environment BM,
     } else if (block_size > 1) {
       block = static_cast<std::size_t>(block_size);
     }
-    IntegerMatrix res_c = gt_ind_het_na_counts(
-      BM, rowInd, col_c, lut, row_class, ncores, block
+    const bool use_all_rows = (n_active == n) && full_all_rows;
+    std::size_t stride = 0;
+    gt_ind_het_na_counts_core(
+      acc,
+      use_all_rows ? all_rows_vec : active_rows,
+      loci.data(),
+      n_loci_c,
+      use_all_rows,
+      lut,
+      active_row_class,
+      ncores,
+      block,
+      counts_threads,
+      stride
     );
-    for (std::size_t i = 0; i < n; i++) {
-      out(0, i) += res_c(1, i);
+    const uint64_t* counts = counts_threads.data();
+    if (n_active == n) {
+      for (std::size_t i = 0; i < n; i++) {
+        out(0, i) += static_cast<int>(counts[i] >> 32);
+      }
+    } else {
+      for (std::size_t i = 0; i < n_active; i++) {
+        out(0, active_idx[i]) += static_cast<int>(counts[i] >> 32);
+      }
     }
   }
 

@@ -26,6 +26,7 @@
 # Write a geno file (as used by LEA)
 gt_as_geno_lea <- function(x, file = NULL) {
   stopifnot_dip_pseudo(x)
+  stopifnot_integer_code256(x, "gt_as_geno_lea()")
   if (is.null(file)) {
     file <- sub_rds(gt_get_file_names(x)[1], ".geno")
   }
@@ -46,8 +47,6 @@ gt_as_geno_lea <- function(x, file = NULL) {
     rowInd = .gt_fbm_rows(x),
     colInd = .gt_fbm_cols(x),
     lut = genotypes_lut,
-    prefix = character(0),
-    sep = "",
     file = path.expand(file)
   )
   # return the file name

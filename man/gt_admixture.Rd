@@ -35,9 +35,9 @@ length \code{n_runs} (used for each value of \code{k}) or of length \code{n_runs
 seeds 43, 44, 45, etc. (43 being the default seed of ADMIXTURE), so that
 each run is different but results are reproducible.}
 
-\item{conda_env}{the name of the conda environment to use. "none" forces the
-use of a local copy, whilst any other string will direct the function to
-use a custom conda environment.}
+\item{conda_env}{the name of (or the path to) the conda environment to use.
+"none" forces the use of a local copy, whilst any other string will direct
+the function to use a custom conda environment.}
 
 \item{outdir}{optional path to write intermediate admixture output files.
 If not specified, defaults to a temporary file. Use this argument to store

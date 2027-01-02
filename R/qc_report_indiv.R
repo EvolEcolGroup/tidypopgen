@@ -53,6 +53,28 @@ qc_report_indiv <- function(.x, ...) {
 }
 
 
+.validate_kings_threshold <- function(kings_threshold) {
+  if (is.null(kings_threshold)) {
+    return(NULL)
+  }
+  err_msg <- "kings_threshold must be a numeric or one of 'first' or 'second'"
+  if (length(kings_threshold) != 1L || is.na(kings_threshold)) {
+    stop(err_msg)
+  }
+  if (is.character(kings_threshold)) {
+    if (kings_threshold == "first") {
+      return(0.177)
+    } else if (kings_threshold == "second") {
+      return(0.088)
+    }
+    stop(err_msg)
+  }
+  if (!is.numeric(kings_threshold) || !is.finite(kings_threshold)) {
+    stop(err_msg)
+  }
+  kings_threshold
+}
+
 #' @export
 #' @rdname qc_report_indiv
 qc_report_indiv.gen_tbl <- function(.x, kings_threshold = NULL,
@@ -72,17 +94,9 @@ qc_report_indiv.gen_tbl <- function(.x, kings_threshold = NULL,
     return(qc_report)
   }
 
-
+  kings_threshold <- .validate_kings_threshold(kings_threshold)
   if (!is.null(kings_threshold)) {
-    if (kings_threshold %in% c("first", "second")) {
-      if (kings_threshold == "first") {
-        kings_threshold <- 0.177
-      } else if (kings_threshold == "second") {
-        kings_threshold <- 0.088
-      }
-    } else if (!is.numeric(kings_threshold)) {
-      stop("kings_threshold must be a numeric or one of 'first' or 'second'")
-    }
+    stopifnot_diploid(.x)
   }
 
   n_loci <- nrow(show_loci(.x))
@@ -145,20 +159,9 @@ qc_report_indiv.grouped_gen_tbl <- function(.x, kings_threshold = NULL,
     return(qc_report)
   }
 
+  kings_threshold <- .validate_kings_threshold(kings_threshold)
   if (!is.null(kings_threshold)) {
-    if (is.numeric(kings_threshold)) {
-      kings_threshold <- kings_threshold
-    } else if (!is.numeric(kings_threshold) && !kings_threshold %in% c("first", "second")) { # nolint
-      stop("kings_threshold must be a numeric or one of 'first' or 'second'")
-    } else {
-      kings_threshold <- match.arg(kings_threshold, c("first", "second"))
-    }
-
-    if (kings_threshold == "first") {
-      kings_threshold <- 0.177
-    } else if (kings_threshold == "second") {
-      kings_threshold <- 0.088
-    }
+    stopifnot_diploid(.x)
   }
 
   n_loci <- nrow(show_loci(.x))
@@ -278,22 +281,7 @@ autoplot.qc_report_indiv <- function(
 ) {
   rlang::check_dots_empty()
 
-  if (!is.null(kings_threshold)) {
-    if (is.numeric(kings_threshold)) {
-      kings_threshold <- kings_threshold
-    } else if (!is.numeric(kings_threshold) && !kings_threshold %in% c("first", "second")) { # nolint
-      stop("kings_threshold must be a numeric or one of 'first' or 'second'")
-    } else {
-      kings_threshold <- match.arg(kings_threshold, c("first", "second"))
-    }
-
-
-    if (kings_threshold == "first") {
-      kings_threshold <- 0.177
-    } else if (kings_threshold == "second") {
-      kings_threshold <- 0.088
-    }
-  }
+  kings_threshold <- .validate_kings_threshold(kings_threshold)
 
   type <- match.arg(type)
 
@@ -331,8 +319,8 @@ autoplot.qc_report_indiv <- function(
 }
 
 autoplot_qc_report_indiv <- function(object, miss_threshold) {
-  mean_val <- mean(object$het_obs)
-  sd_val <- stats::sd(object$het_obs)
+  mean_val <- mean(object$het_obs, na.rm = TRUE)
+  sd_val <- stats::sd(object$het_obs, na.rm = TRUE)
 
   upper <- mean_val + 3 * (sd_val)
   lower <- mean_val - 3 * (sd_val)
@@ -385,39 +373,13 @@ autoplot_qc_report_indiv_king <- function(
 }
 
 king_hist_plot <- function(object, kings_threshold) {
-  king <- as.data.frame(object)
-  num_samples <- nrow(king)
-  king$row <- colnames(king)
-
-  # format into 3 columns: ID1, ID2, and their relatedness coefficient
-  king <- tidyr::pivot_longer(
-    king,
-    cols = !row,
-    names_to = "Column",
-    values_to = "Value"
-  )
-  king <- dplyr::filter(king, king$row < king$Column)
-  colnames(king) <- c("ID1", "ID2", "kinship")
-
-  # remove duplication from the new df
-  king_sorted <- king %>%
-    mutate(
-      row_min = pmin(.data$ID1, .data$ID2),
-      row_max = pmax(.data$ID1, .data$ID2)
-    ) %>%
-    dplyr::select(-dplyr::all_of(c("ID1", "ID2"))) %>%
-    distinct(.data$row_min, .data$row_max, .keep_all = TRUE) %>%
-    rename("ID1" = "row_min", "ID2" = "row_max")
-
-  # remove cases of individuals relatedness with themselves
-  king_sorted <- king_sorted %>% filter(.data$ID1 != .data$ID2)
-
-  # add a check for correct number of pairs
-  total_pairs <- num_samples * (num_samples - 1) / 2
-
-  if (total_pairs != nrow(king_sorted)) {
+  if (!is.matrix(object) || nrow(object) != ncol(object) ||
+        !isTRUE(all.equal(unname(object), unname(t(object))))) {
     stop("Relatedness matrix must be symmetric ")
   }
+  king_sorted <- tibble::tibble(
+    kinship = as.numeric(object[upper.tri(object)])
+  )
 
   p <- ggplot2::ggplot(king_sorted, ggplot2::aes(x = .data$kinship)) +
     ggplot2::geom_histogram(bins = 40) +

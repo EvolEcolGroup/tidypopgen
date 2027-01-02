@@ -27,6 +27,29 @@
   cols
 }
 
+# Restrict loci via `.gt_allele_count_loci()` for SFS functions and slice an
+# external per-locus `ancestral` vector when non-autosomal loci are dropped.
+.sfs_select_loci <- function(.x, ancestral = NULL, folded = FALSE,
+                             extra_cols = NULL) {
+  geno <- if (inherits(.x, "vctrs_bigSNP")) .x else .x$genotypes
+  orig_names <- names(attr(geno, "loci"))
+  is_col_name <- is.character(ancestral) && length(ancestral) == 1L &&
+    ancestral %in% orig_names
+  is_vec_anc <- !is.null(ancestral) && !isTRUE(folded) && !is_col_name
+  loci_cols <- unique(c(.sfs_autosome_cols(ancestral, folded), extra_cols))
+  sel <- .gt_allele_count_loci(
+    .x,
+    loci_cols = loci_cols,
+    return_keep = is_vec_anc
+  )
+  if (is_vec_anc && !is.null(sel$keep) &&
+        length(ancestral) == sel$keep$orig_n_loci) {
+    ancestral <- .slice_keep_vec(ancestral, sel$keep)
+  }
+  sel$ancestral <- ancestral
+  sel
+}
+
 #' The genotypes and groups used to compute site frequency spectra
 #'
 #' @param .x a gen_tibble (grouped or not), or a vctrs_bigSNP
@@ -148,10 +171,8 @@
   if (is_column) {
     ancestral <- loci[[ancestral]]
   }
-  if (is.factor(ancestral)) {
-    ancestral <- as.character(ancestral)
-  }
-  if (!is.character(ancestral) && !all(is.na(ancestral))) {
+  if (!is.factor(ancestral) && !is.character(ancestral) &&
+        !all(is.na(ancestral))) {
     stop(
       "`ancestral` should be the name of a column of the loci table, or a ",
       "character vector with the ancestral allele of each locus"
@@ -163,17 +184,56 @@
       "one value per locus (", nrow(loci), ")"
     )
   }
+  n_loci <- length(ancestral)
+  if (n_loci == 0L) {
+    data$polarise <- integer(0)
+    return(data)
+  }
+  if (!is.factor(ancestral) && !is.character(ancestral)) {
+    data$polarise <- rep(-1L, n_loci)
+    return(data)
+  }
   # alleles are compared ignoring case (e.g. lower case ancestral alleles of
-  # low confidence)
-  # (for factors, toupper() is applied to their levels, see .allele_apply())
-  ancestral <- toupper(ancestral)
-  is_ref <- !is.na(ancestral) &
-    ancestral == .allele_apply(loci$allele_ref, toupper)
-  is_alt <- !is.na(ancestral) &
-    ancestral == .allele_apply(loci$allele_alt, toupper)
-  polarise <- rep(-1L, length(ancestral))
-  polarise[is_ref %in% TRUE] <- 0L
-  polarise[is_alt %in% TRUE] <- 1L
+  # low confidence); when alleles are factors, compare via uppercase level
+  # codes to avoid expanding millions of strings
+  allele_ref <- loci$allele_ref
+  allele_alt <- loci$allele_alt
+  polarise <- rep(-1L, n_loci)
+  if (is.factor(allele_ref) && is.factor(allele_alt)) {
+    ref_lev <- toupper(levels(allele_ref))
+    alt_lev <- toupper(levels(allele_alt))
+    vocab <- unique(c(ref_lev, alt_lev))
+    vocab <- vocab[!is.na(vocab)]
+    if (is.factor(ancestral)) {
+      anc_code <- match(toupper(levels(ancestral)), vocab)[unclass(ancestral)]
+    } else {
+      anc_code <- match(toupper(ancestral), vocab)
+    }
+    ref_code <- match(ref_lev, vocab)[unclass(allele_ref)]
+    alt_code <- match(alt_lev, vocab)[unclass(allele_alt)]
+    valid_anc <- !is.na(anc_code)
+    polarise[valid_anc & !is.na(ref_code) & anc_code == ref_code] <- 0L
+    polarise[valid_anc & !is.na(alt_code) & anc_code == alt_code] <- 1L
+  } else {
+    anc_u <- if (is.factor(ancestral)) {
+      toupper(levels(ancestral))[unclass(ancestral)]
+    } else {
+      toupper(ancestral)
+    }
+    valid_anc <- !is.na(anc_u)
+    ref_u <- if (is.factor(allele_ref)) {
+      toupper(levels(allele_ref))[unclass(allele_ref)]
+    } else {
+      toupper(allele_ref)
+    }
+    alt_u <- if (is.factor(allele_alt)) {
+      toupper(levels(allele_alt))[unclass(allele_alt)]
+    } else {
+      toupper(allele_alt)
+    }
+    polarise[(valid_anc & anc_u == ref_u) %in% TRUE] <- 0L
+    polarise[(valid_anc & anc_u == alt_u) %in% TRUE] <- 1L
+  }
   data$polarise <- polarise
   data
 }

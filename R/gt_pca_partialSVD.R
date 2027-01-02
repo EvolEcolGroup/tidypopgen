@@ -92,15 +92,26 @@ gt_pca_partialSVD <- function(
   fun_scaling = bigsnpr::snp_scaleBinom(),
   total_var = TRUE
 ) {
+  stopifnot_gen_tibble(x)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
+  # the default scaling is that of diploid (or pseudohaploid) data; data of
+  # higher ploidy need their own scaling
+  if (missing(fun_scaling)) {
+    stopifnot_dip_pseudo(x)
+    stopifnot_diploid_code256(x)
+  }
   lifecycle::deprecate_soft("1.1.0", "gt_pca_partialSVD()", "gt_pca()")
   # a scaling given by the user (see scaling_lookup())
   custom_scaling <- !missing(fun_scaling)
   if (gt_has_imputed(x) && gt_uses_imputed(x) == FALSE) {
     gt_set_imputed(x, set = TRUE)
     on.exit(gt_set_imputed(x, set = FALSE), add = TRUE)
+  }
+  if (!custom_scaling && is_pseudohaploid(x)) {
+    fun_scaling <- pseudohaploid_scaling(x, n_cores = 1L)
+    custom_scaling <- TRUE
   }
   # the SVD needs complete genotypes: bigstatsr's check samples the whole
   # backing matrix (including individuals and loci that x does not use), so

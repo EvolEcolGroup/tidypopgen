@@ -123,16 +123,15 @@ test_that("qc_report_loci matches loci_maf, loci_missingness and loci_hwe", {
   expect_equal(loci_report$maf, loci_maf(example_gt))
   expect_equal(loci_report$missingness, loci_missingness(example_gt))
   expect_equal(loci_report$hwe_p, loci_hwe(example_gt))
-  # codes other than 0, 1, 2 (e.g. dosages) use the individual functions,
-  # which must give the same results (bytes 0 to 3 decode as with CODE_012)
+  # a single pass over the genotypes is used for any integer codes; HWE can not
+  # be tested with a code for fractional dosages (the FBM is a reference
+  # object, so its code is set back afterwards)
   attr(example_gt$genotypes, "fbm")$code256 <- bigsnpr::CODE_DOSAGE
-  expect_equal(suppressMessages(qc_report_loci(example_gt)), loci_report)
-  grouped_report <- qc_report_loci(example_gt %>% group_by(population))
-  attr(example_gt$genotypes, "fbm")$code256 <- bigsnpr::CODE_012
-  expect_equal(
-    qc_report_loci(example_gt %>% group_by(population)),
-    grouped_report
+  expect_error(
+    suppressMessages(qc_report_loci(example_gt)), "integer genotype calls"
   )
+  attr(example_gt$genotypes, "fbm")$code256 <- bigsnpr::CODE_012
+  expect_equal(suppressMessages(qc_report_loci(example_gt)), loci_report)
 })
 
 test_that("grouped qc_report_loci ignores empty groups", {

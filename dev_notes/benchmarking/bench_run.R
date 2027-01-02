@@ -8,7 +8,9 @@
 # datasets: hgdp (1043 x 643k), aadr (17468 x 1.23M, all diploid),
 #   aadr_dg (the ".DG" high-coverage diploids of AADR, 3764 x 1.23M, as a
 #   compact copy made by make_aadr_dg.R, in 26 arbitrary groups),
-#   sgdp (50 x 20.8M), rad (56 x 17.3M)
+#   sgdp (50 x 20.8M), rad (56 x 17.3M), rad_int (as rad, with integer names
+#   of loci and chromosomes), sexbig (2,000 x 500k, simulated, with sex
+#   chromosomes, made by make_sex_data.R)
 # suites: locus (per-locus / per-individual kernels, ungrouped),
 #   grouped (grouped kernels and population statistics), pairwise (KING, IBS,
 #   allele sharing, LD, ROH, PCA), readers (gen_tibble() from .bed, .geno and
@@ -44,6 +46,17 @@ load_dataset <- function(dataset) {
     x <- gt_load(file.path(art_dir, "sgdp", "all_subset.gt"))
     # five arbitrary groups of ten (only the grouping cost matters here)
     x$population <- rep(paste0("g", 1:5), length.out = nrow(x))
+  } else if (dataset == "sexbig") {
+    # simulated data with sex chromosomes, made by make_sex_data.R
+    x <- gt_load(file.path(data_dir, "sexbig.gt"))
+  } else if (dataset == "rad_int") {
+    # as rad, with the names of loci and chromosomes as integers (rad_int.gt
+    # of the RAD article)
+    x <- gt_load(file.path(art_dir, "rad", "rad_int.gt"))
+    strata <- utils::read.delim(
+      file.path(art_dir, "rad", "discosnp.strata.tsv")
+    )
+    x$population <- strata$pop[match(x$id, strata$id)]
   } else if (dataset == "rad") {
     x <- gt_load(file.path(art_dir, "rad", "rad_default.gt"))
     strata <- utils::read.delim(
@@ -239,6 +252,12 @@ res <- lapply(names(fns), function(fn) {
   )
   if (inherits(out, "gen_tbl")) {
     out <- rd_post(out)
+  }
+  if (inherits(out, "bench_files")) {
+    # files written by an export: compare their contents
+    out_paths <- unclass(out)
+    out <- unname(tools::md5sum(out_paths))
+    unlink(out_paths)
   }
   data.frame(
     label = label, dataset = dataset, threads = nc, fn = fn, elapsed = t,

@@ -80,3 +80,20 @@ test_that("pop_fst and pop_fist WG17 compute correctly", {
   fst_by_pop_sub <- test_gt %>% pop_fst()
   expect_true(all.equal(fst_by_pop[-length(fst_by_pop)], fst_by_pop_sub))
 })
+
+test_that("pop_fst is exported, and checks the allele sharing matrix", {
+  expect_true("pop_fst" %in% getNamespaceExports("tidypopgen"))
+  test_gt <- load_example_gt("grouped_gen_tbl")
+  sharing <- pairwise_allele_sharing(test_gt, as_matrix = TRUE)
+  expect_equal(pop_fst(test_gt, allele_sharing_mat = sharing), pop_fst(test_gt))
+  expect_error(
+    pop_fst(test_gt, allele_sharing_mat = sharing[1:2, 1:2]),
+    "allele_sharing_mat"
+  )
+  # individuals in a different order than in the gen_tibble
+  new_order <- rev(seq_len(nrow(test_gt)))
+  expect_error(
+    pop_fst(test_gt, allele_sharing_mat = sharing[new_order, new_order]),
+    "allele_sharing_mat"
+  )
+})

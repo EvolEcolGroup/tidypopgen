@@ -42,9 +42,15 @@ struct LdPlanesT {
   std::vector<int64_t> n_valid, sum, ssq;
   // r^2 for pseudohaploid data (see ld_r2_body())
   bool pseudo = false;
-  // non-empty only when pseudo && non-autosomal loci present: 1 for haploid
-  // Y/W/MT loci (which use exact sample variance, not 2-chromosome pseudo var)
-  std::vector<uint8_t> is_haploid;
+  // non-empty only when pseudo && non-autosomal loci present: 0 = auto/PAR,
+  // 1 = X/Z, 2/3 = Y/W/MT (haploid loci use exact sample variance; X/Z scales
+  // the pseudohaploid variance by (nj + n_h) / nj for heterogametic 1-copy
+  // genotypes coded 0/2)
+  std::vector<uint8_t> locus_class;
+  // bitmask of heterogametic individuals on X/Z (indiv_class_mode[n + i] == 3)
+  // when pseudo && non-autosomal loci present; empty if none
+  std::vector<uint64_t> hetero_mask;
+  int64_t n_hetero_xz = 0;
   std::size_t slot(std::size_t k) const {
     return Ring ? (k & mask) : k;
   }
@@ -54,6 +60,27 @@ struct LdPlanesT {
 };
 typedef LdPlanesT<false> LdPlanes;
 typedef LdPlanesT<true> LdRing;
+
+static void ld_init_xz_mask(const LdSource& src, std::size_t nw,
+                            std::vector<uint64_t>& hetero_mask,
+                            int64_t& n_hetero_xz) {
+  hetero_mask.clear();
+  n_hetero_xz = 0;
+  if (!src.pseudo || src.indiv_class_mode.empty()) return;
+  const uint8_t* mode_xz = src.indiv_class_mode.data() + src.n;
+  std::vector<uint64_t> hm(nw, 0);
+  int64_t nh = 0;
+  for (std::size_t i = 0; i < src.n; i++) {
+    if (mode_xz[i] == 3) {
+      hm[i >> 6] |= (uint64_t(1) << (i & 63u));
+      nh++;
+    }
+  }
+  if (nh > 0) {
+    hetero_mask = std::move(hm);
+    n_hetero_xz = nh;
+  }
+}
 
 /**
  * @brief Pack a range of loci as bit planes over the individuals (see
@@ -70,14 +97,17 @@ static LdPlanes ld_pack(const LdSource& src, std::size_t l0, std::size_t m,
   lp.n_valid.assign(m, 0);
   lp.sum.assign(m, 0);
   lp.ssq.assign(m, 0);
-  const bool track_hap = src.pseudo && !src.locus_class.empty();
-  if (track_hap) lp.is_haploid.assign(m, 0);
+  const bool track_cls = src.pseudo && !src.locus_class.empty();
+  if (track_cls) {
+    lp.locus_class.assign(m, 0);
+    ld_init_xz_mask(src, lp.nw, lp.hetero_mask, lp.n_hetero_xz);
+  }
   const std::size_t nw = lp.nw;
   #pragma omp parallel for num_threads(ncores) schedule(dynamic, 256)
   for (std::size_t l = 0; l < m; l++) {
     ld_pack_locus(src, l0 + l, nw, lp.planes.data() + l * 3 * nw,
                   lp.n_valid[l], lp.sum[l], lp.ssq[l]);
-    if (track_hap) lp.is_haploid[l] = (src.locus_class[l0 + l] >= 2) ? 1 : 0;
+    if (track_cls) lp.locus_class[l] = src.locus_class[l0 + l];
   }
   return lp;
 }
@@ -109,11 +139,20 @@ static LdPlanes ld_pack(
 // from the allele frequencies, 2 p (1 - p), with p the frequency over the
 // individuals genotyped at both loci: r^2 = cov^2 / (2 p_a (1 - p_a) 2 p_b
 // (1 - p_b)), capped at 1, which estimates the r^2 of diploid genotypes for
-// pseudohaploid, diploid and mixed individuals alike.
+// pseudohaploid, diploid and mixed individuals alike. On X/Z (cls == 1),
+// heterogametic individuals carry a single chromosome coded 0/2 whose
+// covariance estimates 4 D and variance 4 p (1 - p), so scaling the expected
+// variance by (nj + n_h) / nj accounts for the n_h shared heterogametic
+// individuals exactly (and reduces to exact sample variance when n_h == nj).
+// Both loci are of class cls: the windows never span two classes (see
+// .ld_chrom_runs() in R).
 PW_ALWAYS_INLINE LdR2 ld_r2_body(const uint64_t* a, const uint64_t* b,
                                  std::size_t nw, bool complete,
                                  int64_t n_a, int64_t s_a, int64_t q_a,
-                                 int64_t s_b, int64_t q_b, bool pseudo) {
+                                 int64_t s_b, int64_t q_b, bool pseudo,
+                                 uint8_t cls = 0,
+                                 const uint64_t* hetero_mask = nullptr,
+                                 int64_t n_hetero_xz = 0) {
   const uint64_t* a1 = a + nw;
   const uint64_t* a2 = a + 2 * nw;
   const uint64_t* b1 = b + nw;
@@ -153,12 +192,22 @@ PW_ALWAYS_INLINE LdR2 ld_r2_body(const uint64_t* a, const uint64_t* b,
   const double cov = static_cast<double>(nj * sxy - sx * sy);
   LdR2 res;
   res.n_shared = nj;
-  if (pseudo) {
-    // the expected variances 2 p (1 - p), times nj^2: p = s / (2 nj), so
-    // nj^2 2 p (1 - p) = s (2 nj - s) / 2 (0, hence an undefined r^2, when
-    // the locus has no variance)
-    const double var_x = 0.5 * static_cast<double>(sx * (2 * nj - sx));
-    const double var_y = 0.5 * static_cast<double>(sy * (2 * nj - sy));
+  if (pseudo && cls < 2) {
+    double var_x = 0.5 * static_cast<double>(sx * (2 * nj - sx));
+    double var_y = 0.5 * static_cast<double>(sy * (2 * nj - sy));
+    if (cls == 1 && hetero_mask != nullptr && nj > 0) {
+      int64_t n_h = n_hetero_xz;
+      if (!complete) {
+        n_h = 0;
+        for (std::size_t w = 0; w < nw; w++) {
+          n_h += ld_pop(a[w] & b[w] & hetero_mask[w]);
+        }
+      }
+      const double xz_scale =
+        static_cast<double>(nj + n_h) / static_cast<double>(nj);
+      var_x *= xz_scale;
+      var_y *= xz_scale;
+    }
     res.r2 = cov * cov / (var_x * var_y);
     if (res.r2 > 1) res.r2 = 1;
     return res;
@@ -178,11 +227,15 @@ PW_ALWAYS_INLINE LdR2 ld_r2(const LdPlanesT<Ring>& lp, std::size_t ka,
                             std::size_t kb, int64_t n) {
   const std::size_t sa = lp.slot(ka), sb = lp.slot(kb);
   const bool complete = lp.n_valid[sa] == n && lp.n_valid[sb] == n;
-  const bool use_pseudo = lp.pseudo &&
-    (lp.is_haploid.empty() || (!lp.is_haploid[sa] && !lp.is_haploid[sb]));
+  if (!lp.pseudo || lp.locus_class.empty()) {
+    return ld_r2_body(lp.locus(ka), lp.locus(kb), lp.nw, complete,
+                      lp.n_valid[sa], lp.sum[sa], lp.ssq[sa], lp.sum[sb],
+                      lp.ssq[sb], lp.pseudo);
+  }
+  const uint64_t* hm = lp.hetero_mask.empty() ? nullptr : lp.hetero_mask.data();
   return ld_r2_body(lp.locus(ka), lp.locus(kb), lp.nw, complete,
                     lp.n_valid[sa], lp.sum[sa], lp.ssq[sa], lp.sum[sb],
-                    lp.ssq[sb], use_pseudo);
+                    lp.ssq[sb], true, lp.locus_class[sa], hm, lp.n_hetero_xz);
 }
 
 /******************************************************************************/
@@ -405,7 +458,9 @@ IntegerVector ld_clump_cpp(
       small_lp[th].sum.resize(max_small);
       small_lp[th].ssq.resize(max_small);
       if (src.pseudo && !src.locus_class.empty()) {
-        small_lp[th].is_haploid.resize(max_small);
+        small_lp[th].locus_class.resize(max_small);
+        ld_init_xz_mask(src, nw, small_lp[th].hetero_mask,
+                        small_lp[th].n_hetero_xz);
       }
       small_pos[th].resize(max_small);
       if (to_check[th].size() < max_small) to_check[th].resize(max_small);
@@ -433,8 +488,8 @@ IntegerVector ld_clump_cpp(
         for (int l = 0; l < mc; l++) {
           ld_pack_locus(src, l0 + l, nw, lp.planes.data() + l * 3 * nw,
                         lp.n_valid[l], lp.sum[l], lp.ssq[l]);
-          if (!lp.is_haploid.empty()) {
-            lp.is_haploid[l] = (src.locus_class[l0 + l] >= 2) ? 1 : 0;
+          if (!lp.locus_class.empty()) {
+            lp.locus_class[l] = src.locus_class[l0 + l];
           }
           cpos[l] = lpos[l0 + l];
         }
@@ -532,8 +587,8 @@ PW_ALWAYS_INLINE int ld_prune_ring_impl(const LdSource& src, std::size_t l0,
     const std::size_t s = l & ring.mask;
     ld_pack_locus(src, l0 + l, nw, ring.planes.data() + s * 3 * nw,
                   ring.n_valid[s], ring.sum[s], ring.ssq[s]);
-    if (!ring.is_haploid.empty()) {
-      ring.is_haploid[s] = (src.locus_class[l0 + l] >= 2) ? 1 : 0;
+    if (!ring.locus_class.empty()) {
+      ring.locus_class[s] = src.locus_class[l0 + l];
     }
     return true;
   };
@@ -713,7 +768,8 @@ IntegerVector ld_prune_cpp(
       rings[th].sum.resize(max_slots);
       rings[th].ssq.resize(max_slots);
       if (src.pseudo && !src.locus_class.empty()) {
-        rings[th].is_haploid.resize(max_slots);
+        rings[th].locus_class.resize(max_slots);
+        ld_init_xz_mask(src, nw, rings[th].hetero_mask, rings[th].n_hetero_xz);
       }
       lives[th].resize(max_slots + 1);
       starts[th].resize(max_slots + 1);

@@ -923,6 +923,7 @@ std::vector<uint32_t> pw_bitpacked_counts(Environment BM,
                                             locus_wts =
                                             std::vector<uint32_t>()) {
 
+  ncores = std::max(ncores, 1);
   XPtr<FBM> xpBM = BM["address"];
   // raw (undecoded) bytes of the FBM, stored column-major
   const unsigned char* p_mat =

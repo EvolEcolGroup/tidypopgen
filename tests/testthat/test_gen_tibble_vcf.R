@@ -1638,3 +1638,26 @@ test_that("the cpp parser finds chromosomes that come back after others", {
     factor(chrom, levels = c("ctg1", "ctg10", "ctg2"))
   )
 })
+
+test_that("the vcfR parser skips leading indels in files without IDs", {
+  skip_if_not_installed("vcfR")
+  loci <- data.frame(
+    chrom = "1", pos = c(10, 20, 30, 40), id = ".",
+    ref = c("AT", "AC", "A", "C"), alt = c("A", "A", "G", "T")
+  )
+  genotypes <- rbind(
+    c("0/1", "0/0"), c("0/0", "1/1"), c("0/1", "1/1"), c("./.", "0/1")
+  )
+  vcf <- write_merge_vcf(c("i1", "i2"), loci, genotypes)
+  by_parser <- lapply(c("vcfR", "cpp"), function(parser) {
+    gen_tibble(vcf,
+      parser = parser, backingfile = tempfile(), quiet = TRUE,
+      allow_duplicates = TRUE
+    )
+  })
+  expected <- rbind(c(1, NA), c(2, 1))
+  for (gt in by_parser) {
+    expect_equal(show_genotypes(gt), expected, ignore_attr = TRUE)
+    expect_equal(show_loci(gt)$position, c(30, 40))
+  }
+})

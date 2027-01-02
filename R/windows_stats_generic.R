@@ -97,30 +97,27 @@ windows_stats_generic <- function(.x, loci_table,
     }
     stat[win_n == 0] <- NA
   } else {
-    # apply the custom function with runner, one chromosome at a time
-    stat <- vector("list", length(win$chrom_first))
-    for (i_chrom in seq_along(win$chrom_first)) {
-      chrom_win <- win$windows_chrom == i_chrom
-      # the loci of this chromosome
-      chrom_loci <- win$loci[
-        seq.int(win$chrom_first[i_chrom], win$chrom_last[i_chrom])
-      ]
-      # note that runner measures the window from the end (not the front)
-      stat[[i_chrom]] <- runner::runner(
-        x = .x[chrom_loci],
-        k = window_size,
-        at = win$windows$end[chrom_win],
-        idx = if (size_unit == "bp") {
-          loci_table$position[chrom_loci]
+    # apply the custom function directly over the precomputed [lo, hi) slices
+    # (0-based half-open indices into win$loci), returning NA on empty or
+    # incomplete (when complete = TRUE) windows without invoking f()
+    n_win <- length(win$lo)
+    if (n_win == 0L) {
+      stat <- logical(0)
+    } else {
+      x_ord <- if (identical(win$loci, seq_along(.x))) .x else .x[win$loci]
+      lo <- win$lo
+      hi <- win$hi
+      comp <- win$complete
+      stat_list <- vector("list", n_win)
+      for (w in seq_len(n_win)) {
+        if ((complete && !comp[w]) || lo[w] >= hi[w]) {
+          stat_list[[w]] <- NA
         } else {
-          integer(0)
-        },
-        na_pad = complete,
-        f = f,
-        ...
-      )
+          stat_list[[w]] <- f(x_ord[seq.int(lo[w] + 1L, hi[w])], ...)
+        }
+      }
+      stat <- unlist(stat_list, use.names = FALSE)
     }
-    stat <- unlist(stat)
   }
   # the number of loci with a non-missing value in each window (NA for
   # windows without loci)
@@ -150,7 +147,7 @@ windows_stats_generic <- function(.x, loci_table,
   .check_loci_table_units(loci_table, size_unit)
 
   # check that complete is a boolean
-  if (!is.logical(complete)) {
+  if (!is.logical(complete) || length(complete) != 1L || is.na(complete)) {
     stop("complete must be a boolean (logical).")
   }
 
@@ -159,16 +156,21 @@ windows_stats_generic <- function(.x, loci_table,
     stop("loci_table must have the same number of rows as x.")
   }
 
-  # check that window_size and step_size are positive
-  if (window_size <= 0) {
-    stop("window_size must be positive.")
+  # check that window_size and step_size are single finite positive integers
+  if (!is.numeric(window_size) || length(window_size) != 1L ||
+        !is.finite(window_size) || window_size <= 0 ||
+        window_size != floor(window_size)) {
+    stop("window_size must be positive (a single whole number).")
   }
-  if (step_size <= 0) {
-    stop("step_size must be positive.")
+  if (!is.numeric(step_size) || length(step_size) != 1L ||
+        !is.finite(step_size) || step_size <= 0 ||
+        step_size != floor(step_size)) {
+    stop("step_size must be positive (a single whole number).")
   }
-  # check that min_loci is positive
-  if (min_loci <= 0) {
-    stop("min_loci must be positive.")
+  # check that min_loci is a single finite positive number
+  if (!is.numeric(min_loci) || length(min_loci) != 1L ||
+        !is.finite(min_loci) || min_loci <= 0) {
+    stop("min_loci must be positive (a single finite positive number).")
   }
   # check that min_loci is less than window_size
   if (min_loci > window_size) {
@@ -360,6 +362,9 @@ windows_stats_generic <- function(.x, loci_table,
         "when size_unit is 'bp'."
       )
     }
+    if (anyNA(loci_table$position)) {
+      stop("'position' can not contain NAs when size_unit is 'bp'.")
+    }
   } else if (size_unit == "cM") {
     if (!all(c("chromosome", "genetic_dist") %in% colnames(loci_table))) {
       stop(
@@ -378,4 +383,26 @@ windows_stats_generic <- function(.x, loci_table,
     }
   }
   invisible(TRUE)
+}
+
+# The long ("tidy") table of a matrix of values with one row per window and one
+# named column per statistic, as given by tidyr::pivot_longer() (whose fixed
+# cost is large when there are few windows). windows is a data frame with the
+# `chromosome`, `start` and `end` of each window.
+.windows_as_tidy <- function(windows, values) {
+  n_stats <- ncol(values)
+  # (the values of a window are consecutive)
+  value <- t(values)
+  dimnames(value) <- NULL
+  dim(value) <- NULL
+  tibble::new_tibble(
+    list(
+      chromosome = vctrs::vec_rep_each(windows$chromosome, n_stats),
+      start = vctrs::vec_rep_each(windows$start, n_stats),
+      end = vctrs::vec_rep_each(windows$end, n_stats),
+      stat_name = vctrs::vec_rep(colnames(values), nrow(values)),
+      value = value
+    ),
+    nrow = length(value)
+  )
 }

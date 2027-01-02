@@ -17,6 +17,7 @@
 #include <Eigen/Core>
 // (Cholesky decompositions of small systems, in grm_loci_lsq_cpp())
 #include <Eigen/Cholesky>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -123,10 +124,13 @@ static GrmBlasSingle grm_find_blas_single() {
   typedef char* (*config_t)();
   config_t config =
     grm_pointer_cast<config_t>(dlsym(lib, "openblas_get_config"));
+  const char* cfg = (config != nullptr) ? config() : nullptr;
   int major = 0, minor = 0, patch = 0;
-  bool openblas = config != nullptr && config() != nullptr &&
-    std::sscanf(config(), "OpenBLAS %d.%d.%d", &major, &minor, &patch) == 3 &&
-    (major > 0 || minor > 3 || (minor == 3 && patch >= 10));
+  bool openblas = cfg != nullptr &&
+    std::sscanf(cfg, "OpenBLAS %d.%d.%d", &major, &minor, &patch) == 3 &&
+    (major > 0 || minor > 3 || (minor == 3 && patch >= 10)) &&
+    std::strstr(cfg, "USE64BITINT") == nullptr &&
+    std::strstr(cfg, "INTERFACE64") == nullptr;
   // a build for threads (pthreads, 1, or OpenMP, 2; not a single-threaded
   // build, 0)
   typedef int (*parallel_t)();
@@ -151,7 +155,7 @@ static GrmBlasSingle grm_find_blas_single() {
     // program ("too many memory regions"). The package's threads that call
     // sgemm at once are therefore at most MAX_THREADS (half the buffers),
     // read from openblas_get_config(), or 25 when it does not say
-    const char* max_threads = std::strstr(config(), "MAX_THREADS=");
+    const char* max_threads = std::strstr(cfg, "MAX_THREADS=");
     int max_callers = 25;
     if (max_threads != nullptr &&
         std::sscanf(max_threads, "MAX_THREADS=%d", &max_callers) != 1) {
@@ -354,6 +358,7 @@ static std::size_t grm_tile_rows(std::size_t n) {
 
 static void grm_rank_update_blas(double* G, const double* Z, std::size_t n,
                                  std::size_t nb) {
+  if (n == 0 || nb == 0) return;
   int n_int = static_cast<int>(n);
   int nb_int = static_cast<int>(nb);
   double one = 1.0;
@@ -456,31 +461,41 @@ static void grm_rank_update_single(double* G, const float* Z, std::size_t n,
  * @param ncores the number of OpenMP threads (one if below 1)
  * @return the number of missing genotypes
  */
-static std::size_t grm_count_missing(const unsigned char* p_mat,
-                                     std::size_t nrow_fbm,
-                                     const std::vector<std::size_t>& rows,
-                                     const std::vector<std::size_t>& cols,
-                                     const uint8_t* geno_of_byte,
-                                     int ncores) {
+static bool grm_has_missing(const unsigned char* p_mat,
+                            std::size_t nrow_fbm,
+                            const std::vector<std::size_t>& rows,
+                            const std::vector<std::size_t>& cols,
+                            const uint8_t* geno_of_byte,
+                            int ncores) {
   const std::size_t n = rows.size();
   const std::ptrdiff_t m = static_cast<std::ptrdiff_t>(cols.size());
-  std::size_t n_missing = 0;
+  if (n == 0 || m == 0) return false;
+  // Quick sequential probe of locus 0: avoids OpenMP overhead on datasets
+  // with missing data at the first locus
+  {
+    const unsigned char* p_col0 = p_mat + cols[0] * nrow_fbm;
+    for (std::size_t i = 0; i < n; i++) {
+      if (geno_of_byte[p_col0[rows[i]]] == FBM_GENO_MISSING) return true;
+    }
+  }
+  if (m == 1) return false;
+  std::atomic<bool> found(false);
 #ifdef _OPENMP
   // (at least one thread, as in grm_loadings_cpp(); only for OpenMP)
   const int n_threads = std::max(ncores, 1);
 #endif
-  #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 256) \
-    reduction(+ : n_missing)
-  for (std::ptrdiff_t l = 0; l < m; l++) {
-    // the bytes of this locus are contiguous in the column-major FBM
+  #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 256)
+  for (std::ptrdiff_t l = 1; l < m; l++) {
+    if (found.load(std::memory_order_relaxed)) continue;
     const unsigned char* p_col = p_mat + cols[l] * nrow_fbm;
-    std::size_t n_missing_l = 0;
     for (std::size_t i = 0; i < n; i++) {
-      n_missing_l += (geno_of_byte[p_col[rows[i]]] == FBM_GENO_MISSING);
+      if (geno_of_byte[p_col[rows[i]]] == FBM_GENO_MISSING) {
+        found.store(true, std::memory_order_relaxed);
+        break;
+      }
     }
-    n_missing += n_missing_l;
   }
-  return n_missing;
+  return found.load(std::memory_order_relaxed);
 }
 
 // Variance-standardised genetic relationship matrix with PLINK 1.9's handling
@@ -514,7 +529,7 @@ NumericMatrix grm_plink_cpp(Environment BM,
                             const IntegerVector& colInd,
                             const NumericVector& center,
                             const NumericVector& scale,
-                            int block_size,
+                            double block_size,
                             int ncores,
                             std::string engine,
                             bool stop_empty = false) {
@@ -524,7 +539,9 @@ NumericMatrix grm_plink_cpp(Environment BM,
   std::size_t nrow_fbm = xpBM->nrow();
   std::size_t n = rowInd.size();
   std::size_t m = colInd.size();
-  if (block_size < 1) Rcpp::stop("block_size should be positive.");
+  if (ISNAN(block_size) || block_size < 1.0) {
+    Rcpp::stop("block_size should be positive.");
+  }
   // the engine of the products (see grm_rank_update_blas() and
   // grm_rank_update_single())
   GrmEngine grm_engine;
@@ -553,24 +570,28 @@ NumericMatrix grm_plink_cpp(Environment BM,
   // denominator: the number of loci valid in both individuals, for the packed
   // lower triangle (pair (j, i), j >= i, at tri_start[i] + j - i); without
   // missing genotypes, it is the number of loci for every pair
-  const std::size_t n_missing =
-    grm_count_missing(p_mat, nrow_fbm, rows, cols, geno_of_byte, ncores);
+  const bool has_missing =
+    grm_has_missing(p_mat, nrow_fbm, rows, cols, geno_of_byte, ncores);
+  std::size_t n_missing = 0;
   std::vector<std::size_t> tri_start;
   std::vector<uint32_t> counts;
   // the pairs of distinct individuals (j > i) with no locus valid in both
   std::size_t n_empty = 0;
-  if (n_missing > 0) {
+  if (has_missing) {
     counts = pw_bitpacked_counts<PwValid>(BM, rowInd, colInd, tri_start,
                                           ncores);
+    std::size_t n_valid_total = 0;
     const std::ptrdiff_t n_p = static_cast<std::ptrdiff_t>(n);
     #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 64) \
-      reduction(+ : n_empty)
+      reduction(+ : n_empty, n_valid_total)
     for (std::ptrdiff_t i = 0; i < n_p; i++) {
       const uint32_t* counts_i = &counts[tri_start[i]];
+      n_valid_total += static_cast<std::size_t>(counts_i[0]);
       for (std::size_t j = static_cast<std::size_t>(i) + 1; j < n; j++) {
         n_empty += (counts_i[j - i] == 0);
       }
     }
+    n_missing = n * m - n_valid_total;
   } else if (m == 0 && n > 1) {
     // (no locus at all: every pair is empty)
     n_empty = n * (n - 1) / 2;
@@ -586,7 +607,10 @@ NumericMatrix grm_plink_cpp(Environment BM,
   // triangle only)
   NumericMatrix G(n, n);
   double* p_G = G.begin();
-  std::size_t bs = std::min<std::size_t>(block_size, std::max<std::size_t>(m, 1));
+  const std::size_t m_max = std::max<std::size_t>(m, 1);
+  std::size_t bs = (block_size >= static_cast<double>(m_max))
+    ? m_max
+    : static_cast<std::size_t>(block_size);
   // the block of standardised genotypes: doubles for dsyrk, floats for the
   // single-precision engines
   const bool single = (grm_engine != GRM_BLAS);
@@ -598,57 +622,67 @@ NumericMatrix grm_plink_cpp(Environment BM,
   if (single && bs > GRM_FLOAT_LOCI) {
     bs = bs / GRM_FLOAT_LOCI * GRM_FLOAT_LOCI;
   }
-  std::vector<double> Z(single ? 0 : n * bs);
-  std::vector<float> Zf(single ? n * bs : 0);
-  // with "blas_single", a buffer of GRM_TILE x GRM_PANEL floats for the
-  // products of each thread (allocated here, so that running out of memory
-  // is an R error; one without OpenMP), and OpenBLAS on one thread during
-  // the products, as several threads call it at once (restored afterwards,
-  // also after an interrupt)
-  std::vector<std::vector<float>> panel_bufs;
-  std::unique_ptr<GrmBlasThreads> blas_threads;
-  if (grm_engine == GRM_BLAS_SINGLE) {
+  if (n > 0 && m > 0) {
+    std::vector<double> Z(single ? 0 : n * bs);
+    std::vector<float> Zf(single ? n * bs : 0);
+    // with "blas_single", a buffer of GRM_TILE x GRM_PANEL floats for the
+    // products of each thread (allocated here, so that running out of memory
+    // is an R error; one without OpenMP), and OpenBLAS on one thread during
+    // the products, as several threads call it at once (restored afterwards,
+    // also after an interrupt)
+    std::vector<std::vector<float>> panel_bufs;
+    std::unique_ptr<GrmBlasThreads> blas_threads;
+    if (grm_engine == GRM_BLAS_SINGLE) {
 #ifdef _OPENMP
-    const std::size_t n_bufs = static_cast<std::size_t>(n_threads);
+      const std::size_t n_bufs = static_cast<std::size_t>(n_threads);
 #else
-    const std::size_t n_bufs = 1;
+      const std::size_t n_bufs = 1;
 #endif
-    panel_bufs.assign(n_bufs, std::vector<float>(GRM_TILE * GRM_PANEL));
-    blas_threads.reset(new GrmBlasThreads(grm_blas_single()));
-  }
-  for (std::size_t l0 = 0; l0 < m; l0 += bs) {
-    std::size_t nb = std::min(bs, m - l0);
-    if (single) {
-      // decoded in parallel over the loci, straight into single precision
-      // (the same values as the doubles cast to float): on one thread, the
-      // decoding left the other cores waiting (about 14 s of 685 s on 16,161
-      // individuals of the AADR, 8 cores)
-      const std::ptrdiff_t nb_p = static_cast<std::ptrdiff_t>(nb);
-      #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 16)
-      for (std::ptrdiff_t s = 0; s < nb_p; s++) {
-        grm_fill_block(Zf.data() + s * n, n, l0 + s, 1, p_mat, nrow_fbm, rows,
-                       cols, zlut, geno_of_byte);
-      }
-      grm_rank_update_single(p_G, Zf.data(), n, nb, grm_engine, ncores,
-                             panel_bufs);
-    } else {
-      grm_fill_block(Z.data(), n, l0, nb, p_mat, nrow_fbm, rows, cols, zlut,
-                     geno_of_byte);
-      grm_rank_update_blas(p_G, Z.data(), n, nb);
+      panel_bufs.assign(n_bufs, std::vector<float>(GRM_TILE * GRM_PANEL));
+      blas_threads.reset(new GrmBlasThreads(grm_blas_single()));
     }
-    Rcpp::checkUserInterrupt();
+    for (std::size_t l0 = 0; l0 < m; l0 += bs) {
+      std::size_t nb = std::min(bs, m - l0);
+      if (single) {
+        // decoded in parallel over the loci, straight into single precision
+        // (the same values as the doubles cast to float): on one thread, the
+        // decoding left the other cores waiting (about 14 s of 685 s on 16,161
+        // individuals of the AADR, 8 cores)
+        const std::ptrdiff_t nb_p = static_cast<std::ptrdiff_t>(nb);
+        #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 16)
+        for (std::ptrdiff_t s = 0; s < nb_p; s++) {
+          grm_fill_block(Zf.data() + s * n, n, l0 + s, 1, p_mat, nrow_fbm, rows,
+                         cols, zlut, geno_of_byte);
+        }
+        grm_rank_update_single(p_G, Zf.data(), n, nb, grm_engine, ncores,
+                               panel_bufs);
+      } else {
+        grm_fill_block(Z.data(), n, l0, nb, p_mat, nrow_fbm, rows, cols, zlut,
+                       geno_of_byte);
+        grm_rank_update_blas(p_G, Z.data(), n, nb);
+      }
+      Rcpp::checkUserInterrupt();
+    }
+    blas_threads.reset();
   }
-  blas_threads.reset();
 
-  // divide, and copy the lower triangle into the upper one
+  // divide, and copy the lower triangle into the upper one (in parallel over
+  // columns i: lower-triangle (j, i) and upper-triangle (i, j) are disjoint
+  // across distinct i)
   const double nan = std::numeric_limits<double>::quiet_NaN();
-  for (std::size_t i = 0; i < n; i++) {
+  const std::ptrdiff_t n_p = static_cast<std::ptrdiff_t>(n);
+  #pragma omp parallel for num_threads(n_threads) schedule(dynamic, 64)
+  for (std::ptrdiff_t ii = 0; ii < n_p; ii++) {
+    const std::size_t i = static_cast<std::size_t>(ii);
+    const uint32_t* counts_i =
+      (n_missing > 0) ? &counts[tri_start[i]] : nullptr;
+    double* col_i = p_G + i * n;
     for (std::size_t j = i; j < n; j++) {
-      double n_valid = (n_missing > 0) ?
-        static_cast<double>(counts[tri_start[i] + j - i]) :
-        static_cast<double>(m);
-      double value = n_valid > 0 ? p_G[j + i * n] / n_valid : nan;
-      p_G[j + i * n] = value;
+      double n_valid = counts_i
+        ? static_cast<double>(counts_i[j - i])
+        : static_cast<double>(m);
+      double value = n_valid > 0 ? col_i[j] / n_valid : nan;
+      col_i[j] = value;
       p_G[i + j * n] = value;
     }
   }
@@ -715,7 +749,7 @@ NumericMatrix grm_loadings_cpp(Environment BM,
                                const NumericVector& scale,
                                const NumericMatrix& U,
                                const NumericVector& d,
-                               int block_size,
+                               double block_size,
                                int ncores) {
   XPtr<FBM> xpBM = BM["address"];
   const unsigned char* p_mat =
@@ -728,7 +762,9 @@ NumericMatrix grm_loadings_cpp(Environment BM,
       static_cast<std::size_t>(d.size()) != k) {
     Rcpp::stop("U should be n x k and d of length k.");
   }
-  if (block_size < 1) Rcpp::stop("block_size should be positive.");
+  if (ISNAN(block_size) || block_size < 1.0) {
+    Rcpp::stop("block_size should be positive.");
+  }
   // (at least one thread: the other steps of gt_pca() accept n_cores = 0)
   const int n_threads = std::max(ncores, 1);
   std::vector<std::size_t> rows, cols;
@@ -736,7 +772,7 @@ NumericMatrix grm_loadings_cpp(Environment BM,
   uint8_t geno_of_byte[256];
   std::vector<double> zlut = grm_z_lut(BM, center, scale, m, geno_of_byte);
 
-  NumericMatrix V(m, k);
+  NumericMatrix V(no_init(m, k));
   // (raw pointers, read and written by the threads without the R API)
   double* p_V = V.begin();
   const double* p_U = U.begin();
@@ -765,8 +801,12 @@ NumericMatrix grm_loadings_cpp(Environment BM,
     n_buffers, std::vector<double>(task * k));
   // the number of tasks of a super-block: block_size loci, rounded up to
   // whole tasks, and at least one task per thread used
+  const std::size_t m_max = std::max<std::size_t>(m, 1);
+  const std::size_t bs_loci = (block_size >= static_cast<double>(m_max))
+    ? m_max
+    : static_cast<std::size_t>(block_size);
   const std::size_t super_tasks = std::max<std::size_t>(
-    (static_cast<std::size_t>(block_size) + task - 1) / task, n_used);
+    (bs_loci + task - 1) / task, n_used);
   for (std::size_t t0 = 0; t0 < n_tasks; t0 += super_tasks) {
     const std::size_t nt = std::min(super_tasks, n_tasks - t0);
 #ifdef _OPENMP
@@ -1019,7 +1059,7 @@ struct GrmLsqThread {
   std::vector<Eigen::LLT<Eigen::MatrixXd>> cache_llt;
   GrmLsqThread(std::size_t nw, std::size_t q, std::size_t P2,
                std::size_t slots)
-    : masks(3 * nw), acc(4 * P2), A(q, q), rhs(q), beta(q), Linv(q * q), idx(64 * nw),
+    : masks(4 * nw), acc(4 * P2), A(q, q), rhs(q), beta(q), Linv(q * q), idx(64 * nw),
       cache_mask(slots * nw), cache_miss(slots * q), cache_state(slots, 0),
       cache_llt(slots, Eigen::LLT<Eigen::MatrixXd>(q)) {}
 };
@@ -1170,15 +1210,18 @@ NumericMatrix grm_loci_lsq_cpp(Environment BM,
     ok0 = llt0.info() == Eigen::Success && llt0.rcond() >= 1e-10;
   }
 
-  NumericMatrix B(m, K);
+  NumericMatrix B(no_init(m, K));
   double* p_B = B.begin();
   // the number of individuals genotyped at each locus
-  IntegerVector n_genotyped(m);
+  IntegerVector n_genotyped(no_init(m));
   int* p_n = n_genotyped.begin();
   // (NA_REAL is read once, outside the parallel loops)
   const double na = NA_REAL;
   // the words of a pattern of individuals, and the slots of each cache
   const std::size_t nw = (n + 63) / 64;
+  const uint64_t last_mask = (n % 64 == 0)
+    ? ~uint64_t(0)
+    : ((uint64_t(1) << (n % 64)) - 1);
   const std::size_t slots = grm_lsq_cache_slots(q, nw, m);
   // the buffers of each thread, allocated here, outside the parallel region,
   // so that running out of memory is an R error (one set without OpenMP)
@@ -1206,6 +1249,7 @@ NumericMatrix grm_loci_lsq_cpp(Environment BM,
       uint64_t* mask1 = buf.masks.data();
       uint64_t* mask2 = mask1 + nw;
       uint64_t* mask_miss = mask2 + nw;
+      uint64_t* mask_obs = mask_miss + nw;
       double* acc = buf.acc.data();
       #pragma omp for schedule(dynamic, 64)
       for (Eigen::Index s = 0; s < nb; s++) {
@@ -1231,22 +1275,17 @@ NumericMatrix grm_loci_lsq_cpp(Environment BM,
           mask2[w] = b2;
           mask_miss[w] = bm;
         }
-        p_n[l] = static_cast<int>(n - n_miss);
-        // loci with more than max_missing of their genotypes missing are NA
-        // (as loci_lsq_loadings() computes the fraction)
+        const std::size_t n_obs = n - n_miss;
+        p_n[l] = static_cast<int>(n_obs);
+        // loci with more than max_missing of their genotypes missing, or fewer
+        // than q genotyped individuals, are NA without building the system
         if (static_cast<double>(n_miss) / static_cast<double>(n) >
-              max_missing) {
+              max_missing || n_obs < q) {
           for (std::size_t k = 0; k < K; k++) p_B[l + k * m] = na;
           continue;
         }
-        // the sums of x_i over the individuals with genotypes 1 and 2
-        grm_lsq_sum_rows(mask1, nw, W.data(), P2, q2, buf.idx.data(),
-                         acc + P2);
-        grm_lsq_sum_rows(mask2, nw, W.data(), P2, q2, buf.idx.data(),
-                         acc + 2 * P2);
-        // the decomposition of the system of this pattern of missing
-        // genotypes, whether it is solvable, and the sums of x_i over the
-        // missing individuals
+        // check the decomposition of this missingness pattern BEFORE summing
+        // mask1/mask2 so unsolvable cached patterns skip RHS accumulation
         const Eigen::LLT<Eigen::MatrixXd>* llt = &llt0;
         bool ok = ok0;
         const double* miss = miss0.data();
@@ -1257,27 +1296,41 @@ NumericMatrix grm_loci_lsq_cpp(Environment BM,
           Eigen::LLT<Eigen::MatrixXd>& slot_llt = buf.cache_llt[slot];
           if (buf.cache_state[slot] == 0 ||
               !std::equal(mask_miss, mask_miss + nw, slot_mask)) {
-            // not in the cache: the sums of w_i over the missing
-            // individuals, and X_O^T X_O
-            double* sum_miss = acc + 3 * P2;
-            grm_lsq_sum_rows(mask_miss, nw, W.data(), P2, P2, buf.idx.data(),
-                             sum_miss);
-            for (std::size_t a = 0; a < q; a++) {
-              for (std::size_t b = 0; b < q; b++) {
-                const std::size_t pq = pair_index[a + b * q];
-                buf.A(a, b) = xtx[pq] - sum_miss[pq];
+            double* sum_tmp = acc + 3 * P2;
+            if (n_miss > n_obs) {
+              // more missing than observed: sum observed rows directly to save
+              // work and avoid cancellation in xtx - sum_miss
+              for (std::size_t w = 0; w + 1 < nw; w++) {
+                mask_obs[w] = ~mask_miss[w];
               }
+              mask_obs[nw - 1] = (~mask_miss[nw - 1]) & last_mask;
+              grm_lsq_sum_rows(mask_obs, nw, W.data(), P2, P2, buf.idx.data(),
+                               sum_tmp);
+              for (std::size_t a = 0; a < q; a++) {
+                for (std::size_t b = 0; b < q; b++) {
+                  buf.A(a, b) = sum_tmp[pair_index[a + b * q]];
+                }
+              }
+              for (std::size_t b = 0; b < q; b++) {
+                slot_miss[b] = xtx[b] - sum_tmp[b];
+              }
+            } else {
+              // sum over missing individuals and subtract from xtx
+              grm_lsq_sum_rows(mask_miss, nw, W.data(), P2, P2, buf.idx.data(),
+                               sum_tmp);
+              for (std::size_t a = 0; a < q; a++) {
+                for (std::size_t b = 0; b < q; b++) {
+                  const std::size_t pq = pair_index[a + b * q];
+                  buf.A(a, b) = xtx[pq] - sum_tmp[pq];
+                }
+              }
+              std::copy(sum_tmp, sum_tmp + q, slot_miss);
             }
-            // the number of individuals genotyped is the entry of the
-            // intercept (a sum of ones, so an exact integer)
-            bool slot_ok = buf.A(0, 0) > static_cast<double>(q) - 0.5;
-            if (slot_ok) {
-              slot_llt.compute(buf.A);
-              slot_ok = grm_lsq_solvable(slot_llt, buf.A, 1e-10,
-                                         buf.Linv.data());
-            }
+            // n_obs >= q was checked above
+            slot_llt.compute(buf.A);
+            bool slot_ok = grm_lsq_solvable(slot_llt, buf.A, 1e-10,
+                                            buf.Linv.data());
             std::copy(mask_miss, mask_miss + nw, slot_mask);
-            std::copy(sum_miss, sum_miss + q, slot_miss);
             buf.cache_state[slot] = slot_ok ? 1 : 2;
           }
           llt = &slot_llt;
@@ -1288,6 +1341,11 @@ NumericMatrix grm_loci_lsq_cpp(Environment BM,
           for (std::size_t k = 0; k < K; k++) p_B[l + k * m] = na;
           continue;
         }
+        // the sums of x_i over the individuals with genotypes 1 and 2
+        grm_lsq_sum_rows(mask1, nw, W.data(), P2, q2, buf.idx.data(),
+                         acc + P2);
+        grm_lsq_sum_rows(mask2, nw, W.data(), P2, q2, buf.idx.data(),
+                         acc + 2 * P2);
         // X_O^T z_O, from the sums by genotype (those of genotype 0 are the
         // totals minus the others)
         const double* lut = &zlut[4 * l];

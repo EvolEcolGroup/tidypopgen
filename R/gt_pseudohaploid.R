@@ -64,6 +64,12 @@ gt_pseudohaploid <- function(x, test_n_loci = NULL,
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
 
+  # nothing to detect on a 0-row gen_tibble (avoid min(numeric(0)) warning and
+  # keep the existing ploidy unchanged)
+  if (nrow(x) == 0L) {
+    return(x)
+  }
+
   # if this is already set to pseudohaploid, reset it to diploid to reprocess it
   # (its individuals too, so that the label describes them while they are
   # tested again, see .gt_refresh_ploidy())
@@ -131,6 +137,11 @@ identify_pseudohaploids <- function(x, n_test = NULL,
   subset_tested <- !is.null(n_test) && (n_test < count_loci(x))
   if (subset_tested) {
     x <- select_loci(x, .sel_arg = dplyr::all_of(seq_len(n_test)))
+  }
+  # evaluate heterozygosity on observed genotypes only (imputed calls must not
+  # mask pseudohaploids); use a local shallow FBM copy so caller is unmutated
+  if (gt_has_imputed(x) && gt_uses_imputed(x)) {
+    attr(x$genotypes, "fbm") <- .gt_get_fbm(x)$copy(code = bigsnpr::CODE_012)
   }
   # count the heterozygous and the missing genotypes of each individual
   counts <- indiv_het_obs(

@@ -80,8 +80,24 @@ gt_roh_froh <- function(roh, min_length_mb = 0,
       out <- individuals
       out$length_bp <- as.numeric(total)
       out$froh <- out$length_bp / genome_length
-      if (has_xz && length(genome_length) == nrow(out)) {
-        ineligible <- genome_length == 0
+      if (has_xz) {
+        non_xz_len <- sum(as.numeric(
+          chromosome_length$length_bp[
+            !(as.character(chromosome_length$chromosome) %in% xz_chroms)
+          ]
+        ))
+        par_len <- if (!is.null(xz_par_length)) {
+          sum(as.numeric(xz_par_length))
+        } else {
+          0
+        }
+        if (non_xz_len == 0 && par_len == 0) {
+          ineligible <- !xz_eligible
+        } else if (length(genome_length) == nrow(out)) {
+          ineligible <- genome_length == 0
+        } else {
+          ineligible <- rep(FALSE, nrow(out))
+        }
         out$length_bp[ineligible] <- NA_real_
         out$froh[ineligible] <- NA_real_
       }
@@ -186,7 +202,27 @@ gt_roh_loci <- function(roh, loci, by_group = TRUE) {
     indiv_group <- rep(1L, nrow(individuals))
     run_group <- rep(1L, nrow(roh))
   }
-  n_groups <- max(c(indiv_group, 1L))
+  n_groups <- if (!is.null(keys)) {
+    nrow(keys)
+  } else if (nrow(individuals) == 0L) {
+    0L
+  } else {
+    1L
+  }
+  if (n_groups == 0L) {
+    out <- tibble::tibble(
+      name = loci$name[0],
+      chromosome = loci$chromosome[0],
+      position = loci$position[0],
+      n_roh = integer(0),
+      n_indiv = integer(0),
+      prop_roh = numeric(0)
+    )
+    if (!is.null(keys)) {
+      out <- dplyr::bind_cols(keys[0, , drop = FALSE], out)
+    }
+    return(out)
+  }
   xz_chroms <- attr(roh, "xz_chromosomes")
   xz_eligible <- attr(roh, "xz_eligible")
   has_xz <- !is.null(xz_chroms) && !is.null(xz_eligible)
@@ -232,7 +268,9 @@ gt_roh_loci <- function(roh, loci, by_group = TRUE) {
 #' which can point to regions under selection.
 #'
 #' Islands are stretches of consecutive loci of a chromosome that are in runs
-#' in at least `threshold` of the individuals (see [gt_roh_loci()]).
+#' in at least `threshold` of the individuals (see [gt_roh_loci()]). As for the
+#' runs, an island does not span the limits of a pseudo-autosomal region
+#' declared with [gt_set_chromosome_types()].
 #'
 #' @inheritParams gt_roh_loci
 #' @param threshold the smallest proportion of individuals in a run for a
@@ -263,7 +301,9 @@ gt_roh_islands <- function(roh, loci, threshold = 0.5, by_group = TRUE) {
   loci <- roh_loci_chromosomes(roh, loci)
   n_loci <- nrow(loci)
   group_cols <- names(roh_loci)[seq_len(match("name", names(roh_loci)) - 1)]
-  n_groups <- nrow(roh_loci) / n_loci
+  n_groups <- if (n_loci == 0L) 0L else nrow(roh_loci) / n_loci
+  chrom <- vctrs::vec_group_id(loci$chromosome)
+  par_breaks <- attr(roh, "par_breaks")
   res <- lapply(seq_len(n_groups), function(g) {
     rows <- (g - 1) * n_loci + seq_len(n_loci)
     prop <- roh_loci$prop_roh[rows]
@@ -271,10 +311,10 @@ gt_roh_islands <- function(roh, loci, threshold = 0.5, by_group = TRUE) {
     if (length(in_island) == 0) {
       return(NULL)
     }
-    # a new island starts after a locus that is not in an island, or on a
-    # new chromosome
-    chrom <- as.integer(loci$chromosome)
-    gap <- diff(in_island) != 1 | diff(chrom[in_island]) != 0
+    # a new island starts after a locus that is not in an island, on a new
+    # chromosome, or where a pseudo-autosomal region starts or ends
+    gap <- diff(in_island) != 1 | diff(chrom[in_island]) != 0 |
+      in_island[-length(in_island)] %in% par_breaks
     new_island <- c(TRUE, gap)
     island <- cumsum(new_island)
     first <- in_island[new_island]

@@ -39,8 +39,9 @@ gt_as_vcf <- function(x, file = NULL, chunk_size = NULL, overwrite = FALSE) {
   # check that x is a gen_tibble
   stopifnot_gen_tibble(x)
 
-  # vcf writing currently only works for diploid data
+  # vcf writing currently only works for diploid hard-call data
   stopifnot_diploid(x$genotypes)
+  stopifnot_integer_code256(x, "gt_as_vcf()")
 
   if (is.null(file)) {
     file <- bigstatsr::sub_bk(
@@ -69,32 +70,6 @@ gt_as_vcf <- function(x, file = NULL, chunk_size = NULL, overwrite = FALSE) {
   }
   chunks_vec_index <- c(0, cumsum(chunks_vec))
 
-  # generate the header (the contig lines, one per chromosome, are added
-  # between its start and its end when it is written)
-  vcf_header_start <- c(
-    "##fileformat=VCFv4.3",
-    paste0("##fileDate=", format(Sys.time(), "%Y%m%d")),
-    paste0("##source=tidypopgen_v", utils::packageVersion("tidypopgen"))
-  )
-  vcf_header_end <- c(
-    '##INFO=<ID=PR,Number=0,Type=Flag,Description="Provisional reference allele, may not be based on real reference genome">', # nolint
-    '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">',
-    paste0(
-      "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t",
-      paste(x$id, collapse = "\t")
-    )
-  )
-  # create copy of loci table
-  loci_tbl <- show_loci(x)
-  # write the header to file
-  vcf_write_header(
-    file = file,
-    header_start = vcf_header_start,
-    header_end = vcf_header_end,
-    chromosome = loci_tbl$chromosome,
-    position = loci_tbl$position,
-    chunk_size = chunk_size
-  )
   if (is_phased(x)) {
     # phased genotypes: the string of each raw value gives the alleles of the
     # two haplotypes (see phased_bytes; with an extended phased code, bytes
@@ -107,61 +82,84 @@ gt_as_vcf <- function(x, file = NULL, chunk_size = NULL, overwrite = FALSE) {
     genotypes_lut[is.na(bytes_table[, 1]) | is.na(bytes_table[, 2])] <- ".|."
   } else {
     # create a lookup table with the string for each raw value of the FBM, by
-    # recoding its decoded dosages (dosages other than 0, 1 and 2, e.g. imputed
-    # dosages, are written as numbers)
+    # recoding its decoded dosages
     genotypes_lut <- .gt_get_fbm(x)$code256
     genotypes_lut[genotypes_lut == 0] <- "0/0"
     genotypes_lut[genotypes_lut == 1] <- "0/1"
     genotypes_lut[genotypes_lut == 2] <- "1/1"
     genotypes_lut[is.na(genotypes_lut)] <- "./."
   }
-  # on sex chromosomes and mtDNA, the genotypes of hemizygous individuals
-  # (e.g. males on X) are written as haploid genotypes (see vcf_haploid_luts())
+  # validate sex encoding and sex-chromosome system before writing or
+  # truncating the output file (see vcf_haploid_luts())
   hemizygous <- vcf_haploid_luts(x, genotypes_lut)
+
+  # generate the header (the contig lines, one per chromosome, are added
+  # between its start and its end when it is written)
+  vcf_header_start <- c(
+    "##fileformat=VCFv4.3",
+    paste0("##fileDate=", format(Sys.time(), "%Y%m%d")),
+    paste0("##source=tidypopgen_v", utils::packageVersion("tidypopgen"))
+  )
+  chrom_header <- "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT"
+  if (nrow(x) > 0L) {
+    chrom_header <- paste0(chrom_header, "\t", paste(x$id, collapse = "\t"))
+  }
+  vcf_header_end <- c(
+    '##INFO=<ID=PR,Number=0,Type=Flag,Description="Provisional reference allele, may not be based on real reference genome">', # nolint
+    '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">',
+    chrom_header
+  )
+  # create copy of loci table, resolving chromosome sidecar names when present
+  # so VCF headers and records keep original names instead of raw integer codes
+  loci_tbl <- show_loci(x)
+  if (is_int_column(loci_tbl$chromosome) &&
+        file.exists(chromosomes_sidecar_path(x$genotypes))) {
+    loci_tbl$chromosome <- chromosome_sidecar_factor(
+      x$genotypes, loci_tbl$chromosome
+    )
+  }
+  # write the header to file
+  vcf_write_header(
+    file = file,
+    header_start = vcf_header_start,
+    header_end = vcf_header_end,
+    chromosome = loci_tbl$chromosome,
+    position = loci_tbl$position,
+    chunk_size = chunk_size
+  )
   .gt_message_incomplete_sex(x, vcf = TRUE)
   n_het_haploid <- 0
+  pos_col <- loci_tbl$position
+  if (!is.integer(pos_col) &&
+        any(!is.na(pos_col) & (pos_col != trunc(pos_col) |
+                                 abs(pos_col) >= 9007199254740992))) {
+    pos_col <- format_position(pos_col)
+  }
+  fbm_obj <- .gt_get_fbm(x)
+  fbm_rows <- .gt_fbm_rows(x)
+  out_file <- path.expand(file)
   # iterate over loci in chunks and append to the vcf body
   for (chunk_i in seq_along(chunks_vec)) {
     this_chunk <- (chunks_vec_index[chunk_i] + 1):chunks_vec_index[chunk_i + 1]
-    # subset loci to this chunk
-    loci_sub <- loci_tbl[this_chunk, ]
-    # add the other columns needed for the
-    loci_cols <- c("chromosome", "position", "name", "allele_ref", "allele_alt")
-    loci_sub <- loci_sub %>%
-      select(any_of(loci_cols)) %>%
-      mutate(
-        position = format_position(.data$position),
-        qual = ".",
-        filter = ".",
-        info = "PR",
-        format = "GT"
-      )
-    # write missing values as "." (the columns are converted to text first, as
-    # a factor, e.g. of chromosomes, or integer names can not store ".")
-    loci_sub <- lapply(loci_sub, function(col) {
-      col <- as.character(col)
-      col[is.na(col)] <- "."
-      col
-    })
-    # the start of each line, with the information on the locus
-    loci_prefix <- do.call(paste, c(unname(loci_sub), sep = "\t"))
-    # append the lines of this chunk to the file (the genotypes are read and
-    # written in C++, one line per locus), a run of loci of the same type at
-    # a time (each type gives a set of strings to each individual)
+    # append the lines of this chunk directly in C++ (one run per locus type)
     chunk_types <- hemizygous$locus_types[this_chunk]
     run_ends <- c(which(diff(chunk_types) != 0), length(this_chunk))
     run_starts <- c(1, run_ends[-length(run_ends)] + 1)
     for (r in seq_along(run_starts)) {
-      run <- run_starts[r]:run_ends[r]
-      n_het_haploid <- n_het_haploid + gt_write_text_by_locus(
-        BM = .gt_get_fbm(x),
-        rowInd = .gt_fbm_rows(x),
-        colInd = loci_tbl$big_index[this_chunk[run]],
+      run_idx <- this_chunk[run_starts[r]:run_ends[r]]
+      n_het_haploid <- n_het_haploid + gt_write_vcf_chunk_cpp(
+        BM = fbm_obj,
+        rowInd = fbm_rows,
+        colInd = loci_tbl$big_index[run_idx],
+        lociIdx = as.integer(run_idx),
+        chrom = loci_tbl$chromosome,
+        pos = pos_col,
+        id = loci_tbl$name,
+        ref = loci_tbl$allele_ref,
+        alt = loci_tbl$allele_alt,
         lut = hemizygous$lut,
-        prefix = loci_prefix[run],
-        sep = "\t",
-        file = path.expand(file),
-        indiv_lut = hemizygous$indiv_lut[[chunk_types[run[1]]]],
+        file = out_file,
+        indiv_lut = hemizygous$indiv_lut[[chunk_types[run_starts[r]]]],
         flag = hemizygous$flag
       )
     }
@@ -214,14 +212,14 @@ vcf_haploid_luts <- function(x, lut) {
   }
   haploid_lut <- as.character(haploid_lut)
   present <- unique(locus_types)
-  hemizygous_codes <- match(hemizygous_types, chromosome_type_levels)
-  if (any(present %in% hemizygous_codes)) {
+  code_of <- function(type) match(type, chromosome_type_levels)
+  sex_codes <- match(sex_chromosome_types, chromosome_type_levels)
+  if (any(present %in% sex_codes)) {
     sex <- .gt_sex(x)
     sex_system <- gt_sex_system(locus_types)
     heterogametic <- if (sex_system == "ZW") 2L else 1L
     is_hetero <- sex %in% heterogametic
     is_homo <- !is.na(sex) & !is_hetero
-    code_of <- function(type) match(type, chromosome_type_levels)
     # X (or Z): haploid in the heterogametic sex
     for (type in c("X", "Z")) {
       indiv_lut[[code_of(type)]] <- as.integer(is_hetero)
@@ -230,7 +228,9 @@ vcf_haploid_luts <- function(x, lut) {
     for (type in c("Y", "W")) {
       indiv_lut[[code_of(type)]] <- ifelse(is_homo, 2L, 1L)
     }
-    # MT: haploid in everyone
+  }
+  if (code_of("MT") %in% present) {
+    # MT: haploid in everyone (does not require sex metadata)
     indiv_lut[[code_of("MT")]] <- rep(1L, nrow(x))
   }
   list(

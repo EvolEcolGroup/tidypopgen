@@ -66,11 +66,17 @@ vcf_to_fbm_cpp <- function(
   loci_file <- sidecar_path_from_bk(bk_file, "loci")
   chromosomes_file <- sidecar_path_from_bk(bk_file, "chromosomes")
   remove_stale_sidecars(bk_file)
-  # remove the backing file (and sidecars) if we stop before creating the FBM
-  # (also if the VCF was read, but the loci table could not be created)
+  # remove the backing file (and sidecars) if we stop before the gen_tibble is
+  # ready (also if the VCF was read, but the loci table could not be created),
+  # dropping the FBM first, so that its backing file can be unmapped (see
+  # remove_fbm_files())
   fbm_created <- FALSE
+  file_backed_matrix <- NULL
   on.exit(
-    if (!fbm_created) unlink(c(bk_file, loci_file, chromosomes_file)),
+    if (!fbm_created) {
+      file_backed_matrix <- NULL
+      remove_fbm_files(c(bk_file, loci_file, chromosomes_file))
+    },
     add = TRUE
   )
   # read the VCF once: create a loci_table, figure out no_individuals and
@@ -97,6 +103,9 @@ vcf_to_fbm_cpp <- function(
   # figure out no_individuals and ploidy
   ploidy <- vcf_meta$ploidy
   no_individuals <- length(ploidy)
+  if (no_individuals == 0L) {
+    stop("the VCF has no individuals (samples)")
+  }
 
   # check that there are no missing values in ploidy vector
   if (any(is.na(ploidy))) {
@@ -109,12 +118,15 @@ vcf_to_fbm_cpp <- function(
       "positive integers"
     )
   }
-  # warn if the ploidy of individuals was set to 2 only because their
-  # genotypes were haploid on sex chromosomes or mtDNA, and no individual
-  # had a known ploidy (as the vcfR parser does)
-  warn_hemizygous_ploidy(sum(vcf_meta$ploidy_hemizygous))
   fbm_ploidy <- ploidy
   max_ploidy <- max(ploidy)
+  if (max_ploidy > 253L) {
+    stop("ploidy larger than 253 is not supported")
+  }
+  # warn if the ploidy of individuals was guessed because their genotypes were
+  # haploid on sex chromosomes or mtDNA and either no individual had a known
+  # ploidy (set to 2) or known individuals had mixed ploidies (set to max)
+  warn_hemizygous_ploidy(sum(vcf_meta$ploidy_hemizygous), max_ploidy)
   # phased genotypes are only stored for diploid individuals
   if (phased) {
     stopifnot_phased_ploidy(ploidy, vcf_meta$sample_names)
@@ -187,6 +199,10 @@ vcf_to_fbm_cpp <- function(
     code = code256,
     backingfile = backingfile,
     create_bk = FALSE
+  )
+  stopifnot_dosages_in_ploidy(
+    file_backed_matrix, fbm_ploidy, indiv_meta$id, loci,
+    n_cores = n_cores
   )
   fbm_created <- TRUE
 

@@ -465,7 +465,15 @@ gen_tibble.matrix <- function(
     ))
   }
 
-  if (length(ploidy) > 1) {
+  if (!is.numeric(ploidy) || length(ploidy) == 0L) {
+    stop(
+      "'ploidy' must be a positive integer or a vector of positive integers"
+    )
+  }
+  if (anyNA(ploidy)) {
+    stop("'ploidy' can not contain NAs")
+  }
+  if (length(ploidy) > 1L) {
     # check that there is a ploidy value for each individual
     if (length(ploidy) != nrow(x)) {
       stop(
@@ -473,29 +481,30 @@ gen_tibble.matrix <- function(
         "per individual (row of 'x')"
       )
     }
-    # check that there are no missing values in ploidy vector
-    if (any(is.na(ploidy))) {
-      stop("'ploidy' can not contain NAs")
-    }
-    # check all values > 0
-    if (any(ploidy <= 0)) {
+    # check all values are finite positive integers
+    if (any(!is.finite(ploidy) | ploidy <= 0 | ploidy != round(ploidy))) {
       stop(
         "the vector of individual ploidies ('ploidy') must contain ",
         "positive integers"
       )
     }
     fbm_ploidy <- ploidy
-    max_ploidy <- max(ploidy)
+    max_ploidy <- max(fbm_ploidy)
   } else {
-    if ((ploidy != 0) && (ploidy != -2)) {
-      fbm_ploidy <- rep(ploidy, nrow(x))
-    } else {
+    if ((ploidy == 0) || (ploidy == -2)) {
       stop(
         "'ploidy' 0 (mixed ploidy) or -2 (pseudohaploids) ",
         "require a vector of individual ploidies"
       )
     }
+    if (!is.finite(ploidy) || ploidy <= 0 || ploidy != round(ploidy)) {
+      stop("'ploidy' must be a positive integer")
+    }
     max_ploidy <- ploidy
+    fbm_ploidy <- rep(max_ploidy, nrow(x))
+  }
+  if (max_ploidy > 254) {
+    stop("ploidy larger than 254 is not supported")
   }
 
   loci <- validate_loci(loci,
@@ -642,8 +651,13 @@ new_vctrs_bigsnp <- function(fbm_obj, fbm_file, loci, indiv_id, ploidy = 2,
   # alleles are factors with canonical levels (see R/loci_alleles.R); loci
   # tables from validate_loci() already have them, and are not copied
   loci <- loci_alleles_as_factors(loci)
-  # add the big_index column
-  loci <- loci %>% dplyr::mutate(big_index = dplyr::row_number(), .before = 1)
+  # add (or reset) the big_index column at position 1 without dplyr::mutate
+  n_loci <- nrow(loci)
+  other_cols <- setdiff(names(loci), "big_index")
+  loci <- tibble::new_tibble(
+    c(list(big_index = seq_len(n_loci)), unclass(loci)[other_cols]),
+    nrow = n_loci
+  )
 
   new_vectr <- vctrs::new_vctr(
     seq_along(indiv_id),
@@ -656,7 +670,8 @@ new_vctrs_bigsnp <- function(fbm_obj, fbm_file, loci, indiv_id, ploidy = 2,
     ploidy = max_ploidy,
     class = "vctrs_bigSNP"
   )
-  .gt_set_fbm_ploidy(new_vectr, fbm_ploidy)
+  new_vectr <- .gt_set_fbm_ploidy(new_vectr, fbm_ploidy)
+  .refresh_autosomes_only(new_vectr)
 }
 
 # set the per-row ploidies ("fbm_ploidy", for all the rows of the FBM) of a
@@ -776,6 +791,18 @@ vec_ptype2.vctrs_bigSNP.vctrs_bigSNP <- function(x, y, ...) {
     y <- vctrs::vec_ptype(y)
     attr(x, "ploidy") <- common_ploidy
     attr(y, "ploidy") <- common_ploidy
+    # normalize the cached autosomes_only flag so objects saved before it
+    # existed (or with/without the flag) combine cleanly whenever their loci
+    # and chr_types match
+    ao <- if (
+      isTRUE(attr(x, "autosomes_only")) || isTRUE(attr(y, "autosomes_only"))
+    ) {
+      TRUE
+    } else {
+      NULL
+    }
+    attr(x, "autosomes_only") <- ao
+    attr(y, "autosomes_only") <- ao
   }
   # the default method checks that all the other attributes (the FBM, the
   # loci, ...) are identical, and refuses to combine them otherwise
@@ -809,6 +836,7 @@ vec_cast.vctrs_bigSNP.vctrs_bigSNP <- function(x, to, ...) {
     # check all the other attributes with the default method (which returns
     # `x` if they are identical to those of `to`)
     attr(x, "ploidy") <- to_ploidy
+    attr(x, "autosomes_only") <- attr(to, "autosomes_only")
     out <- vctrs::vec_default_cast(x, to, ...)
     # (values without individuals, e.g. no rows, or only the missing rows
     # added by a join, bring no pseudohaploid)
@@ -1125,22 +1153,22 @@ change_duplicated_file_name <- function(file) {
       current_version <- 1
     }
 
-    version_pattern <- paste0(base_name, "_v(\\d+)\\.bk$")
-    # read files to check for existing versions
+    # (perl = TRUE, as the escapes within the brackets need it)
+    escaped_base <- gsub("([.^$|()*+?{}\\[\\]\\\\])", "\\\\\\1", base_name,
+      perl = TRUE
+    )
+    version_pattern <- paste0("^", escaped_base, "_v(\\d+)\\.(bk|rds)$")
+    # read files to check for existing versions (.bk or .rds)
     existing_files <- list.files(
       dirname(bk),
-      pattern = paste0(
-        "^",
-        base_name,
-        "_v\\d+\\.bk$"
-      )
+      pattern = version_pattern
     )
 
     if (length(existing_files) > 0) {
       versions <- sub(version_pattern, "\\1", existing_files)
       versions <- as.numeric(versions)
       if (!any(is.na(versions))) {
-        version <- max(versions) + 1 # add 1 to the version number
+        version <- max(c(current_version, versions)) + 1
       }
     }
     # create new file path
@@ -1207,7 +1235,8 @@ cast_chromosome_to_int <- function(chromosome) {
         other_names <- intersect(strip_chr(chr_levels), other)
         other_codes <- match(other, other_names)
       }
-      chr_int[is_other] <- max(c(0L, chr_int[is_numeric])) + other_codes
+      chr_int[is_other] <- max(c(0L, chr_int[is_numeric]), na.rm = TRUE) +
+        other_codes
     }
     chromosome <- chr_int
   }

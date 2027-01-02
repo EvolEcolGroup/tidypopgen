@@ -234,3 +234,19 @@ test_that("packedancestry files are decoded with any code table", {
     }
   }
 })
+
+test_that("a population called NA is missing", {
+  prefix <- tempfile()
+  write_packed_geno(
+    matrix(c(0, 1, 2, 3, 2, 0), nrow = 3), paste0(prefix, ".geno")
+  )
+  write_packed_snp_ind(prefix, n = 3, m = 2)
+  ind <- readLines(paste0(prefix, ".ind"))
+  fields <- do.call(rbind, strsplit(trimws(ind), "[ \t]+"))
+  fields[, 3] <- c("pop1", "NA", "pop2")
+  writeLines(apply(fields, 1, paste, collapse = " "), paste0(prefix, ".ind"))
+  gt <- gen_tibble(paste0(prefix, ".geno"),
+    backingfile = tempfile(), quiet = TRUE
+  )
+  expect_identical(gt$population, c("pop1", NA, "pop2"))
+})

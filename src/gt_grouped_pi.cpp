@@ -56,18 +56,20 @@ NumericVector gt_grouped_pi(Environment BM,
                                     const NumericVector& ploidy,
                                     bool is_pseudohaploid,
                                     int ncores,
-                                    int block_size = 100000,
+                                    double block_size = 100000,
                                     bool by_locus = false) {
 
   FBMByteAcc acc(BM, rowInd, colInd);
 
   size_t n = acc.nrow(); // number of individuals
   size_t m = acc.ncol(); // number of loci
+  size_t n_grp = check_ngroups(ngroups);
+  size_t bs = sanitize_block_size(block_size, m);
 
   if (static_cast<size_t>(ploidy.size()) != n) {
     stop("ploidy must have one entry per individual (rowInd)");
   }
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
 
   // pseudohaploid individuals contribute half their (0/2) dosage, and every
   // individual contributes as many valid alleles as its ploidy
@@ -76,16 +78,14 @@ NumericVector gt_grouped_pi(Environment BM,
 
   // a loci x groups matrix or, with by_locus, a plain vector (in the order
   // of the tidy output: the groups of each locus next to each other)
-  NumericVector pi = by_locus ? NumericVector(m * ngroups) :
-    NumericVector(NumericMatrix(m, ngroups));
+  NumericVector pi = by_locus ? NumericVector(m * n_grp) :
+    NumericVector(NumericMatrix(m, n_grp));
   double* p_pi = pi.begin();
 
   if (by_locus) {
     // a separate call, so that the code of the matrix layout (also used for
     // ungrouped data) does not change
-    size_t n_grp = ngroups;
-    alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores,
-                     block_size,
+    alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
                      [&](size_t j, size_t g, double alt, double valid) {
                        p_pi[j * n_grp + g] =
                          pi_from_counts(alt, valid, NA_REAL);
@@ -93,7 +93,7 @@ NumericVector gt_grouped_pi(Environment BM,
     return pi;
   }
 
-  alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores, block_size,
+  alt_valid_counts(acc, group_ids, n_grp, weight, copies, ncores, bs,
                    [&](size_t j, size_t g, double alt, double valid) {
                      // NA with fewer than 2 valid allele copies in this
                      // group at this locus
@@ -122,25 +122,26 @@ NumericVector gt_grouped_pi_classes_cpp(Environment BM,
                                         const IntegerVector& locusClass,
                                         const IntegerMatrix& indivMode,
                                         int ncores,
-                                        int block_size = 100000,
+                                        double block_size = 100000,
                                         bool by_locus = false) {
   FBMByteAcc acc(BM, rowInd, colInd);
 
   size_t n = acc.nrow();
   size_t m = acc.ncol();
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
+  size_t n_grp = check_ngroups(ngroups);
+  size_t bs = sanitize_block_size(block_size, m);
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
 
-  NumericVector pi = by_locus ? NumericVector(m * ngroups, NA_REAL) :
-    NumericVector(NumericMatrix(m, ngroups));
+  NumericVector pi = by_locus ? NumericVector(m * n_grp, NA_REAL) :
+    NumericVector(NumericMatrix(m, n_grp));
   if (!by_locus) {
     std::fill(pi.begin(), pi.end(), NA_REAL);
   }
   double* p_pi = pi.begin();
 
   if (by_locus) {
-    size_t n_grp = static_cast<size_t>(ngroups);
     alt_valid_counts_by_class(
-      acc, locusClass, indivMode, group_ids, ngroups, ncores, block_size,
+      acc, locusClass, indivMode, group_ids, n_grp, ncores, bs,
       [&](size_t j, size_t g, double alt, double valid) {
         p_pi[j * n_grp + g] = pi_from_counts(alt, valid, NA_REAL);
       });
@@ -148,7 +149,7 @@ NumericVector gt_grouped_pi_classes_cpp(Environment BM,
   }
 
   alt_valid_counts_by_class(
-    acc, locusClass, indivMode, group_ids, ngroups, ncores, block_size,
+    acc, locusClass, indivMode, group_ids, n_grp, ncores, bs,
     [&](size_t j, size_t g, double alt, double valid) {
       p_pi[j + g * m] = pi_from_counts(alt, valid, NA_REAL);
     });

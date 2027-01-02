@@ -361,15 +361,24 @@ gt_merge_vcfs <- function(
   if (names_as_int) {
     loci_name <- seq_along(keep)
     # the sidecar lines of the sites that are kept, in the order of the
-    # merged loci (keyed by their integer names)
-    sites_index <- sidecar_index(
-      sidecars$sites, loci_sidecar_header, sidecar_block()
-    )
-    sidecar_gather(sidecars$sites, loci_sidecar_header,
-      index_keys = sites_index$keys, index_offsets = sites_index$offsets,
-      keys = keep, path_out = sidecars$loci,
-      first_new_key = 1, append = FALSE
-    )
+    # merged loci (keyed by their integer names); when keep is strictly
+    # increasing, stream in one pass without building a sparse index
+    if (length(keep) <= 1L || !is.unsorted(keep, strictly = TRUE)) {
+      sidecar_gather(sidecars$sites, loci_sidecar_header,
+        index_keys = integer(0), index_offsets = numeric(0),
+        keys = keep, path_out = sidecars$loci,
+        first_new_key = 1, append = FALSE
+      )
+    } else {
+      sites_index <- sidecar_index(
+        sidecars$sites, loci_sidecar_header, sidecar_block()
+      )
+      sidecar_gather(sidecars$sites, loci_sidecar_header,
+        index_keys = sites_index$keys, index_offsets = sites_index$offsets,
+        keys = keep, path_out = sidecars$loci,
+        first_new_key = 1, append = FALSE
+      )
+    }
     unlink(sidecars$sites)
   } else {
     # each locus takes the name it has in the first file where it is found
@@ -769,6 +778,10 @@ write_vcfs_gen_tibble <- function(files, loci, sample_id, ploidy, row_offset,
       unlink(cache_files[f])
     }
   }
+  stopifnot_dosages_in_ploidy(
+    file_backed_matrix, ploidy, sample_id, loci,
+    n_cores = n_cores
+  )
   # save the FBM (before its md5 sum is taken by new_vctrs_bigsnp())
   fbm_path <- bigstatsr::sub_bk(bk_file, ".rds")
   saveRDS(file_backed_matrix, fbm_path)

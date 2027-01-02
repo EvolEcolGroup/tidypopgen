@@ -119,35 +119,68 @@ gt_cluster_pca_best_k <- function(
 
   stat <- match.arg(stat)
   criterion <- match.arg(criterion)
+  vals <- x$clusters[[stat]]
+  n_k <- length(vals)
+  if (n_k < 1L) {
+    stop("'x' does not contain any clustering results for '", stat, "'")
+  }
+
+  # when the statistic never goes up, the best k is probably larger than those
+  # tested
+  no_increase <- function(x) {
+    warning(
+      "'", stat, "' does not increase over the values of k that were tested, ",
+      "so the k with its lowest value is used: try larger values of k",
+      call. = FALSE
+    )
+    which.min(x)
+  }
 
   if (criterion == "min") {
-    n_clust <- which.min(x$clusters[[stat]])
+    n_clust <- which.min(vals)
   }
   if (criterion == "goesup") {
+    if (n_k < 2L) {
+      stop("criterion 'goesup' requires at least 2 values of k")
+    }
     ## temp <- diff(myStat) #nolint
     ## n_clust <- which.max( which( (temp-min(temp))<max(temp)/1e4)) #nolint
-    n_clust <- min(which(diff(x$clusters[[stat]]) > 0))
+    up <- which(diff(vals) > 0)
+    n_clust <- if (length(up) > 0L) up[1] else no_increase(vals)
   }
   if (criterion == "goodfit") {
-    temp <- min(x$clusters[[stat]]) +
-      0.1 * (max(x$clusters[[stat]]) - min(x$clusters[[stat]])) # nolint
-    n_clust <- min(which(x$clusters[[stat]] < temp)) - 1
+    temp <- min(vals) + 0.1 * (max(vals) - min(vals))
+    idx <- which(vals < temp)
+    if (length(idx) == 0L) {
+      n_clust <- which.min(vals)
+    } else {
+      n_clust <- max(1L, idx[1] - 1L)
+    }
   }
   if (criterion == "diffNgroup") {
+    if (n_k < 3L) {
+      stop("criterion 'diffNgroup' requires at least 3 values of k")
+    }
+    d_vals <- diff(vals)
     temp <- stats::cutree(
-      stats::hclust(stats::dist(diff(x$clusters[[stat]])), method = "ward.D"),
+      stats::hclust(stats::dist(d_vals), method = "ward.D"),
       k = 2
-    ) # nolint
-    goodgrp <- which.min(tapply(diff(x$clusters[[stat]]), temp, mean))
-    n_clust <- max(which(temp == goodgrp)) + 1
+    )
+    goodgrp <- which.min(tapply(d_vals, temp, mean))
+    n_clust <- max(which(temp == goodgrp)) + 1L
   }
   if (criterion == "smoothNgoesup") {
-    temp <- x$clusters[[stat]]
-    temp[2:(length(x$clusters[[stat]]) - 1)] <- sapply(
-      1:(length(x$clusters[[stat]]) - 2),
-      function(i) mean(x$clusters[[stat]][c(i, i + 1, i + 2)])
+    if (n_k < 3L) {
+      stop("criterion 'smoothNgoesup' requires at least 3 values of k")
+    }
+    temp <- vals
+    temp[2:(n_k - 1L)] <- vapply(
+      seq_len(n_k - 2L),
+      function(i) mean(vals[c(i, i + 1L, i + 2L)]),
+      numeric(1)
     )
-    n_clust <- min(which(diff(temp) > 0))
+    up <- which(diff(temp) > 0)
+    n_clust <- if (length(up) > 0L) up[1] else no_increase(temp)
   }
   # n_clust is the position in the vector of k values; get the actual k
   n_clust <- x$clusters$k[n_clust]

@@ -20,10 +20,10 @@ subset_bigSNP <- function(
   backingfile = NULL
 ) {
   if (is.null(indiv_indices)) {
-    indiv_indices <- bigstatsr::rows_along(X)
+    indiv_indices <- bigstatsr::rows_along(X$genotypes)
   }
   if (is.null(loci_indices)) {
-    loci_indices <- bigstatsr::cols_along(X)
+    loci_indices <- bigstatsr::cols_along(X$genotypes)
   }
   new_map <- X$map[loci_indices, ]
   new_map_ref <- new_map # a copy to use when swapping alleles

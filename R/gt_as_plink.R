@@ -30,7 +30,7 @@
 #' @param type one of "bed", "ped" or "raw"
 #' @param overwrite boolean whether to overwrite the file.
 #' @param chromosomes_as_int boolean whether to use the integer representation
-#'   of the chromosomes (for "bed" files): numbers are kept, and sex
+#'   of the chromosomes (for "bed" and "ped" files): numbers are kept, and sex
 #'   chromosomes and mtDNA (see [gt_chromosome_types()]) get PLINK's codes:
 #'   with n autosomes, X (or Z) is n+1, Y (or W) n+2, the pseudo-autosomal
 #'   regions (XY) n+3 and MT n+4, where n is the number of autosomes declared
@@ -69,13 +69,20 @@ gt_as_plink <- function(
 
   type <- match.arg(type)
   # the bed writer needs the code256 of diploid data (the ped and raw writers
-  # decode the genotypes through the code256, whatever it is)
+  # decode the genotypes through the code256, whatever it is); bed and ped
+  # store hard calls, whereas raw supports continuous dosages
   if (type == "bed") {
     stopifnot_diploid_code256(x)
+    stopifnot_integer_code256(x, "gt_as_plink(type = \"bed\")")
+  } else if (type == "ped") {
+    stopifnot_integer_code256(x, "gt_as_plink(type = \"ped\")")
   }
 
   # validate sex encoding before removing any existing output files
   .gt_sex(x)
+  if (chromosomes_as_int && type %in% c("bed", "ped")) {
+    gt_sex_system(loci_type_index(x$genotypes))
+  }
 
   if (is.null(file)) {
     fbm_obj <- attr(x$genotypes, "fbm")
@@ -100,13 +107,11 @@ gt_as_plink <- function(
       bigsnpr::sub_bed(file, ".bim"),
       bigsnpr::sub_bed(file, ".fam")
     )
-  } else if (type == "ped") {
+  } else if (type == "ped" || type == "raw") {
     all_files <- c(
       file,
-      gsub(".ped", ".map", file, fixed = TRUE)
+      paste0(substr(file, 1, nchar(file) - 4), ".map")
     )
-  } else if (type == "raw") {
-    all_files <- file
   }
 
   if (any(file.exists(all_files))) {
@@ -114,9 +119,9 @@ gt_as_plink <- function(
       file.remove(all_files[file.exists(all_files)])
     } else {
       stop(
-        "at least one of",
-        all_files,
-        " already exists; remove if first or set 'overwrite' = TRUE"
+        "at least one of ",
+        paste(all_files, collapse = ", "),
+        " already exists; remove it first or set 'overwrite' = TRUE"
       )
     }
   }
@@ -124,7 +129,10 @@ gt_as_plink <- function(
   if (type == "bed") {
     gt_write_bed(x, file, chromosomes_as_int)
   } else {
-    gt_write_ped_raw(x, file, type)
+    # (the chromosomes are only converted for bed and ped files)
+    gt_write_ped_raw(x, file, type,
+      chromosomes_as_int = chromosomes_as_int && type == "ped"
+    )
   }
 }
 
@@ -235,7 +243,8 @@ gt_write_ped_raw <- function(
   x,
   file,
   plink_format = c("raw", "ped"),
-  chunk_size = 1e5
+  chunk_size = 1e5,
+  chromosomes_as_int = FALSE
 ) {
   plink_format <- match.arg(plink_format)
   # loci information
@@ -259,6 +268,8 @@ gt_write_ped_raw <- function(
     # to avoid creating a string for each locus at once)
     con <- file(file, open = "w")
     writeLines("FID IID PAT MAT SEX PHENOTYPE", con, sep = "")
+    allele_alt_up <- .allele_apply(loci$allele_alt, toupper)
+    allele_ref_up <- .allele_apply(loci$allele_ref, toupper)
     for (chunk_i in seq_len(ceiling(nrow(loci) / chunk_size))) {
       chunk <- seq(
         (chunk_i - 1) * chunk_size + 1,
@@ -269,9 +280,9 @@ gt_write_ped_raw <- function(
           " ",
           loci$name[chunk],
           "_",
-          toupper(loci$allele_alt[chunk]),
+          allele_alt_up[chunk],
           "(/",
-          toupper(loci$allele_ref[chunk]),
+          allele_ref_up[chunk],
           ")",
           collapse = ""
         ),
@@ -280,6 +291,9 @@ gt_write_ped_raw <- function(
       )
     }
     writeLines("", con)
+    if (nrow(loci) == 0L && length(indiv_prefix) > 0L) {
+      writeLines(indiv_prefix, con)
+    }
     close(con)
     # genotypes are written as their dosages (and missing values as NA), so
     # each raw value has its own category, and all loci use the same strings
@@ -288,6 +302,8 @@ gt_write_ped_raw <- function(
     genotypes_lut[is.na(genotypes_lut)] <- "NA"
     n_cat <- 256L
     locus_lut <- integer(0)
+  } else if (nrow(loci) == 0L) {
+    writeLines(indiv_prefix, file)
   } else {
     # genotypes are written as pairs of alleles; raw values are put into four
     # categories (dosages 0, 1 and 2, and anything else, which is missing)
@@ -318,42 +334,58 @@ gt_write_ped_raw <- function(
     ))
     n_cat <- 4L
   }
-  # append the genotypes to the file in C++, one line per individual
-  gt_write_text_by_indiv(
-    BM = .gt_get_fbm(x),
-    rowInd = .gt_fbm_rows(x),
-    colInd = .gt_fbm_cols(x),
-    byte_cat = byte_cat,
-    lut = genotypes_lut,
-    n_cat = n_cat,
-    locus_lut = locus_lut,
-    prefix = indiv_prefix,
-    sep = " ",
-    file = path.expand(file)
-  )
+  if (nrow(loci) > 0L) {
+    # append the genotypes to the file in C++, one line per individual
+    gt_write_text_by_indiv(
+      BM = .gt_get_fbm(x),
+      rowInd = .gt_fbm_rows(x),
+      colInd = .gt_fbm_cols(x),
+      byte_cat = byte_cat,
+      lut = genotypes_lut,
+      n_cat = n_cat,
+      locus_lut = locus_lut,
+      prefix = indiv_prefix,
+      sep = " ",
+      file = path.expand(file)
+    )
+  }
 
   ## create info for the map file
   loci_meta <- show_loci(x)
   map_file <- paste0(substr(file, 1, nchar(file) - 4), ".map")
-  # integer positions are written as they are (write.table() never writes
-  # integers in scientific notation), rather than creating a string for each
-  # locus; other positions are formatted as plain integers
+  # integer positions are written as they are (never in scientific notation),
+  # rather than creating a string for each locus; other positions are formatted
+  # as plain integers
   position <- pull_na(loci_meta, "position")
   if (!is.integer(position)) {
     position <- format_position(position)
   }
+  map_chrom <- if (chromosomes_as_int) {
+    plink_chromosome_codes(x)
+  } else {
+    pull_na(loci_meta, "chromosome")
+  }
   map_table <- tibble(
-    chrom = pull_na(loci_meta, "chromosome"),
+    chrom = map_chrom,
     id = pull_na(loci_meta, "name"),
     cM = pull_na(loci_meta, "genetic_dist"),
     position = position
   )
-  map_table[is.na(map_table)] <- 0
+  for (col_nm in names(map_table)) {
+    col_v <- map_table[[col_nm]]
+    if (anyNA(col_v)) {
+      if (is.factor(col_v)) {
+        col_v <- as.character(col_v)
+      }
+      col_v[is.na(col_v)] <- if (is.character(col_v)) "0" else 0
+      map_table[[col_nm]] <- col_v
+    }
+  }
 
-  utils::write.table(
+  data.table::fwrite(
     map_table,
     file = map_file,
-    row.names = FALSE,
+    sep = " ",
     col.names = FALSE,
     quote = FALSE
   )
@@ -389,6 +421,12 @@ plink_indiv_meta <- function(x) {
   # PLINK's 1/2/0 codes are exported consistently with the rest of tidypopgen
   sex_codes <- .gt_sex(x)
   indiv_meta$sex <- ifelse(is.na(sex_codes), "0", as.character(sex_codes))
+  if (is.factor(indiv_meta$pat)) {
+    indiv_meta$pat <- as.character(indiv_meta$pat)
+  }
+  if (is.factor(indiv_meta$mat)) {
+    indiv_meta$mat <- as.character(indiv_meta$mat)
+  }
   indiv_meta$pat[is.na(indiv_meta$pat)] <- 0
   indiv_meta$mat[is.na(indiv_meta$mat)] <- 0
   indiv_meta$phenotype <- dplyr::recode_values(
@@ -411,7 +449,7 @@ pull_na <- function(.x, .col_name) {
   }
 }
 
-# The integer codes of the chromosomes of the loci of x for a PLINK .bim
+# The integer codes of the chromosomes of the loci of x for a PLINK .bim/.map
 # file: the codes of cast_chromosome_to_int() for autosomes, and PLINK's
 # codes for the other types of chromosomes (see gt_chromosome_types()): with
 # n autosomes, X (or Z) is n+1, Y (or W) n+2, the pseudo-autosomal regions
@@ -423,6 +461,7 @@ plink_chromosome_codes <- function(x) {
   chromosome <- show_loci(x)$chromosome
   codes <- cast_chromosome_to_int(chromosome)
   locus_types <- loci_type_index(x$genotypes)
+  gt_sex_system(locus_types)
   # the offset of each type from n (NA for autosomes)
   offsets <- c(X = 1L, Z = 1L, Y = 2L, W = 2L, PAR = 3L, MT = 4L)
   locus_offset <- unname(offsets[chromosome_type_levels[locus_types]])
@@ -430,24 +469,43 @@ plink_chromosome_codes <- function(x) {
   if (!any(other)) {
     return(codes)
   }
-  # the autosomes whose name is a number keep it
+  # the autosomes whose resolved name is a positive integer keep that number
+  # (resolving chromosome sidecars when chromosomes_as_int = TRUE, and treating
+  # numeric names above INT_MAX as named autosomes instead of NA)
   chr <- chromosome_index(x$genotypes, chromosome)
-  numeric_name <- grepl("^[0-9]+$",
-    gsub("^(chromosome_|chr_|chromosome|chr)", "", chr$names,
-      ignore.case = TRUE
-    ),
-    perl = TRUE
-  )[chr$index]
-  numeric_name[is.na(numeric_name)] <- FALSE
-  autosome_numbers <- codes[!other & numeric_name]
-  n <- attr(x$genotypes, "chr_types")$chr_set
-  if (is.null(n)) {
-    n <- max(c(22L, autosome_numbers))
+  stripped <- gsub(
+    "^(chromosome_|chr_|chromosome|chr)", "", chr$names,
+    ignore.case = TRUE
+  )
+  is_digits <- grepl("^[0-9]+$", stripped, perl = TRUE)
+  parsed_names <- rep(NA_integer_, length(chr$names))
+  if (any(is_digits)) {
+    parsed_names[is_digits] <- suppressWarnings(
+      as.integer(stripped[is_digits])
+    )
+    parsed_names[!is.na(parsed_names) & parsed_names <= 0L] <- NA_integer_
   }
+  parsed_locus <- parsed_names[chr$index]
+  numeric_name <- !is.na(parsed_locus)
+  codes[!other & numeric_name] <- parsed_locus[!other & numeric_name]
+  autosome_numbers <- parsed_locus[!other & numeric_name]
+  n_chr_set <- attr(x$genotypes, "chr_types")$chr_set
+  n_base <- if (is.null(n_chr_set)) 22L else as.integer(n_chr_set)
+  n <- max(c(n_base, autosome_numbers), na.rm = TRUE)
   # autosomes with other names come after the codes of PLINK, in the order of
-  # their codes
-  named <- !other & !numeric_name & !is.na(codes)
-  codes[named] <- n + 4L + match(codes[named], sort(unique(codes[named])))
+  # their codes (or their chromosome index when cast_chromosome_to_int gave NA)
+  named <- !other & !numeric_name & !is.na(chr$index)
+  if (any(named)) {
+    raw_codes <- as.double(codes[named])
+    has_code <- !is.na(raw_codes)
+    max_code <- max(c(0, raw_codes[has_code]))
+    named_key <- ifelse(
+      has_code,
+      raw_codes,
+      max_code + as.double(chr$index[named])
+    )
+    codes[named] <- n + 4L + match(named_key, sort(unique(named_key)))
+  }
   codes[other] <- n + locus_offset[other]
   codes
 }

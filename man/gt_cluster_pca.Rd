@@ -7,7 +7,7 @@
 gt_cluster_pca(
   x = NULL,
   n_pca = NULL,
-  k_clusters = c(1, round(nrow(x$u)/10)),
+  k_clusters = c(1, max(1, round(nrow(x$u)/10))),
   method = c("kmeans", "ward"),
   n_iter = 1e+05,
   n_start = 10,

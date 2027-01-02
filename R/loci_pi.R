@@ -126,11 +126,13 @@ loci_pi.tbl_df <- function(
   }
   if (!inherits(.x$genotypes, "vctrs_bigSNP")) {
     # genotypes of another package: hand the column over to its method
-    return(loci_pi(.x$genotypes, n_cores = n_cores, block_size = block_size))
+    return(loci_pi(.x$genotypes,
+      n_cores = n_cores, block_size = block_size, ...
+    ))
   }
   loci_pi_vec(
     .x$genotypes,
-    n_cores = n_cores, block_size = block_size, tbl = .x
+    n_cores = n_cores, block_size = block_size, tbl = .x, ...
   )
 }
 
@@ -240,6 +242,7 @@ loci_pi.grouped_gen_tbl <- function(
   # For the tidy output, the kernel returns pi in the order of its rows
   # (by_locus, see format_grouped_output())
   by_locus <- type == "tidy"
+  groups <- .group_info(.x)
   locus_types <- non_autosomal_locus_types(.x$genotypes)
   if (is.null(locus_types)) {
     # purely autosomal/PAR fast path: zero extra allocations or sex lookups
@@ -247,8 +250,8 @@ loci_pi.grouped_gen_tbl <- function(
       BM = geno_fbm,
       rowInd = rows_to_keep,
       colInd = .gt_fbm_cols(.x),
-      groupIds = dplyr::group_indices(.x) - 1L,
-      ngroups = dplyr::n_groups(.x),
+      groupIds = groups$ids,
+      ngroups = groups$n,
       ploidy = indiv_ploidy(.x),
       is_pseudohaploid = is_pseudohaploid(.x),
       ncores = n_cores,
@@ -261,8 +264,8 @@ loci_pi.grouped_gen_tbl <- function(
       BM = geno_fbm,
       rowInd = rows_to_keep,
       colInd = .gt_fbm_cols(.x),
-      groupIds = dplyr::group_indices(.x) - 1L,
-      ngroups = dplyr::n_groups(.x),
+      groupIds = groups$ids,
+      ngroups = groups$n,
       locusClass = plan$locus_class,
       indivMode = plan$indiv_mode,
       ncores = n_cores,
@@ -271,7 +274,6 @@ loci_pi.grouped_gen_tbl <- function(
     )
   }
 
-  groups <- .group_info(.x)
   pi_mat <- format_grouped_output(
     out_mat = pi_mat,
     group_ids = groups$labels,

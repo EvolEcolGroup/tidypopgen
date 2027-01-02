@@ -21,12 +21,13 @@
 \item{type}{the type of plot (\code{runs}, \code{stacked}, \code{coverage}, \code{froh},
 \code{violin} or \code{length_class})}
 
-\item{chromosome}{the chromosomes to plot (by default, all those with runs;
-for \code{froh} with \code{froh_by = "individual"}, the genome is always used)}
+\item{chromosome}{the chromosomes to plot (by default, all those with runs).
+For \code{froh}, F_ROH is then the length of the runs on these chromosomes over
+the length of these chromosomes}
 
 \item{froh_by}{for \code{froh}, whether to plot F_ROH of each individual over
-the genome (\code{individual}), or the mean F_ROH of each group on each
-chromosome (\code{chromosome})}
+the chromosomes plotted (\code{individual}), or the mean F_ROH of each group on
+each chromosome (\code{chromosome})}
 
 \item{method}{for \code{violin}, whether to plot the total (\code{sum}) or the mean
 (\code{mean}) length of the runs of each individual}
@@ -54,7 +55,9 @@ each chromosome (as \code{\link[detectRUNS:plot_SnpsInRuns]{detectRUNS::plot_Snp
 \code{\link[detectRUNS:plot_manhattanRuns]{detectRUNS::plot_manhattanRuns()}}, computed from the runs rather than
 at each locus);
 \item \code{froh}: the inbreeding coefficient F_ROH, the total length of the runs
-of an individual over the length of the genome (with \code{froh_by = "individual"}, one point per individual, by group) or of each chromosome
+of an individual over the length of the genome, or of the chromosomes in
+\code{chromosome} (with \code{froh_by = "individual"}, one point per individual, by
+group), or of each chromosome
 (with \code{froh_by = "chromosome"}, the mean of each group) (as
 \code{\link[detectRUNS:plot_InbreedingChr]{detectRUNS::plot_InbreedingChr()}}); the length of a chromosome is its
 largest position, as in \code{detectRUNS};

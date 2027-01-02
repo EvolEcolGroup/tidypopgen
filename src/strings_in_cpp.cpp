@@ -314,11 +314,11 @@ IntegerVector chromosome_name_candidates_cpp(const CharacterVector& chr_names,
     if (s == NA_STRING) continue;
     int len = LENGTH(s);
     const char* c = CHAR(s);
-    if (!bytes_are_ascii(c, len) ||
-        (len <= max_chars && ascii_is_recognised_chr(c, len)) ||
+    if ((len <= max_chars && ascii_is_recognised_chr(c, len)) ||
         (any_declared && std::binary_search(declared_ascii.begin(),
                                             declared_ascii.end(), s,
-                                            std::less<SEXP>()))) {
+                                            std::less<SEXP>())) ||
+        !bytes_are_ascii(c, len)) {
       found.push_back((int)(i + 1));
     }
   }

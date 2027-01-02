@@ -263,3 +263,94 @@ test_that("old bigsnp gen_tibbles keep the ploidy of all FBM individuals", {
   )
   expect_equal(indiv_ploidy(test_gt), c(1, 2))
 })
+
+test_that("bigSNP and gt files with fractional dosages are refused", {
+  # the genotypes of BGEN files, and imputation by mean dosages
+  genotypes <- bigstatsr::FBM.code256(3, 2,
+    code = bigsnpr::CODE_DOSAGE, init = as.raw(c(7, 52, 107, 207, 1, 3)),
+    backingfile = tempfile()
+  )
+  big_snp <- structure(list(
+    genotypes = genotypes,
+    fam = data.frame(
+      family.ID = "p1", sample.ID = paste0("i", 1:3), paternal.ID = 0,
+      maternal.ID = 0, sex = 0, affection = 0
+    ),
+    map = data.frame(
+      chromosome = 1, marker.ID = c("rs1", "rs2"), genetic.dist = 0,
+      physical.pos = 1:2, allele1 = "A", allele2 = "G"
+    )
+  ), class = "bigSNP")
+  rds <- bigstatsr::sub_bk(genotypes$backingfile, ".rds")
+  saveRDS(big_snp, rds)
+  new_file <- tempfile()
+  expect_error(
+    gen_tibble(rds, backingfile = new_file, quiet = TRUE),
+    "fractional dosages.*genotype calls"
+  )
+  # before its backing file is copied
+  expect_length(
+    list.files(dirname(new_file), pattern = basename(new_file)), 0
+  )
+  # a gen_tibble saved with such a code
+  test_gt <- load_example_gt("gen_tbl")
+  attr(test_gt$genotypes, "fbm")$code256 <- bigsnpr::CODE_DOSAGE
+  fbm_file <- gt_get_file_names(test_gt)[1]
+  saveRDS(attr(test_gt$genotypes, "fbm"), fbm_file)
+  attr(test_gt$genotypes, "fbm_md5sum") <- tools::md5sum(fbm_file)
+  gt_file <- tempfile(fileext = ".gt")
+  saveRDS(test_gt, gt_file)
+  expect_error(gt_load(gt_file), "fractional dosages.*genotype calls")
+})
+
+test_that("gt_load works out again whether all loci are autosomal", {
+  vcf <- write_merge_vcf(c("i1", "i2"), data.frame(
+    chrom = c("1", "2", "X"), pos = 1:3 * 10, id = paste0("s", 1:3),
+    ref = "A", alt = "G"
+  ), rbind(c("0/1", "0/0"), c("1/1", "0/1"), c("0/1", "0/0")))
+  gt <- gen_tibble(vcf,
+    backingfile = tempfile(), chromosomes_as_int = TRUE, quiet = TRUE
+  )
+  autosomal <- suppressMessages(.gt_autosomes_only(gt))
+  expect_true(attr(autosomal$genotypes, "autosomes_only"))
+  gt_file <- gt_save(autosomal, tempfile(fileext = ".gt"), quiet = TRUE)[1]
+  # it is not saved in the file
+  expect_null(attr(readRDS(gt_file)$genotypes, "autosomes_only"))
+  # a file with a wrong value (e.g. saved by another version, with the names
+  # of the chromosomes edited since) does not matter
+  attr(gt$genotypes, "autosomes_only") <- TRUE
+  saveRDS(gt, gt_file)
+  expect_identical(count_loci(suppressMessages(
+    .gt_autosomes_only(gt_load(gt_file))
+  )), 2L)
+})
+
+test_that("old gen_tibbles can be loaded from files that were moved", {
+  new_dir <- withr::local_tempdir()
+  for (ext in c(".gt", ".bk", ".rds")) {
+    file.copy(
+      system.file(paste0("extdata/bigsnp_obj_gt/old_gen_tibble", ext),
+        package = "tidypopgen"
+      ),
+      file.path(new_dir, paste0("moved", ext))
+    )
+  }
+  expect_message(
+    gt <- gt_load(file.path(new_dir, "moved.gt"),
+      reattach_to = file.path(new_dir, "moved.rds")
+    ),
+    "old RDS was overwritten"
+  )
+  expect_identical(
+    normalizePath(gt_get_file_names(gt)),
+    normalizePath(file.path(new_dir, c("moved.rds", "moved.bk")))
+  )
+  expect_equal(
+    show_genotypes(gt), show_genotypes(load_example_gt("gen_tbl")),
+    ignore_attr = TRUE
+  )
+  # and saved and loaded again, now in the new format
+  gt_save(gt, file.path(new_dir, "again.gt"), quiet = TRUE)
+  expect_no_message(again <- gt_load(file.path(new_dir, "again.gt")))
+  expect_identical(show_genotypes(again), show_genotypes(gt))
+})

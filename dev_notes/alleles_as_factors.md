@@ -22,7 +22,7 @@ prototyped saving the alleles as codes in the *.gt* file only (not adopted,
 | Missing alleles are NA, not a level; unused levels are kept | "0" as a level; drop unused levels when subsetting | as before for missing alleles; dropping levels would recode every subset | 2026-12-10 | Claude |
 | Upgrade old objects in `gt_load()` (and `show_loci<-`, `new_vctrs_bigsnp()`); the internal code also accepts character alleles | upgrade only; accept only | the request preferred upgrading on load; accepting characters as well costs little and covers gen_tibbles saved with `saveRDS()` or in an *.RData* file, and the loci of `gt_pca` objects of older versions | 2026-12-10 | request (upgrade), Claude (both) |
 | Character columns are coded in C++ by the address of their CHARSXPs (`encode_strings_cpp()`), then recoded into the canonical levels (`remap_allele_codes_cpp()`, in place for the encoder's own vectors) | `factor()` / `match()` in R | one pass, no strings compared, no extra copy; `factor()` would sort and match every element | 2026-12-10 | Claude |
-| `rbind_dry_run()` still compares the alleles as strings (converted on entry) | rewrite it on codes | it fills in "0" and flips with `ifelse()`; keeping its tested logic is safer, and the conversion costs little (see Numbers) | 2026-12-10 | Claude |
+| `rbind_dry_run()` compares the alleles as integer codes (`encode_dry_run_alleles()`, since January 2027; until then it kept the strings) | strings, converted on entry | the same reports in 48 merges compared with the version on strings, and less conversion | 2027-01-02 | Claude |
 
 ## How it works
 
@@ -46,7 +46,7 @@ prototyped saving the alleles as codes in the *.gt* file only (not adopted,
 - Consumers changed: `gt_as_plink()` (missing alleles as a "0" level; the
   allele pairs of the ped writer from the codes rather than by matching
   strings, and without `c()` of two factors, which gives codes before R
-  4.1), `rbind_dry_run()` (strings on entry), `rbind()` (both tables on the
+  4.1), `rbind_dry_run()` (codes of its own, see Design decisions), `rbind()` (both tables on the
   same levels before alleles are filled in, swapped and flipped),
   `pca_match_loci()` (`predict()` and `gt_dapc()`: codes, and `as.character()`
   for the error message, as `ifelse()` gives codes), `gt_extract_f2()`
@@ -144,8 +144,9 @@ results in `results/`.
 - The md5 sums of the bim file, the transversions, the rbind report and the
   merged alleles are identical in all 12 runs.
 - `gen_tibble()` is faster because it saves the *.gt* file; `rbind()` because
-  it saves the merged one. `rbind_dry_run()` converts the alleles to strings
-  on entry (0.2 s for 10M loci), which is lost in the noise.
+  it saves the merged one. `rbind_dry_run()` converted the alleles to strings
+  on entry (0.2 s for 10M loci), which was lost in the noise (it has worked on
+  codes since January 2027).
 - The conversion itself (both columns of 10M loci from strings, with "0" made
   missing): 0.15 s, against 0.41 s for `factor()` on the two columns; an
   already canonical table (e.g. through `show_loci<-`): 1 ms. Checking the
@@ -165,5 +166,3 @@ results in `results/`.
   reader could return codes directly (it stores single-byte alleles, and
   has `alleles_as_raw`), and `fread()` could read the bim alleles as
   factors. Small next to reading the genotypes.
-- `rbind_dry_run()` could work on codes rather than strings (see Numbers for
-  its cost).

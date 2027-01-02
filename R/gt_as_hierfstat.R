@@ -21,6 +21,7 @@
 #' class(gt_hierfstat)
 gt_as_hierfstat <- function(x) {
   stopifnot_dip_pseudo(x)
+  stopifnot_integer_code256(x, "gt_as_hierfstat()")
   # hierfstat needs the population of each individual
   if (!"population" %in% names(x)) {
     stop(

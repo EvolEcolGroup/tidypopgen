@@ -368,19 +368,23 @@ List sfs_config_counts_cpp(Environment BM,
                            const IntegerVector& block_ids,
                            int n_blocks,
                            int ncores,
-                           int block_size) {
+                           double block_size) {
 
   FBMByteAcc acc(BM, rowInd, colInd);
 
   size_t n = acc.nrow(); // number of individuals
   size_t m = acc.ncol(); // number of loci
+  size_t n_grp = check_ngroups(ngroups);
+  int n_threads = omp_n_threads(ncores);
 
   if (static_cast<size_t>(ploidy.size()) != n) {
     stop("ploidy must have one entry per individual (rowInd)");
   }
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
-  if (block_size < 1) stop("block_size should be a positive integer");
-  if (min_n.size() != ngroups) {
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
+  size_t bs = sanitize_block_size(
+    block_size, m, false,
+    std::max<size_t>(1, 8000000 / std::max<size_t>(n_grp, 1)));
+  if (static_cast<size_t>(min_n.size()) != n_grp) {
     stop("min_n should have one value per group");
   }
   bool has_polarise = polarise.size() > 0;
@@ -415,7 +419,7 @@ List sfs_config_counts_cpp(Environment BM,
   std::vector<double> weight, copies;
   allele_weights(ploidy, is_pseudohaploid, weight, copies);
   // the largest number of allele copies in each group
-  std::vector<int> group_max(ngroups, 0);
+  std::vector<int> group_max(n_grp, 0);
   for (size_t i = 0; i < n; i++) {
     group_max[group_ids[i]] += (int) ploidy[i];
   }
@@ -431,7 +435,7 @@ List sfs_config_counts_cpp(Environment BM,
       this_min_n(pops.size());
     for (size_t i = 0; i < pops.size(); i++) {
       int g = this_spectrum[i];
-      if (g < 0 || g >= ngroups) {
+      if (g < 0 || static_cast<size_t>(g) >= n_grp) {
         stop("spectra should contain groups between 0 and ngroups - 1");
       }
       pops[i] = g;
@@ -443,16 +447,15 @@ List sfs_config_counts_cpp(Environment BM,
   }
 
   // called and derived allele copies of the loci of the current block, for
-  // each group (element [(j - j0) * ngroups + g]; blocks start at multiples
+  // each group (element [(j - j0) * n_grp + g]; blocks start at multiples
   // of bs, so j - j0 = j % bs), whether a locus had a non-integer count, and
   // whether it cannot be polarised
-  size_t bs = std::min((size_t) block_size, std::max(m, (size_t) 1));
-  std::vector<int> b_n(bs * ngroups), b_k(bs * ngroups);
+  std::vector<int> b_n(bs * n_grp), b_k(bs * n_grp);
   std::vector<char> b_bad(bs, 0), b_drop(bs, 0);
 
-  alt_valid_counts(acc, group_ids, ngroups, weight, copies, ncores, bs,
+  alt_valid_counts(acc, group_ids, n_grp, weight, copies, n_threads, bs,
                    [&](size_t j, size_t g, double alt, double valid) {
-                     size_t k = (j % bs) * ngroups + g;
+                     size_t k = (j % bs) * n_grp + g;
                      b_n[k] = (int) valid;
                      b_k[k] = (int) alt;
                      // e.g. a heterozygous genotype in a pseudohaploid
@@ -473,13 +476,13 @@ List sfs_config_counts_cpp(Environment BM,
                               "genotypes in pseudohaploid individuals)");
                        }
                      }
-#pragma omp parallel for num_threads(ncores) schedule(dynamic, 1)
+#pragma omp parallel for num_threads(n_threads) schedule(dynamic, 1)
                      for (size_t s = 0; s < n_spectra; s++) {
                        counters[s].add_block(b_n.data(), b_k.data(),
                                              has_polarise ? b_drop.data() :
                                                NULL,
                                              has_blocks ? p_block + j0 : NULL,
-                                             (size_t) ngroups, n_block);
+                                             n_grp, n_block);
                      }
                    });
 
@@ -509,16 +512,21 @@ List sfs_config_counts_classes_cpp(Environment BM,
                                    const IntegerVector& block_ids,
                                    int n_blocks,
                                    int ncores,
-                                   int block_size) {
+                                   double block_size) {
   FBMByteAcc acc(BM, rowInd, colInd);
   const size_t n = acc.nrow();
   const size_t m = acc.ncol();
+  const size_t n_grp = check_ngroups(ngroups);
+  const int n_threads = omp_n_threads(ncores);
   if (static_cast<size_t>(indivMode.nrow()) != n || indivMode.ncol() < 4) {
     stop("indivMode must have nrow == length(rowInd) and 4 columns");
   }
-  std::vector<size_t> group_ids = check_group_ids(groupIds, n, ngroups);
-  if (block_size < 1) stop("block_size should be a positive integer");
-  if (min_n.size() != ngroups || max_n_group.size() != ngroups) {
+  std::vector<size_t> group_ids = check_group_ids(groupIds, n, n_grp);
+  const size_t bs = sanitize_block_size(
+    block_size, m, false,
+    std::max<size_t>(1, 8000000 / std::max<size_t>(n_grp, 1)));
+  if (static_cast<size_t>(min_n.size()) != n_grp ||
+      static_cast<size_t>(max_n_group.size()) != n_grp) {
     stop("min_n and max_n_group should have one value per group");
   }
   bool has_polarise = polarise.size() > 0;
@@ -557,7 +565,7 @@ List sfs_config_counts_classes_cpp(Environment BM,
       this_min_n(pops.size());
     for (size_t i = 0; i < pops.size(); i++) {
       int g = this_spectrum[i];
-      if (g < 0 || g >= ngroups) {
+      if (g < 0 || static_cast<size_t>(g) >= n_grp) {
         stop("spectra should contain groups between 0 and ngroups - 1");
       }
       pops[i] = g;
@@ -568,13 +576,11 @@ List sfs_config_counts_classes_cpp(Environment BM,
                                         static_cast<size_t>(n_blocks)));
   }
 
-  size_t bs = std::min(static_cast<size_t>(block_size),
-                       std::max(m, static_cast<size_t>(1)));
-  std::vector<int> b_n(bs * ngroups), b_k(bs * ngroups), b_blk(bs);
+  std::vector<int> b_n(bs * n_grp), b_k(bs * n_grp), b_blk(bs);
   std::vector<char> b_drop(bs, 0);
 
   alt_valid_counts_by_class_blocks(
-    acc, locusClass, indivMode, group_ids, ngroups, ncores, bs,
+    acc, locusClass, indivMode, group_ids, n_grp, n_threads, bs,
     [&](const size_t* orig_j, size_t nb, const double* b_alt,
         const double* b_valid) {
       for (size_t jj = 0; jj < nb; jj++) {
@@ -582,8 +588,8 @@ List sfs_config_counts_classes_cpp(Environment BM,
         int pol = has_polarise ? p_polarise[j] : 0;
         b_drop[jj] = (pol == -1);
         if (has_blocks) b_blk[jj] = p_block[j];
-        for (int g = 0; g < ngroups; g++) {
-          size_t slot = jj * static_cast<size_t>(ngroups) + g;
+        for (size_t g = 0; g < n_grp; g++) {
+          size_t slot = jj * n_grp + g;
           double alt = b_alt[slot];
           double valid = b_valid[slot];
           int ni = static_cast<int>(valid);
@@ -598,13 +604,13 @@ List sfs_config_counts_classes_cpp(Environment BM,
           b_k[slot] = ki;
         }
       }
-#pragma omp parallel for num_threads(ncores) schedule(dynamic, 1) \
+#pragma omp parallel for num_threads(n_threads) schedule(dynamic, 1) \
       if (n_spectra > 1)
       for (size_t s = 0; s < n_spectra; s++) {
         counters[s].add_block(b_n.data(), b_k.data(),
                               has_polarise ? b_drop.data() : NULL,
                               has_blocks ? b_blk.data() : NULL,
-                              static_cast<size_t>(ngroups), nb);
+                              n_grp, nb);
       }
     });
 
@@ -964,8 +970,51 @@ List sfs_project_cpp(const List& configs,
           v.lo = std::max(0, p - (nn - kk));
           v.hi = std::min(kk, p);
           v.offset = probs.size();
-          for (int j = v.lo; j <= v.hi; j++) {
-            probs.push_back(R::dhyper(j, kk, nn - kk, p, 0));
+          const size_t len = static_cast<size_t>(v.hi - v.lo + 1);
+          if (len == 1) {
+            probs.push_back(1.0);
+          } else {
+            uint64_t mirror_key = sfs_tri(nn, nn - kk);
+            auto mit = (kk != nn - kk) ? table.find(mirror_key) : table.end();
+            if (mit != table.end()) {
+              size_t m_off = mit->second.offset;
+              probs.resize(v.offset + len);
+              double* dst = probs.data() + v.offset;
+              const double* src = probs.data() + m_off;
+              for (size_t idx = 0; idx < len; idx++) {
+                dst[idx] = src[len - 1 - idx];
+              }
+            } else {
+              int64_t mode64 = (static_cast<int64_t>(p) + 1) *
+                               (static_cast<int64_t>(kk) + 1) /
+                               (static_cast<int64_t>(nn) + 2);
+              int mode = static_cast<int>(
+                std::max<int64_t>(v.lo, std::min<int64_t>(v.hi, mode64))
+              );
+              double pm = R::dhyper(mode, kk, nn - kk, p, 0);
+              probs.resize(v.offset + len, 0.0);
+              double* dst = probs.data() + v.offset;
+              dst[mode - v.lo] = pm;
+              const double d_kk = static_cast<double>(kk);
+              const double d_p = static_cast<double>(p);
+              const double d_nk_p = static_cast<double>(nn - kk - p);
+              double cur = pm;
+              for (int j = mode; j < v.hi; j++) {
+                double dj = static_cast<double>(j);
+                cur *= ((d_kk - dj) * (d_p - dj)) /
+                       ((dj + 1.0) * (d_nk_p + dj + 1.0));
+                if (cur == 0.0) break;
+                dst[j + 1 - v.lo] = cur;
+              }
+              cur = pm;
+              for (int j = mode; j > v.lo; j--) {
+                double dj = static_cast<double>(j);
+                cur *= (dj * (d_nk_p + dj)) /
+                       ((d_kk - dj + 1.0) * (d_p - dj + 1.0));
+                if (cur == 0.0) break;
+                dst[j - 1 - v.lo] = cur;
+              }
+            }
           }
           table.emplace(key, v);
         }
@@ -993,10 +1042,11 @@ List sfs_project_cpp(const List& configs,
   // blocks to the replicates in parallel)
   const double* p_probs = probs.data();
   const double* p_w = w.data();
+  const int n_threads = omp_n_threads(ncores);
   if (n_spectra == 1) {
-    sfs_contract(data[0], p_probs, p_w, n_rep, ncores);
+    sfs_contract(data[0], p_probs, p_w, n_rep, n_threads);
   } else {
-#pragma omp parallel for num_threads(ncores) schedule(dynamic, 1)
+#pragma omp parallel for num_threads(n_threads) schedule(dynamic, 1)
     for (size_t s = 0; s < n_spectra; s++) {
       sfs_contract(data[s], p_probs, p_w, n_rep, 1);
     }
@@ -1072,6 +1122,68 @@ List sfs_preview_cpp(const IntegerVector& n,
     n_seg[p] = (double) seg[p];
   }
   return List::create(_["n_seg_sites"] = n_seg, _["n_loci"] = n_loci);
+}
+
+/******************************************************************************/
+
+// Pool per-block SFS configuration counts across blocks into a single block 0
+// so write_sfs(n_bootstrap > 0) computes the unbootstrapped full-dataset
+// spectra bit-for-bit identically to n_bootstrap == 0 without a second FBM
+// scan.
+// [[Rcpp::export]]
+List sfs_pool_configs_cpp(const List& configs) {
+  const size_t n_spectra = configs.size();
+  List res(n_spectra);
+  for (size_t s = 0; s < n_spectra; s++) {
+    List conf = configs[s];
+    IntegerMatrix n = conf["n"];
+    IntegerMatrix k = conf["k"];
+    NumericVector count = conf["count"];
+    NumericVector n_dropped = conf["n_dropped"];
+    NumericVector n_unpolarised = conf["n_unpolarised"];
+    const size_t K = static_cast<size_t>(n.ncol());
+    const size_t n_rows = static_cast<size_t>(count.size());
+
+    std::map<std::vector<int>, double> pooled;
+    std::vector<int> key(2 * K);
+    for (size_t r = 0; r < n_rows; r++) {
+      for (size_t i = 0; i < K; i++) {
+        key[2 * i] = n(r, i);
+        key[2 * i + 1] = k(r, i);
+      }
+      pooled[key] += count[r];
+    }
+
+    const size_t n_out = pooled.size();
+    IntegerMatrix n_mat(n_out, K);
+    IntegerMatrix k_mat(n_out, K);
+    IntegerVector block(n_out, 0);
+    NumericVector count_out(n_out);
+    size_t row = 0;
+    for (const auto& kv : pooled) {
+      for (size_t i = 0; i < K; i++) {
+        n_mat(row, i) = kv.first[2 * i];
+        k_mat(row, i) = kv.first[2 * i + 1];
+      }
+      count_out[row] = kv.second;
+      row++;
+    }
+    double tot_dropped = 0.0;
+    for (R_xlen_t i = 0; i < n_dropped.size(); i++) tot_dropped += n_dropped[i];
+    double tot_unpol = 0.0;
+    for (R_xlen_t i = 0; i < n_unpolarised.size(); i++) {
+      tot_unpol += n_unpolarised[i];
+    }
+    res[s] = List::create(
+      _["n"] = n_mat,
+      _["k"] = k_mat,
+      _["block"] = block,
+      _["count"] = count_out,
+      _["n_dropped"] = NumericVector::create(tot_dropped),
+      _["n_unpolarised"] = NumericVector::create(tot_unpol)
+    );
+  }
+  return res;
 }
 
 /******************************************************************************/

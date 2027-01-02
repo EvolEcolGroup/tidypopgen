@@ -284,7 +284,7 @@ loci_ld_prune_vec <- function(
   bigparallelr::assert_cores(n_cores)
   # the parameters, checked as PLINK does
   is_count <- function(x) {
-    is.numeric(x) && length(x) == 1 && !is.na(x) && x >= 1 && x == round(x)
+    is.numeric(x) && length(x) == 1 && is.finite(x) && x >= 1 && x == round(x)
   }
   if (!is_count(window_size) || (!window_in_kb && window_size < 2)) {
     stop(
@@ -327,18 +327,20 @@ loci_ld_prune_vec <- function(
   } else {
     .sex_class_plan(.x, locus_types, tbl = tbl)
   }
-  # the minor allele frequencies, of the genotyped individuals
-  maf <- if (is.null(plan)) {
-    loci_maf(.x, n_cores = n_cores)
-  } else if (is.null(tbl)) {
-    suppressMessages(loci_maf(.x, n_cores = n_cores))
-  } else {
-    suppressMessages(loci_maf(dplyr::ungroup(tbl), n_cores = n_cores))
-  }
+  # the minor allele frequencies, of the genotyped individuals (reusing plan)
+  maf <- .loci_alt_freq_bigsnp(
+    .x,
+    as_counts = FALSE,
+    n_cores = n_cores,
+    block_size = bigstatsr::block_size(length(.x), 1),
+    tbl = tbl,
+    as_maf = TRUE,
+    plan = plan
+  )
   # the chromosomes, as runs of adjacent loci (checked above), each in
-  # increasing position; loci with a missing chromosome are in none, so they
-  # are not kept
-  chrom_runs <- vctrs::vec_unrep(loci$chromosome)
+  # increasing position, split at PAR/non-PAR and PAR1/PAR2 boundaries;
+  # loci with a missing chromosome are in none, so they are not kept
+  chrom_runs <- .ld_chrom_runs(.x, loci, plan = plan)
   chrom_end <- cumsum(chrom_runs$times)
   has_chrom <- !is.na(chrom_runs$key)
   # prune each chromosome, the chromosomes in parallel
@@ -502,7 +504,7 @@ ld_pca_basis <- function(x, pca, n_pca) {
   # Also check individual IDs when dispatched on `genotypes` by the gen_tibble
   # methods or inside `select_loci_if()` (which attach the current ids as
   # `attr(genotypes, "indiv_id")`), or on a named `vctrs_bigSNP`.
-  x_ids <- attr(x, "indiv_id")
+  x_ids <- .resolve_attached_indiv_attr(x, "indiv_id")
   if (is.null(x_ids)) {
     x_ids <- names(x)
   }

@@ -558,55 +558,30 @@ scan_x_loci <- function(.x, x_loci, recorded_sex, heterogametic,
     ((recorded_sex %in% heterogametic) | is_pseudo)
   diploid_founder <- founder & !hemizygous_founder
 
-  # accumulators over polymorphic X loci for PLINK 1.9 F
-  n_genotyped <- numeric(n_indiv)
-  n_het_poly <- numeric(n_indiv)
-  exp_hom <- numeric(n_indiv)
-  n_x_used <- 0L
-  for (block in split_in_blocks(x_loci, bigstatsr::block_size(n_indiv))) {
-    geno <- fbm[rows, cols[block], drop = FALSE]
-    called_all <- !is.na(geno)
-    n_x_called <- n_x_called + as.integer(rowSums(called_all))
-    n_x_het <- n_x_het + as.integer(rowSums(geno == 1, na.rm = TRUE))
-
-    # allele frequencies as PLINK 1.9 on X: hemizygous / pseudohaploid founders
-    # count one allele (a heterozygous genotype is missing), the others two
-    hemi <- geno[hemizygous_founder, , drop = FALSE]
-    hemi[hemi == 1] <- NA
-    dip <- geno[diploid_founder, , drop = FALSE]
-    alt_alleles <- colSums(hemi, na.rm = TRUE) / 2 + colSums(dip, na.rm = TRUE)
-    n_alleles <- colSums(!is.na(hemi)) + 2 * colSums(!is.na(dip))
-    freq <- alt_alleles / n_alleles
-    # monomorphic loci (or loci with no genotypes) are not used for F
-    used <- (colSums(called_all) > 0) & (n_alleles > 0) &
-      (freq >= 1e-8) & (freq <= 1 - 1e-8)
-    if (!any(used)) {
-      next
-    }
-    geno_u <- geno[, used, drop = FALSE]
-    freq_u <- freq[used]
-    n_x_used <- n_x_used + sum(used)
-    # expected homozygosity of each locus (Nei's, without small-sample
-    # correction, as PLINK 1.9)
-    nei <- 1 - 2 * freq_u * (1 - freq_u)
-    genotyped <- !is.na(geno_u)
-    n_genotyped <- n_genotyped + rowSums(genotyped)
-    n_het_poly <- n_het_poly + rowSums(geno_u == 1, na.rm = TRUE)
-    exp_hom <- exp_hom + as.vector(genotyped %*% nei)
-  }
+  # OpenMP C++ scan over polymorphic X loci for PLINK 1.9 F and coherence counts
+  res <- sex_check_scan_x_cpp(
+    BM = fbm,
+    rowInd = as.integer(rows),
+    colInd = as.integer(cols[x_loci]),
+    hemiFounder = as.logical(hemizygous_founder),
+    dipFounder = as.logical(diploid_founder),
+    ncores = as.integer(tidypopgen_cores())
+  )
+  n_x_used <- res$n_x_used
   if (n_x_used == 0L) {
     f <- rep(NaN, n_indiv)
   } else {
     # F = (O - E) / (N - E), with O = N - heterozygous genotypes
-    f <- (n_genotyped - exp_hom - n_het_poly) / (n_genotyped - exp_hom)
-    f[n_genotyped == 0] <- NaN
+    f <- (res$n_genotyped - res$exp_hom - res$n_het_poly) /
+      (res$n_genotyped - res$exp_hom)
+    f[res$n_genotyped == 0] <- NaN
   }
   # X/Z heterozygosity F is uninformative for pseudohaploid individuals
   f[is_pseudo] <- NaN
   list(
     f = f,
-    n_x_called = n_x_called,
-    n_x_het = n_x_het,
+    n_x_called = res$n_x_called,
+    n_x_het = res$n_x_het,
     n_x_used = as.integer(n_x_used)
   )
 }
@@ -643,7 +618,7 @@ scan_auto_call_rate <- function(.x, auto_loci, y_call_rate) {
   )
 }
 
-# block-wise scan of Y/W and MT loci for call counts and heterozygote counts
+# scan of Y/W and MT loci for call counts and heterozygote counts
 scan_y_mt_loci <- function(.x, y_loci, mt_loci) {
   fbm <- .gt_get_fbm(.x)
   # always scan observed genotypes (CODE_012) on imputed gen_tibbles so
@@ -655,32 +630,24 @@ scan_y_mt_loci <- function(.x, y_loci, mt_loci) {
   cols <- show_loci(.x)$big_index
   n_indiv <- length(rows)
 
-  n_y_called <- integer(n_indiv)
-  n_y_het <- integer(n_indiv)
-  if (length(y_loci) > 0L) {
-    for (block in split_in_blocks(y_loci, bigstatsr::block_size(n_indiv))) {
-      geno <- fbm[rows, cols[block], drop = FALSE]
-      n_y_called <- n_y_called + as.integer(rowSums(!is.na(geno)))
-      n_y_het <- n_y_het + as.integer(rowSums(geno == 1, na.rm = TRUE))
-    }
-    y_call_rate <- n_y_called / length(y_loci)
+  res <- sex_check_scan_y_mt_cpp(
+    BM = fbm,
+    rowInd = as.integer(rows),
+    yColInd = as.integer(cols[y_loci]),
+    mtColInd = as.integer(cols[mt_loci]),
+    ncores = as.integer(tidypopgen_cores())
+  )
+  y_call_rate <- if (length(y_loci) > 0L) {
+    res$n_y_called / length(y_loci)
   } else {
-    y_call_rate <- rep(NA_real_, n_indiv)
-  }
-
-  n_mt_het <- integer(n_indiv)
-  if (length(mt_loci) > 0L) {
-    for (block in split_in_blocks(mt_loci, bigstatsr::block_size(n_indiv))) {
-      geno <- fbm[rows, cols[block], drop = FALSE]
-      n_mt_het <- n_mt_het + as.integer(rowSums(geno == 1, na.rm = TRUE))
-    }
+    rep(NA_real_, n_indiv)
   }
 
   list(
-    n_y_called = n_y_called,
-    n_y_het = n_y_het,
+    n_y_called = res$n_y_called,
+    n_y_het = res$n_y_het,
     y_call_rate = y_call_rate,
-    n_mt_het = n_mt_het
+    n_mt_het = res$n_mt_het
   )
 }
 
@@ -901,30 +868,34 @@ find_suspicious_x_loci <- function(.x, x_loci, hetero_mask, n_x_het) {
   rows <- .gt_fbm_rows(.x)[hetero_idx]
   cols <- show_loci(.x)$big_index
 
-  susp_idx <- integer(0)
-  susp_het <- integer(0)
-  susp_called <- integer(0)
-  for (block in split_in_blocks(x_loci, bigstatsr::block_size(length(rows)))) {
-    geno <- fbm[rows, cols[block], drop = FALSE]
-    loc_called <- colSums(!is.na(geno))
-    loc_het <- colSums(geno == 1, na.rm = TRUE)
-    hit <- which((loc_called > 0L) & (loc_het >= 2L) &
-                   ((loc_het / loc_called) > 0.05))
-    if (length(hit) > 0L) {
-      susp_idx <- c(susp_idx, block[hit])
-      susp_het <- c(susp_het, as.integer(loc_het[hit]))
-      susp_called <- c(susp_called, as.integer(loc_called[hit]))
-    }
-  }
-  if (length(susp_idx) == 0L) {
+  res <- find_suspicious_x_loci_cpp(
+    BM = fbm,
+    rowInd = as.integer(rows),
+    colInd = as.integer(cols[x_loci]),
+    ncores = as.integer(tidypopgen_cores())
+  )
+  if (length(res$hit) == 0L) {
     return(NULL)
   }
+  susp_idx <- x_loci[res$hit]
+  susp_het <- res$n_het
+  susp_called <- res$n_called
   loci_tbl <- show_loci(.x)
+  sub_loci <- loci_tbl[susp_idx, c("name", "chromosome", "position"),
+    drop = FALSE
+  ]
+  if (is_int_column(sub_loci$name) && file.exists(loci_sidecar_path(.x))) {
+    sub_loci$name <- loci_sidecar_names(.x, sub_loci$name, sub_loci$position)
+  }
+  if (is_int_column(sub_loci$chromosome) &&
+        file.exists(chromosomes_sidecar_path(.x))) {
+    sub_loci$chromosome <- chromosome_sidecar_names(.x, sub_loci$chromosome)
+  }
   tibble::tibble(
     index = as.integer(susp_idx),
-    name = as.character(loci_tbl$name[susp_idx]),
-    chromosome = as.character(loci_tbl$chromosome[susp_idx]),
-    position = loci_tbl$position[susp_idx],
+    name = as.character(sub_loci$name),
+    chromosome = as.character(sub_loci$chromosome),
+    position = sub_loci$position,
     n_het = susp_het,
     n_called = susp_called,
     het_rate = susp_het / susp_called
@@ -950,14 +921,14 @@ sex_factor <- function(codes) {
     codes <- rep(NA_integer_, length(sex))
     codes[sex %in% 1] <- 1L
     codes[sex %in% 2] <- 2L
-    bad <- !is.na(sex) & !(sex %in% c(0, 1, 2))
+    bad <- !is.na(sex) & !(sex %in% c(0, 1, 2, -9))
   } else {
     sex <- tolower(as.character(sex))
     codes <- rep(NA_integer_, length(sex))
     codes[sex %in% c("male", "m", "1")] <- 1L
     codes[sex %in% c("female", "f", "2")] <- 2L
     bad <- !is.na(sex) & !(sex %in% c(
-      "male", "m", "1", "female", "f", "2", "", "0", "u", "unknown"
+      "male", "m", "1", "female", "f", "2", "", "0", "-9", "u", "unknown"
     ))
   }
   if (any(bad)) {

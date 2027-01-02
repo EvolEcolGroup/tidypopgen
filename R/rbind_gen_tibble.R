@@ -328,6 +328,11 @@ rbind.gen_tbl <- function(
     }
     merged_code <- code_phased
   }
+  # validate and merge declared chromosome types before creating files on disk
+  merged_chr_types <- merge_chr_types(
+    attr(ref$genotypes, "chr_types"),
+    attr(target$genotypes, "chr_types")
+  )
   # now we create the merged FBM, with the individuals of ref followed by
   # those of target (it uses the code256 of ref, unless only ref is phased)
   ref_rows <- vctrs::vec_data(ref$genotypes)
@@ -339,6 +344,17 @@ rbind.gen_tbl <- function(
     backingfile = backingfile,
     init = NULL,
     create_bk = TRUE
+  )
+  merged_bk <- merged_fbm$backingfile
+  fbm_done <- FALSE
+  on.exit(
+    if (!fbm_done) {
+      if (exists("merged_fbm", inherits = FALSE)) {
+        rm(merged_fbm)
+      }
+      remove_fbm_files(merged_bk)
+    },
+    add = TRUE
   )
   # and copy the raw genotypes of the loci in common directly into it (in
   # C++, without intermediate files), swapping the dosages of the loci whose
@@ -382,11 +398,6 @@ rbind.gen_tbl <- function(
     copy_lut = ref_translation[ref_luts$copy + 1L]
   )
   if (bad_byte >= 0) {
-    # the merged backing file is not complete: it is removed once the FBM is
-    # dropped and unmapped (see remove_fbm_files())
-    merged_bk <- merged_fbm$backingfile
-    rm(merged_fbm)
-    remove_fbm_files(merged_bk)
     stop_untranslatable_genotype(bad_byte, ref_code, "the reference")
   }
   bad_byte <- gt_copy_fbm(
@@ -401,9 +412,6 @@ rbind.gen_tbl <- function(
     copy_lut = target_translation[target_luts$copy + 1L]
   )
   if (bad_byte >= 0) {
-    merged_bk <- merged_fbm$backingfile
-    rm(merged_fbm)
-    remove_fbm_files(merged_bk)
     stop_untranslatable_genotype(bad_byte, target_code, "the target")
   }
   # save the FBM (its .rds is used as fbm_file below)
@@ -444,12 +452,16 @@ rbind.gen_tbl <- function(
     attr(ref$genotypes, "fbm_ploidy")[vctrs::vec_data(ref$genotypes)],
     attr(target$genotypes, "fbm_ploidy")[vctrs::vec_data(target$genotypes)]
   )
+  # (without individuals, keep the type of the two gen_tibbles)
+  has_pseudo <- any_pseudohaploid &&
+    (length(indivs_ploidy) == 0L || any(indivs_ploidy == 1))
+  merged_ploidy <- if (has_pseudo) -2L else 2L
   merged_tbl$genotypes <- new_vctrs_bigsnp(
     fbm_obj = merged_fbm,
     fbm_file = fbm_path,
     loci = new_ref_loci_tbl,
     indiv_id = indivs_with_big_names,
-    ploidy = ifelse(any_pseudohaploid, -2L, 2L),
+    ploidy = merged_ploidy,
     fbm_ploidy = indivs_ploidy
   )
   # the ancestry labels of extended phased codes are kept with their bytes
@@ -458,10 +470,8 @@ rbind.gen_tbl <- function(
   }
 
   # the declared types of chromosomes of both gen_tibbles
-  attr(merged_tbl$genotypes, "chr_types") <- merge_chr_types(
-    attr(ref$genotypes, "chr_types"),
-    attr(target$genotypes, "chr_types")
-  )
+  attr(merged_tbl$genotypes, "chr_types") <- merged_chr_types
+  merged_tbl$genotypes <- .refresh_autosomes_only(merged_tbl$genotypes)
 
   merged_tibble <- tibble::new_tibble(
     merged_tbl,
@@ -476,6 +486,7 @@ rbind.gen_tbl <- function(
     )
   }
   gt_save(merged_tibble, quiet = quiet)
+  fbm_done <- TRUE
   return(merged_tibble)
 }
 
@@ -507,7 +518,7 @@ add_missing_cols <- function(x, y) {
   missing_cols <- names(y)[!names(y) %in% names(x)]
   if (length(missing_cols) > 0) {
     for (col_i in missing_cols) {
-      x[col_i] <- NA
+      x[[col_i]] <- vctrs::vec_init(y[[col_i]], nrow(x))
     }
   }
   x

@@ -36,37 +36,21 @@ gt_as_genind <- function(x) {
     geno_ploidy[geno_ploidy == 1] <- 2
   }
 
-  # build a genotype string per individual/locus (ncode = 1 digit per
-  # allele, as required by adegenet::df2genind()): `dosage` copies of
-  # allele "2" (alt) and `ploidy - dosage` copies of allele "1" (ref). The
-  # strings are built once for each ploidy and dosage, and looked up for each
-  # genotype (rather than calling a function for each genotype)
-  ploidies <- sort(unique(geno_ploidy))
-  dosages <- seq(0, max(ploidies))
-  # genotype_strings[dosage + 1, k] is the genotype of a dosage for ploidy
-  # ploidies[k] (NA for dosages larger than the ploidy)
-  genotype_strings <- vapply(ploidies, function(ploidy) {
-    ifelse(dosages <= ploidy,
-      paste0(
-        strrep("1", pmax(ploidy - dosages, 0)),
-        strrep("2", dosages)
-      ),
-      NA_character_
+  if (nrow(geno_mat) == 0L || ncol(geno_mat) == 0L) {
+    stop("gt_as_genind() requires at least one individual and one locus")
+  }
+  # the dosages must be non-negative integers within the ploidy of each
+  # individual (avoiding silent truncation of fractional dosages)
+  if (any(geno_mat < 0 | geno_mat != round(geno_mat), na.rm = TRUE)) {
+    stop(
+      "gt_as_genind() needs non-negative integer genotype calls, ",
+      "not fractional dosages",
+      call. = FALSE
     )
-  }, character(length(dosages)))
-  # the dosages must be valid for the ploidy of each individual
+  }
   if (any(geno_mat > geno_ploidy, na.rm = TRUE)) {
     stop("some dosages are larger than the ploidy of their individual")
   }
-  # (missing dosages give a missing row index, and thus a missing genotype)
-  df_for_genind <- matrix(
-    genotype_strings[cbind(
-      as.vector(geno_mat) + 1,
-      rep(match(geno_ploidy, ploidies), times = ncol(geno_mat))
-    )],
-    nrow = nrow(geno_mat),
-    ncol = ncol(geno_mat)
-  )
 
   # genind names its columns [LOCUS].[ALLELE], so loci names can not contain
   # '.'; df2genind() means to replace it with '_', but does not
@@ -76,12 +60,67 @@ gt_as_genind <- function(x) {
     loc_names <- gsub(".", "_", loc_names, fixed = TRUE)
   }
 
-  adegenet::df2genind(
-    X = df_for_genind,
-    ind.names = x$id,
-    pop = x$population,
-    ploidy = geno_ploidy,
-    ncode = 1,
-    loc.names = loc_names
+  # build the integer allele-count matrix @tab directly (allele "1" = ref
+  # count = ploidy - dosage, allele "2" = alt count = dosage), matching
+  # adegenet::df2genind() on monomorphic loci, all-NA loci/individuals, and
+  # polyploid/mixed-ploidy data without allocating genotype strings
+  storage.mode(geno_mat) <- "integer"
+  geno_ploidy_int <- as.integer(geno_ploidy)
+  ind_names <- x$id
+  pop_vec <- if ("population" %in% names(x)) x$population else NULL
+
+  ref_mat <- geno_ploidy_int - geno_mat
+  has_ref <- colSums(ref_mat > 0L, na.rm = TRUE) > 0L
+  has_alt <- colSums(geno_mat > 0L, na.rm = TRUE) > 0L
+  keep_loc <- has_ref | has_alt
+  if (!all(keep_loc)) {
+    warning("Markers with no scored alleles have been removed")
+    geno_mat <- geno_mat[, keep_loc, drop = FALSE]
+    ref_mat <- ref_mat[, keep_loc, drop = FALSE]
+    loc_names <- loc_names[keep_loc]
+    has_ref <- has_ref[keep_loc]
+    has_alt <- has_alt[keep_loc]
+  }
+  n_loc <- ncol(geno_mat)
+  if (n_loc == 0L) {
+    stop("no loci with scored alleles remain")
+  }
+
+  keep_ind <- rowSums(!is.na(geno_mat)) > 0L
+  if (!all(keep_ind)) {
+    warning("Individuals with no scored loci have been removed")
+    geno_mat <- geno_mat[keep_ind, , drop = FALSE]
+    ref_mat <- ref_mat[keep_ind, , drop = FALSE]
+    geno_ploidy_int <- geno_ploidy_int[keep_ind]
+    ind_names <- ind_names[keep_ind]
+    if (!is.null(pop_vec)) {
+      pop_vec <- pop_vec[keep_ind]
+    }
+  }
+  n_ind <- nrow(geno_mat)
+  if (n_ind == 0L) {
+    stop("no individuals with scored loci remain")
+  }
+
+  n_all <- as.integer(has_ref) + as.integer(has_alt)
+  total_cols <- sum(n_all)
+  tab <- matrix(NA_integer_, nrow = n_ind, ncol = total_cols)
+  col_names <- character(total_cols)
+  ref_pos <- cumsum(c(1L, n_all[-n_loc]))[has_ref]
+  alt_pos <- cumsum(n_all)[has_alt]
+  if (length(ref_pos) > 0L) {
+    tab[, ref_pos] <- ref_mat[, has_ref, drop = FALSE]
+    col_names[ref_pos] <- paste0(loc_names[has_ref], ".1")
+  }
+  if (length(alt_pos) > 0L) {
+    tab[, alt_pos] <- geno_mat[, has_alt, drop = FALSE]
+    col_names[alt_pos] <- paste0(loc_names[has_alt], ".2")
+  }
+  dimnames(tab) <- list(ind_names, col_names)
+  adegenet::genind(
+    tab = tab,
+    pop = pop_vec,
+    ploidy = geno_ploidy_int,
+    type = "codom"
   )
 }

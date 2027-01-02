@@ -1,6 +1,9 @@
 options(mc_doScale_quiet = TRUE)
 
 test_that("gt_dapc_and_tidiers", {
+  # (the k-means clusters start at random: once in about 200 runs, the best k
+  # is 3 rather than 6, which changes the number of discriminant axes below)
+  set.seed(1)
   bed_file <- system.file("extdata", "example-missing.bed",
     package = "bigsnpr"
   )
@@ -720,5 +723,22 @@ test_that("pca_match_loci finds the loci of the PCA in data", {
   expect_identical(
     pca_match_loci(list(loci = show_loci(dup_gt)), dup_gt),
     c(1L, 1L, 3:n_loci)
+  )
+})
+
+test_that("a gen_tibble can be augmented with a PCA and then a DAPC", {
+  test_gt <- load_example_gt("gen_tbl")
+  test_gt <- gt_impute_simple(test_gt, method = "mode")
+  test_pca <- gt_pca(test_gt, k = 3, method = "partial")
+  test_dapc <- gt_dapc(test_pca,
+    pop = factor(test_gt$population), n_pca = 2, n_da = 1,
+    loadings_by_locus = FALSE
+  )
+  augmented <- augment(test_dapc, data = augment(test_pca, data = test_gt))
+  expect_s3_class(augmented, "gen_tbl")
+  expect_identical(sum(names(augmented) == ".rownames"), 1L)
+  expect_true(all(c(".fittedPC1", ".fittedLD1") %in% names(augmented)))
+  expect_equal(
+    augmented$.fittedLD1, augment(test_dapc, data = test_gt)$.fittedLD1
   )
 })

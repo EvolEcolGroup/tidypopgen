@@ -219,14 +219,8 @@ augment.gt_pca <- function(x, data = NULL, k = NULL, ...) {
       add_column(pred)
   }
 
-  # prioritise "gen_tbl" class over "sf"
-  obj_class <- class(ret)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("gen_tbl", "sf", obj_class[!obj_class %in% c("gen_tbl", "sf")])
-    class(ret) <- obj_class
-  }
-  ret
+  # prioritise "grouped_gen_tbl"/"gen_tbl" class over "sf"
+  .prioritise_gen_tbl_class(ret)
 }
 
 
@@ -241,8 +235,8 @@ augment.gt_pca <- function(x, data = NULL, k = NULL, ...) {
 #' @param data the `gen_tibble` used to run the PCA.
 #' @param k the number of components to add
 #' @param ... Not used. Needed to match generic signature only.
-#' @return A [gen_tibble] with a loadings added to the loci tibble (accessible
-#'   with [show_loci()]. If `data` is missing, a tibble of loadings.
+#' @return A tibble of the loci from `data` (as returned by [show_loci()]) with
+#'   the loadings added as columns. If `data` is missing, a tibble of loadings.
 #' @export
 #' @name augment_loci_gt_pca
 #' @seealso [gt_pca()] [gt_pca_autoSVD()] [gt_pca_tidiers]
@@ -268,7 +262,7 @@ augment_loci.gt_pca <- function(x, data = NULL, k = NULL, ...) {
   if (any(is.null(k), (k > ncol(x$v)))) {
     k <- ncol(x$v)
   }
-  loadings <- as.data.frame(x$v)[, 1:k, drop = FALSE]
+  loadings <- as.data.frame(x$v[, seq_len(k), drop = FALSE])
   names(loadings) <- paste0(".loadingPC", seq_len(ncol(loadings)))
   ret <- if (!missing(data) && !is.null(data)) {
     # check that names of the two columns are in sync
@@ -289,7 +283,7 @@ augment_loci.gt_pca <- function(x, data = NULL, k = NULL, ...) {
         drop = FALSE
       ]
     }
-    show_loci(data) <- show_loci(data) %>% tibble::add_column(loadings)
+    show_loci(data) %>% tibble::add_column(loadings)
   } else {
     tibble(.rownames = row_names(x$v)) %>%
       add_column(loadings)

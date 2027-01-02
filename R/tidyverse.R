@@ -1,6 +1,22 @@
 # Note that we need to make sure that we deal with sf objects correctly, so
 # that the sf methods don't override the gen_tbl
 
+# Ensure `grouped_gen_tbl` / `gen_tbl` precede `sf` when present, without
+# re-adding classes that were intentionally dropped.
+.prioritise_gen_tbl_class <- function(x) {
+  obj_class <- class(x)
+  if (!("sf" %in% obj_class) || !("gen_tbl" %in% obj_class)) {
+    return(x)
+  }
+  if ("grouped_gen_tbl" %in% obj_class) {
+    lead <- c("grouped_gen_tbl", "grouped_df", "gen_tbl", "sf")
+  } else {
+    lead <- c("gen_tbl", "sf")
+  }
+  class(x) <- c(lead, obj_class[!obj_class %in% lead])
+  x
+}
+
 #' Tidyverse methods for gt objects
 #'
 #' A filter method for `gen_tibble` objects
@@ -17,12 +33,7 @@ filter.gen_tbl <- function(..., deparse.level = 1) { # nolint
   out <- NextMethod()
 
   # prioritise "gen_tbl" class over "sf"
-  obj_class <- class(out)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("gen_tbl", "sf", obj_class[!obj_class %in% c("gen_tbl", "sf")])
-    class(out) <- obj_class
-  }
+  out <- .prioritise_gen_tbl_class(out)
   # (the ploidy label of the genotypes was refreshed from the individuals
   # that remain when vctrs subset the column, see .gt_refresh_ploidy())
   return(out)
@@ -44,12 +55,7 @@ filter.grouped_gen_tbl <- function(..., deparse.level = 1) { # nolint
   out <- NextMethod()
 
   # prioritise "grouped_gen_tbl" class over "sf"
-  obj_class <- class(out)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("grouped_gen_tbl", "grouped_df", "gen_tbl", "sf", obj_class[!obj_class %in% c("grouped_gen_tbl", "grouped_df", "gen_tbl", "sf")]) # nolint
-    class(out) <- obj_class
-  }
+  out <- .prioritise_gen_tbl_class(out)
   # (the ploidy label of the genotypes was refreshed from the individuals
   # that remain when vctrs subset the column, see .gt_refresh_ploidy())
   return(out)
@@ -68,12 +74,7 @@ arrange.gen_tbl <- function(..., deparse.level = 1) { # nolint
   # send it to the next (data.frame) method
   out <- NextMethod()
   # prioritise "gen_tbl" class over "sf"
-  obj_class <- class(out)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("gen_tbl", "sf", obj_class[!obj_class %in% c("gen_tbl", "sf")])
-    class(out) <- obj_class
-  }
+  out <- .prioritise_gen_tbl_class(out)
   return(out)
 }
 
@@ -92,12 +93,7 @@ arrange.grouped_gen_tbl <- function(..., deparse.level = 1) { # nolint
   # send it to the next (data.frame) method
   out <- NextMethod()
   # prioritise "grouped_gen_tbl" class over "sf"
-  obj_class <- class(out)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("grouped_gen_tbl", "grouped_df", "gen_tbl", "sf", obj_class[!obj_class %in% c("grouped_gen_tbl", "grouped_df", "gen_tbl", "sf")]) # nolint
-    class(out) <- obj_class
-  }
+  out <- .prioritise_gen_tbl_class(out)
   return(out)
 }
 
@@ -119,16 +115,11 @@ mutate.gen_tbl <- function(..., deparse.level = 1) { # nolint
   # do not remove
   if (!"genotypes" %in% names(out)) {
     message("as genotypes were dropped, this is no longer a 'gen_tbl'")
-    class(out) <- c("tbl_df", "tbl", "data.frame")
+    class(out) <- class(out)[!class(out) %in% c("grouped_gen_tbl", "gen_tbl")]
     return(out)
   }
   # prioritise "gen_tbl" class over "sf"
-  obj_class <- class(out)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("gen_tbl", "sf", obj_class[!obj_class %in% c("gen_tbl", "sf")])
-    class(out) <- obj_class
-  }
+  out <- .prioritise_gen_tbl_class(out)
   return(out)
 }
 
@@ -150,16 +141,11 @@ mutate.grouped_gen_tbl <- function(..., deparse.level = 1) { # nolint
   # do not remove
   if (!"genotypes" %in% names(out)) {
     message("as genotypes were dropped, this is no longer a 'gen_tbl'")
-    class(out) <- c("grouped_df", "tbl_df", "tbl", "data.frame")
+    class(out) <- class(out)[!class(out) %in% c("grouped_gen_tbl", "gen_tbl")]
     return(out)
   }
   # prioritise "grouped_gen_tbl" class over "sf"
-  obj_class <- class(out)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("grouped_gen_tbl", "grouped_df", "gen_tbl", "sf", obj_class[!obj_class %in% c("grouped_gen_tbl", "grouped_df", "gen_tbl", "sf")]) # nolint
-    class(out) <- obj_class
-  }
+  out <- .prioritise_gen_tbl_class(out)
   return(out)
 }
 
@@ -177,16 +163,11 @@ dplyr_reconstruct.gen_tbl <- function(data, template) {
   # do not remove
   if (!"genotypes" %in% names(data)) {
     message("as genotypes were dropped, this is no longer a 'gen_tbl'")
-    class(out) <- c("tbl_df", "tbl", "data.frame")
+    class(out) <- class(out)[!class(out) %in% c("grouped_gen_tbl", "gen_tbl")]
     return(out)
   }
   # prioritise "gen_tbl" class over "sf"
-  obj_class <- class(out)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("gen_tbl", "sf", obj_class[!obj_class %in% c("gen_tbl", "sf")])
-    class(out) <- obj_class
-  }
+  out <- .prioritise_gen_tbl_class(out)
   return(out)
 }
 
@@ -203,7 +184,7 @@ dplyr_reconstruct.grouped_gen_tbl <- function(data, template) {
   # do not remove
   if (!"genotypes" %in% names(data)) {
     message("as genotypes were dropped, this is no longer a 'gen_tbl'")
-    class(out) <- c("grouped_df", "tbl_df", "tbl", "data.frame")
+    class(out) <- class(out)[!class(out) %in% c("grouped_gen_tbl", "gen_tbl")]
     return(out)
   }
   # dplyr_reconstruct.grouped_df() rebuilds a plain grouped_df (e.g. in
@@ -310,6 +291,9 @@ ungroup.grouped_gen_tbl <- function(x, ...) {
 #' @noRd
 "[.gen_tbl" <- function(x, i, j, ...) {
   x <- NextMethod()
+  if (!is.data.frame(x)) {
+    return(x)
+  }
   if (!"genotypes" %in% names(x)) {
     class(x) <- class(x)[!class(x) %in% "gen_tbl"]
   }
@@ -322,6 +306,9 @@ ungroup.grouped_gen_tbl <- function(x, ...) {
 "[.grouped_gen_tbl" <- function(x, i, j, ...) {
   original_class <- class(x)
   x <- NextMethod()
+  if (!is.data.frame(x)) {
+    return(x)
+  }
   if (inherits(x, "grouped_df")) {
     class(x) <- original_class
   } else {
@@ -341,14 +328,9 @@ ungroup.grouped_gen_tbl <- function(x, ...) {
   x <- NextMethod()
   if (!"genotypes" %in% names(x)) {
     class(x) <- class(x)[!class(x) %in% "gen_tbl"]
+    return(x)
   }
-  obj_class <- class(x)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("gen_tbl", "sf", obj_class[!obj_class %in% c("gen_tbl", "sf")])
-    class(x) <- obj_class
-  }
-  x
+  .prioritise_gen_tbl_class(x)
 }
 
 # drop the `gen_tbl` class if the `genotype` column is subsetted out
@@ -365,15 +347,10 @@ ungroup.grouped_gen_tbl <- function(x, ...) {
   }
   if (!"genotypes" %in% names(x)) {
     class(x) <- class(x)[!class(x) %in% c("grouped_gen_tbl", "gen_tbl")]
+    return(x)
   }
   # prioritise "grouped_gen_tbl" class over "sf"
-  obj_class <- class(x)
-  if ("sf" %in% obj_class) {
-    obj_class <-
-      c("grouped_gen_tbl", "grouped_df", "gen_tbl", "sf", obj_class[!obj_class %in% c("grouped_gen_tbl", "grouped_df", "gen_tbl", "sf")]) # nolint
-    class(x) <- obj_class
-  }
-  x
+  .prioritise_gen_tbl_class(x)
 }
 
 # without this method, `names<-.grouped_df` from dplyr (used by select(),

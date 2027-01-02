@@ -179,21 +179,15 @@ loci_missingness.vctrs_bigSNP <- function(
   locus_types <- non_autosomal_locus_types(.x)
   if (is.null(locus_types)) {
     # purely autosomal/PAR fast path: zero extra allocations or sex lookups
-    if (length(rows_to_keep) > 1) {
-      n_na <- .loci_n_missing(
-        geno_fbm,
-        rows = rows_to_keep,
-        cols = attr(.x, "loci")$big_index,
-        n_cores = n_cores,
-        block_size = block_size
-      )
-      if (!as_counts) {
-        n_na <- n_na / length(rows_to_keep)
-      }
-    } else {
-      # if we have a single individual
-      n_na <- geno_fbm[rows_to_keep, attr(.x, "loci")$big_index]
-      n_na <- as.integer(is.na(n_na))
+    n_na <- .loci_n_missing(
+      geno_fbm,
+      rows = rows_to_keep,
+      cols = attr(.x, "loci")$big_index,
+      n_cores = n_cores,
+      block_size = block_size
+    )
+    if (!as_counts) {
+      n_na <- n_na / length(rows_to_keep)
     }
     return(n_na)
   }
@@ -246,6 +240,7 @@ loci_missingness.grouped_gen_tbl <- function(
   # the values in the order of its rows (by_locus, see
   # format_grouped_output())
   by_locus <- type == "tidy"
+  groups <- .group_info(.x)
   locus_types <- non_autosomal_locus_types(.x$genotypes)
   if (is.null(locus_types)) {
     # purely autosomal/PAR fast path: zero extra allocations or sex lookups
@@ -253,8 +248,8 @@ loci_missingness.grouped_gen_tbl <- function(
       BM = .gt_get_fbm(.x),
       rowInd = .gt_fbm_rows(.x),
       colInd = .gt_fbm_cols(.x),
-      groupIds = dplyr::group_indices(.x) - 1L,
-      ngroups = dplyr::n_groups(.x),
+      groupIds = groups$ids,
+      ngroups = groups$n,
       ncores = n_cores,
       as_counts = as_counts,
       block_size = block_size,
@@ -266,8 +261,8 @@ loci_missingness.grouped_gen_tbl <- function(
       BM = .gt_get_fbm(.x),
       rowInd = .gt_fbm_rows(.x),
       colInd = .gt_fbm_cols(.x),
-      groupIds = dplyr::group_indices(.x) - 1L,
-      ngroups = dplyr::n_groups(.x),
+      groupIds = groups$ids,
+      ngroups = groups$n,
       locusClass = plan$locus_class,
       indivMode = plan$indiv_mode,
       ncores = n_cores,
@@ -277,7 +272,6 @@ loci_missingness.grouped_gen_tbl <- function(
     )
   }
 
-  groups <- .group_info(.x)
   na_mat <- format_grouped_output(
     out_mat = na_mat,
     group_ids = groups$labels,

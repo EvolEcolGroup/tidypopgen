@@ -10,10 +10,12 @@
 #'   more than one chromosome, and pairwise Fst (and thus PBS) is recomputed
 #'   leaving out one block at a time. The standard error is computed with the
 #'   weighted delete-m jackknife of Busing et al. (1999), where each block is
-#'   weighted by the number of loci it contains. See [jackknife_stats_generic()]
-#'   for details. On sex chromosomes and MT, only `fst_method = "Hudson"` is
-#'   supported, on a subset containing a single non-autosomal class (see
-#'   [pairwise_pop_fst()]).
+#'   weighted by the number of loci it contains (for PBS, the mean number of
+#'   informative loci of its three pairs of populations; a block is only left
+#'   out if it has no informative loci for any of them). See
+#'   [jackknife_stats_generic()] for details. On sex chromosomes and MT, only
+#'   `fst_method = "Hudson"` is supported, on a subset containing a single
+#'   non-autosomal class (see [pairwise_pop_fst()]).
 #'
 #' @references Busing FMTA, Meijer E, Van Der Leeden R (1999) Delete-m
 #'   jackknife for unequal m. Statistics and Computing 9:3-8.
@@ -99,15 +101,19 @@ jackknife_nwise_pop_pbs.gen_tbl <- function(
   }
   fst_method <- match.arg(fst_method)
   # autosomal fast path, or sex-aware Hudson on a pure X/Z/Y/W/MT subset
-  sel <- .gt_allele_count_loci(.x, loci_cols = .block_autosome_cols(size_unit))
+  sel <- .gt_allele_count_loci(
+    .x,
+    loci_cols = .block_autosome_cols(size_unit, .x$genotypes)
+  )
   .x <- sel$x
   plan <- sel$plan
   .check_fst_sex_method(plan, fst_method)
   .warn_nonrecombining_blocks(plan)
 
-  # assign each locus to a block
+  # assign each locus to a block (splitting PAR stretches on X/Z)
+  loci_table <- .split_par_chromosomes(show_loci(.x), .x$genotypes, plan)
   block_id <- .jackknife_block_ids(
-    loci_table = show_loci(.x),
+    loci_table = loci_table,
     block_size = block_size,
     size_unit = size_unit
   )
@@ -122,41 +128,40 @@ jackknife_nwise_pop_pbs.gen_tbl <- function(
   # fst on all loci (first row) and leaving out each block in turn (other
   # rows)
   fst_values <- rbind(fst_blocks$full, fst_blocks$loo)
-  # create all 3 way combinations of populations
+  # create all 3 way combinations of populations (by integer index to avoid
+  # ambiguity when population names contain ".")
   pops <- groups$labels
-  pop_combinations <- utils::combn(pops, 3, simplify = FALSE)
-  # for each triplet, the column of fst_blocks of the pair of its i-th and
-  # j-th populations
-  pair_col <- function(i, j) {
-    pair_names <- vapply(pop_combinations, function(trip) {
-      paste0("fst_", trip[i], ".", trip[j])
-    }, character(1))
-    match(pair_names, colnames(fst_blocks$m))
+  n_pops <- groups$n
+  trip_idx <- utils::combn(n_pops, 3)
+  pair_col <- function(a, b) {
+    (a - 1L) * n_pops - (a * (a - 1L)) %/% 2L + (b - a)
   }
-  col_12 <- pair_col(1, 2)
-  col_13 <- pair_col(1, 3)
-  col_23 <- pair_col(2, 3)
+  col_12 <- pair_col(trip_idx[1L, ], trip_idx[2L, ])
+  col_13 <- pair_col(trip_idx[1L, ], trip_idx[3L, ])
+  col_23 <- pair_col(trip_idx[2L, ], trip_idx[3L, ])
 
   # compute the jackknife for chunks of triplets, so that the matrices of
   # leave-one-out pbs (one row per block, 6 columns per triplet) stay small
   # even with many populations
+  n_trips <- ncol(trip_idx)
   chunks <- split(
-    seq_along(pop_combinations),
-    ceiling(seq_along(pop_combinations) / 1000)
+    seq_len(n_trips),
+    ceiling(seq_len(n_trips) / 1000)
   )
   res <- lapply(chunks, function(i_trip) {
     # pbs on all loci (first row) and leaving out each block in turn
     pbs_all <- pbs_all_triplets(fst_values,
       pops = pops,
-      pop_combinations = pop_combinations[i_trip]
+      triplets = trip_idx[, i_trip, drop = FALSE]
     )
-    # the number of loci in a block is the minimum across the three pairs
-    # of each triplet (pbs_all_triplets returns 6 statistics per triplet)
-    m_triplet <- pmin(
-      fst_blocks$m[, col_12[i_trip], drop = FALSE],
-      fst_blocks$m[, col_13[i_trip], drop = FALSE],
-      fst_blocks$m[, col_23[i_trip], drop = FALSE]
-    )
+    # the block weight is the average number of loci across the three pairs
+    # of each triplet, so a block is only dropped (weight 0) when all three
+    # pairs have zero loci in that block (and removing it leaves PBS unchanged)
+    m_triplet <- (
+      fst_blocks$m[, col_12[i_trip], drop = FALSE] +
+        fst_blocks$m[, col_13[i_trip], drop = FALSE] +
+        fst_blocks$m[, col_23[i_trip], drop = FALSE]
+    ) / 3
     jack <- .jackknife_weighted(
       theta_full = pbs_all[1, ],
       theta_loo = pbs_all[-1, , drop = FALSE],

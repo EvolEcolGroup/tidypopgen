@@ -85,9 +85,16 @@ indiv_missingness.tbl_df <- function(
   stopifnot_has_genotypes(.x)
   if (!inherits(.x$genotypes, "vctrs_bigSNP")) {
     # genotypes of another package: hand the column over to its method
+    if (missing(sex_chromosomes)) {
+      return(indiv_missingness(
+        .x$genotypes,
+        as_counts = as_counts, block_size = block_size, n_cores = n_cores, ...
+      ))
+    }
     return(indiv_missingness(
       .x$genotypes,
-      as_counts = as_counts, block_size = block_size, n_cores = n_cores, ...
+      as_counts = as_counts, block_size = block_size, n_cores = n_cores,
+      sex_chromosomes = sex_chromosomes, ...
     ))
   }
   check_sex_chromosomes_arg(sex_chromosomes)

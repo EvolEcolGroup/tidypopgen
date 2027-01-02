@@ -1,6 +1,6 @@
 Package: tidypopgen
 Title: Tidy Population Genetics
-Version: 1.1.0.9038
+Version: 1.1.0.9039
 Authors@R: 
     c(person("Evie", "Carter", role = c("aut")),
     person("Eirlys", "Tysall", role = c("aut")),
@@ -59,7 +59,6 @@ Imports:
     parallelly,
     RhpcBLASctl,
     patchwork,
-    runner,
     rlang,
     RSpectra,
     sf,
@@ -87,6 +86,7 @@ Suggests:
     rnaturalearthdata,
     readr,
     reticulate,
+    runner,
     testthat (>= 3.1.7),
     vcfR,
     withr,

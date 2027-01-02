@@ -89,6 +89,7 @@ gt_uses_imputed <- function(x) {
 #' # And check that the gen_tibble uses imputed values again
 #' example_gt %>% gt_uses_imputed()
 gt_set_imputed <- function(x, set = NULL) {
+  orig <- x
   if (inherits(x, "gen_tbl")) {
     x <- x$genotypes
   }
@@ -98,21 +99,21 @@ gt_set_imputed <- function(x, set = NULL) {
   if (inherits(x, "vctrs_bigSNP") && is_phased(x)) {
     stop("gt_set_imputed() does not work on phased genotypes", call. = FALSE)
   }
-  if (!is.logical(set)) {
+  if (!is.logical(set) || length(set) != 1L || is.na(set)) {
     stop(paste(
       "set should be either TRUE (to use imputed)",
-      "or FALSE (to use the raw calls"
+      "or FALSE (to use the raw calls)"
     ))
   }
   if (!gt_has_imputed(x)) {
     stop("this dataset does not have imputed values to use!")
   }
-  if (set == FALSE) {
+  if (isFALSE(set)) {
     attr(x, "fbm")$code256 <- bigsnpr::CODE_012
   } else {
     if (attr(x, "imputed", exact = TRUE) %in% c("simple", "xgboost")) {
       attr(x, "fbm")$code256 <- bigsnpr::CODE_IMPUTE_PRED
     }
   }
-  return(invisible(x))
+  return(invisible(orig))
 }

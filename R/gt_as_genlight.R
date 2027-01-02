@@ -46,12 +46,13 @@ gt_as_genlight <- function(x, chunk_size = NULL) {
     )
     loc_all <- NULL
   }
+  pop_vec <- if ("population" %in% names(x)) x$population else NULL
   test_genlight <- methods::new( # nolint
     "genlight", # nolint
     gen = gt_as_snpbin_list(x, chunk_size = chunk_size),
     ploidy = 2, # TODO update this when ploidy is implemented
     ind.names = x$id,
-    pop = x$population,
+    pop = pop_vec,
     loc.names = loci_names(x),
     loc.all = loc_all,
     chromosome = loci$chromosome,
@@ -70,73 +71,32 @@ gt_as_genlight <- function(x, chunk_size = NULL) {
 gt_as_snpbin_list <- function(x, chunk_size = NULL) {
   n_indiv <- nrow(x)
   n_loci <- count_loci(x)
-  # by default, chunks of about 10 million genotypes
-  if (is.null(chunk_size)) {
-    chunk_size <- 1e7 %/% n_indiv
-  } else if (!is.numeric(chunk_size) || length(chunk_size) != 1 ||
-               is.na(chunk_size) || chunk_size < 1) {
-    stop("'chunk_size' should be a positive number")
-  }
-  # chunks hold a multiple of 8 loci, so that their bits fill whole bytes (a
-  # chunk larger than the number of loci, e.g. Inf, holds all the loci)
-  chunk_size <- min(chunk_size, n_loci)
-  chunk_size <- max(8, ceiling(chunk_size / 8) * 8)
-  n_chunks <- ceiling(n_loci / chunk_size)
-
-  # bits of each individual (one column each), packed 8 loci per byte: loci
-  # with a dosage of 2, and loci with a dosage of 1 or 2
-  n_bytes <- ceiling(n_loci / 8)
-  bits_two <- matrix(as.raw(0), nrow = n_bytes, ncol = n_indiv)
-  bits_any <- matrix(as.raw(0), nrow = n_bytes, ncol = n_indiv)
-  # whether each individual has a dosage of 2, and its number of genotypes
-  # that are not missing
-  has_two <- rep(FALSE, n_indiv)
-  n_called <- rep(0, n_indiv)
-  # positions of the missing genotypes of each individual, by chunk
-  na_posi_chunks <- vector("list", n_chunks)
-
-  for (chunk_i in seq_len(n_chunks)) {
-    chunk_start <- (chunk_i - 1) * chunk_size + 1
-    this_chunk <- chunk_start:min(chunk_start + chunk_size - 1, n_loci)
-    # dosages of this chunk, with loci in rows, as integers (as in
-    # new("SNPbin"), which truncates them)
-    geno <- t(show_genotypes(x, loci_indices = this_chunk))
-    storage.mode(geno) <- "integer"
-    is_missing <- is.na(geno)
-    n_called <- n_called + length(this_chunk) - colSums(is_missing)
-    # positions of the missing genotypes, for each individual (the matrix
-    # has one column per individual); the factor of individuals is built
-    # from its codes, as factor() would turn each of them into a string
-    missing_index <- which(is_missing) - 1L
-    missing_indiv <- structure(
-      missing_index %/% length(this_chunk) + 1L,
-      levels = as.character(seq_len(n_indiv)),
-      class = "factor"
-    )
-    na_posi_chunks[[chunk_i]] <- split(
-      missing_index %% length(this_chunk) + as.integer(chunk_start),
-      missing_indiv
-    )
-    # missing genotypes are not set in either set of bits
-    geno[is_missing] <- 0L
-    is_two <- geno == 2L
-    is_any <- geno >= 1L
-    has_two <- has_two | colSums(is_two) > 0
-    # pad the last chunk with loci that are not set, to fill its last byte
-    n_pad <- (8 - length(this_chunk) %% 8) %% 8
-    if (n_pad > 0) {
-      is_two <- rbind(is_two, matrix(FALSE, nrow = n_pad, ncol = n_indiv))
-      is_any <- rbind(is_any, matrix(FALSE, nrow = n_pad, ncol = n_indiv))
+  if (!is.null(chunk_size)) {
+    if (
+      !is.numeric(chunk_size) || length(chunk_size) != 1 ||
+        is.na(chunk_size) || chunk_size < 1
+    ) {
+      stop("'chunk_size' should be a positive number")
     }
-    # pack the bits of each individual (a column) into bytes
-    chunk_bytes <- (chunk_start - 1) / 8 + seq_len(nrow(is_two) / 8)
-    bits_two[chunk_bytes, ] <- packBits(is_two)
-    bits_any[chunk_bytes, ] <- packBits(is_any)
   }
+  if (n_indiv == 0L) {
+    return(list())
+  }
+  packed <- gt_as_snpbin_cpp(
+    BM = .gt_get_fbm(x),
+    rowInd = .gt_fbm_rows(x),
+    colInd = .gt_fbm_cols(x),
+    ncores = check_n_cores(tidypopgen_cores())
+  )
+  bits_two <- packed$bits_two
+  bits_any <- packed$bits_any
+  has_two <- packed$has_two
+  n_called <- packed$n_called
+  na_posi_list <- packed$na_posi
 
   # create a SNPbin for each individual
   lapply(seq_len(n_indiv), function(i) {
-    na_posi <- unlist(lapply(na_posi_chunks, `[[`, i), use.names = FALSE)
+    na_posi <- na_posi_list[[i]]
     if (n_called[i] == 0) {
       # all genotypes are missing
       snp <- list(bits_any[, i])

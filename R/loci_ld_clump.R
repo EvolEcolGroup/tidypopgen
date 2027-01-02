@@ -267,6 +267,16 @@ loci_ld_clump_vec <- function(
   n_cores <- check_n_cores(n_cores)
   rlang::check_dots_empty()
   stopifnot_dip_pseudo(.x)
+  valid_thr <- is.numeric(thr_r2) && length(thr_r2) == 1L &&
+    is.finite(thr_r2) && thr_r2 >= 0 && thr_r2 < 1
+  if (!valid_thr) {
+    stop("'thr_r2' should be at least 0, and less than 1")
+  }
+  valid_size <- is.numeric(size) && length(size) == 1L &&
+    is.finite(size) && size > 0
+  if (!valid_size) {
+    stop("'size' should be a positive finite number")
+  }
   # with pseudohaploid individuals, r^2 is that for pseudohaploid data (see
   # Details)
   pseudo <- ld_pseudohaploid(.x)
@@ -320,13 +330,15 @@ loci_ld_clump_vec <- function(
   # the statistic to prioritise loci: by default, the minor allele
   # frequencies (of the genotyped individuals)
   if (is.null(S)) {
-    S <- if (is.null(plan)) { # nolint
-      loci_maf(.x, n_cores = n_cores)
-    } else if (is.null(tbl)) {
-      suppressMessages(loci_maf(.x, n_cores = n_cores))
-    } else {
-      suppressMessages(loci_maf(dplyr::ungroup(tbl), n_cores = n_cores))
-    }
+    S <- .loci_alt_freq_bigsnp( # nolint
+      .x,
+      as_counts = FALSE,
+      n_cores = n_cores,
+      block_size = bigstatsr::block_size(length(.x), 1),
+      tbl = tbl,
+      as_maf = TRUE,
+      plan = plan
+    )
   } else if (length(S) == ncol(attr(.x, "fbm"))) {
     # (one value per column of the backing matrix)
     S <- S[loci$big_index] # nolint
@@ -339,8 +351,8 @@ loci_ld_clump_vec <- function(
   used[exclude] <- FALSE
   used_id <- which(used)
   # the chromosomes, as runs of adjacent loci (checked above), each in
-  # increasing position
-  chrom_runs <- vctrs::vec_unrep(loci$chromosome[used_id])
+  # increasing position, split at PAR/non-PAR and PAR1/PAR2 boundaries
+  chrom_runs <- .ld_chrom_runs(.x, loci, plan = plan, used_id = used_id)
   # the loci of each chromosome in order of importance (as bigsnpr, ties in
   # their order): one radix sort of all the loci, by chromosome and then by
   # decreasing importance

@@ -234,8 +234,8 @@ test_that("the pairwise kernels are correct across chunks of 4096 loci", {
         allele_freqs = freqs, n_cores = n_cores
       ),
       allele_sharing = snp_allele_sharing(test_fbm, n_cores = n_cores),
-      king_groups = tidypopgen:::king_counts_within_groups(test_fbm,
-        1:n_ind, 1:n_loci, c(2, 2, 6, 6, 6, 6), n_cores
+      king_groups = tidypopgen:::king_matrices_within_groups_cpp(test_fbm,
+        1:n_ind, 1:n_loci, c(2, 4), n_cores
       ),
       as_groups = tidypopgen:::as_counts_within_groups(test_fbm,
         1:n_ind, 1:n_loci, c(2, 2, 6, 6, 6, 6), n_cores

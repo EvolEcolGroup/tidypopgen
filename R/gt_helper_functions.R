@@ -8,9 +8,9 @@
 }
 
 .gt_get_fbm <- function(.x) {
-  # if this is a gen_tibble
-  if (inherits(.x, "gen_tbl")) {
-    fbm <- attr(.x$genotypes, "fbm")
+  # if this is a tibble with a genotypes column
+  if (inherits(.x, "tbl_df")) {
+    fbm <- if ("genotypes" %in% names(.x)) attr(.x$genotypes, "fbm") else NULL
   } else {
     fbm <- attr(.x, "fbm")
   }
@@ -44,7 +44,7 @@ dist_matrix_pairs <- function(mat) {
   # (there are no pairs with fewer than two individuals)
   n_first <- max(n - 1L, 0L)
   index1 <- rep.int(seq_len(n_first), rev(seq_len(n_first)))
-  index2 <- sequence(rev(seq_len(n_first)), from = seq_len(n_first) + 1)
+  index2 <- sequence(rev(seq_len(n_first))) + index1
   # (the names of an empty matrix are NULL, which would drop the columns)
   item_names <- if (n == 0) character(0) else colnames(mat)
   list(
@@ -64,7 +64,9 @@ stopifnot_diploid <- function(x) {
     stop("this function only works on diploid data")
   }
   if (attr(x, "ploidy") == -2) {
-    if (min(attr(x, "fbm_ploidy")[vctrs::vec_data(x)]) != 2) {
+    rows <- vctrs::vec_data(x)
+    rows <- rows[!is.na(rows)]
+    if (length(rows) > 0L && any(attr(x, "fbm_ploidy")[rows] != 2)) {
       stop("this function only works on diploid data")
     }
   }
@@ -82,6 +84,42 @@ stopifnot_diploid_code256 <- function(x) {
       "the genotypes of these diploid individuals are stored with the code ",
       "of data of higher ploidy (as when they are selected from mixed-ploidy ",
       "data): use gt_update_backingfile() to store them as diploid data first",
+      call. = FALSE
+    )
+  }
+}
+
+# whether a code256 decodes some bytes to fractional dosages (e.g.
+# bigsnpr::CODE_DOSAGE)
+has_fractional_codes <- function(code256) {
+  any(is.finite(code256) & (code256 != round(code256)))
+}
+
+# stop if the backing matrix of x decodes fractional (non-integer) dosages
+stopifnot_integer_code256 <- function(x, what = "this function") {
+  if (has_fractional_codes(.gt_get_fbm(x)$code256)) {
+    stop(
+      what, " needs integer genotype calls, not fractional dosages",
+      call. = FALSE
+    )
+  }
+}
+
+# stop if fbm, the matrix of an existing file that is about to become (or to be
+# loaded as) a gen_tibble, can store fractional dosages: gen_tibbles only hold
+# genotype calls (most functions count genotypes or alleles). These are the
+# only ways in which such a matrix could reach the other functions, as the
+# readers of the other formats write their own integer codes
+# @param fbm the FBM.code256
+# @param file the file, for the error
+stop_if_fractional_fbm <- function(fbm, file) {
+  if (has_fractional_codes(fbm$code256)) {
+    stop(
+      "the genotypes of ", file, " are stored with a code for fractional ",
+      "dosages (e.g. bigsnpr::CODE_DOSAGE, used for BGEN files and for ",
+      "imputation with mean dosages), but a gen_tibble can only hold ",
+      "genotype calls (whole numbers of copies of the alternate allele): ",
+      "convert the dosages to genotype calls first",
       call. = FALSE
     )
   }
@@ -109,7 +147,8 @@ is_diploid_only <- function(x) {
 }
 
 is_pseudohaploid <- function(x) {
-  if (inherits(x, "gen_tbl")) {
+  if (inherits(x, "tbl_df")) {
+    stopifnot_gen_tibble(x)
     (attr(x$genotypes, "ploidy") == -2)
   } else {
     (attr(x, "ploidy") == -2)

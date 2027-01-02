@@ -82,12 +82,9 @@ pairwise_pop_sfs.gen_tbl <- function(
   type <- match.arg(type)
   fastest <- match.arg(fastest)
   .sfs_check_folded(folded)
-  sel <- .gt_allele_count_loci(
-    .x,
-    loci_cols = .sfs_autosome_cols(ancestral, folded)
-  )
+  sel <- .sfs_select_loci(.x, ancestral = ancestral, folded = folded)
   data <- .sfs_set_ancestral(
-    .sfs_data(sel$x, plan = sel$plan), ancestral,
+    .sfs_data(sel$x, plan = sel$plan), sel$ancestral,
     folded = folded
   )
   if (data$n_groups < 2) {

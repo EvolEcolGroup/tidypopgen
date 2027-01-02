@@ -113,3 +113,26 @@ test_that("filter_high_relatedness handles missing kinship", {
   )
   expect_length(res[[3]], nrow(lobsters))
 })
+
+test_that("filter_high_relatedness needs a threshold", {
+  king <- matrix(c(0.5, 0.3, 0.3, 0.5), 2, dimnames = rep(list(c("a", "b")), 2))
+  expect_error(filter_high_relatedness(king), "kings_threshold must be given")
+  for (threshold in list(NULL, NA, Inf, c(0.1, 0.2), "a")) {
+    expect_error(
+      filter_high_relatedness(king, kings_threshold = threshold),
+      "kings_threshold must be given"
+    )
+  }
+})
+
+test_that("filter_high_relatedness says which individuals it compares", {
+  kinship <- matrix(0, 4, 4, dimnames = list(letters[1:4], letters[1:4]))
+  kinship[cbind(c(1, 2, 1, 3), c(2, 1, 3, 1))] <- 0.25
+  expect_message(
+    res <- filter_high_relatedness(kinship,
+      kings_threshold = 0.1, verbose = TRUE
+    ),
+    "so flagging column ?1"
+  )
+  expect_identical(res[[1]], c("b", "c", "d"))
+})

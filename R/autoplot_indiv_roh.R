@@ -13,8 +13,9 @@
 #'   [detectRUNS::plot_manhattanRuns()], computed from the runs rather than
 #'   at each locus);
 #' - `froh`: the inbreeding coefficient F_ROH, the total length of the runs
-#'   of an individual over the length of the genome (with `froh_by =
-#'   "individual"`, one point per individual, by group) or of each chromosome
+#'   of an individual over the length of the genome, or of the chromosomes in
+#'   `chromosome` (with `froh_by = "individual"`, one point per individual, by
+#'   group), or of each chromosome
 #'   (with `froh_by = "chromosome"`, the mean of each group) (as
 #'   [detectRUNS::plot_InbreedingChr()]); the length of a chromosome is its
 #'   largest position, as in `detectRUNS`;
@@ -39,11 +40,12 @@
 #'   [windows_indiv_roh()]
 #' @param type the type of plot (`runs`, `stacked`, `coverage`, `froh`,
 #'   `violin` or `length_class`)
-#' @param chromosome the chromosomes to plot (by default, all those with runs;
-#'   for `froh` with `froh_by = "individual"`, the genome is always used)
+#' @param chromosome the chromosomes to plot (by default, all those with runs).
+#'   For `froh`, F_ROH is then the length of the runs on these chromosomes over
+#'   the length of these chromosomes
 #' @param froh_by for `froh`, whether to plot F_ROH of each individual over
-#'   the genome (`individual`), or the mean F_ROH of each group on each
-#'   chromosome (`chromosome`)
+#'   the chromosomes plotted (`individual`), or the mean F_ROH of each group on
+#'   each chromosome (`chromosome`)
 #' @param method for `violin`, whether to plot the total (`sum`) or the mean
 #'   (`mean`) length of the runs of each individual
 #' @param classes for `length_class`, the lower bounds of the classes of length
@@ -81,9 +83,13 @@ autoplot.indiv_roh <- function(
   individuals <- .roh_individuals(object)
   chromosome_length <- attr(object, "chromosome_length")
   # whether each individual was searched on X/Z (NULL if X/Z was not used)
-  xz_eligible <- attr(object, "xz_eligible")[
-    match(individuals$id, as.character(attr(object, "individuals")$id))
-  ]
+  xz_attr <- attr(object, "xz_eligible")
+  indiv_attr <- attr(object, "individuals")
+  xz_eligible <- if (!is.null(xz_attr) && !is.null(indiv_attr)) {
+    xz_attr[match(individuals$id, as.character(indiv_attr$id))]
+  } else {
+    NULL
+  }
   if (is.null(chromosome_length)) {
     # (attributes are lost by some operations on the runs; the largest end
     # of a run is then used as the length of each chromosome)
@@ -97,11 +103,9 @@ autoplot.indiv_roh <- function(
       stop("chromosome should be among the chromosomes with runs")
     }
     runs <- runs[as.character(runs$chromosome) %in% chromosome, ]
-    if (!(type == "froh" && froh_by == "individual")) {
-      chromosome_length <- chromosome_length[
-        as.character(chromosome_length$chromosome) %in% chromosome,
-      ]
-    }
+    chromosome_length <- chromosome_length[
+      as.character(chromosome_length$chromosome) %in% chromosome,
+    ]
   }
   run_word <- "Runs of homozygosity"
 
@@ -158,14 +162,26 @@ autoplot.indiv_roh <- function(
       )
   } else if (type == "froh") {
     if (froh_by == "individual") {
-      # F_ROH over the whole genome, for every individual
+      # F_ROH over the selected chromosomes, for every individual
       froh <- .roh_total_length(runs, individuals, "sum")
-      genome_length <- sum(chromosome_length$length_bp)
+      genome_length <- sum(as.numeric(chromosome_length$length_bp))
       if (!is.null(xz_eligible)) {
         # X/Z was only searched in some individuals (as in gt_roh_froh())
-        genome_length <- .roh_genome_length(object)[
-          match(froh$id, as.character(attr(object, "individuals")$id))
-        ]
+        xz_chroms <- attr(object, "xz_chromosomes")
+        xz_par_length <- attr(object, "xz_par_length")
+        cl_chr <- as.character(chromosome_length$chromosome)
+        cl_len <- as.numeric(chromosome_length$length_bp)
+        is_xz <- cl_chr %in% xz_chroms
+        par_len <- if (!is.null(xz_par_length)) {
+          sum(as.numeric(xz_par_length[xz_chroms %in% cl_chr]))
+        } else {
+          0
+        }
+        genome_length <- ifelse(
+          xz_eligible[match(froh$id, individuals$id)],
+          sum(cl_len),
+          sum(cl_len[!is_xz]) + par_len
+        )
         genome_length[genome_length == 0] <- NA
       }
       froh$froh <- froh$length_bp / genome_length

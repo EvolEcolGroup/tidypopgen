@@ -31,7 +31,9 @@ loci_transversions.tbl_df <- function(.x, .col = "genotypes", ...) {
   if (.col != "genotypes") {
     stop("loci_transversions only works with the genotypes column")
   }
-  check_allele_alphabet(show_loci(.x$genotypes))
+  if (!inherits(.x$genotypes, "vctrs_bigSNP")) {
+    check_allele_alphabet(show_loci(.x$genotypes))
+  }
   loci_transversions(.x$genotypes, ...)
 }
 
@@ -40,16 +42,23 @@ loci_transversions.tbl_df <- function(.x, .col = "genotypes", ...) {
 #' @rdname loci_transversions
 loci_transversions.vctrs_bigSNP <- function(.x, .col = "genotypes", ...) {
   rlang::check_dots_empty()
-  # a transversion swaps a purine (A, G) with a pyrimidine (C, T)
-  # (for factor alleles, the tests are on the levels only, see
-  # .allele_apply())
-  transversions <- function(loci_df) {
-    purine <- function(x) .allele_apply(x, function(v) (v == "A") | (v == "G"))
-    pyrimidine <- function(x) {
-      .allele_apply(x, function(v) (v == "C") | (v == "T"))
-    }
-    (purine(loci_df$allele_ref) & pyrimidine(loci_df$allele_alt)) |
-      (pyrimidine(loci_df$allele_ref) & purine(loci_df$allele_alt))
+  loci <- show_loci(.x)
+  check_allele_alphabet(loci)
+  a_ref <- loci$allele_ref
+  a_alt <- loci$allele_alt
+  # Fast path for canonical 4-level ACGT factors: codes 1=A, 2=C, 3=G, 4=T
+  # have odd codes for purines (A, G) and even codes for pyrimidines (C, T),
+  # and NA propagates identically to (pur & pyr) | (pyr & pur).
+  if (is.factor(a_ref) && is.factor(a_alt) &&
+        identical(levels(a_ref), c("A", "C", "G", "T")) &&
+        identical(levels(a_alt), c("A", "C", "G", "T"))) {
+    return(bitwAnd(unclass(a_ref), 1L) != bitwAnd(unclass(a_alt), 1L))
   }
-  transversions(show_loci(.x))
+  # General path: a transversion swaps a purine (A, G) with a pyrimidine (C, T)
+  # (for factor alleles, the tests are on the levels only, see .allele_apply())
+  purine <- function(x) .allele_apply(x, function(v) (v == "A") | (v == "G"))
+  pyrimidine <- function(x) {
+    .allele_apply(x, function(v) (v == "C") | (v == "T"))
+  }
+  (purine(a_ref) & pyrimidine(a_alt)) | (pyrimidine(a_ref) & purine(a_alt))
 }

@@ -255,20 +255,35 @@ annotate_dendrogram <- function(plot,
   pos <- numeric(n + n_node)
   pos[seq_len(n)] <- leaf_pos
 
-  segs <- vector("list", n_node)
+  n_seg <- 3L * n_node
+  x <- numeric(n_seg)
+  xend <- numeric(n_seg)
+  y <- numeric(n_seg)
+  yend <- numeric(n_seg)
+  merge_l <- hc$merge[, 1L]
+  merge_r <- hc$merge[, 2L]
   for (i in seq_len(n_node)) {
-    l <- hc$merge[i, 1]
-    r <- hc$merge[i, 2]
-    lx <- if (l < 0) pos[-l] else pos[n + l]
-    rx <- if (r < 0) pos[-r] else pos[n + r]
-    lh <- if (l < 0) 0 else height[l]
-    rh <- if (r < 0) 0 else height[r]
+    l <- merge_l[i]
+    r <- merge_r[i]
+    lx <- if (l < 0L) pos[-l] else pos[n + l]
+    rx <- if (r < 0L) pos[-r] else pos[n + r]
+    lh <- if (l < 0L) 0 else height[l]
+    rh <- if (r < 0L) 0 else height[r]
     ch <- height[i]
     pos[n + i] <- (lx + rx) / 2
-    segs[[i]] <- data.frame(
-      x = c(lx, lx, rx), xend = c(lx, rx, rx),
-      y = c(lh, ch, rh), yend = c(ch, ch, ch)
-    )
+    idx <- 3L * i - 2L
+    x[idx] <- lx
+    x[idx + 1L] <- lx
+    x[idx + 2L] <- rx
+    xend[idx] <- lx
+    xend[idx + 1L] <- rx
+    xend[idx + 2L] <- rx
+    y[idx] <- lh
+    y[idx + 1L] <- ch
+    y[idx + 2L] <- rh
+    yend[idx] <- ch
+    yend[idx + 1L] <- ch
+    yend[idx + 2L] <- ch
   }
-  do.call(rbind, segs)
+  data.frame(x = x, xend = xend, y = y, yend = yend)
 }

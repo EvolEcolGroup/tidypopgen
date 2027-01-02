@@ -183,3 +183,17 @@ test_that("only file type extensions are removed from backing file names", {
   )
   expect_true(file.exists(file.path(test_dir, "pop_a_gz.gt")))
 })
+
+test_that("names with special characters are versioned", {
+  for (name in c("pop(1)", "a+b", "x[1]", "a.b", "a{2}", "p$^")) {
+    out_dir <- withr::local_tempdir()
+    file <- file.path(out_dir, name)
+    versions <- character(0)
+    for (i in 1:4) {
+      new_file <- suppressMessages(change_duplicated_file_name(file))
+      file.create(paste0(new_file, c(".bk", ".rds")))
+      versions <- c(versions, basename(new_file))
+    }
+    expect_identical(versions, paste0(name, c("", "_v2", "_v3", "_v4")))
+  }
+})

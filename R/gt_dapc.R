@@ -210,9 +210,11 @@ gt_dapc <- function(
       "if 'x' is a 'gt_cluster_pca'"
     ))
   }
-  pop.fac <- as.factor(pop.fac)
-  # FIXME: is this actually nlevels(pop)?
+  pop.fac <- droplevels(as.factor(pop.fac))
   n_pop <- nlevels(pop.fac)
+  if (n_pop < 2L) {
+    stop("'pop' must contain at least 2 non-empty groups")
+  }
 
   if (is.null(n_pca)) {
     # if we generated clusters, use the same pca
@@ -227,17 +229,29 @@ gt_dapc <- function(
       n_pca <- n_pop - 1
     }
   } else {
+    if (!is.numeric(n_pca) || length(n_pca) != 1L || !is.finite(n_pca) ||
+          n_pca < 1 || n_pca != round(n_pca)) {
+      stop("'n_pca' must be a positive integer")
+    }
     # if n_pca was given, check that it is not too large
     if (n_pca > ncol(x$u)) {
       n_pca <- ncol(x$u)
     }
   }
+  n_pca <- as.integer(n_pca)
 
-  XU <- sweep(x$u, 2, x$d, "*")[, 1:n_pca, drop = FALSE] # principal components
+  if (!is.null(n_da)) {
+    if (!is.numeric(n_da) || length(n_da) != 1L || !is.finite(n_da) ||
+          n_da < 1 || n_da != round(n_da)) {
+      stop("'n_da' must be a positive integer")
+    }
+  }
+
+  XU <- sweep(x$u, 2, x$d, "*")[, seq_len(n_pca), drop = FALSE]
   # note that this is the proportion of variance out of the variance
   # we started with (i.e. what we retained with the PCAs)
   # sum of retained eigenvalues (the squared singular values)
-  XU.lambda <- sum(x$d[1:n_pca]^2) / sum(x$d^2)
+  XU.lambda <- sum(x$d[seq_len(n_pca)]^2) / sum(x$d^2)
   colnames(XU) <- paste("PCA-pc", seq_len(ncol(XU)), sep = ".")
 
   ## PERFORM DA ##
@@ -245,16 +259,18 @@ gt_dapc <- function(
   # rescaling by lda.default
   ldaX <- MASS::lda(XU, pop.fac, tol = 1e-30)
   lda.dim <- sum(ldaX$svd^2 > 1e-10)
-  ldaX$svd <- ldaX$svd[1:lda.dim]
-  ldaX$scaling <- ldaX$scaling[, 1:lda.dim, drop = FALSE]
-
-  # can't be more than K-1 disc. func., or more than n.pca
-  if (is.null(n_da)) {
-    n_da <- min(length(levels(pop.fac)) - 1, n_pca, sum(ldaX$svd > 1e-10))
-  } else {
-    n_da <- min(n_da, length(levels(pop.fac)) - 1, n_pca, sum(ldaX$svd > 1e-10))
+  if (lda.dim < 1L) {
+    stop("No discriminant axes with non-zero variance were found")
   }
-  n_da <- round(n_da)
+  ldaX$svd <- ldaX$svd[seq_len(lda.dim)]
+  ldaX$scaling <- ldaX$scaling[, seq_len(lda.dim), drop = FALSE]
+
+  # can't be more than K-1 disc. func., or more than n_pca, or lda.dim
+  if (is.null(n_da)) {
+    n_da <- min(n_pop - 1L, n_pca, lda.dim)
+  } else {
+    n_da <- min(as.integer(n_da), n_pop - 1L, n_pca, lda.dim)
+  }
   predX <- stats::predict(ldaX, dimen = n_da)
 
   ## BUILD RESULT
@@ -379,6 +395,7 @@ loci_lsq_loadings <- function(pca, data, n_pca, n_cores, max_missing = 1) {
     gt_set_imputed(data, set = FALSE)
     on.exit(gt_set_imputed(data, set = TRUE), add = TRUE)
   }
+  stopifnot_integer_code256(data, "gt_dapc()")
   n_ind <- nrow(data)
   pcs <- seq_len(n_pca)
   # the regression is on u sqrt(n), whose columns have the same norm as the

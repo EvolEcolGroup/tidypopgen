@@ -167,14 +167,14 @@ inline void roh_finalise(OpenRun& r, int h_sum, unsigned char cls,
                          std::vector<FoundRun>& found) {
   bool hit = h_sum >= info.h_min;
   bool het = (cls == ROH_HET);
-  if (r.open && (!hit || (het && r.n_het == par.max_het) ||
+  if (r.open && (!hit || (het && (r.n_het + 1) > par.max_het) ||
                  info.gap_before)) {
     roh_close(r, indiv, info.chrom, par, pos, found);
   }
   if (hit) {
     if (!r.open) {
       // a run can not start with a heterozygous genotype if none is allowed
-      if (het && par.max_het == 0) return;
+      if (het && par.max_het < 1.0) return;
       r.open = true;
       r.start = (uint32_t) info.k;
       r.n_snp = 0;
@@ -297,7 +297,7 @@ List roh_sliding_cpp(Environment BM,
                      double max_het,
                      bool old_lengths,
                      int ncores,
-                     int block_size) {
+                     double block_size) {
   FBMByteAcc acc(BM, rowInd, colInd);
   size_t n = acc.nrow();
   size_t m = acc.ncol();
@@ -309,18 +309,19 @@ List roh_sliding_cpp(Environment BM,
     stop("too many loci or individuals");
   }
   if (window_size < 1) stop("window_size should be at least 1");
-  if (block_size < 1) block_size = 1;
+  const size_t bs = sanitize_block_size(block_size, m, true, 1000000);
+  const int n_threads = omp_n_threads(ncores);
 
   // the class of each byte of the FBM (through its code256)
   unsigned char lut[256];
   for (int b = 0; b < 256; b++) {
     double g = acc.code(b);
-    if (ISNAN(g)) {
-      lut[b] = ROH_MISS;
-    } else if (g == 1) {
+    if (g == 0.0 || g == 2.0) {
+      lut[b] = ROH_HOM;
+    } else if (g == 1.0) {
       lut[b] = ROH_HET;
     } else {
-      lut[b] = ROH_HOM;
+      lut[b] = ROH_MISS;
     }
   }
 
@@ -375,7 +376,9 @@ List roh_sliding_cpp(Environment BM,
 
   // individuals are processed in groups (in parallel), each with its own
   // list of runs; each individual has its state and its two rings
-  const size_t group_size = 16;
+  const size_t group_size = std::max<size_t>(
+    1, std::min<size_t>(16, (n + static_cast<size_t>(n_threads) - 1) /
+                            static_cast<size_t>(n_threads)));
   size_t n_groups = (n + group_size - 1) / group_size;
   std::vector<RohState> states(n);
   for (size_t i = 0; i < n; i++) {
@@ -399,8 +402,8 @@ List roh_sliding_cpp(Environment BM,
   // is kept in registers) goes through them
   const size_t sub_block = 256;
 
-  for (size_t j0 = 0; j0 < m; j0 += block_size) {
-    size_t j1 = std::min(m, j0 + (size_t) block_size);
+  for (size_t j0 = 0; j0 < m; j0 += bs) {
+    size_t j1 = std::min(m, j0 + bs);
     size_t nb = j1 - j0;
     cols.resize(nb);
     steps.resize(nb);
@@ -426,7 +429,7 @@ List roh_sliding_cpp(Environment BM,
       }
       step.tail_end = tails.size();
     }
-#pragma omp parallel for num_threads(ncores) schedule(static)
+#pragma omp parallel for num_threads(n_threads) schedule(static)
     for (size_t g = 0; g < n_groups; g++) {
       size_t i0 = g * group_size;
       size_t i1 = std::min(n, i0 + group_size);

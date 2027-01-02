@@ -56,7 +56,7 @@ gt_from_genlight <- function(x, backingfile = NULL, ...) {
     )
   }
   # check @ploidy is 2
-  if (any(x@ploidy != 2)) {
+  if (anyNA(x@ploidy) || any(x@ploidy != 2)) {
     stop(
       "Currently only diploid genlight objects are supported (i.e., all ",
       "values in the @ploidy slot must be 2)."
@@ -65,7 +65,10 @@ gt_from_genlight <- function(x, backingfile = NULL, ...) {
 
   # create indiv_meta data.frame
   indiv_meta <- data.frame(id = x@ind.names, stringsAsFactors = FALSE)
-  if (!is.null(x@pop) && length(x@pop) == length(x@ind.names)) {
+  if (!is.null(x@pop)) {
+    if (length(x@pop) != length(x@ind.names)) {
+      stop("The length of @pop does not match the number of individuals.")
+    }
     indiv_meta$population <- x@pop
   }
   # extract genotypes as a matrix
@@ -73,11 +76,13 @@ gt_from_genlight <- function(x, backingfile = NULL, ...) {
   rownames(genotypes) <- NULL
 
   # create loci data.frame
-  alleles <- x@loc.all
-  # remove allele before / in every entry of alleles
-  # adegenet checks that loc.all is in the form "A/T" or "G/C" etc
-  allele_ref <- gsub("/.*", "", alleles)
-  allele_alt <- gsub(".*?/", "", alleles)
+  alleles <- as.character(x@loc.all)
+  # split "ref/alt" alleles, leaving NA or malformed entries as NA
+  has_slash <- !is.na(alleles) & grepl("/", alleles, fixed = TRUE)
+  allele_ref <- rep(NA_character_, length(alleles))
+  allele_alt <- rep(NA_character_, length(alleles))
+  allele_ref[has_slash] <- sub("/.*$", "", alleles[has_slash])
+  allele_alt[has_slash] <- sub("^[^/]*/", "", alleles[has_slash])
   loci <- data.frame(
     name = x@loc.names,
     chromosome = x@chromosome,
@@ -87,13 +92,18 @@ gt_from_genlight <- function(x, backingfile = NULL, ...) {
     allele_alt = allele_alt
   )
 
-  gt <- gen_tibble(
-    x = genotypes,
-    loci = loci,
-    indiv_meta = indiv_meta,
-    backingfile = backingfile,
-    ...,
-    quiet = TRUE
-  )
+  dots <- list(...)
+  if (!"quiet" %in% names(dots)) {
+    dots$quiet <- TRUE
+  }
+  gt <- do.call(gen_tibble, c(
+    list(
+      x = genotypes,
+      loci = loci,
+      indiv_meta = indiv_meta,
+      backingfile = backingfile
+    ),
+    dots
+  ))
   return(gt)
 }

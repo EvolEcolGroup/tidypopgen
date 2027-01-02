@@ -3,6 +3,8 @@
 #include "fbm_byte_acc.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <memory>
 #include <string>
 
 /******************************************************************************/
@@ -84,6 +86,7 @@ FST_ALWAYS_INLINE void fst_hudson_num_den(double fa1, double fr1, double h1,
 // 1 / (n / 2), the inverse of the number of individuals of each population
 // (n is the number of valid alleles); returns 2 * mn and mn / (mn - 1),
 // where mn is the harmonic mean of the numbers of individuals
+template <bool CHECK_N = true>
 FST_ALWAYS_INLINE void fst_nei87_n_terms(double inv1, double inv2,
                                          double& two_mn, double& mn_ratio) {
   // the original sums 1 / n_pair over the valid populations (both, as n is
@@ -92,7 +95,13 @@ FST_ALWAYS_INLINE void fst_nei87_n_terms(double inv1, double inv2,
   // or infinite if n = 0)
   double inv_nsum = inv1 + inv2;
   double mn = 2.0 / inv_nsum;
-  mn_ratio = mn / (mn - 1.0);
+  if (CHECK_N) {
+    constexpr double qnan = std::numeric_limits<double>::quiet_NaN();
+    double d_mn1 = (mn > 1.0) ? (mn - 1.0) : qnan;
+    mn_ratio = mn / d_mn1;
+  } else {
+    mn_ratio = mn / (mn - 1.0);
+  }
   two_mn = 2.0 * mn;
 }
 
@@ -136,6 +145,7 @@ FST_ALWAYS_INLINE void fst_nei87_num_den(double ho1, double fa1, double fr1,
 // n_sq1 and n_sq2 their squares; returns their sum, their mean n_bar,
 // n_bar / n_c, 1 / (n_bar - 1), n_bar / (n_bar - 1) and
 // (2 * n_bar - 1) / (4 * n_bar)
+template <bool CHECK_N = true>
 FST_ALWAYS_INLINE void fst_wc84_n_terms(double n1, double n2, double n_sq1,
                                         double n_sq2, double& sum_n,
                                         double& n_bar, double& nbar_nc,
@@ -149,8 +159,15 @@ FST_ALWAYS_INLINE void fst_wc84_n_terms(double n1, double n2, double n_sq1,
   // (r - 1) is 1
   double n_c = sum_n - sum_sq / sum_n;
   nbar_nc = n_bar / n_c;
-  inv_nbar1 = 1.0 / (n_bar - 1.0);
-  nbar_nbar1 = n_bar / (n_bar - 1.0);
+  if (CHECK_N) {
+    constexpr double qnan = std::numeric_limits<double>::quiet_NaN();
+    double d_nbar1 = (n_bar > 1.0) ? (n_bar - 1.0) : qnan;
+    inv_nbar1 = 1.0 / d_nbar1;
+    nbar_nbar1 = n_bar / d_nbar1;
+  } else {
+    inv_nbar1 = 1.0 / (n_bar - 1.0);
+    nbar_nbar1 = n_bar / (n_bar - 1.0);
+  }
   h_coef = (2.0 * n_bar - 1.0) / (4.0 * n_bar);
 }
 
@@ -185,11 +202,12 @@ FST_ALWAYS_INLINE void fst_wc84_num_den(double n1, double p1, double pn1,
 // Nei87 and WC84 at locus jj of a pair, from the terms of its two groups
 // (t1 and t2, whose terms are ts elements apart, as stored by
 // pairwise_fst_blocks())
+template <bool CHECK_N = true>
 FST_ALWAYS_INLINE void fst_nei87_locus(const double* t1, const double* t2,
                                        size_t ts, size_t jj, double& num,
                                        double& den) {
   double two_mn, mn_ratio;
-  fst_nei87_n_terms(t1[jj], t2[jj], two_mn, mn_ratio);
+  fst_nei87_n_terms<CHECK_N>(t1[jj], t2[jj], two_mn, mn_ratio);
   fst_nei87_num_den(t1[ts + jj], t1[2 * ts + jj], t1[3 * ts + jj],
                     t1[4 * ts + jj], t1[5 * ts + jj],
                     t2[ts + jj], t2[2 * ts + jj], t2[3 * ts + jj],
@@ -197,12 +215,13 @@ FST_ALWAYS_INLINE void fst_nei87_locus(const double* t1, const double* t2,
                     two_mn, mn_ratio, num, den);
 }
 
+template <bool CHECK_N = true>
 FST_ALWAYS_INLINE void fst_wc84_locus(const double* t1, const double* t2,
                                       size_t ts, size_t jj, double& num,
                                       double& den) {
   double sum_n, n_bar, nbar_nc, inv_nbar1, nbar_nbar1, h_coef;
-  fst_wc84_n_terms(t1[jj], t2[jj], t1[ts + jj], t2[ts + jj], sum_n, n_bar,
-                   nbar_nc, inv_nbar1, nbar_nbar1, h_coef);
+  fst_wc84_n_terms<CHECK_N>(t1[jj], t2[jj], t1[ts + jj], t2[ts + jj], sum_n,
+                            n_bar, nbar_nc, inv_nbar1, nbar_nbar1, h_coef);
   fst_wc84_num_den(t1[jj], t1[2 * ts + jj], t1[3 * ts + jj], t1[4 * ts + jj],
                    t2[jj], t2[2 * ts + jj], t2[3 * ts + jj], t2[4 * ts + jj],
                    sum_n, n_bar, nbar_nc, inv_nbar1, nbar_nbar1, h_coef,
@@ -276,7 +295,8 @@ void fst_block_terms(const GroupedSummariesDipPseudo& summ, size_t j0,
           // (freq_alt * freq_ref) / (n - 1)
           t[0] = freq_alt;
           t[ts] = freq_ref;
-          t[2 * ts] = (freq_alt * freq_ref) / (n_alleles[g] - 1);
+          double d_nal1 = (n_alleles[g] > 1.0) ? (n_alleles[g] - 1.0) : R_NaN;
+          t[2 * ts] = (freq_alt * freq_ref) / d_nal1;
         } else if (METHOD == 1) {
           // Nei87: the inverse of the number of individuals, the observed
           // heterozygosity, the frequencies and their squares
@@ -355,28 +375,38 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
                          const std::vector<int>& pop1,
                          const std::vector<int>& pop2,
                          int method_id,
-                         int block_size,
+                         double block_size,
                          int ncores,
                          Consumer consume) {
-  if (block_size < 1) stop("block_size should be a positive integer");
   size_t m = summ.ncol(); // number of loci
   size_t ngroups = summ.ngroups();
   size_t n_combn = pop1.size();
+  const int n_threads = omp_n_threads(ncores);
 
   // per-group terms of the current block of loci (see fst_n_group_terms()):
   // the terms of each group are contiguous, and each term is stored for the
   // loci of the block (i.e. element [(g * n_terms + t) * ts + jj] is term t
   // of group g, locus jj of the block)
-  size_t bs = std::min((size_t) block_size, std::max(m, (size_t) 1));
   size_t n_terms = fst_n_group_terms(method_id);
+  size_t bs = sanitize_block_size(
+    block_size, m, false,
+    std::max<size_t>(1, 4000000 / std::max<size_t>(ngroups * n_terms, 1)));
   // the terms of a group are ts = bs + 8 doubles apart (one cache line more
   // than a block), so that they do not all map to the same cache sets
   size_t ts = bs + 8;
-  std::vector<double> b_terms(ngroups * n_terms * ts);
+  std::unique_ptr<double[]> b_terms(new double[ngroups * n_terms * ts]);
   // for Nei87 and WC84, the reference sample size term of each group in the
-  // block, and the loci where its sample size differs (see below)
+  // block, its worst-case bound across the block (max 1/n for Nei87, min n
+  // for WC84) to enable branchless SIMD when every locus satisfies mn > 1 /
+  // n_bar > 1, and the loci where the sample size differs (see below)
   std::vector<double> ref_size(ngroups);
+  std::vector<double> bound_size(ngroups);
   std::vector<std::vector<size_t> > other_loci(ngroups);
+  const size_t pair_stride = pad_cache_line<double>(bs);
+  std::unique_ptr<double[]> num_buf(
+    new double[static_cast<size_t>(n_threads) * pair_stride]);
+  std::unique_ptr<double[]> den_buf(
+    new double[static_cast<size_t>(n_threads) * pair_stride]);
 
   for (size_t j0 = 0; j0 < m; j0 += bs) {
     // number of loci in this block
@@ -387,20 +417,19 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
     // instantiation per method, so that the callback stays small enough to
     // be inlined into the loop over loci)
     if (method_id == 0) {
-      fst_block_terms<0>(summ, j0, nb, ncores, ts, n_terms, b_terms.data());
+      fst_block_terms<0>(summ, j0, nb, n_threads, ts, n_terms, b_terms.get());
     } else if (method_id == 1) {
-      fst_block_terms<1>(summ, j0, nb, ncores, ts, n_terms, b_terms.data());
+      fst_block_terms<1>(summ, j0, nb, n_threads, ts, n_terms, b_terms.get());
     } else {
-      fst_block_terms<2>(summ, j0, nb, ncores, ts, n_terms, b_terms.data());
+      fst_block_terms<2>(summ, j0, nb, n_threads, ts, n_terms, b_terms.get());
     }
 
     // now compute fst for each pair of groups
-#pragma omp parallel num_threads(ncores)
+#pragma omp parallel num_threads(n_threads)
 {
-    // per-thread buffers for the numerators and denominators of the block
-    std::vector<double> num(bs), den(bs);
-    double* p_num = num.data();
-    double* p_den = den.data();
+    const size_t tid = omp_thread_id();
+    double* p_num = num_buf.get() + tid * pair_stride;
+    double* p_den = den_buf.get() + tid * pair_stride;
 
     if (method_id != 0) {
       // Nei87 and WC84: the terms of a pair that depend only on the sample
@@ -415,18 +444,26 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
       for (size_t g = 0; g < ngroups; g++) {
         const double* t0 = &b_terms[g * n_terms * ts];
         double cand = t0[0];
+        double bnd = t0[0];
         size_t votes = 0;
         for (size_t jj = 0; jj < nb; jj++) {
+          double v = t0[jj];
+          if (method_id == 1) {
+            if (v > bnd) bnd = v;
+          } else {
+            if (v < bnd) bnd = v;
+          }
           if (votes == 0) {
-            cand = t0[jj];
+            cand = v;
             votes = 1;
-          } else if (t0[jj] == cand) {
+          } else if (v == cand) {
             votes++;
           } else {
             votes--;
           }
         }
         ref_size[g] = cand;
+        bound_size[g] = bnd;
         other_loci[g].clear();
         for (size_t jj = 0; jj < nb; jj++) {
           if (t0[jj] != cand) other_loci[g].push_back(jj);
@@ -436,7 +473,7 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
     }
 
     // each pair is handled by a single thread
-#pragma omp for schedule(dynamic, 16)
+#pragma omp for schedule(dynamic, 1)
     for (size_t k = 0; k < n_combn; k++) {
       // the terms of the two groups of the pair
       const double* t1 = &b_terms[pop1[k] * n_terms * ts];
@@ -481,9 +518,15 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
         }
       } else if (method_id == 1) {
         // the sample size terms of every locus
+        if (bound_size[pop1[k]] + bound_size[pop2[k]] < 2.0) {
 #pragma omp simd
-        for (size_t jj = 0; jj < nb; jj++) {
-          fst_nei87_locus(t1, t2, ts, jj, p_num[jj], p_den[jj]);
+          for (size_t jj = 0; jj < nb; jj++) {
+            fst_nei87_locus<false>(t1, t2, ts, jj, p_num[jj], p_den[jj]);
+          }
+        } else {
+          for (size_t jj = 0; jj < nb; jj++) {
+            fst_nei87_locus<true>(t1, t2, ts, jj, p_num[jj], p_den[jj]);
+          }
         }
       } else if (use_ref) {
         // WC84, as Nei87 above
@@ -507,9 +550,15 @@ void pairwise_fst_blocks(const GroupedSummariesDipPseudo& summ,
           fst_wc84_locus(t1, t2, ts, jj, p_num[jj], p_den[jj]);
         }
       } else {
+        if (bound_size[pop1[k]] + bound_size[pop2[k]] > 2.0) {
 #pragma omp simd
-        for (size_t jj = 0; jj < nb; jj++) {
-          fst_wc84_locus(t1, t2, ts, jj, p_num[jj], p_den[jj]);
+          for (size_t jj = 0; jj < nb; jj++) {
+            fst_wc84_locus<false>(t1, t2, ts, jj, p_num[jj], p_den[jj]);
+          }
+        } else {
+          for (size_t jj = 0; jj < nb; jj++) {
+            fst_wc84_locus<true>(t1, t2, ts, jj, p_num[jj], p_den[jj]);
+          }
         }
       }
       consume(k, j0, nb, p_num, p_den);
@@ -533,23 +582,24 @@ List pairwise_pop_fst_cpp(Environment BM,
                           const IntegerVector& rowInd,
                           const IntegerVector& colInd,
                           const IntegerVector& groupIds,
-                          size_t ngroups,
+                          int ngroups,
                           const NumericVector& ploidy,
                           const IntegerMatrix& pairwise_combn,
                           std::string method,
                           bool by_locus,
                           bool return_num_dem,
-                          int block_size,
+                          double block_size,
                           int ncores) {
+  const size_t ng = check_ngroups(ngroups);
 
   // lookup tables and per-individual constants
-  GroupedSummariesDipPseudo summ(BM, rowInd, colInd, groupIds, ngroups,
+  GroupedSummariesDipPseudo summ(BM, rowInd, colInd, groupIds, ng,
                                  ploidy);
   size_t m = summ.ncol(); // number of loci
   int method_id = fst_method_id(method);
   // pairs of groups (converted to 0-based indices)
   std::vector<int> pop1, pop2;
-  fst_pairs(pairwise_combn, ngroups, pop1, pop2);
+  fst_pairs(pairwise_combn, ng, pop1, pop2);
   size_t n_combn = pop1.size();
 
   // genome-wide sums of numerators and denominators for each pair
@@ -583,8 +633,8 @@ List pairwise_pop_fst_cpp(Environment BM,
       }
       double s_num = sum_num[k], s_den = sum_den[k];
       for (size_t jj = 0; jj < nb; jj++) {
-        // only use loci for which both numerator and denominator are valid
-        if (!std::isnan(num[jj]) && !std::isnan(den[jj])) {
+        // only use loci for which both numerator and denominator are finite
+        if (std::isfinite(num[jj]) && std::isfinite(den[jj])) {
           s_num += num[jj];
           s_den += den[jj];
         }
@@ -617,36 +667,39 @@ List pairwise_pop_fst_cpp(Environment BM,
 // locus_first). For each window and pair, we accumulate the sum and the
 // number of the non-missing numerators and denominators, in the order of the
 // loci (as runner::mean_run() does when applied to each column of numerators
-// and denominators). If both_valid is TRUE, a locus is only used (for both
-// the numerator and the denominator) if both are non-missing, as for the
-// genome-wide Fst in pairwise_pop_fst_cpp(); this is used for the blocks of
-// the jackknife, where each block is a window (and n_num equals n_den).
-// Returns a list of 4 matrices (windows x pairs): sum_num, n_num, sum_den and
-// n_den.
+// and denominators). A locus is only used (for both the numerator and the
+// denominator) if both are non-missing, as for the genome-wide Fst in
+// pairwise_pop_fst_cpp(). This is also used for the blocks of the jackknife,
+// where each block is a window.
+// Returns a list of 3 matrices (windows x pairs): sum_num, sum_den and n (the
+// number of loci used).
 
 // [[Rcpp::export]]
 List windows_pairwise_pop_fst_cpp(Environment BM,
                                   const IntegerVector& rowInd,
                                   const IntegerVector& colInd,
                                   const IntegerVector& groupIds,
-                                  size_t ngroups,
+                                  int ngroups,
                                   const NumericVector& ploidy,
                                   const IntegerMatrix& pairwise_combn,
                                   std::string method,
                                   const IntegerVector& locus_first,
                                   const IntegerVector& locus_last,
                                   int n_windows,
-                                  bool both_valid,
-                                  int block_size,
+                                  double block_size,
                                   int ncores) {
+  const size_t ng = check_ngroups(ngroups);
+  if (n_windows < 0) {
+    stop("n_windows must be non-negative");
+  }
 
   // lookup tables and per-individual constants
-  GroupedSummariesDipPseudo summ(BM, rowInd, colInd, groupIds, ngroups,
+  GroupedSummariesDipPseudo summ(BM, rowInd, colInd, groupIds, ng,
                                  ploidy);
   size_t m = summ.ncol(); // number of loci
   int method_id = fst_method_id(method);
   std::vector<int> pop1, pop2;
-  fst_pairs(pairwise_combn, ngroups, pop1, pop2);
+  fst_pairs(pairwise_combn, ng, pop1, pop2);
   size_t n_combn = pop1.size();
   if ((size_t) locus_first.size() != m || (size_t) locus_last.size() != m) {
     stop("locus_first and locus_last should have one value per locus");
@@ -661,12 +714,11 @@ List windows_pairwise_pop_fst_cpp(Environment BM,
   const int* p_last = locus_last.begin();
 
   // sums and counts for each window (rows) and pair (columns)
-  NumericMatrix sum_num(n_windows, n_combn), n_num(n_windows, n_combn);
-  NumericMatrix sum_den(n_windows, n_combn), n_den(n_windows, n_combn);
+  NumericMatrix sum_num(n_windows, n_combn), sum_den(n_windows, n_combn);
+  NumericMatrix n_used(n_windows, n_combn);
   double* p_sum_num = REAL(sum_num);
-  double* p_n_num = REAL(n_num);
   double* p_sum_den = REAL(sum_den);
-  double* p_n_den = REAL(n_den);
+  double* p_n_used = REAL(n_used);
 
   pairwise_fst_blocks(summ, pop1, pop2, method_id, block_size, ncores,
     [&](size_t k, size_t j0, size_t nb, const double* num,
@@ -689,34 +741,25 @@ List windows_pairwise_pop_fst_cpp(Environment BM,
           run_end++;
         }
         for (int w = w_first; w <= w_last; w++) {
-          double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
-          double s_den = p_sum_den[offset + w], c_den = p_n_den[offset + w];
+          double s_num = p_sum_num[offset + w], s_den = p_sum_den[offset + w];
+          double n_loci = p_n_used[offset + w];
           for (size_t i = jj; i < run_end; i++) {
-            bool num_valid = !std::isnan(num[i]);
-            bool den_valid = !std::isnan(den[i]);
-            if (both_valid) {
-              num_valid = den_valid = num_valid && den_valid;
-            }
-            if (num_valid) {
+            if (std::isfinite(num[i]) && std::isfinite(den[i])) {
               s_num += num[i];
-              c_num += 1;
-            }
-            if (den_valid) {
               s_den += den[i];
-              c_den += 1;
+              n_loci += 1.0;
             }
           }
           p_sum_num[offset + w] = s_num;
-          p_n_num[offset + w] = c_num;
           p_sum_den[offset + w] = s_den;
-          p_n_den[offset + w] = c_den;
+          p_n_used[offset + w] = n_loci;
         }
         jj = run_end;
       }
     });
 
-  return List::create(_["sum_num"] = sum_num, _["n_num"] = n_num,
-                      _["sum_den"] = sum_den, _["n_den"] = n_den);
+  return List::create(_["sum_num"] = sum_num, _["sum_den"] = sum_den,
+                      _["n"] = n_used);
 }
 
 /******************************************************************************/
@@ -734,23 +777,32 @@ void pairwise_fst_hudson_class_blocks(const FBMByteAcc& acc,
                                       size_t ngroups,
                                       const std::vector<int>& pop1,
                                       const std::vector<int>& pop2,
-                                      int block_size,
+                                      double block_size,
                                       int ncores,
                                       Consume consume) {
   size_t m = acc.ncol();
   size_t n_combn = pop1.size();
-  if (block_size < 1) stop("block_size must be positive");
-  size_t bs = std::min((size_t) block_size, std::max(m, (size_t) 1));
-  size_t ts = (bs + 7) & ~(size_t) 7;
+  const int n_threads = omp_n_threads(ncores);
   constexpr size_t n_terms = 3;
-  std::vector<double> b_terms(ngroups * n_terms * ts);
+  size_t bs = sanitize_block_size(
+    block_size, m, false,
+    std::max<size_t>(1, 4000000 / std::max<size_t>(ngroups * n_terms, 1)));
+  // pad stride by one cache line (matching pairwise_fst_blocks()) to avoid
+  // power-of-two L1D cache-set aliasing across group terms
+  size_t ts = bs + 8;
+  std::unique_ptr<double[]> b_terms(new double[ngroups * n_terms * ts]);
+  const size_t pair_stride = pad_cache_line<double>(bs);
+  std::unique_ptr<double[]> num_buf(
+    new double[static_cast<size_t>(n_threads) * pair_stride]);
+  std::unique_ptr<double[]> den_buf(
+    new double[static_cast<size_t>(n_threads) * pair_stride]);
 
   alt_valid_counts_by_class_blocks(
-    acc, locusClass, indivMode, group_ids, ngroups, ncores, bs,
+    acc, locusClass, indivMode, group_ids, ngroups, n_threads, bs,
     [&](const size_t* orig_j, size_t nb, const double* b_alt,
         const double* b_valid) {
       // compute per-group Hudson terms (freq_alt, freq_ref, h) for this block
-#pragma omp parallel num_threads(ncores)
+#pragma omp parallel num_threads(n_threads)
 {
 #pragma omp for
       for (size_t g = 0; g < ngroups; g++) {
@@ -763,15 +815,16 @@ void pairwise_fst_hudson_class_blocks(const FBMByteAcc& acc,
           double freq_ref = 1.0 - freq_alt;
           t_fa[jj] = freq_alt;
           t_fr[jj] = freq_ref;
-          t_h[jj] = (freq_alt * freq_ref) / (n_al - 1.0);
+          double d_nal1 = (n_al > 1.0) ? (n_al - 1.0) : R_NaN;
+          t_h[jj] = (freq_alt * freq_ref) / d_nal1;
         }
       }
 
-      std::vector<double> num(bs), den(bs);
-      double* p_num = num.data();
-      double* p_den = den.data();
+      const size_t tid = omp_thread_id();
+      double* p_num = num_buf.get() + tid * pair_stride;
+      double* p_den = den_buf.get() + tid * pair_stride;
 
-#pragma omp for schedule(dynamic, 16)
+#pragma omp for schedule(dynamic, 1)
       for (size_t k = 0; k < n_combn; k++) {
         const double* t1 = &b_terms[pop1[k] * n_terms * ts];
         const double* t2 = &b_terms[pop2[k] * n_terms * ts];
@@ -792,22 +845,23 @@ List pairwise_pop_fst_hudson_classes_cpp(Environment BM,
                                          const IntegerVector& rowInd,
                                          const IntegerVector& colInd,
                                          const IntegerVector& groupIds,
-                                         size_t ngroups,
+                                         int ngroups,
                                          const IntegerVector& locusClass,
                                          const IntegerMatrix& indivMode,
                                          const IntegerMatrix& pairwise_combn,
                                          bool by_locus,
                                          bool return_num_dem,
-                                         int block_size,
+                                         double block_size,
                                          int ncores) {
+  const size_t ng = check_ngroups(ngroups);
   FBMByteAcc acc(BM, rowInd, colInd);
   size_t m = acc.ncol();
-  std::vector<size_t> group_ids = vec_int_to_size(groupIds, ngroups, 0);
+  std::vector<size_t> group_ids = vec_int_to_size(groupIds, ng, 0);
   if (group_ids.size() != acc.nrow()) {
     stop("groupIds must have one value per individual (rowInd)");
   }
   std::vector<int> pop1, pop2;
-  fst_pairs(pairwise_combn, ngroups, pop1, pop2);
+  fst_pairs(pairwise_combn, ng, pop1, pop2);
   size_t n_combn = pop1.size();
 
   std::vector<double> sum_num(n_combn, 0.0), sum_den(n_combn, 0.0);
@@ -818,7 +872,7 @@ List pairwise_pop_fst_hudson_classes_cpp(Environment BM,
   double* p_fst_locus_dem = REAL(fst_locus_dem);
 
   pairwise_fst_hudson_class_blocks(
-    acc, locusClass, indivMode, group_ids, ngroups, pop1, pop2,
+    acc, locusClass, indivMode, group_ids, ng, pop1, pop2,
     block_size, ncores,
     [&](size_t k, const size_t* orig_j, size_t nb, const double* num,
         const double* den) {
@@ -838,7 +892,7 @@ List pairwise_pop_fst_hudson_classes_cpp(Environment BM,
       }
       double s_num = sum_num[k], s_den = sum_den[k];
       for (size_t jj = 0; jj < nb; jj++) {
-        if (!std::isnan(num[jj]) && !std::isnan(den[jj])) {
+        if (std::isfinite(num[jj]) && std::isfinite(den[jj])) {
           s_num += num[jj];
           s_den += den[jj];
         }
@@ -866,24 +920,27 @@ List windows_pairwise_pop_fst_hudson_classes_cpp(
     const IntegerVector& rowInd,
     const IntegerVector& colInd,
     const IntegerVector& groupIds,
-    size_t ngroups,
+    int ngroups,
     const IntegerVector& locusClass,
     const IntegerMatrix& indivMode,
     const IntegerMatrix& pairwise_combn,
     const IntegerVector& locus_first,
     const IntegerVector& locus_last,
     int n_windows,
-    bool both_valid,
-    int block_size,
+    double block_size,
     int ncores) {
+  const size_t ng = check_ngroups(ngroups);
+  if (n_windows < 0) {
+    stop("n_windows must be non-negative");
+  }
   FBMByteAcc acc(BM, rowInd, colInd);
   size_t m = acc.ncol();
-  std::vector<size_t> group_ids = vec_int_to_size(groupIds, ngroups, 0);
+  std::vector<size_t> group_ids = vec_int_to_size(groupIds, ng, 0);
   if (group_ids.size() != acc.nrow()) {
     stop("groupIds must have one value per individual (rowInd)");
   }
   std::vector<int> pop1, pop2;
-  fst_pairs(pairwise_combn, ngroups, pop1, pop2);
+  fst_pairs(pairwise_combn, ng, pop1, pop2);
   size_t n_combn = pop1.size();
   if ((size_t) locus_first.size() != m || (size_t) locus_last.size() != m) {
     stop("locus_first and locus_last should have one value per locus");
@@ -897,15 +954,14 @@ List windows_pairwise_pop_fst_hudson_classes_cpp(
   const int* p_first = locus_first.begin();
   const int* p_last = locus_last.begin();
 
-  NumericMatrix sum_num(n_windows, n_combn), n_num(n_windows, n_combn);
-  NumericMatrix sum_den(n_windows, n_combn), n_den(n_windows, n_combn);
+  NumericMatrix sum_num(n_windows, n_combn), sum_den(n_windows, n_combn);
+  NumericMatrix n_used(n_windows, n_combn);
   double* p_sum_num = REAL(sum_num);
-  double* p_n_num = REAL(n_num);
   double* p_sum_den = REAL(sum_den);
-  double* p_n_den = REAL(n_den);
+  double* p_n_used = REAL(n_used);
 
   pairwise_fst_hudson_class_blocks(
-    acc, locusClass, indivMode, group_ids, ngroups, pop1, pop2,
+    acc, locusClass, indivMode, group_ids, ng, pop1, pop2,
     block_size, ncores,
     [&](size_t k, const size_t* orig_j, size_t nb, const double* num,
         const double* den) {
@@ -920,34 +976,25 @@ List windows_pairwise_pop_fst_hudson_classes_cpp(
           run_end++;
         }
         for (int w = w_first; w <= w_last; w++) {
-          double s_num = p_sum_num[offset + w], c_num = p_n_num[offset + w];
-          double s_den = p_sum_den[offset + w], c_den = p_n_den[offset + w];
+          double s_num = p_sum_num[offset + w], s_den = p_sum_den[offset + w];
+          double n_loci = p_n_used[offset + w];
           for (size_t i = jj; i < run_end; i++) {
-            bool num_valid = !std::isnan(num[i]);
-            bool den_valid = !std::isnan(den[i]);
-            if (both_valid) {
-              num_valid = den_valid = num_valid && den_valid;
-            }
-            if (num_valid) {
+            if (std::isfinite(num[i]) && std::isfinite(den[i])) {
               s_num += num[i];
-              c_num += 1;
-            }
-            if (den_valid) {
               s_den += den[i];
-              c_den += 1;
+              n_loci += 1.0;
             }
           }
           p_sum_num[offset + w] = s_num;
-          p_n_num[offset + w] = c_num;
           p_sum_den[offset + w] = s_den;
-          p_n_den[offset + w] = c_den;
+          p_n_used[offset + w] = n_loci;
         }
         jj = run_end;
       }
     });
 
-  return List::create(_["sum_num"] = sum_num, _["n_num"] = n_num,
-                      _["sum_den"] = sum_den, _["n_den"] = n_den);
+  return List::create(_["sum_num"] = sum_num, _["sum_den"] = sum_den,
+                      _["n"] = n_used);
 }
 
 /******************************************************************************/

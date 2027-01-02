@@ -26,6 +26,9 @@ count_vcf_variants <- function(file, chunk_size = 50e6) {
   # skip the header (all lines start with #)
   while (TRUE) {
     a_line <- readLines(con, n = 1)
+    if (length(a_line) == 0L) {
+      return(0L)
+    }
     if (!substr(a_line, 1, 1) == "#") {
       break
     }
@@ -40,16 +43,15 @@ count_vcf_variants <- function(file, chunk_size = 50e6) {
   nbr_of_lines <- 0L
   while (TRUE) {
     bfr <- readBin(con = con, what = raw(), n = chunk_size)
+    n <- length(bfr)
+    if (n == 0L) {
+      break
+    }
     if (is_last_carriage_return) {
       # Don't count line_feed following a carriage_return in previous chunk.
       if (bfr[1L] == line_feed) {
         bfr[1L] <- spc
       }
-    }
-
-    n <- length(bfr)
-    if (n == 0L) {
-      break
     }
 
     is_empty <- FALSE
@@ -86,12 +88,13 @@ count_vcf_variants <- function(file, chunk_size = 50e6) {
 
   # Count any last line without newline too
   if (!is_empty) {
-    if (!is_last_line_feed) nbr_of_lines <- nbr_of_lines + 1L
-    attr(nbr_of_lines, "lastLineHasNewline") <- is_last_line_feed
+    last_has_newline <- is_last_line_feed || is_last_carriage_return
+    if (!last_has_newline) nbr_of_lines <- nbr_of_lines + 1L
+    attr(nbr_of_lines, "lastLineHasNewline") <- last_has_newline
   }
 
   # note the +1, since we read one variant whilst checking for the header
-  nbr_of_lines + 1
+  nbr_of_lines + 1L
 }
 
 

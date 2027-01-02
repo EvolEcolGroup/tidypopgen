@@ -287,7 +287,13 @@ row_names.data.frame <- function(x) {
 # a small internal function to check if a vector is integer-valued (i.e. all
 # values are close to integers within a tolerance)
 is_integer_valued <- function(x, tol = .Machine$double.eps^0.5) {
-  is.numeric(x) && all(abs(x - round(x)) < tol, na.rm = TRUE)
+  if (!is.numeric(x) || any(is.nan(x))) {
+    return(FALSE)
+  }
+  non_na <- x[!is.na(x)]
+  all(is.finite(non_na)) &&
+    all(abs(non_na) <= .Machine$integer.max) &&
+    all(abs(non_na - round(non_na)) < tol)
 }
 
 
@@ -319,8 +325,9 @@ is_integer_valued <- function(x, tol = .Machine$double.eps^0.5) {
   # if we only have one index (e.g. x[i] or x[logical_matrix]), we are not
   # subsetting rows and columns, so we index the underlying data directly
   # with the default method (unclass(x) would copy the whole matrix first)
-  n_index <- nargs() - !missing(drop) - !missing(i_names) - !missing(j_names)
-  if (n_index < 3) {
+  n_index <- nargs() - (!missing(drop)) - (!missing(i_names)) -
+    (!missing(j_names))
+  if (n_index < 3 && is.null(i_names) && is.null(j_names)) {
     if (missing(i)) {
       return(x)
     }
@@ -436,9 +443,17 @@ is_integer_valued <- function(x, tol = .Machine$double.eps^0.5) {
   # if we only have one index (e.g. x[i] <- value or x[logical_matrix] <-
   # value), we assign to the underlying data directly with the default
   # method, which keeps all attributes (unclass(x) would copy the matrix)
-  n_index <- nargs() - 1 - !missing(i_names) - !missing(j_names)
-  if (n_index < 3) {
+  n_index <- nargs() - 1L - (!missing(i_names)) - (!missing(j_names))
+  if (n_index < 3 && is.null(i_names) && is.null(j_names)) {
     return(NextMethod())
+  }
+  # check that we don't have i and i_names both provided
+  if (!missing(i) && !is.null(i_names)) {
+    stop("Provide either i or i_names, not both")
+  }
+  # same for j
+  if (!missing(j) && !is.null(j_names)) {
+    stop("Provide either j or j_names, not both")
   }
   # Get the integer names and character dimnames
   rnames <- attr(x, "int_rownames")
@@ -457,7 +472,7 @@ is_integer_valued <- function(x, tol = .Machine$double.eps^0.5) {
         i <- i_names # we will convert later
       } else {
         # Check if these are position indices or name indices
-        if (all(i_names %in% rnames)) {
+        if (!is.null(rnames) && all(i_names %in% rnames)) {
           i <- match(i_names, rnames)
         } else {
           stop("some i_names do not match any integer row names")
@@ -476,7 +491,7 @@ is_integer_valued <- function(x, tol = .Machine$double.eps^0.5) {
         j <- j_names # we will convert later
       } else {
         # Check if these are position indices or name indices
-        if (all(j_names %in% cnames)) {
+        if (!is.null(cnames) && all(j_names %in% cnames)) {
           j <- match(j_names, cnames)
         } else {
           stop("some j_names do not match any integer column names")

@@ -131,14 +131,32 @@ gt_pca_autoSVD <- function(
 ) {
   # the number of cores (0 for all the available cores)
   n_cores <- check_n_cores(n_cores)
+  stopifnot_gen_tibble(x)
   # only the autosomal loci (and pseudo-autosomal regions) are used
   # (see gt_chromosome_types())
   x <- .gt_autosomes_only(x)
+  stopifnot_dip_pseudo(x)
+  stopifnot_diploid_code256(x)
+  if (!is.numeric(k) || length(k) != 1L || !is.finite(k) ||
+        k != round(k) || k < 1L) {
+    stop("'k' must be a positive integer")
+  }
+  k <- as.integer(k)
+  if (k < 2L && max_iter >= 1) {
+    stop("gt_pca_autoSVD() requires 'k' >= 2 (or 'max_iter = 0')")
+  }
+  if (anyNA(show_loci(x)$chromosome)) {
+    stop("gt_pca_autoSVD() does not support missing values in chromosome")
+  }
   # a scaling given by the user (see scaling_lookup())
   custom_scaling <- !missing(fun_scaling)
   if (gt_has_imputed(x) && gt_uses_imputed(x) == FALSE) {
     gt_set_imputed(x, set = TRUE)
     on.exit(gt_set_imputed(x, set = FALSE), add = TRUE)
+  }
+  if (!custom_scaling && is_pseudohaploid(x)) {
+    fun_scaling <- pseudohaploid_scaling(x, n_cores)
+    custom_scaling <- TRUE
   }
   if (n_cores > 1) {
     # Remove checking for two levels of parallelism
@@ -164,13 +182,17 @@ gt_pca_autoSVD <- function(
   x_ind_row <- vctrs::vec_data(x$genotypes)
   # we need to create a chromosome vector that is as long as
   # the complete bigsnp object
-  infos_chr <- rep(1, ncol(X))
+  infos_chr <- rep(1L, ncol(X))
 
-  infos_chr[.gt_fbm_cols(x)] <- cast_chromosome_to_int(show_loci(x)$chromosome)
+  chr_int <- cast_chromosome_to_int(show_loci(x)$chromosome)
+  if (anyNA(chr_int)) {
+    stop("gt_pca_autoSVD() could not convert all chromosomes to integers")
+  }
+  infos_chr[.gt_fbm_cols(x)] <- chr_int
   # chromosomes have to be positive numbers: shift the codes so that the
   # smallest one is 1
-  if (min(infos_chr) < 1) {
-    infos_chr <- infos_chr - min(infos_chr) + 1
+  if (min(infos_chr) < 1L) {
+    infos_chr <- infos_chr - min(infos_chr) + 1L
   }
   infos_pos <- NULL
   if (use_positions) {
